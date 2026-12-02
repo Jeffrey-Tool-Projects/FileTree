@@ -69,6 +69,9 @@ DETAILS = {
     "thumbnails": RuleDetails("cache", 7, "low", "thumbnails", "thumbnails", True),
     "crash_dumps": RuleDetails("application_state", 30, "manual", "crash_dumps", "crash_dumps"),
     "package_caches": RuleDetails("cache", 30, "low", "package_caches", "package_caches", True),
+    "app_caches": RuleDetails("cache", 7, "low", "app_caches", "app_caches", True),
+    "shader_caches": RuleDetails("cache", 7, "low", "shader_caches", "shader_caches", True),
+    "dev_caches": RuleDetails("cache", 30, "low", "dev_caches", "dev_caches", True),
     "build_output": RuleDetails("build", 7, "manual", "build_output", "build_output", True),
     "old_installers": RuleDetails("downloads", 90, "manual", "old_installers", "old_installers"),
     EMPTY_FOLDERS: RuleDetails("application_state", 7, "manual", "empty_folders", "empty_folders"),
@@ -86,16 +89,69 @@ RULES: tuple[Rule, ...] = (
         "Microsoft/Edge/User Data/*/Code Cache", "BraveSoftware/Brave-Browser/User Data/*/Cache",
         "Mozilla/Firefox/Profiles/*/cache2", ".cache/google-chrome/*/Cache", ".cache/chromium/*/Cache",
         ".cache/mozilla/firefox/*/cache2", "Library/Caches/Google/Chrome/*/Cache",
-        "Library/Caches/Firefox/Profiles/*/cache2")),
+        "Library/Caches/Firefox/Profiles/*/cache2",
+        # Every Chromium-based browser keeps the same profile layout (Vivaldi, Opera, Yandex, Brave…).
+        *(f"AppData/Local/{vendor}User Data/{place}" for vendor in ("*/", "*/*/")
+          for place in ("*/Cache", "*/Code Cache", "*/GPUCache", "*/Service Worker/CacheStorage",
+                        "ShaderCache", "GrShaderCache", "GraphiteDawnCache")),
+        "AppData/Roaming/Opera Software/*/Cache", "AppData/Roaming/Opera Software/*/Code Cache",
+        ".cache/BraveSoftware/*/*/Cache", ".cache/vivaldi/*/Cache", "Library/Caches/com.apple.Safari",
+        "Library/Caches/Microsoft Edge/*/Cache", "Library/Caches/BraveSoftware/*/*/*/Cache")),
     Rule("thumbnails", details=DETAILS["thumbnails"], folders=(".cache/thumbnails",),
-         files=("thumbcache_*.db",), in_folder="Explorer"),
+         files=("thumbcache_*.db", "iconcache_*.db"), in_folder="Explorer"),
     Rule("crash_dumps", details=DETAILS["crash_dumps"],
-         folders=("AppData/Local/CrashDumps", "Library/Logs/DiagnosticReports"), files=("*.dmp",)),
+         folders=("AppData/Local/CrashDumps", "Library/Logs/DiagnosticReports",
+                  "AppData/Local/Microsoft/Windows/WER/ReportArchive",
+                  "AppData/Local/Microsoft/Windows/WER/ReportQueue",
+                  "ProgramData/Microsoft/Windows/WER/ReportArchive", "ProgramData/Microsoft/Windows/WER/ReportQueue",
+                  "AppData/Local/*/Crashpad/reports", "AppData/Local/*/*/Crashpad/reports",
+                  "AppData/Roaming/*/Crashpad/reports", "Library/Application Support/*/Crashpad/completed",
+                  "/var/lib/systemd/coredump", "/var/crash"),
+         files=("*.dmp",)),
     Rule("package_caches", details=DETAILS["package_caches"], folders=(
         "AppData/Local/pip/Cache", ".cache/pip", "Library/Caches/pip", "AppData/Local/npm-cache",
         "AppData/Roaming/npm-cache", ".npm/_cacache", "AppData/Local/Yarn/Cache", ".cache/yarn",
         "Library/Caches/Yarn",
-        "AppData/Local/NuGet/v3-cache", ".cargo/registry/cache")),
+        "AppData/Local/NuGet/v3-cache", ".cargo/registry/cache",
+        "AppData/Local/uv/cache", ".cache/uv", "Library/Caches/uv",
+        "AppData/Local/pypoetry/Cache", ".cache/pypoetry", "Library/Caches/pypoetry",
+        "AppData/Local/Yarn/Berry/cache", ".yarn/berry/cache", "AppData/Local/pnpm-cache", ".cache/pnpm",
+        "Library/Caches/pnpm", ".bun/install/cache", "AppData/Local/Composer", ".cache/composer",
+        "go/pkg/mod/cache/download", "AppData/Local/NuGet/plugins-cache",
+        "AppData/Local/node-gyp/Cache", ".cache/node-gyp", "Library/Caches/node-gyp",
+        "AppData/Local/electron/Cache", ".cache/electron", "Library/Caches/electron",
+        "AppData/Local/electron-builder/Cache", ".cache/electron-builder", "Library/Caches/electron-builder")),
+    # Caches that programs fill as they run and fill again when they need them. Most are the Chromium
+    # disk cache of Electron programs (Visual Studio Code, Discord, Slack, Teams…), recognised by the
+    # cache folders Chromium names itself; a folder merely called "Cache" is never enough.
+    Rule("app_caches", details=DETAILS["app_caches"], folders=(
+        *(f"{base}/{vendor}{place}" for base in ("AppData/Roaming", "AppData/Local", "Library/Application Support",
+                                                 ".config")
+          for vendor in ("*/", "*/*/")
+          for place in ("Cache/Cache_Data", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache",
+                        "DawnWebGPUCache", "Service Worker/CacheStorage")),
+        "AppData/Roaming/Code/CachedData", "AppData/Roaming/Code/CachedExtensionVSIXs",
+        ".config/Code/CachedData", "Library/Application Support/Code/CachedData",
+        "AppData/Roaming/Microsoft/Teams/Cache", "AppData/Local/Microsoft/Windows/INetCache",
+        "AppData/Local/Packages/*/AC/INetCache", "AppData/Local/Spotify/Data", "Library/Caches/com.spotify.client",
+        ".cache/spotify", "AppData/Local/Steam/htmlcache", "Steam/appcache/httpcache",
+        "AppData/Local/EpicGamesLauncher/Saved/webcache*")),
+    # Compiled graphics shaders; the driver or game compiles them again, so the first start may be slower.
+    Rule("shader_caches", details=DETAILS["shader_caches"], folders=(
+        "AppData/Local/NVIDIA/DXCache", "AppData/Local/NVIDIA/GLCache",
+        "AppData/LocalLow/NVIDIA/PerDriverVersion/DXCache", "AppData/LocalLow/NVIDIA/PerDriverVersion/GLCache",
+        "AppData/Local/NVIDIA Corporation/NV_Cache", "AppData/Local/D3DSCache",
+        "AppData/Local/AMD/DxCache", "AppData/Local/AMD/DxcCache", "AppData/Local/AMD/GLCache",
+        "AppData/Local/AMD/VkCache", "AppData/Local/Intel/ShaderCache", "Steam/steamapps/shadercache",
+        ".cache/mesa_shader_cache", ".cache/mesa_shader_cache_db",
+        ".cache/nvidia/GLCache", ".nv/GLCache")),
+    # Indexes and intermediate builds of development tools; the tool builds them again, which takes time.
+    Rule("dev_caches", details=DETAILS["dev_caches"], folders=(
+        "AppData/Local/JetBrains/*/caches", ".cache/JetBrains/*/caches", "Library/Caches/JetBrains/*/caches",
+        "AppData/Local/Microsoft/vscode-cpptools/ipch", ".cache/vscode-cpptools/ipch",
+        "Library/Caches/vscode-cpptools/ipch", "Library/Developer/Xcode/DerivedData",
+        "Library/Developer/CoreSimulator/Caches", "AppData/Local/go-build", ".cache/go-build",
+        "Library/Caches/go-build", "AppData/Local/Microsoft/VisualStudio/*/ComponentModelCache")),
     Rule("build_output", details=DETAILS["build_output"], folders=(
         "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache")),
     Rule("build_output", details=DETAILS["build_output"], folders=("node_modules",), beside=("package.json",)),
@@ -257,15 +313,24 @@ class _Matcher:
         self._now = now
         self._guard = guard
         self._folders: dict[str, list[tuple[tuple[str, ...], bool, Rule]]] = defaultdict(list)
+        self._wild: list[tuple[tuple[str, ...], bool, Rule]] = []  # a pattern in the last name (webcache_*)
         self._files: list[tuple[re.Pattern[str], Rule]] = []
         for rule in rules:
             for pattern in rule.folders:
                 anchored = pattern.startswith("/")
                 parts = tuple(part.casefold() for part in pattern.strip("/").split("/"))
-                self._folders[parts[-1]].append((parts, anchored, rule))
+                if any(char in parts[-1] for char in "*?["):
+                    self._wild.append((parts, anchored, rule))
+                else:
+                    self._folders[parts[-1]].append((parts, anchored, rule))
             if rule.files:
                 names = "|".join(f"(?:{fnmatch.translate(name)})" for name in rule.files)
                 self._files.append((re.compile(names, re.IGNORECASE), rule))
+        # The literal start of the patterned names, then one test of them all, keeps them off the path of
+        # every other folder: a regular expression per folder cost 5% of a 1,200,000-entry walk (2026-12-03).
+        wild = "|".join(f"(?:{fnmatch.translate(parts[-1])})" for parts, _, _ in self._wild)
+        self._wild_names = re.compile(wild) if wild else None
+        self._wild_prefixes = tuple(re.split(r"[*?\[]", parts[-1], maxsplit=1)[0] for parts, _, _ in self._wild)
         # Nearly no file matches any rule: one test of every pattern together instead of one per rule
         # (3,000,000 matches took 1.5 s on 1,000,000 files, 2026-11-14).
         every = "|".join(f"(?:{names.pattern})" for names, _ in self._files)
@@ -275,12 +340,22 @@ class _Matcher:
                    ignore_age: bool = False) -> str | None:
         """The group of the folder at ``parts`` (its casefolded path components), or None."""
         candidates = self._folders.get(parts[-1], ())
+        if self._wild_match(parts[-1]):
+            candidates = (*candidates, *self._wild)
         for pattern, anchored, rule in candidates:
             if (_ends_with(parts, pattern, anchored) and _has_sign(rule, siblings)
                     and (ignore_age or self.old_enough(node, rule.details.minimum_age))
                     and _has_evidence(node, rule)):
                 return rule.key
         return None
+
+    def may_name(self, name: str) -> bool:
+        """Whether some folder rule could match a folder of the casefolded ``name``."""
+        return name in self._folders or self._wild_match(name)
+
+    def _wild_match(self, name: str) -> bool:
+        return (self._wild_names is not None and name.startswith(self._wild_prefixes)
+                and self._wild_names.match(name) is not None)
 
     def file_key(self, node: Node, folder_name: str) -> str | None:
         """The group of the file ``node`` (in a folder of the casefolded name ``folder_name``), or None."""
@@ -324,7 +399,7 @@ class RebuildableMatcher:
         """Recognize recorded folder evidence; this does not authorize deletion or override policy."""
         if not node.is_dir or node.is_link or node.error or node.parent is None:
             return False
-        if node.name.casefold() not in self._matcher._folders:
+        if not self._matcher.may_name(node.name.casefold()):
             return False
         if node.parent not in self._names:
             if len(self._names) >= _REBUILD_NAMES_CACHE:

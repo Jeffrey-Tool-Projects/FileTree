@@ -2389,4 +2389,31 @@ JA: dict[str, str] = {
     "operation_progress": "実行中の操作の進行状況",
     "operation_stop": "現在の項目の処理後に実行中の操作を停止",
     "operation_stopping": "現在の項目の処理後に停止します…",
+    "cleanup_app_caches": "アプリのキャッシュ (VS Code、Discord、Teams…)",
+    "cleanup_app_caches_tip": (
+        "プログラムが起動を速くするために保存した Web コンテンツ、スクリプト、画像です。実行中に再び保"
+        "存されます。"
+    ),
+    "cleanup_rebuild_app_caches": (
+        "先にそのプログラムを閉じてください。キャッシュは再作成されるため、次回の起動は遅くなる場合があ"
+        "ります。設定、サインイン情報、文書は対象外です。"
+    ),
+    "cleanup_shader_caches": "グラフィックス シェーダー キャッシュ (NVIDIA、AMD、DirectX、Steam)",
+    "cleanup_shader_caches_tip": (
+        "お使いのグラフィックス カード向けにコンパイルされたグラフィックス プログラムです。必要なときに"
+        "ドライバーやゲームが再コンパイルします。"
+    ),
+    "cleanup_rebuild_shader_caches": (
+        "先にゲームやグラフィックス プログラムを閉じてください。その後の初回起動時はシェーダーの再コン"
+        "パイルで動作が一時的にカクつく場合があります。"
+    ),
+    "cleanup_dev_caches": "開発ツールのキャッシュ (JetBrains、Xcode、Go…)",
+    "cleanup_dev_caches_tip": (
+        "開発ツールが高速化のために保持するコードのインデックスと中間ビルドです。必要なときに再作成され"
+        "ます。"
+    ),
+    "cleanup_rebuild_dev_caches": (
+        "先に IDE やビルド ツールを閉じてください。次回の起動時に再インデックスや再ビルドが行われ、時間"
+        "がかかります。プロジェクトと設定は対象外です。"
+    ),
 }

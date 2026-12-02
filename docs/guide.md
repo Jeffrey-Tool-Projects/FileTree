@@ -293,7 +293,9 @@ Explorer integration settings read and save in the background. Save and the chec
   folder tree, double-click to focus a folder; all four views follow.
 - **Largest files**: the 1,000 biggest files anywhere in the scan, with a filter box.
 - **Search** (Ctrl+F): find files and folders by name, or by a pattern such as `*.mp4`, anywhere in the scan.
-- **Clean up**: suggestions of what can usually go — temporary files, browser caches, crash dumps, package
+- **Clean up**: suggestions of what can usually go — temporary files, browser caches, application caches (VS Code, Discord, Teams and
+  other Chromium-based programs, Spotify, game launchers), graphics shader caches (NVIDIA, AMD, DirectX,
+  Steam), development tool caches (JetBrains, Xcode, Go, Visual Studio C++), crash dumps and error reports, package
   caches, build output that can be rebuilt, old installers in Downloads and empty folders — grouped, with
   what deleting each kind does.
 - **Duplicates** (in *Clean up*): files with the same content, grouped, with the space the extra copies take; select the
@@ -464,9 +466,9 @@ only FileTree's own journal segments, never scanned files.
 
 Rules explain their category, evidence, minimum age, risk and rebuild instructions. Recent or unknown
 dates disqualify candidates; a folder uses its newest descendant (7 days for caches/builds/temporary
-files/empty folders, 30 for package downloads/crash dumps, 90 for installers). Browser profiles,
+files/empty folders, 30 for package downloads/development tool caches/crash dumps, 90 for installers). Browser profiles,
 package stores (`.m2/repository`, `.nuget/packages`, `.gradle/caches`) and bare cache/build names are
-excluded. Project outputs require manifest evidence; Python caches require generated-file evidence.
+excluded: an application cache is recognised by the cache folders Chromium itself names (`Cache_Data`, `Code Cache`, `GPUCache`) or by its program's own path, never by a folder merely called `Cache`. Windows Update and Delivery Optimization downloads stay with Windows' own clean-up, since Windows manages them. Project outputs require manifest evidence; Python caches require generated-file evidence.
 Temporary files, crash evidence, downloads, build output and empty folders use *Review manually*, start
 unchecked and are excluded from *Select all*. Even a lower-risk cache requires review and confirmation.
 

@@ -2132,4 +2132,31 @@ EN: dict[str, str] = {
     "operation_progress": "Progress of the running operation",
     "operation_stop": "Stop the running operation after the current entry",
     "operation_stopping": "Stopping after the current entry…",
+    "cleanup_app_caches": "Application caches (VS Code, Discord, Teams…)",
+    "cleanup_app_caches_tip": (
+        "Web content, scripts and pictures that programs saved to start faster; they save them again "
+        "as they run."
+    ),
+    "cleanup_rebuild_app_caches": (
+        "Close the program first; it fills its cache again, so its next start may be slower. Settings, "
+        "sign-ins and documents are excluded."
+    ),
+    "cleanup_shader_caches": "Graphics shader caches (NVIDIA, AMD, DirectX, Steam)",
+    "cleanup_shader_caches_tip": (
+        "Graphics programs compiled for your graphics card; the driver or game compiles them again "
+        "when needed."
+    ),
+    "cleanup_rebuild_shader_caches": (
+        "Close games and graphics programs first; the first start afterwards may stutter while shaders "
+        "are compiled again."
+    ),
+    "cleanup_dev_caches": "Development tool caches (JetBrains, Xcode, Go…)",
+    "cleanup_dev_caches_tip": (
+        "Code indexes and intermediate builds that development tools keep to work faster; they are "
+        "built again when needed."
+    ),
+    "cleanup_rebuild_dev_caches": (
+        "Close the IDE or build tool first; it indexes or builds again, which takes time on the next "
+        "start. Projects and settings are excluded."
+    ),
 }

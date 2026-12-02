@@ -1908,4 +1908,15 @@ ZH_TW: dict[str, str] = {
     "operation_progress": "執行中作業的進度",
     "operation_stop": "處理完目前項目後停止執行中的作業",
     "operation_stopping": "處理完目前項目後停止…",
+    "cleanup_app_caches": "應用程式快取（VS Code、Discord、Teams…）",
+    "cleanup_app_caches_tip": "程式為了加快啟動而保存的網頁內容、指令碼與圖片；程式執行時會重新保存。",
+    "cleanup_rebuild_app_caches": "先關閉該程式；程式會重新填入快取，下次啟動可能較慢。設定、登入資料與文件不列入。",
+    "cleanup_shader_caches": "顯示卡著色器快取（NVIDIA、AMD、DirectX、Steam）",
+    "cleanup_shader_caches_tip": "為您的顯示卡編譯好的圖形程式；需要時驅動程式或遊戲會重新編譯。",
+    "cleanup_rebuild_shader_caches": "先關閉遊戲與繪圖程式；之後第一次啟動時重新編譯著色器，畫面可能短暫卡頓。",
+    "cleanup_dev_caches": "開發工具快取（JetBrains、Xcode、Go…）",
+    "cleanup_dev_caches_tip": "開發工具為了加快速度保存的程式碼索引與中間建置結果；需要時會重新建立。",
+    "cleanup_rebuild_dev_caches": (
+        "先關閉整合開發環境或建置工具；下次啟動時會重新索引或建置，需要一些時間。專案與設定不列入。"
+    ),
 }

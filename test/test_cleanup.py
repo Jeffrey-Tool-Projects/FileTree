@@ -200,3 +200,42 @@ def test_every_default_rule_has_evidence_risk_age_and_rebuild_instructions() -> 
         assert rule.details.minimum_age > 0
         assert rule.details.evidence == rule.key and rule.details.rebuild == rule.key
         assert rule.details.risk in ("low", "manual")
+
+
+def test_application_generated_data_is_found_but_never_a_bare_cache_name(tmp_path: Path) -> None:
+    from je_file_tree.core.cleanup import RebuildableMatcher
+    root = tmp_path / "me"
+    root.mkdir()
+    make_tree(root, {"AppData": {
+        "Roaming": {
+            "Code": {"Cache": {"Cache_Data": {"f_0001": b"a" * 10}}, "Code Cache": {"js": {"x": b"a" * 10}},
+                     "User": {"settings.json": b"{}"}},
+            "discord": {"GPUCache": {"data_0": b"a" * 10}},
+            "SomeApp": {"Cache": {"notes.txt": b"mine"}},  # only a name: someone's own folder
+        },
+        "Local": {
+            "NVIDIA": {"DXCache": {"shader.bin": b"s" * 10}},
+            "D3DSCache": {"abc": {"x": b"s" * 10}},
+            "JetBrains": {"PyCharm2024.1": {"caches": {"index": b"i" * 10}, "options": {"ui.xml": b"o"}}},
+            "EpicGamesLauncher": {"Saved": {"webcache_4147": {"x": b"w" * 10}}},
+            "Vivaldi": {"User Data": {"Default": {"Cache": {"x": b"v" * 10}, "Bookmarks": b"b"}}},
+            "Microsoft": {"Windows": {"Explorer": {"iconcache_32.db": b"i" * 10},
+                                      "WER": {"ReportArchive": {"report": {"Report.wer": b"r"}}}}},
+            "uv": {"cache": {"wheel": b"u" * 10}},
+        },
+    }})
+    age_tree(root)
+    groups = _groups(root)
+    assert groups["app_caches"] == ["Cache_Data", "Code Cache", "GPUCache", "webcache_4147"]
+    assert groups["shader_caches"] == ["D3DSCache", "DXCache"]
+    assert groups["dev_caches"] == ["caches"]
+    assert groups["browser_cache"] == ["Cache"], "a Chromium profile under any vendor, not SomeApp/Cache"
+    assert groups["thumbnails"] == ["iconcache_32.db"]
+    assert groups["crash_dumps"] == ["ReportArchive"]
+    assert groups["package_caches"] == ["cache"]
+    found = {name for names in groups.values() for name in names}
+    assert not {"notes.txt", "settings.json", "Bookmarks", "options"} & found
+    epic = scan(root).root
+    for name in ("AppData", "Local", "EpicGamesLauncher", "Saved", "webcache_4147"):
+        epic = next(child for child in epic.children if child.name == name)
+    assert RebuildableMatcher().matches(epic), "a pattern in the last name is recognised too"

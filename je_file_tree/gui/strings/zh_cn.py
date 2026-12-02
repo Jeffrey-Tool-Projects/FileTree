@@ -1909,4 +1909,15 @@ ZH_CN: dict[str, str] = {
     "operation_progress": "正在运行的操作的进度",
     "operation_stop": "处理完当前项目后停止正在运行的操作",
     "operation_stopping": "处理完当前项目后停止…",
+    "cleanup_app_caches": "应用程序缓存（VS Code、Discord、Teams…）",
+    "cleanup_app_caches_tip": "程序为了加快启动而保存的网页内容、脚本和图片；程序运行时会重新保存。",
+    "cleanup_rebuild_app_caches": "先关闭该程序；程序会重新填充缓存，下次启动可能较慢。设置、登录信息和文档不列入。",
+    "cleanup_shader_caches": "显卡着色器缓存（NVIDIA、AMD、DirectX、Steam）",
+    "cleanup_shader_caches_tip": "为您的显卡编译好的图形程序；需要时驱动程序或游戏会重新编译。",
+    "cleanup_rebuild_shader_caches": "先关闭游戏和图形程序；之后第一次启动时会重新编译着色器，画面可能短暂卡顿。",
+    "cleanup_dev_caches": "开发工具缓存（JetBrains、Xcode、Go…）",
+    "cleanup_dev_caches_tip": "开发工具为了加快速度保存的代码索引和中间构建结果；需要时会重新生成。",
+    "cleanup_rebuild_dev_caches": (
+        "先关闭集成开发环境或构建工具；下次启动时会重新索引或构建，需要一些时间。项目和设置不列入。"
+    ),
 }

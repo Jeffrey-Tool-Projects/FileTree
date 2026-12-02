@@ -2275,4 +2275,31 @@ KO: dict[str, str] = {
     "operation_progress": "실행 중인 작업의 진행률",
     "operation_stop": "현재 항목을 처리한 뒤 실행 중인 작업 중지",
     "operation_stopping": "현재 항목을 처리한 뒤 중지합니다…",
+    "cleanup_app_caches": "앱 캐시(VS Code, Discord, Teams…)",
+    "cleanup_app_caches_tip": (
+        "프로그램이 더 빨리 시작하려고 저장한 웹 콘텐츠, 스크립트, 그림입니다. 실행하면서 다시 저장합니"
+        "다."
+    ),
+    "cleanup_rebuild_app_caches": (
+        "먼저 해당 프로그램을 닫으세요. 캐시를 다시 채우므로 다음 시작이 느려질 수 있습니다. 설정, 로그"
+        "인 정보, 문서는 제외됩니다."
+    ),
+    "cleanup_shader_caches": "그래픽 셰이더 캐시(NVIDIA, AMD, DirectX, Steam)",
+    "cleanup_shader_caches_tip": (
+        "사용 중인 그래픽 카드에 맞게 컴파일된 그래픽 프로그램입니다. 필요할 때 드라이버나 게임이 다시 "
+        "컴파일합니다."
+    ),
+    "cleanup_rebuild_shader_caches": (
+        "먼저 게임과 그래픽 프로그램을 닫으세요. 이후 처음 시작할 때 셰이더를 다시 컴파일하느라 잠시 끊"
+        "길 수 있습니다."
+    ),
+    "cleanup_dev_caches": "개발 도구 캐시(JetBrains, Xcode, Go…)",
+    "cleanup_dev_caches_tip": (
+        "개발 도구가 더 빨리 작업하려고 보관하는 코드 인덱스와 중간 빌드입니다. 필요할 때 다시 만들어집"
+        "니다."
+    ),
+    "cleanup_rebuild_dev_caches": (
+        "먼저 IDE나 빌드 도구를 닫으세요. 다음 시작 때 다시 색인하거나 빌드하므로 시간이 걸립니다. 프로"
+        "젝트와 설정은 제외됩니다."
+    ),
 }
