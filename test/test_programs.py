@@ -193,7 +193,8 @@ def test_measure_folder_adds_up_files_and_says_when_it_is_partial(tmp_path):
     make_tree(tmp_path, {"App": {"app.exe": b"a" * 100, "data": {"one.pak": b"d" * 50, "two": {"x": b"x" * 7}},
                                  "empty": {}}})
     assert programs.measure_folder(str(tmp_path / "App")) == programs.FolderMeasure(157, 3, True)
-    assert programs.measure_folder(str(tmp_path / "App"), limit=2) == programs.FolderMeasure(100, 1, False)
+    cut = programs.measure_folder(str(tmp_path / "App"), limit=2)  # listing order differs between systems
+    assert not cut.complete and cut.files <= 2 and cut.size < 157
     assert programs.measure_folder(str(tmp_path / "missing")) == programs.FolderMeasure(0, 0, False)
     assert programs.measure_folder(str(tmp_path / "App" / "app.exe")) == programs.FolderMeasure(0, 0, False)
     cancel = threading.Event()
