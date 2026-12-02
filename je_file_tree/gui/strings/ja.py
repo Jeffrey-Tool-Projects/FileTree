@@ -792,28 +792,25 @@ JA: dict[str, str] = {
         "ファイルシステム/プロバイダーの設定により、アクセス日時の更新が遅れたり抑制されたりする場合があります。"
         "これらの日付は記録されたメタデータとして扱ってください。"
     ),
-    'action_programs': 'インストール済みプログラム…',
-    'action_programs_tip': 'このスキャンでインストーラー/ゲームのメタデータとインストール フォルダーを比較します',
+    "action_programs": "インストール済みのアプリ",
+    "action_programs_tip": "「アプリ」タブを開きます: インストール済みのアプリとゲーム、そのサイズ",
     'program_name': 'プログラム・ゲーム',
     'program_source': 'メタデータソース',
     'program_version': 'バージョン/ビルド',
     'program_publisher': "発行元",
     'program_reported': '報告された推定値',
-    'program_scanned': 'スキャンされた論理バイト',
-    'program_allocated': 'スキャンされた名前付き割り当て',
-    'program_coverage': '録音フォルダーの範囲',
     'program_location': 'インストールフォルダ',
     'program_registry': 'Windows レジストリ',
     'program_steam': 'Steam マニフェスト',
     'program_epic': "Epic のマニフェスト",
-    'program_outside': '正確にスキャンされたフォルダーがありません',
-    'program_hint': (
-        "Windows のアンインストール登録情報と、認識できた Steam/Epic のマニフェストを、このスキャン内の完全に一"
-        "致するフォルダーにだけ対応付けます。Epic の固定の ProgramData マニフェスト フォルダーも読み取ります。"
-        "報告されたサイズは推定値で、メタデータがない場合は不明のままです。共有/入れ子のフォルダーは重なることが"
-        "あるため、行を合計したり回収できる容量とみなしたりしないでください。ポータブル/パッケージ "
-        "アプリは表示されない場合があります。ダブルクリックで記録されたフォルダーを選択し、Ctrl+C "
-        "で行をコピーします。アンインストールは Windows またはランチャーからのみ行ってください。"
+    "program_hint": (
+        "Windows のアンインストール一覧にあるアプリと、Steam と Epic のゲームです。インストール フォル"
+        "ダーがこのスキャンに含まれていればサイズはスキャンから取り、そうでなければ FileTree がフォルダ"
+        "ーを直接測定する (リンクはたどりません) か、インストーラーの見積もりを表示します。フォルダーは"
+        "共有や入れ子になる場合があるため、行を合計しないでください。Microsoft Store のアプリやポータブ"
+        "ル版のアプリは含まれない場合があります。スキャン済みのアプリをダブルクリックするとフォルダーを"
+        "表示し、Ctrl+C で行をコピーします。アンインストールは Windows またはランチャーで行ってくださ"
+        "い。"
     ),
     'program_reading': 'インストールメタデータを読み取り中…',
     'program_summary': (
@@ -2416,4 +2413,18 @@ JA: dict[str, str] = {
         "先に IDE やビルド ツールを閉じてください。次回の起動時に再インデックスや再ビルドが行われ、時間"
         "がかかります。プロジェクトと設定は対象外です。"
     ),
+    "tab_programs": "アプリ",
+    "program_size": "サイズ",
+    "program_basis": "サイズの出所",
+    "program_basis_scanned": "このスキャン",
+    "program_basis_scanned_partial": "このスキャン (不完全)",
+    "program_basis_measured": "フォルダーを測定",
+    "program_basis_measured_partial": "フォルダーを測定 (不完全)",
+    "program_basis_measuring": "測定中…",
+    "program_basis_reported": "インストーラーの見積もり",
+    "program_basis_unknown": "不明",
+    "program_filter": "名前で絞り込む",
+    "program_unread": "このタブを表示すると、インストール済みのアプリを読み取ります。",
+    "program_measuring": "スキャンに含まれていないインストール フォルダーを測定中: {done} / {total}",
+    "program_refresh": "再読み込み",
 }

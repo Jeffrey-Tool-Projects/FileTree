@@ -1101,6 +1101,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.duplicates.stop(wait=wait)
         self.results.cleanup.stop(wait=wait)
         self.results.users.stop(wait=wait)
+        self.results.programs.stop(wait=wait)
         self.results.changes.stop(wait=wait)
         self.results.details.stop(wait=wait)
         self.results.wait_for_lists(wait=wait)

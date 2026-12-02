@@ -777,26 +777,25 @@ EN: dict[str, str] = {
         "Filesystem/provider settings may defer or suppress access updates. Treat these d"
         "ates as recorded metadata."
     ),
-    "action_programs": "Installed programs…",
-    "action_programs_tip": "Compare installer/game metadata with installation folders in this scan",
+    "action_programs": "Installed programs",
+    "action_programs_tip": "Open the Programs tab: installed programs and games with their sizes",
     "program_name": "Program / game",
     "program_source": "Metadata source",
     "program_version": "Version / build",
     "program_publisher": "Publisher",
     "program_reported": "Reported estimate",
-    "program_scanned": "Scanned logical bytes",
-    "program_allocated": "Scanned named allocation",
-    "program_coverage": "Recorded folder coverage",
     "program_location": "Installation folder",
     "program_registry": "Windows registry",
     "program_steam": "Steam manifest",
     "program_epic": "Epic manifest",
-    "program_outside": "No exact scanned folder",
-    "program_hint": "Windows uninstall registrations and recognized Steam/Epic manifests, matched only to exact "
-                    "folders in this scan. Epic's fixed ProgramData manifest folder is also read. Reported sizes "
-                    "are estimates; missing metadata stays unknown. Shared/nested folders can overlap: do not sum "
-                    "rows or treat them as recoverable space. Portable/packaged apps may be absent. Double-click "
-                    "selects a recorded folder; Ctrl+C copies rows. Uninstall only through Windows or the launcher.",
+    "program_hint": (
+        "Programs from Windows' uninstall list, and Steam and Epic games. Size comes from this scan "
+        "when it holds the installation folder; otherwise FileTree measures the folder itself (without "
+        "following links) or shows the installer's estimate. Folders can be shared or nested, so do "
+        "not add rows up. Programs from the Microsoft Store and portable programs may be missing. "
+        "Double-click a scanned program to show its folder; Ctrl+C copies rows. Uninstall through "
+        "Windows or the launcher."
+    ),
     "program_reading": "Reading installation metadata…",
     "program_summary": "Showing {shown} of {count} installations; "
                        "{issues} unavailable/malformed/omitted metadata items",
@@ -2159,4 +2158,18 @@ EN: dict[str, str] = {
         "Close the IDE or build tool first; it indexes or builds again, which takes time on the next "
         "start. Projects and settings are excluded."
     ),
+    "tab_programs": "Programs",
+    "program_size": "Size",
+    "program_basis": "Size from",
+    "program_basis_scanned": "This scan",
+    "program_basis_scanned_partial": "This scan (incomplete)",
+    "program_basis_measured": "Measured folder",
+    "program_basis_measured_partial": "Measured folder (incomplete)",
+    "program_basis_measuring": "Measuring…",
+    "program_basis_reported": "Installer's estimate",
+    "program_basis_unknown": "Unknown",
+    "program_filter": "Filter by name",
+    "program_unread": "Installed programs are read when this tab is shown.",
+    "program_measuring": "Measuring installation folders the scan did not include: {done} of {total}",
+    "program_refresh": "Read again",
 }

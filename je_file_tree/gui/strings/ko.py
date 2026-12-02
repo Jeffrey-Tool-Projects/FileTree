@@ -763,28 +763,23 @@ KO: dict[str, str] = {
         '파일 시스템/공급자 설정으로 인해 액세스 업데이트가 지연되거나 억제될 수 있습니다. 이러한 날짜를 기록'
         '된 메타데이터로 취급하십시오.'
     ),
-    'action_programs': '설치된 프로그램…',
-    'action_programs_tip': '이 스캔에서는 설치 프로그램/게임 메타데이터를 설치 폴더와 비교합니다.',
+    "action_programs": "설치된 앱",
+    "action_programs_tip": "「앱」 탭 열기: 설치된 앱과 게임, 그 크기",
     'program_name': '프로그램/게임',
     'program_source': '메타데이터 소스',
     'program_version': '버전/빌드',
     'program_publisher': "게시자",
     'program_reported': '보고된 추정치',
-    'program_scanned': '스캔된 논리 바이트',
-    'program_allocated': '스캔된 명명된 할당',
-    'program_coverage': '녹음된 폴더 범위',
     'program_location': '설치 폴더',
     'program_registry': 'Windows 레지스트리',
     'program_steam': '스팀 매니페스트',
     'program_epic': "Epic 매니페스트",
-    'program_outside': '정확한 스캔 폴더가 없습니다.',
-    'program_hint': (
-        "Windows 제거 등록 정보와 인식된 Steam/Epic 매니페스트를 이 스캔에서 정확히 일치하는 "
-        "폴더에만 연결합니다. Epic의 고정 ProgramData 매니페스트 폴더도 읽습니다. 보고된 크기는 "
-        "추정치이며 누락된 메타데이터는 알 수 없음으로 남습니다. 공유/중첩 폴더는 겹칠 수 있으므로 "
-        "행을 합산하거나 회수 가능한 공간으로 보지 마세요. 포터블/패키지 앱은 표시되지 않을 수 "
-        "있습니다. 두 번 클릭하면 기록된 폴더를 선택하고, Ctrl+C는 행을 복사합니다. 제거는 Windows "
-        "또는 런처를 통해서만 하세요."
+    "program_hint": (
+        "Windows 제거 목록에 있는 앱과 Steam, Epic 게임입니다. 설치 폴더가 이번 스캔에 포함되어 있으면 "
+        "크기는 스캔에서 가져오고, 그렇지 않으면 FileTree가 폴더를 직접 측정하거나(링크는 따라가지 않음"
+        ") 설치 프로그램의 추정치를 표시합니다. 폴더는 공유되거나 중첩될 수 있으므로 행을 합산하지 마세"
+        "요. Microsoft Store 앱과 포터블 앱은 빠질 수 있습니다. 스캔된 앱을 두 번 클릭하면 폴더를 보여 "
+        "주고, Ctrl+C로 행을 복사합니다. 제거는 Windows나 런처에서 하세요."
     ),
     'program_reading': '설치 메타데이터를 읽는 중…',
     'program_summary': (
@@ -2302,4 +2297,18 @@ KO: dict[str, str] = {
         "먼저 IDE나 빌드 도구를 닫으세요. 다음 시작 때 다시 색인하거나 빌드하므로 시간이 걸립니다. 프로"
         "젝트와 설정은 제외됩니다."
     ),
+    "tab_programs": "앱",
+    "program_size": "크기",
+    "program_basis": "크기 출처",
+    "program_basis_scanned": "이번 스캔",
+    "program_basis_scanned_partial": "이번 스캔(불완전)",
+    "program_basis_measured": "폴더 측정",
+    "program_basis_measured_partial": "폴더 측정(불완전)",
+    "program_basis_measuring": "측정 중…",
+    "program_basis_reported": "설치 프로그램의 추정치",
+    "program_basis_unknown": "알 수 없음",
+    "program_filter": "이름으로 필터",
+    "program_unread": "이 탭을 표시하면 설치된 앱을 읽습니다.",
+    "program_measuring": "스캔에 포함되지 않은 설치 폴더 측정 중: {done} / {total}",
+    "program_refresh": "다시 읽기",
 }

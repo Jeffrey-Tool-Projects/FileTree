@@ -76,6 +76,8 @@ _SHAPES: dict[str, Callable[[], list[QPainterPath]]] = {
     "problems": lambda: [_closed((12, 3.8), (21, 19.8), (3, 19.8)), _lines((12, 9.5), (12, 14)),
                          _circle(12, 17, .4)],
     "users": _person,
+    "programs": lambda: [_rounded(4, 4, 11, 11, 1.5), _rounded(13, 4, 20, 11, 1.5),
+                         _rounded(4, 13, 11, 20, 1.5), _rounded(13, 13, 20, 20, 1.5)],
     "folder": lambda: [_closed((3.5, 6.5), (9.5, 6.5), (11.5, 8.5), (20.5, 8.5), (20.5, 18.5), (3.5, 18.5))],
     "refresh": _refresh,
     "stop": lambda: [_rounded(6.5, 6.5, 17.5, 17.5, 2)],

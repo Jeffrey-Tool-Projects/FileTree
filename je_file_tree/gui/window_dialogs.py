@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 from je_file_tree import __version__
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.history import ScanHistory
-from je_file_tree.gui import elevation, shell_integration
+from je_file_tree.gui import shell_integration
 from je_file_tree.gui.bin_dialog import BinDialog
 from je_file_tree.gui.cleanup_policy_dialog import CleanupPolicyDialog
 from je_file_tree.gui.command_palette import CommandPalette, ShortcutsDialog
@@ -24,7 +24,6 @@ from je_file_tree.gui.history import HistoryDialog, HistorySettings, history_fol
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.live_compare import LiveCompareDialog
 from je_file_tree.gui.problem_files import ProblemFilesDialog
-from je_file_tree.gui.programs import ProgramsDialog
 from je_file_tree.gui.projects import ProjectsDialog
 from je_file_tree.gui.recent_actions import RecentActions
 from je_file_tree.gui.reclaim_dialog import ReclaimDialog, reclaim_sources
@@ -69,18 +68,9 @@ class DialogActions:
             self._rescan_after_trash()
 
     def show_programs(self) -> None:
-        """Review Windows registrations/game names against the current recorded tree on an owned worker."""
-        if (not elevation.supported() or self._worker is not None or self.operation_busy
-                or self.results.outcome is None):
-            return
-        outcome = self.results.outcome
-        dialog = ProgramsDialog(outcome.result.root, self._unit, self, partial=outcome.partial)
-        dialog.selected.connect(self.results.select_node)
-        try:
-            dialog.exec()
-        finally:
-            dialog.shutdown()
-            dialog.deleteLater()
+        """Open the Programs tab: installed programs and games with their sizes, read on a worker."""
+        if self.results.outcome is not None:
+            self.results.show_programs()
 
     def configure_history(self) -> None:
         """Persist enable/cap changes only after OK; the running scan retains its captured configuration."""

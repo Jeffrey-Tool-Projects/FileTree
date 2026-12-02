@@ -1,4 +1,9 @@
-"""Read-only Windows uninstall registrations and bounded game manifests matched to recorded folders."""
+"""Read-only Windows uninstall registrations and bounded game manifests matched to recorded folders.
+
+``measure_folder`` adds up one installation folder that the scan did not record, for the Programs tab.
+It only reads: it never follows a link or junction, never crosses into another volume and stops after
+``MEASURE_LIMIT`` entries, saying so.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +14,7 @@ import stat
 import re
 import sys
 import threading
+from pathlib import PurePath
 
 from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.duplicates import _check_snapshot
@@ -29,6 +35,9 @@ _MAX_DEPTH = 64
 _MAX_DWORD = 0xffffffff
 _MAX_SIZE = (1 << 63) - 1
 _FIELD_LIMIT = 4096
+MEASURE_LIMIT = 2_000_000  # entries read below one installation folder before its total is called partial
+_REPARSE_POINT = 0x400
+_SHALLOW_PARTS = 3  # C:\ + Program Files: a folder this high holds other programs too
 _STEAM = re.compile(r"appmanifest_([0-9]+)\.acf\Z", re.IGNORECASE)
 _KV_TOKEN = re.compile(r'\s+|//[^\n]*(?:\n|$)|"(?:[^"\\]|\\.)*"|[{}]')
 
@@ -54,6 +63,65 @@ class Programs:
     rows: list[Program]
     count: int
     issues: int
+
+
+@dataclass(frozen=True, slots=True)
+class FolderMeasure:
+    """Logical bytes and files below one folder; ``complete`` is False when something could not be read."""
+
+    size: int
+    files: int
+    complete: bool
+
+
+def measurable(location: str) -> bool:
+    """Whether ``location`` is specific enough to measure: never a drive root or a folder right below it."""
+    return bool(location) and os.path.isabs(location) and len(PurePath(location).parts) >= _SHALLOW_PARTS
+
+
+def measure_folder(path: str, *, cancel: threading.Event | None = None,
+                   limit: int = MEASURE_LIMIT) -> FolderMeasure | None:
+    """Add up the files below ``path`` without following links or leaving its volume; None when cancelled.
+
+    Links, junctions and mount points count as nothing. An unreadable entry, a missing folder or more than
+    ``limit`` entries make the total partial instead of failing.
+    """
+    try:
+        top = os.lstat(path)
+    except OSError:
+        return FolderMeasure(0, 0, False)
+    if not stat.S_ISDIR(top.st_mode) or getattr(top, "st_file_attributes", 0) & _REPARSE_POINT:
+        return FolderMeasure(0, 0, False)
+    size = files = seen = 0
+    complete = True
+    stack = [path]
+    while stack:
+        if _stopped(cancel):
+            return None
+        give_way()
+        folder = stack.pop()
+        try:
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    seen += 1
+                    if seen > limit:
+                        return FolderMeasure(size, files, False)
+                    try:
+                        info = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        complete = False
+                        continue
+                    if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & _REPARSE_POINT:
+                        continue
+                    if stat.S_ISDIR(info.st_mode):
+                        if sys.platform == "win32" or info.st_dev == top.st_dev:
+                            stack.append(entry.path)
+                    else:
+                        size += info.st_size
+                        files += 1
+        except OSError:
+            complete = False
+    return FolderMeasure(size, files, complete)
 
 
 def _stopped(cancel: threading.Event | None) -> bool:

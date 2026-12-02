@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261203-03 | 2026-12-03 | 「應用程式」分頁顯示已安裝的應用程式與大小 | #feature #gui #windows | [2026-12](2026-12.md) |
 | U-20261203-02 | 2026-12-03 | 擴大清理建議到程式可重新產生的資料 | #feature #cleanup | [2026-12](2026-12.md) |
 | U-20261203-01 | 2026-12-03 | 刪除與移至資源回收筒時顯示進度列與停止按鈕 | #feature #gui #performance | [2026-12](2026-12.md) |
 | U-20261126-30 | 2026-11-26 | 命令列只讀取一般的 .json 清理規則檔 | #done #fix #security | [2026-11-b](2026-11-b.md) |

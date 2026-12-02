@@ -670,25 +670,23 @@ ZH_TW: dict[str, str] = {
         "仍可能影響日期。"
     ),
     "file_times_policy_platform": "檔案系統／提供者設定可能延遲或停用存取時間更新，請將日期視為已記錄的中繼資料。",
-    "action_programs": "已安裝程式…",
-    "action_programs_tip": "核對安裝程式／遊戲中繼資料與此掃描中的安裝資料夾",
+    "action_programs": "已安裝的應用程式",
+    "action_programs_tip": "開啟「應用程式」分頁：已安裝的應用程式與遊戲及其大小",
     "program_name": "程式／遊戲",
     "program_source": "中繼資料來源",
     "program_version": "版本／組建",
     "program_publisher": "發行者",
     "program_reported": "回報的估計大小",
-    "program_scanned": "掃描的邏輯大小",
-    "program_allocated": "掃描依名稱計算的配置量",
-    "program_coverage": "記錄的資料夾涵蓋範圍",
     "program_location": "安裝資料夾",
     "program_registry": "Windows 登錄資料庫",
     "program_steam": "Steam 清單",
     "program_epic": "Epic 清單",
-    "program_outside": "沒有完全相符的掃描資料夾",
-    "program_hint": "Windows 解除安裝登錄項目與辨識到的 Steam／Epic 清單，僅核對此掃描中完全相符的資料夾，"
-                    "也會讀取 Epic 在 ProgramData 的固定清單目錄。回報大小是估計，缺少資料保持未知。共用或巢狀"
-                    "資料夾可能重疊，請勿加總列或視為可回收空間。可攜式／封裝應用程式可能未列出。按兩下選取"
-                    "記錄的資料夾，Ctrl+C 複製列。請透過 Windows 或遊戲啟動器解除安裝。",
+    "program_hint": (
+        "來自 Windows 解除安裝清單的應用程式，以及 Steam 與 Epic 遊戲。此次掃描包含安裝資料夾時，大小取"
+        "自掃描；否則 FileTree 會自行量測該資料夾（不跟隨連結），或顯示安裝程式的估計值。資料夾可能共用"
+        "或巢狀，請勿把各列相加。Microsoft Store 的應用程式與免安裝程式可能不在清單中。按兩下已掃描的應"
+        "用程式可顯示其資料夾；Ctrl+C 可複製各列。請透過 Windows 或遊戲啟動器解除安裝。"
+    ),
     "program_reading": "正在讀取安裝中繼資料…",
     "program_summary": "顯示 {shown}／{count} 個安裝項目；{issues} 個無法讀取、格式錯誤或略過的中繼資料項目",
     "program_failed": "無法讀取安裝項目：{reason}",
@@ -1919,4 +1917,18 @@ ZH_TW: dict[str, str] = {
     "cleanup_rebuild_dev_caches": (
         "先關閉整合開發環境或建置工具；下次啟動時會重新索引或建置，需要一些時間。專案與設定不列入。"
     ),
+    "tab_programs": "應用程式",
+    "program_size": "大小",
+    "program_basis": "大小來源",
+    "program_basis_scanned": "此次掃描",
+    "program_basis_scanned_partial": "此次掃描（不完整）",
+    "program_basis_measured": "量測資料夾",
+    "program_basis_measured_partial": "量測資料夾（不完整）",
+    "program_basis_measuring": "量測中…",
+    "program_basis_reported": "安裝程式的估計",
+    "program_basis_unknown": "未知",
+    "program_filter": "依名稱篩選",
+    "program_unread": "顯示此分頁時會讀取已安裝的應用程式。",
+    "program_measuring": "正在量測此次掃描未包含的安裝資料夾：{done} / {total}",
+    "program_refresh": "重新讀取",
 }

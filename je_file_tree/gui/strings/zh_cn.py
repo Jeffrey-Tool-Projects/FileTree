@@ -671,25 +671,23 @@ ZH_CN: dict[str, str] = {
         "可能影响日期。"
     ),
     "file_times_policy_platform": "文件系统／提供者设置可能延迟或停用访问时间更新，请将日期视为已记录的元数据。",
-    "action_programs": "已安装程序…",
-    "action_programs_tip": "核对安装程序／游戏元数据与此扫描中的安装文件夹",
+    "action_programs": "已安装的应用程序",
+    "action_programs_tip": "打开“应用程序”标签页：已安装的应用程序和游戏及其大小",
     "program_name": "程序／游戏",
     "program_source": "元数据来源",
     "program_version": "版本／构建",
     "program_publisher": "发布者",
     "program_reported": "报告的估计大小",
-    "program_scanned": "扫描的逻辑大小",
-    "program_allocated": "扫描按名称计算的分配量",
-    "program_coverage": "记录的文件夹覆盖范围",
     "program_location": "安装文件夹",
     "program_registry": "Windows 注册表",
     "program_steam": "Steam 清单",
     "program_epic": "Epic 清单",
-    "program_outside": "没有完全匹配的扫描文件夹",
-    "program_hint": "Windows 卸载注册项与识别到的 Steam／Epic 清单，仅核对此扫描中完全匹配的文件夹，"
-                    "也会读取 Epic 在 ProgramData 的固定清单目录。报告大小是估计，缺少数据保持未知。共享或嵌套"
-                    "文件夹可能重叠，请勿合计行或视为可回收空间。便携式／打包应用可能未列出。双击选中"
-                    "记录的文件夹，Ctrl+C 复制行。请通过 Windows 或游戏启动器卸载。",
+    "program_hint": (
+        "来自 Windows 卸载列表的应用程序，以及 Steam 和 Epic 游戏。本次扫描包含安装文件夹时，大小取自扫"
+        "描；否则 FileTree 会自行测量该文件夹（不跟随链接），或显示安装程序的估计值。文件夹可能共用或嵌"
+        "套，请勿把各行相加。Microsoft Store 的应用程序和绿色软件可能不在列表中。双击已扫描的应用程序可"
+        "显示其文件夹；Ctrl+C 可复制各行。请通过 Windows 或游戏启动器卸载。"
+    ),
     "program_reading": "正在读取安装元数据…",
     "program_summary": "显示 {shown}／{count} 个安装条目；{issues} 个无法读取、格式错误或跳过的元数据条目",
     "program_failed": "无法读取安装条目：{reason}",
@@ -1920,4 +1918,18 @@ ZH_CN: dict[str, str] = {
     "cleanup_rebuild_dev_caches": (
         "先关闭集成开发环境或构建工具；下次启动时会重新索引或构建，需要一些时间。项目和设置不列入。"
     ),
+    "tab_programs": "应用程序",
+    "program_size": "大小",
+    "program_basis": "大小来源",
+    "program_basis_scanned": "本次扫描",
+    "program_basis_scanned_partial": "本次扫描（不完整）",
+    "program_basis_measured": "测量文件夹",
+    "program_basis_measured_partial": "测量文件夹（不完整）",
+    "program_basis_measuring": "测量中…",
+    "program_basis_reported": "安装程序的估计",
+    "program_basis_unknown": "未知",
+    "program_filter": "按名称筛选",
+    "program_unread": "显示此标签页时会读取已安装的应用程序。",
+    "program_measuring": "正在测量本次扫描未包含的安装文件夹：{done} / {total}",
+    "program_refresh": "重新读取",
 }

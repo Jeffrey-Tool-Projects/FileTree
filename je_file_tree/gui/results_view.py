@@ -120,6 +120,7 @@ from je_file_tree.gui.treemap_widget import BY_AGE, BY_CHANGE, BY_FOLDER, COLOUR
 from je_file_tree.gui.tree_diagram import ORIENTATIONS
 from je_file_tree.gui.tree_columns import TreeColumns
 from je_file_tree.gui.type_locations import TypeLocationsModel, TypeLocationsWorker
+from je_file_tree.gui.programs import ProgramsPanel
 from je_file_tree.gui.users_panel import UsersPanel
 
 _LARGEST_SIZE_COLUMN = 1
@@ -134,8 +135,8 @@ _TYPES_SHARE_COLUMN = 3
 _AGE_SHARE_COLUMN = 2
 _COMPACT_NAVIGATION_WIDTH = 1000
 CHART_TAB, LARGEST_TAB, SEARCH_TAB, CLEANUP_TAB, TYPES_TAB, AGE_TAB, CHANGES_TAB, PROBLEMS_TAB = range(8)
-USERS_TAB = 8
-_TAB_ICONS = ("chart", "largest", "search", "cleanup", "types", "age", "changes", "problems", "users")
+USERS_TAB, PROGRAMS_TAB = 8, 9
+_TAB_ICONS = ("chart", "largest", "search", "cleanup", "types", "age", "changes", "problems", "users", "programs")
 SUGGESTIONS_PAGE, DUPLICATES_PAGE = range(2)  # the pages of the Clean up tab
 
 
@@ -259,6 +260,7 @@ class ResultsView(QWidget):
         self.duplicates.set_root(None)
         self.cleanup.set_root(None)
         self.users.set_root(None)
+        self.programs.set_root(None)
         self.changes.set_root(None)
         self.charts.set_changes(())
         self._live_ticks = 0
@@ -337,6 +339,7 @@ class ResultsView(QWidget):
         self.duplicates.set_root(root)
         self.cleanup.set_root(root, partial=outcome.partial)
         self.users.set_root(root, partial=outcome.partial)
+        self.programs.set_root(root, partial=outcome.partial)
         self.changes.set_root(root)
         self._update_texts()
         self.selection_changed.emit(self.selected_node())  # its size is final now
@@ -366,6 +369,7 @@ class ResultsView(QWidget):
         self.duplicates.prune()
         self.cleanup.refresh()
         self.users.refresh()
+        self.programs.refresh()
         self.changes.refresh()
         self._update_texts()
         self.selection_changed.emit(self.selected_node())
@@ -399,6 +403,7 @@ class ResultsView(QWidget):
         self.duplicates.prune()
         self.cleanup.refresh()
         self.users.refresh()
+        self.programs.refresh()
         self.changes.refresh()
         self._update_texts()
         self.selection_changed.emit(self.selected_node())
@@ -471,6 +476,7 @@ class ResultsView(QWidget):
         self.duplicates.set_unit(unit)
         self.cleanup.set_unit(unit)
         self.users.set_unit(unit)
+        self.programs.set_unit(unit)
         self.charts.set_unit(unit)
         self.details.unit = unit
         self.details.retranslate()
@@ -544,7 +550,7 @@ class ResultsView(QWidget):
         lists = {LARGEST_TAB: self.type_locations_table if self.type_locations_table.hasFocus() else self.largest_table,
                  SEARCH_TAB: self.search_table, TYPES_TAB: self.types_table,
                  AGE_TAB: self.age_table, CHANGES_TAB: self.changes_table, PROBLEMS_TAB: self.problems_table,
-                 USERS_TAB: self.users.view,
+                 USERS_TAB: self.users.view, PROGRAMS_TAB: self.programs.view,
                  CLEANUP_TAB: self.cleanup.view if self.cleanup_pages.currentIndex() == SUGGESTIONS_PAGE
                  else self.duplicates.view}
         return lists.get(self.tabs.currentIndex())
@@ -611,6 +617,7 @@ class ResultsView(QWidget):
         self.duplicates.prune()
         self.cleanup.refresh()
         self.users.refresh()
+        self.programs.refresh()
         self.changes.refresh()
         if self._focus is not None:
             self._read_focused(self._focus)
@@ -659,6 +666,7 @@ class ResultsView(QWidget):
         self.duplicates.retranslate()
         self.cleanup.retranslate()
         self.users.retranslate()
+        self.programs.retranslate()
         self.changes.retranslate()
         self.breadcrumbs.retranslate()
         self._problems_hint.setText(tr("problems_hint"))
@@ -682,6 +690,8 @@ class ResultsView(QWidget):
         self.highlights.cleanup_requested.connect(self._show_cleanup_highlight)
         self.highlights.problems_requested.connect(lambda: self.tabs.setCurrentIndex(PROBLEMS_TAB))
         self.users = UsersPanel()
+        self.programs = ProgramsPanel()
+        self.programs.selected.connect(self.select_node)
         self.cleanup_pages = QTabWidget()
         self._advice_legend = ChartLegend()
         self._places = protected_places()
@@ -888,12 +898,11 @@ class ResultsView(QWidget):
         self.tabs.addTab(_column(self._problems_bar, self.problems_table), "")
         self._empty_hints = (EmptyHint(self.problems_table, self._problems_empty_text),
                              EmptyHint(self.largest_table, self._largest_empty_text))
-        self.tabs.addTab(self.users, "")
-        self.tabs.currentChanged.connect(lambda index: self.users.set_active(index == USERS_TAB))
+        self._assemble_lazy_tabs()
         for view in (self.tree, self.largest_table, self.search_table, self.types_table, self.age_table,
                      self.changes_table, self.problems_table, self.cleanup.view, self.duplicates.view,
                      self.type_locations_table):
-            install_copy(view)
+            install_copy(view)  # the Programs tab installs its own
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(self._tree_with_details())
@@ -917,6 +926,13 @@ class ResultsView(QWidget):
         captions.addWidget(self.capacity)
         layout.addLayout(captions)
         self._assemble_navigation(splitter, layout)
+
+    def _assemble_lazy_tabs(self) -> None:
+        """The tabs that read only while shown: Users and Programs."""
+        self.tabs.addTab(self.users, "")
+        self.tabs.currentChanged.connect(lambda index: self.users.set_active(index == USERS_TAB))
+        self.tabs.addTab(self.programs, "")
+        self.tabs.currentChanged.connect(lambda index: self.programs.set_active(index == PROGRAMS_TAB))
 
     def _assemble_navigation(self, splitter: QSplitter, layout: QVBoxLayout) -> None:
         self.tabs.tabBar().hide()
@@ -1215,6 +1231,10 @@ class ResultsView(QWidget):
         """List the largest files last changed within this age group on the Largest files tab."""
         self._show_focused(("age", age))
 
+    def show_programs(self) -> None:
+        """Bring the Programs tab forward; it reads the installations the first time it is shown."""
+        self.tabs.setCurrentIndex(PROGRAMS_TAB)
+
     def show_all_largest(self) -> None:
         """Go back to the largest files of all types and ages (in the scope the lists cover)."""
         self._stop_focused()
@@ -1314,6 +1334,7 @@ class ResultsView(QWidget):
         self.cleanup_pages.setTabText(DUPLICATES_PAGE, tr("tab_duplicates"))
         self.tabs.setTabText(PROBLEMS_TAB, tr("tab_problems_count", count=errors) if errors else tr("tab_problems"))
         self.tabs.setTabText(USERS_TAB, tr("tab_users"))
+        self.tabs.setTabText(PROGRAMS_TAB, tr("tab_programs"))
         self.navigation.refresh()
         self._focus_label.setText(tr("largest_focus", what=self._focus_text()) if self._focus else "")
         self._problems_bar.setVisible(bool(errors) and elevation.can_elevate())

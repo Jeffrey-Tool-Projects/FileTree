@@ -482,11 +482,15 @@ limits enumeration to 20,000 keys per view and reports inaccessible/omitted entr
 Steam appmanifest ACF uses a bounded iterative quoted-KeyValues reader; Epic item JSON comes from the
 scan and the fixed Windows ProgramData metadata folder. Manifest content reads are bounded to 1 MiB,
 guard scan/path/descriptor snapshots through duplicate hashing's metadata checks and refuse known
-cloud/link states. No installation folder is rescanned. Iterative recorded-folder matching plus coverage
-delivers up to 1,000 rows/full counts to gui.programs; reported, logical and named allocation stay
-separate and overlapping installations are never summed. The owned dialog worker supports Stop/close,
-Ctrl+C and exact recorded-node activation. Its only uninstall action opens a fixed ms-settings URI;
-the menu is visible on Windows with completed results. No uninstall subprocess or registry writes.
+cloud/link states. Iterative recorded-folder matching plus coverage delivers up to 1,000 rows/full
+counts to `gui.programs.ProgramsPanel`, the results' Programs tab (File → Installed programs selects it).
+Like Users it reads only when shown; a new outcome or mutation re-matches on the next showing. Rows whose
+folder the scan did not record are measured by `core.programs.measure_folder` on an owned `MeasureWorker`:
+iterative, read-only, no links/junctions/other volumes, never drive roots or their direct children,
+partial past 2,000,000 entries; measurements are cached per folder until **Read again**. The size column
+prefers scanned, then measured, then reported bytes, naming its source; overlapping installations are
+never summed. Stop/close join both workers. Its only uninstall action opens a fixed ms-settings URI; no
+uninstall subprocess or registry writes.
 
 `core.history.ScanHistory` writes stable completed full trees on the existing ScanWorker, before
 publishing its outcome. Compatible file-tree/1 JSON has a bounded first-line owned history header and

@@ -591,18 +591,7 @@ folder removal.
 
 ### Capacity details
 
-On Windows, **File → Installed programs…** lists up to 1,000 Windows uninstall registrations and
-recognized Steam/Epic game names, with complete discovered counts and visible metadata failures.
-HKLM/HKCU 32/64-bit views are read without modifying the registry. `EstimatedSize` is a reported KiB
-estimate; logical/allocated folder totals come only from exact nonlinked folders in the current scan.
-Missing locations and unreadable/omitted branches stay unknown or incomplete. Steam manifests are read
-from scanned `steamapps`; Epic's fixed `%PROGRAMDATA%/Epic/EpicGamesLauncher/Data/Manifests` location is
-also read, so names can match games scanned on another drive. Manifest reads are limited to 1 MiB,
-check recorded/open-file snapshots and skip known cloud/link states; malformed/changed records are
-reported. Shared/nested installation folders may overlap, so do not sum rows or infer uninstall savings.
-Some packaged/portable apps are absent. Double-click selects a matched tree folder; Ctrl+C copies rows.
-The button opens Windows' installed-app settings using a fixed URI; no registry uninstall command is
-executed. Stop/close joins the background worker and ignores canceled replies. This view is Windows-only.
+The **Programs** tab (also **File → Installed programs**) lists up to 1,000 installed programs and games with their size: the Windows uninstall registrations (HKLM/HKCU, 32- and 64-bit views, read without changing the registry) and recognized Steam/Epic games, with complete discovered counts and visible metadata failures. It reads only when the tab is first shown. **Size** comes from the best source available, named in **Size from**: the scanned total when this scan holds the exact installation folder; otherwise FileTree measures the installation folder itself on a background thread, largest reported program first, each folder once; otherwise the installer's `EstimatedSize`; otherwise unknown. Measuring only reads: it never follows a link or junction, never crosses into another volume, skips drive roots and folders right below them (`C:\Program Files`), and calls a total incomplete when an entry cannot be read or after 2,000,000 entries. On this computer (2026-12-03), 34 registrations listed 12 measurable folders holding 50,231 files (18.6 GiB), measured in 2.2 s. Steam manifests are read from scanned `steamapps`; Epic's fixed `%PROGRAMDATA%/Epic/EpicGamesLauncher/Data/Manifests` location is also read, so names can match games scanned on another drive. Manifest reads are limited to 1 MiB, check recorded/open-file snapshots and skip known cloud/link states; malformed/changed records are reported. Shared/nested installation folders may overlap, so do not sum rows or infer uninstall savings. Microsoft Store and portable programs may be absent. Type in the filter box to narrow the list by name; double-click selects a matched tree folder; Ctrl+C copies rows. **Read again** forgets earlier measurements. The button opens Windows' installed-app settings using a fixed URI; no registry uninstall command is executed. A new scan, a clean-up or a rescan matches the folders again the next time the tab is shown, keeping folders already measured; Stop and closing cancel and join the background workers.
 
 The line above the tree shows OS used/free space and an estimate of file allocation with hard links
 counted once. **Capacity details** distinguishes named allocation, hard-link overcount, Recycle Bin data

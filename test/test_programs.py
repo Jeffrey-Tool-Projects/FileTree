@@ -183,3 +183,43 @@ def test_bounded_rows_complete_count_and_cancel(tmp_path, monkeypatch):
     root = scan(tmp_path).root
     monkeypatch.setattr(programs, "give_way", cancel.set)
     assert installed_programs(root, cancel=cancel) is None
+
+
+# --- measuring an installation folder the scan did not record ----------------------------------
+
+
+def test_measure_folder_adds_up_files_and_says_when_it_is_partial(tmp_path):
+    from conftest import make_tree
+    make_tree(tmp_path, {"App": {"app.exe": b"a" * 100, "data": {"one.pak": b"d" * 50, "two": {"x": b"x" * 7}},
+                                 "empty": {}}})
+    assert programs.measure_folder(str(tmp_path / "App")) == programs.FolderMeasure(157, 3, True)
+    assert programs.measure_folder(str(tmp_path / "App"), limit=2) == programs.FolderMeasure(100, 1, False)
+    assert programs.measure_folder(str(tmp_path / "missing")) == programs.FolderMeasure(0, 0, False)
+    assert programs.measure_folder(str(tmp_path / "App" / "app.exe")) == programs.FolderMeasure(0, 0, False)
+    cancel = threading.Event()
+    cancel.set()
+    assert programs.measure_folder(str(tmp_path / "App"), cancel=cancel) is None
+
+
+def test_measure_folder_never_follows_a_link(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "big.bin").write_bytes(b"b" * 1000)
+    app = tmp_path / "App"
+    app.mkdir()
+    (app / "own.bin").write_bytes(b"o" * 10)
+    try:
+        os.symlink(outside, app / "linked", target_is_directory=True)
+        os.symlink(outside / "big.bin", app / "linked.bin")
+    except OSError:
+        pytest.skip("creating symlinks needs developer mode or admin rights here")
+    assert programs.measure_folder(str(app)) == programs.FolderMeasure(10, 1, True)
+
+
+@pytest.mark.parametrize(("location", "wanted"), [
+    ("", False), ("relative/App", False),
+    ("C:\\" if os.name == "nt" else "/", False),
+    (r"C:\Program Files" if os.name == "nt" else "/opt", False),
+    (r"C:\Program Files\App" if os.name == "nt" else "/opt/app", True)])
+def test_only_a_specific_installation_folder_is_measured(location, wanted):
+    assert programs.measurable(location) is wanted
