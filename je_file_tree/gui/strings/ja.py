@@ -2384,4 +2384,9 @@ JA: dict[str, str] = {
         "ます"
     ),
     "duplicates_failed": "検索を完了できませんでした: {reason}",
+    "operation_trash_progress": "ごみ箱に移動中: {done} / {total}",
+    "operation_delete_progress": "完全に削除中: {done} / {total} 個の項目",
+    "operation_progress": "実行中の操作の進行状況",
+    "operation_stop": "現在の項目の処理後に実行中の操作を停止",
+    "operation_stopping": "現在の項目の処理後に停止します…",
 }

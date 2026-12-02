@@ -2127,4 +2127,9 @@ EN: dict[str, str] = {
     "namespace_reason_copy_unsupported": "Holds a link, an online-only or a special file, or is a mount point",
     "namespace_reason_directory_streams": "A folder has extra data streams, which the copy would lose",
     "duplicates_failed": "The search could not be finished: {reason}",
+    "operation_trash_progress": "Moving to the Recycle Bin: {done} of {total}",
+    "operation_delete_progress": "Deleting permanently: {done} of {total} entries",
+    "operation_progress": "Progress of the running operation",
+    "operation_stop": "Stop the running operation after the current entry",
+    "operation_stopping": "Stopping after the current entry…",
 }

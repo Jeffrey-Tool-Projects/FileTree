@@ -33,6 +33,7 @@ class TrashWorker(QThread):
     """Emit one MoveResult after a confirmed batch; cancellation is checked between entries."""
 
     done = Signal(object)
+    progressed = Signal(int)  # entries handed to the system so far, moved or not
 
     def __init__(self, root: Node, nodes: list[Node], places: list[Protection],
                  approvals: dict[Node, Protection | None], parent: QObject | None = None, *,
@@ -56,6 +57,7 @@ class TrashWorker(QThread):
         self.result: MoveResult | None = None
         self.allow_undo = False
         self.undo_entries: list[UndoEntry] = []
+        self._handled = 0
         self.undo_errors: list[tuple[str, str]] = []
         self._origins: dict[str, TrashOrigin] = {}
         self._origin_errors: dict[str, str] = {}
@@ -171,7 +173,11 @@ class TrashWorker(QThread):
                 self._origins[path] = capture_origin(path, snapshot)
             except (OSError, ValueError) as exc:
                 self._origin_errors[path] = str(exc)
-        return self._audit.move(path)
+        try:
+            return self._audit.move(path)
+        finally:
+            self._handled += 1
+            self.progressed.emit(self._handled)
 
     def _prepare_undo(self, result: MoveResult) -> None:
         if not self.allow_undo or self._audit.approval is None:

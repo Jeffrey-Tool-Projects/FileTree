@@ -1903,4 +1903,9 @@ ZH_TW: dict[str, str] = {
     "namespace_reason_copy_unsupported": "含有連結、只存在雲端的檔案或特殊檔案，或是掛載點",
     "namespace_reason_directory_streams": "有資料夾帶有其他資料串流，複製會遺失",
     "duplicates_failed": "無法完成搜尋：{reason}",
+    "operation_trash_progress": "正在移至資源回收筒：{done} / {total}",
+    "operation_delete_progress": "正在永久刪除：{done} / {total} 個項目",
+    "operation_progress": "執行中作業的進度",
+    "operation_stop": "處理完目前項目後停止執行中的作業",
+    "operation_stopping": "處理完目前項目後停止…",
 }

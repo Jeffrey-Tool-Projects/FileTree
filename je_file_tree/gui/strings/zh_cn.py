@@ -1904,4 +1904,9 @@ ZH_CN: dict[str, str] = {
     "namespace_reason_copy_unsupported": "含有链接、仅存在云端的文件或特殊文件，或是挂载点",
     "namespace_reason_directory_streams": "有文件夹带有其他数据流，复制会丢失",
     "duplicates_failed": "无法完成搜索：{reason}",
+    "operation_trash_progress": "正在移到回收站：{done} / {total}",
+    "operation_delete_progress": "正在永久删除：{done} / {total} 个项目",
+    "operation_progress": "正在运行的操作的进度",
+    "operation_stop": "处理完当前项目后停止正在运行的操作",
+    "operation_stopping": "处理完当前项目后停止…",
 }
