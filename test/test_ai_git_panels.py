@@ -51,28 +51,40 @@ def test_ai_and_git_core_surveys_read_recorded_nodes_with_zero_disk_io(ai_and_gi
     ai = ai_usage(scanned)
     assert ai is not None
     by_name = {entry.node.name: entry for entry in ai.rows}
-    assert by_name["models"].kind == MODEL_KIND and not by_name["models"].reviewable
-    assert by_name["debug"].kind == TEMP_KIND and by_name["debug"].reviewable
-    assert by_name["shell-snapshots"].kind == TEMP_KIND and not by_name["shell-snapshots"].reviewable
-    assert by_name["old-wt"].kind == WORKTREE_KIND and by_name["old-wt"].reviewable
+    assert by_name["models"].kind == MODEL_KIND
+    assert not by_name["models"].reviewable
+    assert by_name["debug"].kind == TEMP_KIND
+    assert by_name["debug"].reviewable
+    assert by_name["shell-snapshots"].kind == TEMP_KIND
+    assert not by_name["shell-snapshots"].reviewable
+    assert by_name["old-wt"].kind == WORKTREE_KIND
+    assert by_name["old-wt"].reviewable
     git = git_usage(scanned)
     assert git is not None
     git_by_name = {entry.node.name: entry for entry in git.rows}
-    assert git_by_name["repo"].kind == REPOSITORY and git_by_name["repo"].git_size >= 400
-    assert git_by_name["vendor"].kind == SUBMODULE and not git_by_name["vendor"].reviewable
-    assert git_by_name["sibling-wt"].kind == STALE_WORKTREE and git_by_name["sibling-wt"].reviewable
-    assert git_by_name["old-wt"].kind == STALE_WORKTREE and git_by_name["old-wt"].reviewable
-    assert git_by_name["active-wt"].kind == ACTIVE_WORKTREE and not git_by_name["active-wt"].reviewable
+    assert git_by_name["repo"].kind == REPOSITORY
+    assert git_by_name["repo"].git_size >= 400
+    assert git_by_name["vendor"].kind == SUBMODULE
+    assert not git_by_name["vendor"].reviewable
+    assert git_by_name["sibling-wt"].kind == STALE_WORKTREE
+    assert git_by_name["sibling-wt"].reviewable
+    assert git_by_name["old-wt"].kind == STALE_WORKTREE
+    assert git_by_name["old-wt"].reviewable
+    assert git_by_name["active-wt"].kind == ACTIVE_WORKTREE
+    assert not git_by_name["active-wt"].reviewable
     disabled = CleanupPolicy((RuleSetting(STALE_WORKTREES, False, 3),))
     git_disabled = git_usage(scanned, policy=disabled)
-    assert git_disabled is not None and not any(entry.reviewable for entry in git_disabled.rows)
+    assert git_disabled is not None
+    assert not any(entry.reviewable for entry in git_disabled.rows)
 
 
 def test_sidebar_ai_and_git_tabs_load_lazily_filter_and_navigate(window, qapp, ai_and_git_tree: Path) -> None:
     results = window.results
     results.show_outcome(analyse(scan(ai_and_git_tree)))
-    assert not results.ai.busy and results.ai.model.rowCount() == 0, "AI tab stays idle until shown"
-    assert not results.git.busy and results.git.model.rowCount() == 0, "Git tab stays idle until shown"
+    assert not results.ai.busy, "AI tab stays idle until shown"
+    assert results.ai.model.rowCount() == 0
+    assert not results.git.busy, "Git tab stays idle until shown"
+    assert results.git.model.rowCount() == 0
     results.tabs.setCurrentIndex(AI_TAB)
     _wait(qapp, lambda: not results.ai.busy and results.ai.model.rowCount() > 0)
     assert results.ai.review_button.isEnabled()
@@ -86,4 +98,6 @@ def test_sidebar_ai_and_git_tabs_load_lazily_filter_and_navigate(window, qapp, a
     stale_names = {results.git.proxy.index(row, 0).data() for row in range(results.git.proxy.rowCount())}
     assert stale_names == {"old-wt", "sibling-wt"}
     results.git._activate(results.git.proxy.index(0, 0))
-    assert results.selected_node() is not None and results.selected_node().name in stale_names
+    selected = results.selected_node()
+    assert selected is not None
+    assert selected.name in stale_names

@@ -174,5 +174,5 @@ def test_folder_tree_marks_flagged_worktrees_ai_temp_and_ancestors(qapp) -> None
     model.sort(ADVICE, Qt.SortOrder.AscendingOrder)
     root_idx = model.index_for(root)
     ordered = [model.index(row, NAME, root_idx).data() for row in range(3)]
-    assert ordered[0] == "old-wt" and ordered[1] == ".claude" and ordered[2] == "notes"
+    assert ordered == ["old-wt", ".claude", "notes"]
     model.deleteLater()

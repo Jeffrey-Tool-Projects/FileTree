@@ -38,10 +38,14 @@ def test_sizes_come_from_the_scan_a_measured_folder_or_the_installer(qapp, tmp_p
     _shown(panel, root, qapp)
     model = panel.model
     by_name = {row.name: row for row in model.rows()}
-    assert model.size_of(by_name["中文 Game"]) == 300 and model.basis(by_name["中文 Game"]) == "scanned"
-    assert model.size_of(by_name["Editor"]) == 125 and model.basis(by_name["Editor"]) == "measured"
-    assert model.size_of(by_name["Estimated"]) == 4096 and model.basis(by_name["Estimated"]) == "reported"
-    assert model.size_of(by_name["Nothing known"]) is None and model.basis(by_name["Nothing known"]) == "unknown"
+    assert model.size_of(by_name["中文 Game"]) == 300
+    assert model.basis(by_name["中文 Game"]) == "scanned"
+    assert model.size_of(by_name["Editor"]) == 125
+    assert model.basis(by_name["Editor"]) == "measured"
+    assert model.size_of(by_name["Estimated"]) == 4096
+    assert model.basis(by_name["Estimated"]) == "reported"
+    assert model.size_of(by_name["Nothing known"]) is None
+    assert model.basis(by_name["Nothing known"]) == "unknown"
     names = [panel.proxy.index(row, 0).data() for row in range(panel.proxy.rowCount())]
     assert names == ["Estimated", "中文 Game", "Editor", "Nothing known"], "largest first, unknown last"
     top = panel.proxy.index(1, 0)
@@ -60,7 +64,8 @@ def test_nothing_is_read_until_the_tab_is_shown_and_the_os_page_is_fixed(qapp, s
                         lambda *_args, **_kwargs: calls.append(1) or Programs([], 0, 0))
     panel = ProgramsPanel()
     panel.set_root(scan(sample_tree).root)
-    assert calls == [] and not panel.busy
+    assert calls == []
+    assert not panel.busy
     panel.set_active(True)
     _wait(qapp, lambda: not panel.busy)
     assert calls == [1]
@@ -105,9 +110,11 @@ def test_stop_cancels_a_measurement_and_late_results_are_ignored(qapp, sample_tr
     panel.set_root(scan(sample_tree / "code").root)
     panel.set_active(True)
     _wait(qapp, entered.is_set)
-    assert panel.model.basis(rows[0]) == "measuring" and panel.stop_button.isEnabled()
+    assert panel.model.basis(rows[0]) == "measuring"
+    assert panel.stop_button.isEnabled()
     panel.stop(wait=True)
-    assert not panel.busy and panel.model.basis(rows[0]) == "unknown"
+    assert not panel.busy
+    assert panel.model.basis(rows[0]) == "unknown"
     panel.deleteLater()
 
 
@@ -140,7 +147,9 @@ def test_programs_tab_shows_drive_column_and_filters_by_drive(qapp, sample_tree,
     _shown(panel, scan(sample_tree).root, qapp)
     by_name = {panel.proxy.index(row, 0).data(): panel.proxy.index(row, programs.DRIVE_COLUMN).data()
                for row in range(panel.proxy.rowCount())}
-    assert by_name["Alpha"] == "C:" and by_name["Beta"] == "D:" and by_name["Gamma"] == "D:"
+    assert by_name["Alpha"] == "C:"
+    assert by_name["Beta"] == "D:"
+    assert by_name["Gamma"] == "D:"
     drives = [panel.drive_filter.itemData(i) for i in range(panel.drive_filter.count())]
     assert drives == ["", "C:", "D:", programs._UNKNOWN_DRIVE]
     panel.drive_filter.setCurrentIndex(drives.index("D:"))

@@ -194,7 +194,9 @@ def test_measure_folder_adds_up_files_and_says_when_it_is_partial(tmp_path):
                                  "empty": {}}})
     assert programs.measure_folder(str(tmp_path / "App")) == programs.FolderMeasure(157, 3, True)
     cut = programs.measure_folder(str(tmp_path / "App"), limit=2)  # listing order differs between systems
-    assert not cut.complete and cut.files <= 2 and cut.size < 157
+    assert not cut.complete
+    assert cut.files <= 2
+    assert cut.size < 157
     assert programs.measure_folder(str(tmp_path / "missing")) == programs.FolderMeasure(0, 0, False)
     assert programs.measure_folder(str(tmp_path / "App" / "app.exe")) == programs.FolderMeasure(0, 0, False)
     cancel = threading.Event()

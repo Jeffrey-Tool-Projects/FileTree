@@ -99,31 +99,49 @@ class Adviser:
 
 def _contained_by_ancestor(groups: Sequence[CleanupGroup]) -> dict[Node, tuple[int, int, tuple[str, ...]]]:
     """Roll suggested entries up through parent pointers once (never reads children or storage)."""
+    direct = _direct_contained(groups)
+    totals = _rollup_contained(direct)
+    return {node: (count, size, _sorted_group_keys(keys)) for node, (count, size, keys) in totals.items()}
+
+
+def _direct_contained(groups: Sequence[CleanupGroup]) -> dict[Node, list]:
     direct: dict[Node, list] = {}
     for group in groups:
         for node in group.nodes:
             parent = node.parent
             if parent is None:
                 continue
-            bucket = direct.get(parent)
-            if bucket is None:
-                bucket = direct[parent] = [0, 0, {}]
+            bucket = _bucket(direct, parent)
             bucket[0] += 1
             bucket[1] += node.size
             bucket[2][group.key] = bucket[2].get(group.key, 0) + node.size
+    return direct
+
+
+def _rollup_contained(direct: dict[Node, list]) -> dict[Node, list]:
     totals: dict[Node, list] = {}
     for parent, (count, size, keys) in direct.items():
         current: Node | None = parent
         while current is not None:
-            bucket = totals.get(current)
-            if bucket is None:
-                bucket = totals[current] = [0, 0, {}]
+            bucket = _bucket(totals, current)
             bucket[0] += count
             bucket[1] += size
-            for key, amount in keys.items():
-                bucket[2][key] = bucket[2].get(key, 0) + amount
+            _merge_key_sizes(bucket[2], keys)
             current = current.parent
-    return {
-        node: (count, size, tuple(sorted(keys, key=lambda key: (-keys[key], key))))
-        for node, (count, size, keys) in totals.items()
-    }
+    return totals
+
+
+def _bucket(table: dict[Node, list], node: Node) -> list:
+    bucket = table.get(node)
+    if bucket is None:
+        bucket = table[node] = [0, 0, {}]
+    return bucket
+
+
+def _merge_key_sizes(target: dict[str, int], source: dict[str, int]) -> None:
+    for key, amount in source.items():
+        target[key] = target.get(key, 0) + amount
+
+
+def _sorted_group_keys(keys: dict[str, int]) -> tuple[str, ...]:
+    return tuple(sorted(keys, key=lambda key: (-keys[key], key)))

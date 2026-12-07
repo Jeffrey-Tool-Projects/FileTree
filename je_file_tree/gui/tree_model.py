@@ -188,7 +188,12 @@ class FolderTreeModel(QAbstractItemModel):
                 return (99, 2, -node.size)
             advice = adviser.advice(node)
             contained = adviser.contained(node)
-            tier = 0 if advice.group is not None else (1 if advice.kind == PERSONAL and contained is not None else 2)
+            if advice.group is not None:
+                tier = 0
+            elif advice.kind == PERSONAL and contained is not None:
+                tier = 1
+            else:
+                tier = 2
             return (advice.rank, tier, -node.size)
 
         return by_advice
@@ -824,7 +829,7 @@ class FolderTreeModel(QAbstractItemModel):
                 self._orders[id(folder)] = children  # the unsorted order too; every relayout clears it
             return children
         descending = self._sort_order == Qt.SortOrder.DescendingOrder
-        cached = sorted(list(children), key=self._sort_key(self._sort_column), reverse=descending)
+        cached = sorted(children, key=self._sort_key(self._sort_column), reverse=descending)
         self._orders[id(folder)] = cached
         return cached
 

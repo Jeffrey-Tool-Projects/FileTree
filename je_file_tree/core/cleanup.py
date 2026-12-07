@@ -42,6 +42,9 @@ _AI_DESKTOP_APPS = ("Claude", "Cursor", "Windsurf", "Antigravity", "LM Studio", 
 _AI_ELECTRON_CACHES = ("Cache/Cache_Data", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache",
                        "DawnWebGPUCache", "Service Worker/CacheStorage", "CachedData", "CachedExtensionVSIXs", "logs")
 _AI_TEMP_PREFIXES = ("claude*", "codex*", "cursor*", "gemini*", "antigravity*", "windsurf*", "aider*", "lmstudio*")
+_PACKAGE_JSON = "package.json"
+_PYPROJECT_TOML = "pyproject.toml"
+_SETUP_PY = "setup.py"
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,7 +129,8 @@ RULES: tuple[Rule, ...] = (
         ".cache/torch", ".cache/triton", ".triton/cache", ".cache/vllm", ".cache/whisper",
         ".cache/tiktoken", ".cache/openai", ".cache/anthropic",
         ".cache/ms-playwright", "AppData/Local/ms-playwright", "Library/Caches/ms-playwright",
-        *(f"{base}/{name}" for base in ("AppData/Local/Temp", "/tmp") for name in _AI_TEMP_PREFIXES),  # noqa: S108
+        # Read-only path patterns matched against scanned paths; nothing is created or written here.
+        *(f"{base}/{name}" for base in ("AppData/Local/Temp", "/tmp") for name in _AI_TEMP_PREFIXES),  # noqa: S108  # NOSONAR
     )),
     # Linked Git worktree checkouts untouched for days (recognised by their .git pointer file).
     Rule(STALE_WORKTREES, details=DETAILS[STALE_WORKTREES]),
@@ -217,18 +221,18 @@ RULES: tuple[Rule, ...] = (
         "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache")),
     Rule("build_output", details=DETAILS["build_output"],
          folders=("node_modules", ".next", ".nuxt", ".turbo", ".parcel-cache", ".svelte-kit", ".nyc_output"),
-         beside=("package.json",)),
+         beside=(_PACKAGE_JSON,)),
     Rule("build_output", details=DETAILS["build_output"], folders=(".angular/cache",),
-         beside=("angular.json", "package.json")),
+         beside=("angular.json", _PACKAGE_JSON)),
     Rule("build_output", details=DETAILS["build_output"], folders=(".tox", ".nox"),
-         beside=("tox.ini", "noxfile.py", "pyproject.toml")),
+         beside=("tox.ini", "noxfile.py", _PYPROJECT_TOML)),
     Rule("build_output", details=DETAILS["build_output"], folders=(".eggs", "*.egg-info"),
-         beside=("pyproject.toml", "setup.py", "setup.cfg")),
+         beside=(_PYPROJECT_TOML, _SETUP_PY, "setup.cfg")),
     Rule("build_output", details=DETAILS["build_output"], folders=("target",), beside=("Cargo.toml", "pom.xml")),
     Rule("build_output", details=DETAILS["build_output"], folders=("build", "dist"),
-         beside=("pyproject.toml", "setup.py", "package.json")),
+         beside=(_PYPROJECT_TOML, _SETUP_PY, _PACKAGE_JSON)),
     Rule("build_output", details=DETAILS["build_output"], folders=(".venv", "venv"),
-         beside=("pyproject.toml", "setup.py", "setup.cfg", "requirements.txt")),
+         beside=(_PYPROJECT_TOML, _SETUP_PY, "setup.cfg", "requirements.txt")),
     Rule("build_output", details=DETAILS["build_output"], folders=(".gradle",),
          beside=("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts")),
     Rule("build_output", details=DETAILS["build_output"], folders=(".conda", "conda-env"),
@@ -318,44 +322,63 @@ def _walk(root: Node, matcher: _Matcher, cancel: threading.Event | None,
 def _visit(folder: Node, parts: tuple[str, ...], context: _WalkContext,
            is_root: bool) -> list[tuple[Node, tuple[str, ...], bool]]:
     """Put ``folder``'s matching entries in ``context.found``; returns subfolders still to look into."""
-    matcher, coverage, blocked, omitted = context.matcher, context.coverage, context.blocked, context.omitted
-    check_wt = (not is_root and folder not in blocked and coverage.can_clean(folder)
-                and matcher.may_be_stale_worktree(folder))
-    in_temp = matcher.is_temp_container(parts)
-    folder_name = parts[-1] if parts else ""
-    siblings: set[str] | None = None
+    check_wt = _may_check_worktree(folder, context, is_root)
+    in_temp = context.matcher.is_temp_container(parts)
+    siblings_cache: list[set[str] | None] = [None]
     local_found: list[tuple[str, Node]] = []
     deeper: list[tuple[Node, tuple[str, ...], bool]] = []
-
-    def get_siblings() -> set[str]:
-        nonlocal siblings
-        if siblings is None:
-            siblings = _regular_names(folder)
-        return siblings
-
     for count, child in enumerate(folder.children):
         if count and count % PACE_EVERY == 0:
             give_way()  # one folder's 41,610 files took 100 ms to match (U-20261119-07)
-        if child.is_link or child.error is not None or child in omitted:
+        if _skip_child(child, context.omitted):
             continue
-        if not child.is_dir:
-            if check_wt and _matches_git_pointer(folder, parts, child):
-                context.found[STALE_WORKTREES].append(folder)
-                return []
-            key = _file_match(matcher, child, folder_name, in_temp)
-        else:
-            leaf = child.name.casefold()
-            key = _dir_match(matcher, parts, leaf, get_siblings, child,
-                             child not in blocked and coverage.can_clean(child), in_temp)
-            if key is None:
-                if child.children:
-                    deeper.append((child, (*parts, leaf), False))  # matching folder is suggested whole
-                continue
-        if key is not None:
-            (local_found.append((key, child)) if check_wt else context.found[key].append(child))
+        if check_wt and _matches_git_pointer(folder, parts, child):
+            context.found[STALE_WORKTREES].append(folder)
+            return []
+        key = _visit_child(folder, child, parts, context, siblings_cache, in_temp, deeper)
+        _record_match(key, child, check_wt, local_found, context.found)
     for key, entry in local_found:
         context.found[key].append(entry)
     return deeper
+
+
+def _may_check_worktree(folder: Node, context: _WalkContext, is_root: bool) -> bool:
+    return (not is_root and folder not in context.blocked and context.coverage.can_clean(folder)
+            and context.matcher.may_be_stale_worktree(folder))
+
+
+def _skip_child(child: Node, omitted: set[Node]) -> bool:
+    return child.is_link or child.error is not None or child in omitted
+
+
+def _cached_siblings(folder: Node, cache: list[set[str] | None]) -> set[str]:
+    if cache[0] is None:
+        cache[0] = _regular_names(folder)
+    return cache[0]
+
+
+def _visit_child(folder: Node, child: Node, parts: tuple[str, ...], context: _WalkContext,
+                 siblings_cache: list[set[str] | None], in_temp: bool,
+                 deeper: list[tuple[Node, tuple[str, ...], bool]]) -> str | None:
+    if not child.is_dir:
+        return _file_match(context.matcher, child, parts[-1] if parts else "", in_temp)
+    leaf = child.name.casefold()
+    can_clean = child not in context.blocked and context.coverage.can_clean(child)
+    key = _dir_match(context.matcher, parts, leaf, lambda: _cached_siblings(folder, siblings_cache),
+                     child, can_clean, in_temp)
+    if key is None and child.children:
+        deeper.append((child, (*parts, leaf), False))  # matching folder is suggested whole
+    return key
+
+
+def _record_match(key: str | None, child: Node, check_wt: bool,
+                  local_found: list[tuple[str, Node]], found: dict[str, list[Node]]) -> None:
+    if key is None:
+        return
+    if check_wt:
+        local_found.append((key, child))
+    else:
+        found[key].append(child)
 
 
 def _dir_match(matcher: _Matcher, parts: tuple[str, ...], leaf: str, get_siblings,
@@ -376,7 +399,7 @@ def _file_match(matcher: _Matcher, child: Node, folder_name: str, in_temp: bool)
 
 
 def _matches_git_pointer(folder: Node, parts: tuple[str, ...], child: Node) -> bool:
-    return (child.name.startswith(".") and len(child.name) == _GIT_NAME_LENGTH
+    return (not child.is_dir and child.name.startswith(".") and len(child.name) == _GIT_NAME_LENGTH
             and child.name.casefold() == ".git" and _is_git_worktree(folder, parts, child))
 
 
@@ -455,28 +478,42 @@ class _Matcher:
         wild_leaves: dict[str, _TrieNode] = {}
         global_file_names: list[str] = []
         for priority, rule in enumerate(rules):
-            if rule.key == STALE_WORKTREES:
-                self._worktree_rule = rule
-                self._worktree_cutoff = now - rule.details.minimum_age * _DAY
-            if rule.key == "temp":
-                self._temp_rule = rule
-                self._temp_cutoff = now - rule.details.minimum_age * _DAY
-            for pattern in rule.folders:
-                anchored = pattern.startswith("/")
-                parts = tuple(part.casefold() for part in pattern.strip("/").split("/"))
-                if rule.key == "temp":
-                    (self._temp_wild if any(c in segment for segment in parts for c in "*?[")
-                     else self._temp_literal).append((parts, anchored))
-                _insert_trie(self._trie, wild_leaves, parts, anchored, priority, rule)
-            if rule.files:
-                names = "|".join(f"(?:{fnmatch.translate(name)})" for name in rule.files)
-                compiled = re.compile(names, re.IGNORECASE)
-                self._files.append((compiled, rule))
-                if rule.in_folder is None:
-                    self._global_files.append((compiled, rule))
-                    global_file_names.extend(name.casefold() for name in rule.files)
-                else:
-                    self._folder_files[rule.in_folder.casefold()].append((compiled, rule))
+            self._index_rule(priority, rule, wild_leaves, global_file_names)
+        self._compile_guards(wild_leaves, global_file_names)
+
+    def _index_rule(self, priority: int, rule: Rule, wild_leaves: dict[str, _TrieNode],
+                    global_file_names: list[str]) -> None:
+        if rule.key == STALE_WORKTREES:
+            self._worktree_rule = rule
+            self._worktree_cutoff = self._now - rule.details.minimum_age * _DAY
+        if rule.key == "temp":
+            self._temp_rule = rule
+            self._temp_cutoff = self._now - rule.details.minimum_age * _DAY
+        self._index_folders(priority, rule, wild_leaves)
+        if rule.files:
+            self._index_files(rule, global_file_names)
+
+    def _index_folders(self, priority: int, rule: Rule, wild_leaves: dict[str, _TrieNode]) -> None:
+        is_temp = rule.key == "temp"
+        for pattern in rule.folders:
+            anchored = pattern.startswith("/")
+            parts = tuple(part.casefold() for part in pattern.strip("/").split("/"))
+            if is_temp:
+                target = self._temp_wild if _has_glob(parts) else self._temp_literal
+                target.append((parts, anchored))
+            _insert_trie(self._trie, wild_leaves, parts, anchored, priority, rule)
+
+    def _index_files(self, rule: Rule, global_file_names: list[str]) -> None:
+        names = "|".join(f"(?:{fnmatch.translate(name)})" for name in rule.files)
+        compiled = re.compile(names, re.IGNORECASE)
+        self._files.append((compiled, rule))
+        if rule.in_folder is None:
+            self._global_files.append((compiled, rule))
+            global_file_names.extend(name.casefold() for name in rule.files)
+        else:
+            self._folder_files[rule.in_folder.casefold()].append((compiled, rule))
+
+    def _compile_guards(self, wild_leaves: dict[str, _TrieNode], global_file_names: list[str]) -> None:
         self._temp_names = frozenset(parts[-1] for parts, _ in (*self._temp_literal, *self._temp_wild))
         self._wild_leaf_patterns = [(name, re.compile(fnmatch.translate(name)), node)
                                     for name, node in wild_leaves.items()]
@@ -521,18 +558,7 @@ class _Matcher:
                      get_siblings, node: Node, ignore_age: bool,
                      best: tuple[int, Rule] | None) -> tuple[int, Rule] | None:
         if branch.rules:
-            for priority, anchored, rule in branch.rules:
-                if best is not None and priority >= best[0]:
-                    break
-                if anchored and index != 0:
-                    continue
-                if not ignore_age and not self.old_enough(node, rule.details.minimum_age):
-                    continue
-                if rule.beside and not _has_sign(rule, get_siblings()):
-                    continue
-                if _has_evidence(node, rule):
-                    best = (priority, rule)
-                    break
+            best = self._match_branch_rules(branch.rules, index, get_siblings, node, ignore_age, best)
         if index < 0:
             return best
         segment = parent_parts[index]
@@ -545,6 +571,26 @@ class _Matcher:
             if pattern.match(segment) is not None:
                 best = self._search_trie(child, parent_parts, index - 1, get_siblings, node, ignore_age, best)
         return best
+
+    def _match_branch_rules(self, entries: list[tuple[int, bool, Rule]], index: int, get_siblings,
+                            node: Node, ignore_age: bool,
+                            best: tuple[int, Rule] | None) -> tuple[int, Rule] | None:
+        for priority, anchored, rule in entries:
+            if best is not None and priority >= best[0]:
+                break
+            if self._rule_matches(anchored, rule, index, get_siblings, node, ignore_age):
+                return (priority, rule)
+        return best
+
+    def _rule_matches(self, anchored: bool, rule: Rule, index: int, get_siblings,
+                      node: Node, ignore_age: bool) -> bool:
+        if anchored and index != 0:
+            return False
+        if not ignore_age and not self.old_enough(node, rule.details.minimum_age):
+            return False
+        if rule.beside and not _has_sign(rule, get_siblings()):
+            return False
+        return _has_evidence(node, rule)
 
     def may_be_stale_worktree(self, folder: Node) -> bool:
         """Fast age gate: skips folders untouched by the worktree rule before looking for ``.git``."""
@@ -580,22 +626,28 @@ class _Matcher:
         """The group of the file ``node`` (in a folder of the casefolded name ``folder_name``), or None."""
         scoped = self._folder_files.get(folder_name)
         if scoped is not None:
-            for names, rule in scoped:
-                if names.match(node.name) and self.old_enough(node, rule.details.minimum_age):
-                    return rule.key
-        if self._any_global_file is None:
+            found = self._match_file_rules(scoped, node)
+            if found is not None:
+                return found
+        if self._any_global_file is None or not self._passes_global_char_guard(node.name):
             return None
+        if not self._any_global_file.match(node.name):
+            return None
+        return self._match_file_rules(self._global_files, node)
+
+    def _match_file_rules(self, entries: list[tuple[re.Pattern[str], Rule]], node: Node) -> str | None:
         name = node.name
-        if (not self._global_any and name
-                and not ((self._global_end_chars and name[-1] in self._global_end_chars)
-                         or (self._global_start_chars and name[0] in self._global_start_chars))):
-            return None
-        if not self._any_global_file.match(name):
-            return None
-        for names, rule in self._global_files:
+        for names, rule in entries:
             if names.match(name) and self.old_enough(node, rule.details.minimum_age):
                 return rule.key
         return None
+
+    def _passes_global_char_guard(self, name: str) -> bool:
+        if self._global_any or not name:
+            return True
+        if self._global_end_chars and name[-1] in self._global_end_chars:
+            return True
+        return bool(self._global_start_chars and name[0] in self._global_start_chars)
 
     def refuses(self, key: str, node: Node) -> bool:
         """Whether a rule the user wrote may not propose ``node`` (built-in rules name their places)."""
@@ -604,6 +656,10 @@ class _Matcher:
     def old_enough(self, node: Node, days: float) -> bool:
         """Folder.modified is the newest descendant, so a recent file disqualifies the whole folder."""
         return 0 < node.modified <= self._now - days * _DAY
+
+
+def _has_glob(parts: tuple[str, ...]) -> bool:
+    return any(c in segment for segment in parts for c in "*?[")
 
 
 def _regular_names(folder: Node) -> set[str]:
