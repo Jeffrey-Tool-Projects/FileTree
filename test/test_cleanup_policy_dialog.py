@@ -124,3 +124,30 @@ def test_cancelled_preview_never_emits_and_shutdown_joins(qapp, tmp_path, monkey
         release.set()
         dialog.shutdown()
         dialog.deleteLater()
+
+
+def test_cleanup_panel_policy_button_adjusts_new_rule_days_shorter_or_longer(qapp, tmp_path, monkeypatch) -> None:
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    settings.setValue("language", "en")
+    window = create_window(settings)
+
+    def edit(dialog):
+        assert dialog._controls["stale_worktrees"][1].value() == 3
+        assert dialog._controls["ai_temp"][1].value() == 3
+        assert dialog._controls["updater_and_logs"][1].value() == 3
+        dialog._controls["stale_worktrees"][1].setValue(1)
+        dialog._controls["ai_temp"][1].setValue(14)
+        dialog._controls["updater_and_logs"][1].setValue(0)
+        dialog.preview()
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(CleanupPolicyDialog, "exec", edit)
+    try:
+        window.results.cleanup.policy_button.click()
+        saved = load_policy(settings.value(CLEANUP_POLICY_KEY))
+        assert saved.setting("stale_worktrees").minimum_age == 1
+        assert saved.setting("ai_temp").minimum_age == 14
+        assert saved.setting("updater_and_logs").minimum_age == 0
+    finally:
+        window.close()
+        window.deleteLater()

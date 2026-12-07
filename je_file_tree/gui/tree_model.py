@@ -35,11 +35,13 @@ from PySide6.QtCore import QAbstractItemModel, QModelIndex, QObject, QPersistent
 from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import QApplication, QStyle
 
+from je_file_tree.core.advice import PERSONAL, Adviser
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size, format_time
 from je_file_tree.core.archives import VirtualEntry
 from je_file_tree.core.hard_links import HardLinkPlan
 from je_file_tree.core.node import Node, detach_many
 from je_file_tree.core.refresh import refill as refill_folder
+from je_file_tree.gui import advice_text
 from je_file_tree.gui.node_text import node_name, node_path
 from je_file_tree.core.scanner import EXCLUDED, NOT_SCANNED, ScanResult
 from je_file_tree.core.snapshot import unpack_snapshot
@@ -48,11 +50,11 @@ from je_file_tree.gui.list_transfer import PLACEHOLDER_ROLE
 from je_file_tree.gui.reasons import problem_text
 
 NAME, SIZE, ALLOCATED, SHARE, DRIVE_SHARE, FILES, FOLDERS, MODIFIED, ACCESSED, CREATED = range(10)
-ACCOUNTED_SIZE, ACCOUNTED_ALLOCATED = 10, 11
+ACCOUNTED_SIZE, ACCOUNTED_ALLOCATED, ADVICE = 10, 11, 12
 COLUMN_KEYS = ("column_name", "column_size", "column_allocated", "column_share", "column_drive_share",
                "column_files", "column_folders",
                "column_modified", "column_accessed", "column_created", "column_accounted_size",
-               "column_accounted_allocated")
+               "column_accounted_allocated", "column_advice")
 NODE_ROLE = Qt.ItemDataRole.UserRole + 1
 SHARE_ROLE = Qt.ItemDataRole.UserRole + 2
 
@@ -108,6 +110,7 @@ class FolderTreeModel(QAbstractItemModel):
         self._live = False
         self._unit = AUTO_UNIT
         self._drive_total: int | None = None
+        self._adviser: Adviser | None = None
         self._sort_column = SIZE
         self._sort_order = Qt.SortOrder.DescendingOrder
         self._preserving_sort = False
@@ -135,12 +138,13 @@ class FolderTreeModel(QAbstractItemModel):
             MODIFIED: lambda node: format_time(node.modified),
             ACCESSED: lambda node: format_time(node.accessed) if node.accessed is not None else tr("size_unknown"),
             CREATED: lambda node: format_time(node.created) if node.created is not None else tr("size_unknown"),
+            ADVICE: self._advice_display,
         }
         self._node_role = lambda node, _column: node
         self._roles: dict[int, Callable[[Node, int], Any]] = {
             Qt.ItemDataRole.DisplayRole: self._display,
             Qt.ItemDataRole.TextAlignmentRole: lambda _node, column: _RIGHT if column in _NUMERIC_COLUMNS else None,
-            Qt.ItemDataRole.DecorationRole: lambda node, column: self._icon(node) if column == NAME else None,
+            Qt.ItemDataRole.DecorationRole: self._decoration,
             Qt.ItemDataRole.ToolTipRole: self._column_tooltip,
             NODE_ROLE: self._node_role,
             SHARE_ROLE: lambda node, column: (self._drive_share(node) if column == DRIVE_SHARE
@@ -152,11 +156,47 @@ class FolderTreeModel(QAbstractItemModel):
     # --- public API -------------------------------------------------------
 
     def _column_tooltip(self, node: Node, column: int) -> str:
+        if column == ADVICE:
+            if self._adviser is None or not self._adviser.ready or self._live:
+                return ""
+            return advice_text.tree_tooltip(self._adviser.advice(node), self._adviser.contained(node), self._unit)
         if column in (ACCOUNTED_SIZE, ACCOUNTED_ALLOCATED):
             return tr("hard_links_hint")
         if column in (ACCESSED, CREATED):
             return tr("file_times_hint")
         return tr("drive_share_tip") if column == DRIVE_SHARE else self._tooltip(node)
+
+    def _advice_display(self, node: Node) -> str:
+        if self._adviser is None or not self._adviser.ready or self._live:
+            return ""
+        return advice_text.tree_label(self._adviser.advice(node), self._adviser.contained(node), self._unit)
+
+    def _decoration(self, node: Node, column: int) -> QIcon | None:
+        if column == NAME:
+            return self._icon(node)
+        if column == ADVICE and self._adviser is not None and self._adviser.ready and not self._live:
+            return advice_text.tree_icon(self._adviser.advice(node))
+        return None
+
+    def _sort_key(self, column: int) -> Callable[[Node], Any]:
+        if column != ADVICE:
+            return sort_key(column)
+        adviser = self._adviser
+
+        def by_advice(node: Node) -> tuple[int, int, int]:
+            if adviser is None or self._live:
+                return (99, 2, -node.size)
+            advice = adviser.advice(node)
+            contained = adviser.contained(node)
+            if advice.group is not None:
+                tier = 0
+            elif advice.kind == PERSONAL and contained is not None:
+                tier = 1
+            else:
+                tier = 2
+            return (advice.rank, tier, -node.size)
+
+        return by_advice
 
     @property
     def root(self) -> Node | None:
@@ -217,7 +257,7 @@ class FolderTreeModel(QAbstractItemModel):
 
     def _live_rows_unchanged(self) -> bool:
         """Every shown sibling group still has the same members in the same sorted order."""
-        key, descending = sort_key(self._sort_column), self._sort_order == Qt.SortOrder.DescendingOrder
+        key, descending = self._sort_key(self._sort_column), self._sort_order == Qt.SortOrder.DescendingOrder
         for parent in tuple(self._queried_parents):
             frozen = self._orders.get(id(parent))
             if frozen is None:
@@ -240,7 +280,20 @@ class FolderTreeModel(QAbstractItemModel):
         if unit == self._unit:
             return
         self._unit = unit
-        self._repaint(((SIZE, ALLOCATED), (ACCOUNTED_SIZE, ACCOUNTED_ALLOCATED)), [Qt.ItemDataRole.DisplayRole])
+        columns: tuple[tuple[int, int], ...] = ((SIZE, ALLOCATED), (ACCOUNTED_SIZE, ACCOUNTED_ALLOCATED))
+        if self._adviser is not None and self._adviser.ready:
+            columns = (*columns, (ADVICE, ADVICE))
+        self._repaint(columns, [Qt.ItemDataRole.DisplayRole])
+
+    def set_adviser(self, adviser: Adviser | None) -> None:
+        """Show removal advice and clean-up marks in the folder tree without relayout."""
+        if adviser is self._adviser:
+            return
+        was_ready = self._adviser is not None and self._adviser.ready
+        self._adviser = adviser
+        if was_ready or (adviser is not None and adviser.ready):
+            self._repaint(((ADVICE, ADVICE),),
+                          [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.DecorationRole, Qt.ItemDataRole.ToolTipRole])
 
     def set_drive_total(self, total: int | None) -> None:
         """Set worker-measured volume capacity; unknown/stale capacity never displays as zero."""
@@ -261,6 +314,8 @@ class FolderTreeModel(QAbstractItemModel):
     def retranslate(self) -> None:
         """Re-read the translated header texts."""
         self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, len(COLUMN_KEYS) - 1)
+        if self._adviser is not None and self._adviser.ready:
+            self._repaint(((ADVICE, ADVICE),), [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole])
 
     def node(self, index: ModelIndex) -> Node | None:
         """The real filesystem node; virtual archive entries never authorize file actions."""
@@ -774,7 +829,7 @@ class FolderTreeModel(QAbstractItemModel):
                 self._orders[id(folder)] = children  # the unsorted order too; every relayout clears it
             return children
         descending = self._sort_order == Qt.SortOrder.DescendingOrder
-        cached = sorted(list(children), key=sort_key(self._sort_column), reverse=descending)
+        cached = sorted(children, key=self._sort_key(self._sort_column), reverse=descending)
         self._orders[id(folder)] = cached
         return cached
 
@@ -863,7 +918,15 @@ class FolderTreeModel(QAbstractItemModel):
             return tr("tooltip_link", path=node.path)
         extra = (tr("archive_failed", reason=self._archive_errors[node]) if node in self._archive_errors
                  else tr("archive_virtual_hint") if node in self._archives else "")
-        return node_path(node) + ("\n" + extra if extra else "")
+        note = ""
+        if self._adviser is not None and self._adviser.ready and not self._live:
+            advice = self._adviser.advice(node)
+            if advice.group is not None:
+                note = advice_text.summary(advice)
+            elif advice.kind == PERSONAL and (contained := self._adviser.contained(node)) is not None:
+                note = advice_text.tree_tooltip(advice, contained, self._unit)
+        parts = [part for part in (node_path(node), extra, note) if part]
+        return "\n".join(parts)
 
     def _icon(self, node: Node) -> QIcon:
         if node.error == EXCLUDED:

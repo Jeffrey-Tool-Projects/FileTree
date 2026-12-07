@@ -671,25 +671,23 @@ ZH_CN: dict[str, str] = {
         "可能影响日期。"
     ),
     "file_times_policy_platform": "文件系统／提供者设置可能延迟或停用访问时间更新，请将日期视为已记录的元数据。",
-    "action_programs": "已安装程序…",
-    "action_programs_tip": "核对安装程序／游戏元数据与此扫描中的安装文件夹",
+    "action_programs": "已安装的应用程序",
+    "action_programs_tip": "打开“应用程序”标签页：已安装的应用程序和游戏及其大小",
     "program_name": "程序／游戏",
     "program_source": "元数据来源",
     "program_version": "版本／构建",
     "program_publisher": "发布者",
     "program_reported": "报告的估计大小",
-    "program_scanned": "扫描的逻辑大小",
-    "program_allocated": "扫描按名称计算的分配量",
-    "program_coverage": "记录的文件夹覆盖范围",
     "program_location": "安装文件夹",
     "program_registry": "Windows 注册表",
     "program_steam": "Steam 清单",
     "program_epic": "Epic 清单",
-    "program_outside": "没有完全匹配的扫描文件夹",
-    "program_hint": "Windows 卸载注册项与识别到的 Steam／Epic 清单，仅核对此扫描中完全匹配的文件夹，"
-                    "也会读取 Epic 在 ProgramData 的固定清单目录。报告大小是估计，缺少数据保持未知。共享或嵌套"
-                    "文件夹可能重叠，请勿合计行或视为可回收空间。便携式／打包应用可能未列出。双击选中"
-                    "记录的文件夹，Ctrl+C 复制行。请通过 Windows 或游戏启动器卸载。",
+    "program_hint": (
+        "来自 Windows 卸载列表的应用程序，以及 Steam 和 Epic 游戏。本次扫描包含安装文件夹时，大小取自扫"
+        "描；否则 FileTree 会自行测量该文件夹（不跟随链接），或显示安装程序的估计值。文件夹可能共用或嵌"
+        "套，请勿把各行相加。Microsoft Store 的应用程序和绿色软件可能不在列表中。双击已扫描的应用程序可"
+        "显示其文件夹；Ctrl+C 可复制各行。请通过 Windows 或游戏启动器卸载。"
+    ),
     "program_reading": "正在读取安装元数据…",
     "program_summary": "显示 {shown}／{count} 个安装条目；{issues} 个无法读取、格式错误或跳过的元数据条目",
     "program_failed": "无法读取安装条目：{reason}",
@@ -1904,4 +1902,100 @@ ZH_CN: dict[str, str] = {
     "namespace_reason_copy_unsupported": "含有链接、仅存在云端的文件或特殊文件，或是挂载点",
     "namespace_reason_directory_streams": "有文件夹带有其他数据流，复制会丢失",
     "duplicates_failed": "无法完成搜索：{reason}",
+    "operation_trash_progress": "正在移到回收站：{done} / {total}",
+    "operation_delete_progress": "正在永久删除：{done} / {total} 个项目",
+    "operation_progress": "正在运行的操作的进度",
+    "operation_stop": "处理完当前项目后停止正在运行的操作",
+    "operation_stopping": "处理完当前项目后停止…",
+    "cleanup_app_caches": "应用程序缓存（VS Code、Discord、Teams…）",
+    "cleanup_app_caches_tip": "程序为了加快启动而保存的网页内容、脚本和图片；程序运行时会重新保存。",
+    "cleanup_rebuild_app_caches": "先关闭该程序；程序会重新填充缓存，下次启动可能较慢。设置、登录信息和文档不列入。",
+    "cleanup_shader_caches": "显卡着色器缓存（NVIDIA、AMD、DirectX、Steam）",
+    "cleanup_shader_caches_tip": "为您的显卡编译好的图形程序；需要时驱动程序或游戏会重新编译。",
+    "cleanup_rebuild_shader_caches": "先关闭游戏和图形程序；之后第一次启动时会重新编译着色器，画面可能短暂卡顿。",
+    "cleanup_dev_caches": "开发工具缓存（JetBrains、Xcode、Go…）",
+    "cleanup_dev_caches_tip": "开发工具为了加快速度保存的代码索引和中间构建结果；需要时会重新生成。",
+    "cleanup_rebuild_dev_caches": (
+        "先关闭集成开发环境或构建工具；下次启动时会重新索引或构建，需要一些时间。项目和设置不列入。"
+    ),
+    "tab_programs": "应用程序",
+    "program_size": "大小",
+    "program_basis": "大小来源",
+    "program_basis_scanned": "本次扫描",
+    "program_basis_scanned_partial": "本次扫描（不完整）",
+    "program_basis_measured": "测量文件夹",
+    "program_basis_measured_partial": "测量文件夹（不完整）",
+    "program_basis_measuring": "测量中…",
+    "program_basis_reported": "安装程序的估计",
+    "program_basis_unknown": "未知",
+    "program_filter": "按名称筛选",
+    "program_unread": "显示此标签页时会读取已安装的应用程序。",
+    "program_measuring": "正在测量本次扫描未包含的安装文件夹：{done} / {total}",
+    "program_refresh": "重新读取",
+    "cleanup_category_workspace": "Git worktree 工作副本",
+    "cleanup_stale_worktrees": "久未更新的 Git worktree",
+    "cleanup_stale_worktrees_tip": (
+        "多天未修改的链接式 Git worktree，常在分支或任务完成后遗留，并默默保留整份工作目录与依赖包。"
+    ),
+    "cleanup_rebuild_stale_worktrees": (
+        "请先确认 git status 与未推送的提交；建议改用 git worktree remove 移除，或在移动后执行 "
+        "git worktree prune 清理 Git 注册记录。"
+    ),
+    "cleanup_ai_temp": "AI 工具临时文件与缓存（Claude、Codex、Gemini、Cursor…）",
+    "cleanup_ai_temp_tip": (
+        "各个 AI 开发工具与本地 AI 客户端留下的临时、草稿、调试日志、录屏与缓存文件夹；模型权重与个人设置不列入。"
+    ),
+    "cleanup_rebuild_ai_temp": (
+        "先关闭正在使用的 AI 工具；缓存会在需要时重新生成，但临时草稿、日志与录屏无法重建。"
+    ),
+    "cleanup_updater_and_logs": "旧程序日志与更新残留",
+    "cleanup_updater_and_logs_tip": (
+        "自动更新残留的安装包、应用商店 TempState 与开发工具的历史日志文件夹，常会在后台默默占用空间。"
+    ),
+    "cleanup_rebuild_updater_and_logs": (
+        "先关闭使用它的应用程序；若仍需排查问题请保留日志文件，过去的日志无法重建。"
+    ),
+    "tree_contains_cleanup": "内含 {count} 项标记（{size}）",
+    "tree_contains_cleanup_tip": (
+        "内含 {count} 个已标记的清理候选项（逻辑大小 {size}）：{groups}。展开文件夹或打开“清理”标签页审查。"
+    ),
+    "program_drive": "驱动器",
+    "program_drive_all": "全部驱动器（{count}）",
+    "program_drive_item": "{drive}（{count} 项 — {size}）",
+    "program_drive_unknown": "未知位置（{count}）",
+    "tab_ai": "AI 工具",
+    "ai_tool": "AI 工具",
+    "ai_kind": "类型",
+    "ai_status": "状态",
+    "ai_kind_all": "全部 AI 项目",
+    "ai_kind_temp": "临时／缓存",
+    "ai_kind_model": "模型存储",
+    "ai_kind_worktree": "AI worktree",
+    "ai_status_reviewable": "久未更新（可审查）",
+    "ai_status_recent": "近期使用",
+    "ai_status_model": "模型（保留）",
+    "ai_filter": "按 AI 工具或路径筛选",
+    "ai_review_stale": "审查久未更新临时项…",
+    "ai_reading": "正在查找本次扫描中的 AI 文件夹…",
+    "ai_hint": "显示此标签页时，会列出本次扫描中的 AI 工具临时文件、缓存、模型与 worktree。",
+    "ai_none": "本次扫描中未找到已知的 AI 工具文件夹。",
+    "ai_summary": (
+        "共 {count} 个 AI 文件夹（合计 {size}）；其中 {reviewable} 个久未更新项目（{reviewable_size}）可审查。"
+    ),
+    "tab_git": "Git",
+    "git_tab_kind": "类型",
+    "git_kind_all": "全部 Git 项目",
+    "git_kind_stale_worktree": "久未更新的 worktree",
+    "git_kind_active_worktree": "使用中的 worktree",
+    "git_kind_all_worktrees": "全部 worktree",
+    "git_kind_repository": "仓库",
+    "git_kind_submodule": "子模块",
+    "git_filter": "按仓库名称或路径筛选",
+    "git_review_stale": "审查久未更新的 worktree…",
+    "git_tab_reading": "正在查找本次扫描中的 Git 仓库与 worktree…",
+    "git_tab_hint": "显示此标签页时，会列出本次扫描中的 Git 仓库、worktree 与子模块。",
+    "git_none": "本次扫描中未找到 Git 仓库或 worktree。",
+    "git_tab_summary": (
+        "共 {count} 个 Git 文件夹（worktree 共 {worktrees} 个；其中 {stale} 个久未更新，共 {stale_size}）。"
+    ),
 }

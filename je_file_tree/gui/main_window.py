@@ -28,6 +28,7 @@ from je_file_tree.gui import elevation, file_actions, shell_integration
 from je_file_tree.gui.bin_dialog import BinDialog
 from je_file_tree.gui.bin_labels import BinLabels
 from je_file_tree.gui.busy_notice import show_busy
+from je_file_tree.gui.operation_progress import OperationProgress
 from je_file_tree.gui.change_watch import FollowChanges
 from je_file_tree.gui.cleanup_review import CleanupReview
 from je_file_tree.gui.compression import CompressionDialog
@@ -175,6 +176,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
     def _init_operation_workers(self) -> None:
         self._trash_worker: TrashWorker | None = None
         self._delete_worker: PermanentDeleteWorker | None = None
+        self._progress = OperationProgress(self)  # a running move or delete, with its Stop button
+        self._progress.stop_requested.connect(self.stop_scan)
+        self.statusBar().addPermanentWidget(self._progress)
         self._unreported: list[Callable[[], object]] = []  # noticed while closing, shown before the window goes
 
     def _init_scan_state(self) -> None:
@@ -206,6 +210,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                                                            for key, details in DETAILS.items()))
                 self.statusBar().showMessage(tr("policy_saved_invalid"))
         self.results.cleanup.set_policy(self._cleanup_policy)
+        self.results.ai.set_policy(self._cleanup_policy)
+        self.results.git.set_policy(self._cleanup_policy)
 
     def quit_application(self) -> None:
         """Close the containing workspace, or this standalone integration window."""
@@ -534,10 +540,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._undo.expire()
         worker.allow_undo = True
         worker.done.connect(lambda result: after_threads((worker,), lambda: self._trash_finished(result), self))
+        worker.progressed.connect(lambda count: worker is self._trash_worker and self._progress.advance(count))
         self._trash_worker = worker
         self.results.setEnabled(False)
         self._update_actions()
         self.statusBar().showMessage(tr("trash_running"))
+        self._progress.start("operation_trash_progress", len(chosen))
         queue_worker(worker, lambda: not self._closing and self._trash_worker is worker
                      and not worker._cancel.is_set(), self, lambda: self._discard_trash(worker))
 
@@ -584,15 +592,20 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             worker.summary_now = self.results.outcome.now
         self._undo.expire()
         worker.progressed.connect(lambda count: worker is self._delete_worker and not self._closing
-                                  and self.statusBar().showMessage(tr("permanent_running", count=format_count(count))))
+                                  and self._delete_progressed(count))
         worker.done.connect(lambda result: after_threads((worker,), lambda: self._delete_finished(worker, result),
                                                          self))
         self._delete_worker = worker
         self.results.setEnabled(False)
         self._update_actions()
         self.statusBar().showMessage(tr("permanent_running", count=format_count(0)))
+        self._progress.start("operation_delete_progress", sum(_entries(node) for node in chosen))
         queue_worker(worker, lambda: not self._closing and self._delete_worker is worker and not worker.cancelled,
                      self, lambda: self._discard_delete(worker))
+
+    def _delete_progressed(self, count: int) -> None:
+        self.statusBar().showMessage(tr("permanent_running", count=format_count(count)))
+        self._progress.advance(count)
 
     def _stop_delete(self, *, wait: bool) -> None:
         """Closing: stop after the entry being removed; with ``wait``, until the worker has ended."""
@@ -627,6 +640,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             return
         worker.deleteLater()
         self._delete_worker = None
+        self._progress.finish()
         self.refresh_bin_labels()
         if self._closing:
             self._unreported.append(lambda: self._report_delete(worker, result))
@@ -722,6 +736,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if worker is not None:
             worker.deleteLater()
         self._trash_worker = None
+        self._progress.finish()
         self.refresh_bin_labels()
         if self._closing:
             self._unreported.append(lambda: self._report_trash(result))
@@ -975,6 +990,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.theme_menu.retranslate()
         self.text_size_menu.retranslate()
         self._undo.retranslate()
+        self._progress.retranslate()
         self._updates.retranslate()
         self._follow.retranslate()
         self._language_actions[current_language()].setChecked(True)
@@ -1087,6 +1103,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.duplicates.stop(wait=wait)
         self.results.cleanup.stop(wait=wait)
         self.results.users.stop(wait=wait)
+        self.results.programs.stop(wait=wait)
+        self.results.ai.stop(wait=wait)
+        self.results.git.stop(wait=wait)
         self.results.changes.stop(wait=wait)
         self.results.details.stop(wait=wait)
         self.results.wait_for_lists(wait=wait)
@@ -1142,6 +1161,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.duplicates.link_requested.connect(self.show_duplicate_links)
         self.results.cleanup.review_requested.connect(self.move_to_trash)
         self.results.cleanup.reclaim_requested.connect(self.show_reclaim)
+        self.results.cleanup.policy_requested.connect(self.edit_cleanup_policy)
+        self.results.ai.review_requested.connect(self.move_to_trash)
+        self.results.ai.policy_requested.connect(self.edit_cleanup_policy)
+        self.results.git.review_requested.connect(self.move_to_trash)
+        self.results.git.policy_requested.connect(self.edit_cleanup_policy)
+        self.results.git.history_requested.connect(self.show_git_history_for)
         self.welcome.choose_folder_requested.connect(self.choose_folder)
         self.welcome.scan_requested.connect(self.start_scan)
         self.welcome.presets_requested.connect(self.configure_scan_presets)
@@ -1203,6 +1228,11 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
 def _drop_paths(urls: list) -> tuple[str, ...]:
     return tuple(os.path.normpath(url.toLocalFile()) for url in urls if url.isLocalFile() and url.toLocalFile())
+
+
+def _entries(node: Node) -> int:
+    """How many entries deleting ``node`` removes, as the scan recorded them (itself included)."""
+    return 1 + node.file_count + node.dir_count if node.is_dir and not node.is_link else 1
 
 
 def _movable(nodes: Sequence[Node]) -> list[Node]:

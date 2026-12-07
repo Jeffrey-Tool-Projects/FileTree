@@ -777,26 +777,25 @@ EN: dict[str, str] = {
         "Filesystem/provider settings may defer or suppress access updates. Treat these d"
         "ates as recorded metadata."
     ),
-    "action_programs": "Installed programs…",
-    "action_programs_tip": "Compare installer/game metadata with installation folders in this scan",
+    "action_programs": "Installed programs",
+    "action_programs_tip": "Open the Programs tab: installed programs and games with their sizes",
     "program_name": "Program / game",
     "program_source": "Metadata source",
     "program_version": "Version / build",
     "program_publisher": "Publisher",
     "program_reported": "Reported estimate",
-    "program_scanned": "Scanned logical bytes",
-    "program_allocated": "Scanned named allocation",
-    "program_coverage": "Recorded folder coverage",
     "program_location": "Installation folder",
     "program_registry": "Windows registry",
     "program_steam": "Steam manifest",
     "program_epic": "Epic manifest",
-    "program_outside": "No exact scanned folder",
-    "program_hint": "Windows uninstall registrations and recognized Steam/Epic manifests, matched only to exact "
-                    "folders in this scan. Epic's fixed ProgramData manifest folder is also read. Reported sizes "
-                    "are estimates; missing metadata stays unknown. Shared/nested folders can overlap: do not sum "
-                    "rows or treat them as recoverable space. Portable/packaged apps may be absent. Double-click "
-                    "selects a recorded folder; Ctrl+C copies rows. Uninstall only through Windows or the launcher.",
+    "program_hint": (
+        "Programs from Windows' uninstall list, and Steam and Epic games. Size comes from this scan "
+        "when it holds the installation folder; otherwise FileTree measures the folder itself (without "
+        "following links) or shows the installer's estimate. Folders can be shared or nested, so do "
+        "not add rows up. Programs from the Microsoft Store and portable programs may be missing. "
+        "Double-click a scanned program to show its folder; Ctrl+C copies rows. Uninstall through "
+        "Windows or the launcher."
+    ),
     "program_reading": "Reading installation metadata…",
     "program_summary": "Showing {shown} of {count} installations; "
                        "{issues} unavailable/malformed/omitted metadata items",
@@ -2127,4 +2126,118 @@ EN: dict[str, str] = {
     "namespace_reason_copy_unsupported": "Holds a link, an online-only or a special file, or is a mount point",
     "namespace_reason_directory_streams": "A folder has extra data streams, which the copy would lose",
     "duplicates_failed": "The search could not be finished: {reason}",
+    "operation_trash_progress": "Moving to the Recycle Bin: {done} of {total}",
+    "operation_delete_progress": "Deleting permanently: {done} of {total} entries",
+    "operation_progress": "Progress of the running operation",
+    "operation_stop": "Stop the running operation after the current entry",
+    "operation_stopping": "Stopping after the current entry…",
+    "cleanup_app_caches": "Application caches (VS Code, Discord, Teams…)",
+    "cleanup_app_caches_tip": (
+        "Web content, scripts and pictures that programs saved to start faster; they save them again "
+        "as they run."
+    ),
+    "cleanup_rebuild_app_caches": (
+        "Close the program first; it fills its cache again, so its next start may be slower. Settings, "
+        "sign-ins and documents are excluded."
+    ),
+    "cleanup_shader_caches": "Graphics shader caches (NVIDIA, AMD, DirectX, Steam)",
+    "cleanup_shader_caches_tip": (
+        "Graphics programs compiled for your graphics card; the driver or game compiles them again "
+        "when needed."
+    ),
+    "cleanup_rebuild_shader_caches": (
+        "Close games and graphics programs first; the first start afterwards may stutter while shaders "
+        "are compiled again."
+    ),
+    "cleanup_dev_caches": "Development tool caches (JetBrains, Xcode, Go…)",
+    "cleanup_dev_caches_tip": (
+        "Code indexes and intermediate builds that development tools keep to work faster; they are "
+        "built again when needed."
+    ),
+    "cleanup_rebuild_dev_caches": (
+        "Close the IDE or build tool first; it indexes or builds again, which takes time on the next "
+        "start. Projects and settings are excluded."
+    ),
+    "tab_programs": "Programs",
+    "program_size": "Size",
+    "program_basis": "Size from",
+    "program_basis_scanned": "This scan",
+    "program_basis_scanned_partial": "This scan (incomplete)",
+    "program_basis_measured": "Measured folder",
+    "program_basis_measured_partial": "Measured folder (incomplete)",
+    "program_basis_measuring": "Measuring…",
+    "program_basis_reported": "Installer's estimate",
+    "program_basis_unknown": "Unknown",
+    "program_filter": "Filter by name",
+    "program_unread": "Installed programs are read when this tab is shown.",
+    "program_measuring": "Measuring installation folders the scan did not include: {done} of {total}",
+    "program_refresh": "Read again",
+    "cleanup_category_workspace": "Git worktrees",
+    "cleanup_stale_worktrees": "Stale Git worktrees",
+    "cleanup_stale_worktrees_tip": (
+        "Linked Git worktree checkouts untouched for days, often left behind after finished tasks or "
+        "parallel branches while keeping a full working tree and dependencies."
+    ),
+    "cleanup_rebuild_stale_worktrees": (
+        "Check git status and unpushed commits first. Prefer removing with 'git worktree remove' or "
+        "run 'git worktree prune' afterwards so Git drops its worktree link."
+    ),
+    "cleanup_ai_temp": "AI tool temp & caches (Claude, Codex, Gemini, Cursor…)",
+    "cleanup_ai_temp_tip": (
+        "Temporary files, scratch folders, debug logs, recordings and caches left by AI coding tools "
+        "and local AI clients; model weights and settings are excluded."
+    ),
+    "cleanup_rebuild_ai_temp": (
+        "Close active AI tools first; caches are recreated when needed, while scratch outputs, logs "
+        "and recordings cannot be recreated."
+    ),
+    "cleanup_updater_and_logs": "Old app logs & updater leftovers",
+    "cleanup_updater_and_logs_tip": (
+        "Downloaded auto-updater packages, store app TempState and rolling tool logs that quietly "
+        "accumulate disk space over time."
+    ),
+    "cleanup_rebuild_updater_and_logs": (
+        "Close the owning application first; keep logs you still need for troubleshooting, as past "
+        "logs cannot be recreated."
+    ),
+    "tree_contains_cleanup": "Contains {count} flagged ({size})",
+    "tree_contains_cleanup_tip": (
+        "Contains {count} flagged clean-up entries ({size} logical size): {groups}. Expand or open "
+        "Clean up to review them."
+    ),
+    "program_drive": "Drive",
+    "program_drive_all": "All drives ({count})",
+    "program_drive_item": "{drive} ({count} — {size})",
+    "program_drive_unknown": "Unknown drive ({count})",
+    "tab_ai": "AI",
+    "ai_tool": "AI tool",
+    "ai_kind": "Kind",
+    "ai_status": "Status",
+    "ai_kind_all": "All AI items",
+    "ai_kind_temp": "Temp / cache",
+    "ai_kind_model": "Model store",
+    "ai_kind_worktree": "AI worktree",
+    "ai_status_reviewable": "Stale (reviewable)",
+    "ai_status_recent": "Recent",
+    "ai_status_model": "Models (keep)",
+    "ai_filter": "Filter by tool or path",
+    "ai_review_stale": "Review stale temp…",
+    "ai_reading": "Finding AI folders in this scan…",
+    "ai_hint": "AI tool temp folders, caches, model stores and AI worktrees appear here when shown.",
+    "ai_none": "No recognised AI tool folders found in this scan.",
+    "ai_summary": "{count} AI folders ({size} total); {reviewable} stale items ({reviewable_size}) ready to review.",
+    "tab_git": "Git",
+    "git_tab_kind": "Kind",
+    "git_kind_all": "All Git items",
+    "git_kind_stale_worktree": "Stale worktree",
+    "git_kind_active_worktree": "Active worktree",
+    "git_kind_all_worktrees": "All worktrees",
+    "git_kind_repository": "Repository",
+    "git_kind_submodule": "Submodule",
+    "git_filter": "Filter by repository or path",
+    "git_review_stale": "Review stale worktrees…",
+    "git_tab_reading": "Finding Git repositories and worktrees in this scan…",
+    "git_tab_hint": "Git repositories, linked worktrees and submodules appear here when shown.",
+    "git_none": "No Git repositories or worktrees found in this scan.",
+    "git_tab_summary": "{count} Git folders ({worktrees} worktrees; {stale} stale, {stale_size}).",
 }

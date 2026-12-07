@@ -30,6 +30,7 @@ class CleanupPanel(QWidget):
     bin_refresh_requested = Signal()
     summary_changed = Signal()
     reclaim_requested = Signal()
+    policy_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -47,12 +48,11 @@ class CleanupPanel(QWidget):
         self._coverage: Coverage | None = None
         self._partial = False
         self._policy = CleanupPolicy()
-        self.select_all = QPushButton()
-        self.select_group = QPushButton()
-        self.bins = QPushButton()
+        self.select_all, self.select_group = QPushButton(), QPushButton()
+        self.bins, self.reclaim, self.policy_button = QPushButton(), QPushButton(), QPushButton()
         self.bins.clicked.connect(self.bins_requested)
-        self.reclaim = QPushButton()
         self.reclaim.clicked.connect(self.reclaim_requested)
+        self.policy_button.clicked.connect(self.policy_requested)
         self.bin_refresh = QPushButton()
         self.bin_refresh.clicked.connect(self.bin_refresh_requested)
         self.bin_totals = QLabel()
@@ -70,7 +70,7 @@ class CleanupPanel(QWidget):
         bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
         bar.addWidget(self.status, 1)
-        for button in (self.select_group, self.select_all, self.reclaim, self.bins):
+        for button in (self.select_group, self.select_all, self.reclaim, self.policy_button, self.bins):
             bar.addWidget(button)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
@@ -189,6 +189,8 @@ class CleanupPanel(QWidget):
         self.bins.setText(tr("action_bins"))
         self.reclaim.setText(tr("reclaim_action"))
         self.reclaim.setToolTip(tr("reclaim_action_tip"))
+        self.policy_button.setText(tr("action_cleanup_policy"))
+        self.policy_button.setToolTip(tr("action_cleanup_policy_tip"))
         self.bin_refresh.setText(tr("bin_labels_refresh"))
         self.bin_refresh.setToolTip(tr("bin_labels_hint"))
         self.bin_totals.setToolTip(tr("bin_labels_hint"))

@@ -792,28 +792,25 @@ JA: dict[str, str] = {
         "ファイルシステム/プロバイダーの設定により、アクセス日時の更新が遅れたり抑制されたりする場合があります。"
         "これらの日付は記録されたメタデータとして扱ってください。"
     ),
-    'action_programs': 'インストール済みプログラム…',
-    'action_programs_tip': 'このスキャンでインストーラー/ゲームのメタデータとインストール フォルダーを比較します',
+    "action_programs": "インストール済みのアプリ",
+    "action_programs_tip": "「アプリ」タブを開きます: インストール済みのアプリとゲーム、そのサイズ",
     'program_name': 'プログラム・ゲーム',
     'program_source': 'メタデータソース',
     'program_version': 'バージョン/ビルド',
     'program_publisher': "発行元",
     'program_reported': '報告された推定値',
-    'program_scanned': 'スキャンされた論理バイト',
-    'program_allocated': 'スキャンされた名前付き割り当て',
-    'program_coverage': '録音フォルダーの範囲',
     'program_location': 'インストールフォルダ',
     'program_registry': 'Windows レジストリ',
     'program_steam': 'Steam マニフェスト',
     'program_epic': "Epic のマニフェスト",
-    'program_outside': '正確にスキャンされたフォルダーがありません',
-    'program_hint': (
-        "Windows のアンインストール登録情報と、認識できた Steam/Epic のマニフェストを、このスキャン内の完全に一"
-        "致するフォルダーにだけ対応付けます。Epic の固定の ProgramData マニフェスト フォルダーも読み取ります。"
-        "報告されたサイズは推定値で、メタデータがない場合は不明のままです。共有/入れ子のフォルダーは重なることが"
-        "あるため、行を合計したり回収できる容量とみなしたりしないでください。ポータブル/パッケージ "
-        "アプリは表示されない場合があります。ダブルクリックで記録されたフォルダーを選択し、Ctrl+C "
-        "で行をコピーします。アンインストールは Windows またはランチャーからのみ行ってください。"
+    "program_hint": (
+        "Windows のアンインストール一覧にあるアプリと、Steam と Epic のゲームです。インストール フォル"
+        "ダーがこのスキャンに含まれていればサイズはスキャンから取り、そうでなければ FileTree がフォルダ"
+        "ーを直接測定する (リンクはたどりません) か、インストーラーの見積もりを表示します。フォルダーは"
+        "共有や入れ子になる場合があるため、行を合計しないでください。Microsoft Store のアプリやポータブ"
+        "ル版のアプリは含まれない場合があります。スキャン済みのアプリをダブルクリックするとフォルダーを"
+        "表示し、Ctrl+C で行をコピーします。アンインストールは Windows またはランチャーで行ってくださ"
+        "い。"
     ),
     'program_reading': 'インストールメタデータを読み取り中…',
     'program_summary': (
@@ -2384,4 +2381,119 @@ JA: dict[str, str] = {
         "ます"
     ),
     "duplicates_failed": "検索を完了できませんでした: {reason}",
+    "operation_trash_progress": "ごみ箱に移動中: {done} / {total}",
+    "operation_delete_progress": "完全に削除中: {done} / {total} 個の項目",
+    "operation_progress": "実行中の操作の進行状況",
+    "operation_stop": "現在の項目の処理後に実行中の操作を停止",
+    "operation_stopping": "現在の項目の処理後に停止します…",
+    "cleanup_app_caches": "アプリのキャッシュ (VS Code、Discord、Teams…)",
+    "cleanup_app_caches_tip": (
+        "プログラムが起動を速くするために保存した Web コンテンツ、スクリプト、画像です。実行中に再び保"
+        "存されます。"
+    ),
+    "cleanup_rebuild_app_caches": (
+        "先にそのプログラムを閉じてください。キャッシュは再作成されるため、次回の起動は遅くなる場合があ"
+        "ります。設定、サインイン情報、文書は対象外です。"
+    ),
+    "cleanup_shader_caches": "グラフィックス シェーダー キャッシュ (NVIDIA、AMD、DirectX、Steam)",
+    "cleanup_shader_caches_tip": (
+        "お使いのグラフィックス カード向けにコンパイルされたグラフィックス プログラムです。必要なときに"
+        "ドライバーやゲームが再コンパイルします。"
+    ),
+    "cleanup_rebuild_shader_caches": (
+        "先にゲームやグラフィックス プログラムを閉じてください。その後の初回起動時はシェーダーの再コン"
+        "パイルで動作が一時的にカクつく場合があります。"
+    ),
+    "cleanup_dev_caches": "開発ツールのキャッシュ (JetBrains、Xcode、Go…)",
+    "cleanup_dev_caches_tip": (
+        "開発ツールが高速化のために保持するコードのインデックスと中間ビルドです。必要なときに再作成され"
+        "ます。"
+    ),
+    "cleanup_rebuild_dev_caches": (
+        "先に IDE やビルド ツールを閉じてください。次回の起動時に再インデックスや再ビルドが行われ、時間"
+        "がかかります。プロジェクトと設定は対象外です。"
+    ),
+    "tab_programs": "アプリ",
+    "program_size": "サイズ",
+    "program_basis": "サイズの出所",
+    "program_basis_scanned": "このスキャン",
+    "program_basis_scanned_partial": "このスキャン (不完全)",
+    "program_basis_measured": "フォルダーを測定",
+    "program_basis_measured_partial": "フォルダーを測定 (不完全)",
+    "program_basis_measuring": "測定中…",
+    "program_basis_reported": "インストーラーの見積もり",
+    "program_basis_unknown": "不明",
+    "program_filter": "名前で絞り込む",
+    "program_unread": "このタブを表示すると、インストール済みのアプリを読み取ります。",
+    "program_measuring": "スキャンに含まれていないインストール フォルダーを測定中: {done} / {total}",
+    "program_refresh": "再読み込み",
+    "cleanup_category_workspace": "Git worktree",
+    "cleanup_stale_worktrees": "長期間更新されていない Git worktree",
+    "cleanup_stale_worktrees_tip": (
+        "何日も更新されていないリンク済み Git worktree です。作業終了後も残り続け、作業ツリーや依存パッケー"
+        "ジで容量を消費します。"
+    ),
+    "cleanup_rebuild_stale_worktrees": (
+        "先に git status と未プッシュのコミットを確認してください。可能なら git worktree remove で削除する"
+        "か、移動後に git worktree prune を実行してください。"
+    ),
+    "cleanup_ai_temp": "AI ツールの一時ファイルとキャッシュ (Claude、Codex、Gemini、Cursor…)",
+    "cleanup_ai_temp_tip": (
+        "AI 開発ツールやローカル AI クライアントが残す一時フォルダー、下書き、デバッグログ、録画、キャッシュ"
+        "です。モデル本体や設定は対象外です。"
+    ),
+    "cleanup_rebuild_ai_temp": (
+        "実行中の AI ツールを先に閉じてください。キャッシュは必要時に再作成されますが、一時的な出力、ログ、"
+        "録画は再作成できません。"
+    ),
+    "cleanup_updater_and_logs": "古いアプリログと更新の残り",
+    "cleanup_updater_and_logs_tip": (
+        "自動更新のインストーラー残骸、ストアアプリの TempState、開発ツールの古いログフォルダーなど、気づか"
+        "ないうちに容量を占める項目です。"
+    ),
+    "cleanup_rebuild_updater_and_logs": (
+        "先に該当アプリを閉じてください。調査に必要なログは残してください。過去のログは再作成できません。"
+    ),
+    "tree_contains_cleanup": "対象 {count} 件を含む ({size})",
+    "tree_contains_cleanup_tip": (
+        "マークされたクリーンアップ候補を {count} 件含みます (論理サイズ {size}): {groups}。フォルダーを展開する"
+        "か「クリーンアップ」タブで確認してください。"
+    ),
+    "program_drive": "ドライブ",
+    "program_drive_all": "すべてのドライブ ({count})",
+    "program_drive_item": "{drive} ({count} 件 — {size})",
+    "program_drive_unknown": "不明なドライブ ({count})",
+    "tab_ai": "AI",
+    "ai_tool": "AI ツール",
+    "ai_kind": "種類",
+    "ai_status": "状態",
+    "ai_kind_all": "すべての AI 項目",
+    "ai_kind_temp": "一時／キャッシュ",
+    "ai_kind_model": "モデル保存先",
+    "ai_kind_worktree": "AI worktree",
+    "ai_status_reviewable": "古い (確認対象)",
+    "ai_status_recent": "最近使用",
+    "ai_status_model": "モデル (保持)",
+    "ai_filter": "ツール名やパスで絞り込む",
+    "ai_review_stale": "古い一時フォルダーを確認…",
+    "ai_reading": "スキャン内の AI フォルダーを検索中…",
+    "ai_hint": "このタブを表示すると、AI ツールの一時フォルダー、キャッシュ、モデル、worktree を一覧します。",
+    "ai_none": "このスキャンでは既知の AI ツール フォルダーが見つかりませんでした。",
+    "ai_summary": (
+        "AI フォルダー {count} 件 (合計 {size})。うち古い項目 {reviewable} 件 ({reviewable_size}) を確認できます。"
+    ),
+    "tab_git": "Git",
+    "git_tab_kind": "種類",
+    "git_kind_all": "すべての Git 項目",
+    "git_kind_stale_worktree": "古い worktree",
+    "git_kind_active_worktree": "使用中の worktree",
+    "git_kind_all_worktrees": "すべての worktree",
+    "git_kind_repository": "リポジトリ",
+    "git_kind_submodule": "サブモジュール",
+    "git_filter": "リポジトリ名やパスで絞り込む",
+    "git_review_stale": "古い worktree を確認…",
+    "git_tab_reading": "スキャン内の Git リポジトリと worktree を検索中…",
+    "git_tab_hint": "このタブを表示すると、Git リポジトリ、worktree、サブモジュールを一覧します。",
+    "git_none": "このスキャンでは Git リポジトリや worktree が見つかりませんでした。",
+    "git_tab_summary": "Git フォルダー {count} 件 (worktree {worktrees} 件、うち古いもの {stale} 件・{stale_size})。",
 }

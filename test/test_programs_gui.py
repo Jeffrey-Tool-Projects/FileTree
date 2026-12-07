@@ -1,63 +1,164 @@
-"""Installation metadata is read-only, cancellable and never launches registry uninstall commands."""
+"""The Programs tab is read-only, reads when shown, measures unscanned folders and never runs uninstallers."""
 
+import os
 import sys
 import threading
 from types import SimpleNamespace
 
 from PySide6.QtCore import Qt
 
+from conftest import make_tree
 from test_gui import _wait, window as window  # noqa: PLC0414
 from je_file_tree.core import programs as core
-from je_file_tree.core.programs import Program, Programs
+from je_file_tree.core.programs import FolderMeasure, Program, Programs
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui import programs
-from je_file_tree.gui.programs import ProgramsDialog
+from je_file_tree.gui.programs import ProgramsPanel
+from je_file_tree.gui.results_view import PROGRAMS_TAB
 from je_file_tree.gui.scan_worker import analyse
 
 
-def test_readonly_installation_table_fixed_os_page_and_exact_tree_activation(window, qapp, sample_tree, monkeypatch):
-    root = scan(sample_tree).root
-    folder = next(child for child in root.children if child.name == "photos")
-    row = Program("中文 Game", "v1", "Publisher", "steam", folder.path, 99999, folder, True)
-    monkeypatch.setattr(programs, "installed_programs", lambda *_args, **_kwargs: Programs([row], 1, 0))
-    dialog = ProgramsDialog(root, "auto", window)
-    _wait(qapp, lambda: dialog.model.rowCount() == 1)
-    assert dialog.model.index(0, 0).data() == "中文 Game"
-    assert not dialog.model.flags(dialog.model.index(0, 0)) & Qt.ItemFlag.ItemIsEditable
-    opened, selected = [], []
+def _shown(panel: ProgramsPanel, root, qapp) -> None:
+    panel.set_root(root)
+    panel.set_active(True)
+    _wait(qapp, lambda: not panel.busy)
+
+
+def test_sizes_come_from_the_scan_a_measured_folder_or_the_installer(qapp, tmp_path, monkeypatch):
+    make_tree(tmp_path, {"scanned": {"Game": {"game.pak": b"g" * 300}},
+                         "elsewhere": {"Editor": {"bin": {"editor.exe": b"e" * 120}, "notes.txt": b"n" * 5}}})
+    root = scan(tmp_path / "scanned").root
+    game = root.children[0]
+    rows = [Program("中文 Game", "v1", "", "steam", game.path, 99999, game, True),
+            Program("Editor", "2.0", "Maker", "registry", str(tmp_path / "elsewhere" / "Editor"), None),
+            Program("Estimated", "", "", "registry", "", 4096),
+            Program("Nothing known", "", "", "registry", "", None)]
+    monkeypatch.setattr(programs, "installed_programs", lambda *_args, **_kwargs: Programs(rows, 4, 0))
+    panel = ProgramsPanel()
+    _shown(panel, root, qapp)
+    model = panel.model
+    by_name = {row.name: row for row in model.rows()}
+    assert model.size_of(by_name["中文 Game"]) == 300
+    assert model.basis(by_name["中文 Game"]) == "scanned"
+    assert model.size_of(by_name["Editor"]) == 125
+    assert model.basis(by_name["Editor"]) == "measured"
+    assert model.size_of(by_name["Estimated"]) == 4096
+    assert model.basis(by_name["Estimated"]) == "reported"
+    assert model.size_of(by_name["Nothing known"]) is None
+    assert model.basis(by_name["Nothing known"]) == "unknown"
+    names = [panel.proxy.index(row, 0).data() for row in range(panel.proxy.rowCount())]
+    assert names == ["Estimated", "中文 Game", "Editor", "Nothing known"], "largest first, unknown last"
+    top = panel.proxy.index(1, 0)
+    assert not model.flags(model.index(0, 0)) & Qt.ItemFlag.ItemIsEditable
+    selected = []
+    panel.selected.connect(selected.append)
+    panel._activate(top)
+    assert selected == [game]
+    panel.stop(wait=True)
+    panel.deleteLater()
+
+
+def test_nothing_is_read_until_the_tab_is_shown_and_the_os_page_is_fixed(qapp, sample_tree, monkeypatch):
+    calls = []
+    monkeypatch.setattr(programs, "installed_programs",
+                        lambda *_args, **_kwargs: calls.append(1) or Programs([], 0, 0))
+    panel = ProgramsPanel()
+    panel.set_root(scan(sample_tree).root)
+    assert calls == []
+    assert not panel.busy
+    panel.set_active(True)
+    _wait(qapp, lambda: not panel.busy)
+    assert calls == [1]
+    panel.set_active(False)
+    panel.refresh()  # the results changed while hidden: read again on the next showing only
+    assert calls == [1]
+    opened = []
     monkeypatch.setattr(programs, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(programs.QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) and True)
-    dialog.open_uninstall_page()
+    panel.open_uninstall_page()
     assert opened == ["ms-settings:appsfeatures"]
-    dialog.selected.connect(selected.append)
-    dialog._select(dialog.proxy.index(0, 0))
-    assert selected == [folder] and not dialog.worker.isRunning()
-    dialog.deleteLater()
+    panel.deleteLater()
 
 
-def test_stop_close_join_and_late_inventory_is_ignored(window, qapp, sample_tree, monkeypatch):
+def test_drive_roots_are_never_measured_and_each_folder_only_once(qapp, sample_tree, monkeypatch):
+    folder = str(sample_tree / "photos")
+    rows = [Program("A", "", "", "registry", folder, None), Program("B", "", "", "registry", folder + os.sep, None),
+            Program("Root", "", "", "registry", "C:\\" if sys.platform == "win32" else "/", None),
+            Program("Top", "", "", "registry", "C:\\Program Files" if sys.platform == "win32" else "/opt", None)]
+    monkeypatch.setattr(programs, "installed_programs", lambda *_args, **_kwargs: Programs(rows, 4, 0))
+    measured = []
+    monkeypatch.setattr(programs, "measure_folder",
+                        lambda path, **_kwargs: measured.append(path) or FolderMeasure(250, 2, True))
+    panel = ProgramsPanel()
+    _shown(panel, scan(sample_tree / "code").root, qapp)
+    assert measured == [folder]
+    assert [panel.model.size_of(row) for row in panel.model.rows()].count(250) == 2
+    panel.deleteLater()
+
+
+def test_stop_cancels_a_measurement_and_late_results_are_ignored(qapp, sample_tree, monkeypatch):
     entered = threading.Event()
 
-    def waiting(_root, *, cancel, **_kwargs):
+    def waiting(_path, *, cancel, **_kwargs):
         entered.set()
         assert cancel.wait(10)
-        return Programs([], 0, 0)
 
-    monkeypatch.setattr(programs, "installed_programs", waiting)
-    dialog = ProgramsDialog(scan(sample_tree).root, "auto", window)
+    rows = [Program("Slow", "", "", "registry", str(sample_tree / "photos"), None)]
+    monkeypatch.setattr(programs, "installed_programs", lambda *_args, **_kwargs: Programs(rows, 1, 0))
+    monkeypatch.setattr(programs, "measure_folder", waiting)
+    panel = ProgramsPanel()
+    panel.set_root(scan(sample_tree / "code").root)
+    panel.set_active(True)
     _wait(qapp, entered.is_set)
-    dialog.stop()
-    dialog.reject()
-    _wait(qapp, lambda: not dialog._finish_waiting)
-    dialog._show(Programs([Program("late", "", "", "registry", "", 4096)], 1, 0))
-    assert not dialog.worker.isRunning() and dialog.model.rowCount() == 0
-    dialog.deleteLater()
+    assert panel.model.basis(rows[0]) == "measuring"
+    assert panel.stop_button.isEnabled()
+    panel.stop(wait=True)
+    assert not panel.busy
+    assert panel.model.basis(rows[0]) == "unknown"
+    panel.deleteLater()
 
 
-def test_windows_only_action_requires_completed_results(window, sample_tree):
+def test_the_menu_action_opens_the_tab_which_follows_the_scan(window, qapp, sample_tree, monkeypatch):
+    seen = []
+    monkeypatch.setattr(programs, "installed_programs",
+                        lambda root, **_kwargs: seen.append(root) or Programs([], 0, 0))
     assert window._actions["programs"].isVisible() == (sys.platform == "win32")
     assert not window._actions["programs"].isEnabled()
     window.results.show_outcome(analyse(scan(sample_tree)))
     window._update_actions()
     assert window._actions["programs"].isEnabled() == (sys.platform == "win32")
+    window.show_programs()
+    assert window.results.tabs.currentIndex() == PROGRAMS_TAB
+    _wait(qapp, lambda: not window.results.programs.busy)
+    assert seen == [window.results.outcome.result.root]
     assert core.installed_programs(window.results.outcome.result.root) is not None
+
+
+def test_programs_tab_shows_drive_column_and_filters_by_drive(qapp, sample_tree, monkeypatch):
+    rows = [
+        Program("Alpha", "", "", "registry", r"C:\Program Files\Alpha", 5000),
+        Program("Beta", "", "", "steam", r"D:\Games\Beta", 9000),
+        Program("Gamma", "", "", "registry", r"D:\Apps\Gamma", 2000),
+        Program("UnknownLoc", "", "", "registry", "", 1000),
+    ]
+    monkeypatch.setattr(programs, "installed_programs", lambda *_args, **_kwargs: Programs(rows, 4, 0))
+    monkeypatch.setattr(programs, "measure_folder", lambda *_args, **_kwargs: FolderMeasure(0, 0, False))
+    panel = ProgramsPanel()
+    _shown(panel, scan(sample_tree).root, qapp)
+    by_name = {panel.proxy.index(row, 0).data(): panel.proxy.index(row, programs.DRIVE_COLUMN).data()
+               for row in range(panel.proxy.rowCount())}
+    assert by_name["Alpha"] == "C:"
+    assert by_name["Beta"] == "D:"
+    assert by_name["Gamma"] == "D:"
+    drives = [panel.drive_filter.itemData(i) for i in range(panel.drive_filter.count())]
+    assert drives == ["", "C:", "D:", programs._UNKNOWN_DRIVE]
+    panel.drive_filter.setCurrentIndex(drives.index("D:"))
+    assert [panel.proxy.index(row, 0).data() for row in range(panel.proxy.rowCount())] == ["Beta", "Gamma"]
+    panel.drive_filter.setCurrentIndex(drives.index("C:"))
+    assert [panel.proxy.index(row, 0).data() for row in range(panel.proxy.rowCount())] == ["Alpha"]
+    panel.drive_filter.setCurrentIndex(drives.index(programs._UNKNOWN_DRIVE))
+    assert [panel.proxy.index(row, 0).data() for row in range(panel.proxy.rowCount())] == ["UnknownLoc"]
+    panel.drive_filter.setCurrentIndex(0)
+    assert panel.proxy.rowCount() == 4
+    panel.stop(wait=True)
+    panel.deleteLater()

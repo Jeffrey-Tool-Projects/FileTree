@@ -35,7 +35,9 @@ def _prepare(window, tmp_path, monkeypatch, count=96):
     workers, queued = [], []
     def capture_worker(_root, chosen, _places, _approvals, _parent, *, decisions, audit):
         worker = SimpleNamespace(nodes=list(chosen), decisions=decisions, audit=audit,
-                                 done=SimpleNamespace(connect=lambda _callback: None), _cancel=threading.Event())
+                                 done=SimpleNamespace(connect=lambda _callback: None),
+                                 progressed=SimpleNamespace(connect=lambda _callback: None),
+                                 _cancel=threading.Event())
         workers.append(worker)
         return worker
     monkeypatch.setattr(main_window, "TrashWorker", capture_worker)

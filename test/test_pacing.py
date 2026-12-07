@@ -126,9 +126,11 @@ def test_a_large_folder_is_added_up_and_sorted_a_page_at_a_time(monkeypatch, cou
 
 def test_matching_a_large_folder_gives_way_between_pages(monkeypatch):
     folder = _flat(1000)
-    folder.name = "C:\flat"  # an absolute path: a root the clean-up rules can look into
+    folder.name = "C:\\flat"  # an absolute path: a root the clean-up rules can look into
     paced = []
     monkeypatch.setattr(cleanup, "give_way", lambda: paced.append(1))
-    cleanup._visit(folder, (folder.name.casefold(),), cleanup._Matcher(cleanup.RULES, time.time()),
-                   {}, cleanup.coverage_of(folder), set(), set())
+    context = cleanup._WalkContext(
+        cleanup._Matcher(cleanup.RULES, time.time()), {}, cleanup.coverage_of(folder), set(), set()
+    )
+    cleanup._visit(folder, (folder.name.casefold(),), context, True)
     assert len(paced) == (1000 - 1) // PACE_EVERY, "one folder's 41,610 files took 100 ms to match"

@@ -52,12 +52,17 @@ class Adviser:
         self._ready = groups is not None
         self._claimed: dict[Node, CleanupGroup] = {
             node: group for group in groups or () for node in group.nodes}
+        self._contained = _contained_by_ancestor(groups or ())
         self._cache: dict[Node, Advice] = {}
 
     @property
     def ready(self) -> bool:
         """Whether the clean-up suggestions are known, so no answer is *pending*."""
         return self._ready
+
+    def contained(self, node: Node) -> tuple[int, int, tuple[str, ...]] | None:
+        """Suggested clean-up count, total logical bytes and largest-first group keys beneath ``node``."""
+        return self._contained.get(node)
 
     def advice(self, node: Node) -> Advice:
         """The answer for ``node``; reads recorded paths and parents only, never the disk."""
@@ -90,3 +95,53 @@ class Adviser:
                 return group
             current = current.parent
         return None
+
+
+def _contained_by_ancestor(groups: Sequence[CleanupGroup]) -> dict[Node, tuple[int, int, tuple[str, ...]]]:
+    """Roll suggested entries up through parent pointers once (never reads children or storage)."""
+    direct = _direct_contained(groups)
+    totals = _rollup_contained(direct)
+    return {node: (count, size, _sorted_group_keys(keys)) for node, (count, size, keys) in totals.items()}
+
+
+def _direct_contained(groups: Sequence[CleanupGroup]) -> dict[Node, list]:
+    direct: dict[Node, list] = {}
+    for group in groups:
+        for node in group.nodes:
+            parent = node.parent
+            if parent is None:
+                continue
+            bucket = _bucket(direct, parent)
+            bucket[0] += 1
+            bucket[1] += node.size
+            bucket[2][group.key] = bucket[2].get(group.key, 0) + node.size
+    return direct
+
+
+def _rollup_contained(direct: dict[Node, list]) -> dict[Node, list]:
+    totals: dict[Node, list] = {}
+    for parent, (count, size, keys) in direct.items():
+        current: Node | None = parent
+        while current is not None:
+            bucket = _bucket(totals, current)
+            bucket[0] += count
+            bucket[1] += size
+            _merge_key_sizes(bucket[2], keys)
+            current = current.parent
+    return totals
+
+
+def _bucket(table: dict[Node, list], node: Node) -> list:
+    bucket = table.get(node)
+    if bucket is None:
+        bucket = table[node] = [0, 0, {}]
+    return bucket
+
+
+def _merge_key_sizes(target: dict[str, int], source: dict[str, int]) -> None:
+    for key, amount in source.items():
+        target[key] = target.get(key, 0) + amount
+
+
+def _sorted_group_keys(keys: dict[str, int]) -> tuple[str, ...]:
+    return tuple(sorted(keys, key=lambda key: (-keys[key], key)))

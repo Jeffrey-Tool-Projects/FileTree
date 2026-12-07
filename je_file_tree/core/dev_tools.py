@@ -70,6 +70,11 @@ TOOLS: tuple[Tool, ...] = (
          "xcrun simctl list devices", "xcrun simctl delete unavailable"),
     Tool("huggingface", "Hugging Face", (".cache/huggingface",), "hf cache ls", "hf cache prune"),
     Tool("ollama", "Ollama", (".ollama/models",), "ollama list", "ollama rm <model>"),
+    Tool("playwright", "Playwright", (".cache/ms-playwright", "AppData/Local/ms-playwright",
+                                      "Library/Caches/ms-playwright"),
+         "npx playwright --version", "npx playwright uninstall --all"),
+    Tool("bazel", "Bazel", (".cache/bazel", "AppData/Local/bazel"), "bazel info output_base",
+         "bazel clean --expunge"),
 )
 
 
