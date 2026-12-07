@@ -1931,4 +1931,70 @@ ZH_TW: dict[str, str] = {
     "program_unread": "顯示此分頁時會讀取已安裝的應用程式。",
     "program_measuring": "正在量測此次掃描未包含的安裝資料夾：{done} / {total}",
     "program_refresh": "重新讀取",
+    "cleanup_category_workspace": "Git worktree 工作複本",
+    "cleanup_stale_worktrees": "久未更新的 Git worktree",
+    "cleanup_stale_worktrees_tip": (
+        "多天未修改的連結式 Git worktree，常在分支或工作完成後遺留，並默默保留整份工作目錄與相依套件。"
+    ),
+    "cleanup_rebuild_stale_worktrees": (
+        "請先確認 git status 與未推送的提交；建議改用 git worktree remove 移除，或在移動後執行 "
+        "git worktree prune 清除 Git 登錄紀錄。"
+    ),
+    "cleanup_ai_temp": "AI 工具暫存與快取（Claude、Codex、Gemini、Cursor…）",
+    "cleanup_ai_temp_tip": (
+        "各個 AI 開發工具與本機 AI 桌面程式留下的暫存、草稿、除錯紀錄、錄影與快取資料夾；模型權重與個人設定不列入。"
+    ),
+    "cleanup_rebuild_ai_temp": (
+        "先關閉正在使用的 AI 工具；快取會在需要時重新產生，但暫存草稿、紀錄與錄影無法重建。"
+    ),
+    "cleanup_updater_and_logs": "舊程式紀錄與更新殘留",
+    "cleanup_updater_and_logs_tip": (
+        "自動更新殘留的安裝檔、市集應用程式 TempState 與開發工具的歷史紀錄資料夾，常會在背景默默占用空間。"
+    ),
+    "cleanup_rebuild_updater_and_logs": (
+        "先關閉使用它的應用程式；若仍需除錯請保留紀錄檔，過去的紀錄無法重建。"
+    ),
+    "tree_contains_cleanup": "內含 {count} 項標記（{size}）",
+    "tree_contains_cleanup_tip": (
+        "內含 {count} 個已標記的清理候選項目（邏輯大小 {size}）：{groups}。展開資料夾或開啟「清理」分頁審查。"
+    ),
+    "program_drive": "磁碟機",
+    "program_drive_all": "全部磁碟機（{count}）",
+    "program_drive_item": "{drive}（{count} 項 — {size}）",
+    "program_drive_unknown": "未知位置（{count}）",
+    "tab_ai": "AI 工具",
+    "ai_tool": "AI 工具",
+    "ai_kind": "類型",
+    "ai_status": "狀態",
+    "ai_kind_all": "全部 AI 項目",
+    "ai_kind_temp": "暫存／快取",
+    "ai_kind_model": "模型儲存",
+    "ai_kind_worktree": "AI worktree",
+    "ai_status_reviewable": "久未更新（可審查）",
+    "ai_status_recent": "近期使用",
+    "ai_status_model": "模型（保留）",
+    "ai_filter": "依 AI 工具或路徑篩選",
+    "ai_review_stale": "審查久未更新暫存…",
+    "ai_reading": "正在尋找此次掃描中的 AI 資料夾…",
+    "ai_hint": "顯示此分頁時，會列出此次掃描中的 AI 工具暫存、快取、模型與 worktree。",
+    "ai_none": "這次掃描中沒有找到已知的 AI 工具資料夾。",
+    "ai_summary": (
+        "共 {count} 個 AI 資料夾（合計 {size}）；其中 {reviewable} 個久未更新項目（{reviewable_size}）可審查。"
+    ),
+    "tab_git": "Git",
+    "git_tab_kind": "類型",
+    "git_kind_all": "全部 Git 項目",
+    "git_kind_stale_worktree": "久未更新的 worktree",
+    "git_kind_active_worktree": "使用中的 worktree",
+    "git_kind_all_worktrees": "全部 worktree",
+    "git_kind_repository": "儲存庫",
+    "git_kind_submodule": "子模組",
+    "git_filter": "依儲存庫名稱或路徑篩選",
+    "git_review_stale": "審查久未更新的 worktree…",
+    "git_tab_reading": "正在尋找此次掃描中的 Git 儲存庫與 worktree…",
+    "git_tab_hint": "顯示此分頁時，會列出此次掃描中的 Git 儲存庫、worktree 與子模組。",
+    "git_none": "這次掃描中沒有找到 Git 儲存庫或 worktree。",
+    "git_tab_summary": (
+        "共 {count} 個 Git 資料夾（worktree 共 {worktrees} 個；其中 {stale} 個久未更新，共 {stale_size}）。"
+    ),
 }

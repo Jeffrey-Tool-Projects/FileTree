@@ -239,3 +239,140 @@ def test_application_generated_data_is_found_but_never_a_bare_cache_name(tmp_pat
     for name in ("AppData", "Local", "EpicGamesLauncher", "Saved", "webcache_4147"):
         epic = next(child for child in epic.children if child.name == name)
     assert RebuildableMatcher().matches(epic), "a pattern in the last name is recognised too"
+
+
+def test_stale_git_worktrees_are_found_while_active_worktrees_submodules_and_repos_stay_out(
+        tmp_path: Path, monkeypatch) -> None:
+    from je_file_tree.core.cleanup import STALE_WORKTREES
+    from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting
+    from je_file_tree.core.node import Node
+
+    root = tmp_path / "workspace"
+    root.mkdir()
+    make_tree(root, {
+        "main-repo": {".git": {"HEAD": b"ref: refs/heads/main\n"}, "README.md": b"r" * 20},
+        "old-feature-wt": {
+            ".git": b"gitdir: D:/workspace/main-repo/.git/worktrees/old-feature-wt\n",
+            "src.py": b"s" * 200,
+            "node_modules": {"pkg": {"index.js": b"n" * 500}},
+        },
+        "active-wt": {
+            ".git": b"gitdir: D:/workspace/main-repo/.git/worktrees/active-wt\n",
+            "app.py": b"a" * 100,
+        },
+        "with-submodule": {
+            ".git": {"HEAD": b"ref: refs/heads/main\n"},
+            "vendor": {".git": b"gitdir: ../.git/modules/vendor\n", "lib.c": b"c" * 150},
+        },
+        "not-a-gitdir": {".git": b"just notes\n", "file.txt": b"x" * 50},
+    })
+    age_tree(root)
+    os.utime(root / "active-wt" / "app.py", None)
+    scanned = scan(root).root
+    monkeypatch.setattr("os.open", lambda *_args, **_kwargs: pytest.fail("cleanup must never open files"))
+    monkeypatch.setattr("os.stat", lambda *_args, **_kwargs: pytest.fail("cleanup must never stat disk"))
+    groups = {group.key: group for group in find_cleanup(scanned) or ()}
+    assert [node.name for node in groups[STALE_WORKTREES].nodes] == ["old-feature-wt"]
+    assert groups[STALE_WORKTREES].details.risk == "manual"
+    assert not groups[STALE_WORKTREES].details.rebuildable
+    assert "build_output" not in groups, "matched worktree is suggested whole, not descended into"
+    disabled = CleanupPolicy((RuleSetting(STALE_WORKTREES, False, 14),))
+    assert not any(group.key == STALE_WORKTREES for group in find_cleanup(scanned, policy=disabled) or ())
+    # Container worktrees inside a parent repo still match while submodules inside a parent repo do not.
+    synthetic = Node("/remote", True, modified=OLD, children=[])
+    repo = Node("repo", True, modified=OLD, parent=synthetic, children=[])
+    repo.children.append(Node(".git", True, modified=OLD, parent=repo, children=[]))
+    claude = Node(".claude", True, modified=OLD, parent=repo, children=[])
+    wts = Node("worktrees", True, modified=OLD, parent=claude, children=[])
+    wt = Node("stale-branch", True, size=90, modified=OLD, parent=wts, children=[])
+    wt.children.append(Node(".git", False, size=60, modified=OLD, parent=wt))
+    sub = Node("plain-sub", True, size=90, modified=OLD, parent=repo, children=[])
+    sub.children.append(Node(".git", False, size=60, modified=OLD, parent=sub))
+    wts.children.append(wt)
+    claude.children.append(wts)
+    repo.children.extend((claude, sub))
+    synthetic.children.append(repo)
+    synthetic_groups = {group.key: [n.name for n in group.nodes] for group in find_cleanup(synthetic) or ()}
+    assert synthetic_groups[STALE_WORKTREES] == ["stale-branch"]
+
+
+def test_ai_temp_active_temp_children_and_silent_bloat_are_found_without_touching_models(tmp_path: Path) -> None:
+    root = tmp_path / "me"
+    root.mkdir()
+    make_tree(root, {
+        ".claude": {"debug": {"trace.log": b"d" * 50}, "shell-snapshots": {"s1.sh": b"s" * 40},
+                    "settings.json": b"{}"},
+        ".codex": {"tmp": {"run.tmp": b"t" * 30}, "shell_snapshots": {"sh": b"s" * 20}},
+        ".gemini": {"tmp": {"x": b"g" * 30},
+                    "antigravity": {"brain": {"conv1": {"scratch": {"out.txt": b"b" * 25}}},
+                                    "browser_recordings": {"clip.webp": b"w" * 80}}},
+        ".ollama": {"models": {"blobs": {"llama": b"m" * 900}}, "logs": {"server.log": b"l" * 20}},
+        ".cache": {"huggingface": {"hub": {"weights.bin": b"w" * 900}, "xet": {"chunk": b"x" * 20}},
+                   "bazel": {"out": b"z" * 40}, "ms-playwright": {"chromium": b"p" * 60}},
+        "ComfyUI": {"temp": {"preview.png": b"c" * 35}},
+        "AppData": {
+            "Local": {
+                "Temp": {"active.tmp": b"now", "stale-extract": {"old.bin": b"o" * 45},
+                         "claude-session-1": {"log": b"a" * 35}},
+                "SquirrelTemp": {"old.nupkg": b"u" * 50},
+                "discord-updater": {"installer.exe": b"i" * 60},
+                "cursor-updater": {"installer.exe": b"c" * 60},
+            },
+            "Roaming": {
+                "Claude": {"Cache": {"Cache_Data": {"f_0": b"c" * 40}}, "config.json": b"{}"},
+                "Code": {"logs": {"2025": {"main.log": b"l" * 30}}},
+            },
+        },
+        "web": {"package.json": b"{}", ".next": {"cache": b"n" * 40}, ".turbo": {"t": b"t" * 20}},
+        "cpp": {"CMakeLists.txt": b"", "cmake-build-debug": {"app.o": b"o" * 40}},
+    })
+    age_tree(root)
+    os.utime(root / "AppData/Local/Temp/active.tmp", None)
+    groups = _groups(root)
+    assert set(groups["ai_temp"]) >= {"debug", "shell-snapshots", "tmp", "shell_snapshots", "scratch",
+                                      "browser_recordings", "logs", "xet", "ms-playwright", "temp",
+                                      "claude-session-1", "cursor-updater", "Cache_Data"}
+    assert groups["temp"] == ["stale-extract"], "active Temp still flags stale entries inside it"
+    assert set(groups["updater_and_logs"]) == {"SquirrelTemp", "discord-updater", "logs"}
+    assert set(groups["dev_caches"]) == {"bazel"}
+    assert set(groups["build_output"]) == {".next", ".turbo", "cmake-build-debug"}
+    found = {name for names in groups.values() for name in names}
+    assert not {"models", "hub", "settings.json", "config.json", "active.tmp"} & found
+
+
+def test_new_rules_default_to_three_days_and_accept_shorter_or_longer_ages(tmp_path: Path) -> None:
+    from je_file_tree.core.cleanup import DETAILS, STALE_WORKTREES
+    from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting
+
+    day = 86400.0
+    now = 1_800_000_000.0
+    for key in (STALE_WORKTREES, "ai_temp", "updater_and_logs"):
+        assert DETAILS[key].minimum_age == 3
+    root = tmp_path / "ages"
+    root.mkdir()
+    make_tree(root, {
+        "wt-2d": {".git": b"gitdir: D:/repo/.git/worktrees/wt-2d\n", "a.py": b"x" * 20},
+        "wt-4d": {".git": b"gitdir: D:/repo/.git/worktrees/wt-4d\n", "a.py": b"x" * 20},
+        ".claude": {"debug": {"d.log": b"d" * 20}},
+        "AppData": {"Local": {"SquirrelTemp": {"u.nupkg": b"u" * 20}}},
+    })
+    for folder, age in ((root / "wt-2d", 2), (root / "wt-4d", 4),
+                        (root / ".claude", 2), (root / "AppData/Local/SquirrelTemp", 2)):
+        stamp = now - age * day
+        for current, dirs, files in os.walk(folder, topdown=False):
+            for name in (*dirs, *files):
+                os.utime(Path(current) / name, (stamp, stamp))
+            os.utime(current, (stamp, stamp))
+    scanned = scan(root).root
+    default_groups = {g.key: [n.name for n in g.nodes] for g in find_cleanup(scanned, now=now) or ()}
+    assert default_groups == {STALE_WORKTREES: ["wt-4d"]}, "default 3 days skips 2-day items and flags 4-day items"
+    shorter = CleanupPolicy(tuple(RuleSetting(key, True, 1)
+                                  for key in (STALE_WORKTREES, "ai_temp", "updater_and_logs")))
+    short_groups = {group.key: sorted(node.name for node in group.nodes)
+                    for group in find_cleanup(scanned, now=now, policy=shorter) or ()}
+    assert short_groups[STALE_WORKTREES] == ["wt-2d", "wt-4d"]
+    assert short_groups["ai_temp"] == ["debug"]
+    assert short_groups["updater_and_logs"] == ["SquirrelTemp"]
+    longer = CleanupPolicy((RuleSetting(STALE_WORKTREES, True, 10),))
+    long_groups = {g.key: [n.name for n in g.nodes] for g in find_cleanup(scanned, now=now, policy=longer) or ()}
+    assert STALE_WORKTREES not in long_groups

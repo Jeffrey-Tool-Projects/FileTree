@@ -312,7 +312,7 @@ QFrame#scan_metric, QFrame[role="card"] {{
 QLabel#metric_caption {{ color: {t.text_secondary}; }}
 QListWidget#result_navigation {{ background: transparent; border: 0; outline: 0; }}
 QListWidget#result_navigation::item {{
-    padding: 8px 10px; margin: 1px 0; border-radius: {RADIUS}px; color: {t.text};
+    padding: 4px 10px; margin: 0; border-radius: {RADIUS}px; color: {t.text};
     border-left: 3px solid transparent;
 }}
 QListWidget#result_navigation::item:hover {{ background: {t.control_hover}; }}

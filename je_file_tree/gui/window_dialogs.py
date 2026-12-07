@@ -11,6 +11,7 @@ from je_file_tree import __version__
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.history import ScanHistory
 from je_file_tree.gui import shell_integration
+from je_file_tree.core.node import Node
 from je_file_tree.gui.bin_dialog import BinDialog
 from je_file_tree.gui.cleanup_policy_dialog import CleanupPolicyDialog
 from je_file_tree.gui.command_palette import CommandPalette, ShortcutsDialog
@@ -228,6 +229,8 @@ class DialogActions:
                 self._cleanup_policy = dialog.policy()
                 self.settings.setValue(CLEANUP_POLICY_KEY, self._cleanup_policy.dumps())
                 self.results.cleanup.set_policy(self._cleanup_policy)
+                self.results.ai.set_policy(self._cleanup_policy)
+                self.results.git.set_policy(self._cleanup_policy)
                 self.statusBar().showMessage(tr("policy_saved"), STATUS_TIMEOUT_MS)
         finally:
             dialog.shutdown()
@@ -326,7 +329,12 @@ class DialogActions:
         outcome = self.results.outcome
         if outcome is None or self._worker is not None or self.operation_busy:
             return
-        node = self.results.selected_node() or outcome.result.root
+        self.show_git_history_for(self.results.selected_node() or outcome.result.root)
+
+    def show_git_history_for(self, node: Node) -> None:
+        """Inspect ``node``'s working folder for its largest reachable Git history objects."""
+        if self.results.outcome is None or self._worker is not None or self.operation_busy:
+            return
         folder = node if node.is_dir else node.parent
         if folder is None or folder.path is None or folder.is_link:
             return

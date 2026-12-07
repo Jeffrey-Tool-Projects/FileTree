@@ -8,7 +8,8 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 
 from je_file_tree.core.advice import LOW, MANAGED, PENDING, PERSONAL, PROTECTED, REVIEW, Advice
-from je_file_tree.gui.cleanup_text import explanation
+from je_file_tree.core.formatting import format_count, format_size
+from je_file_tree.gui.cleanup_text import explanation, title
 from je_file_tree.gui.i18n import tr
 
 # Mid-tone inks with at least 3:1 on the light and the dark surface; the label always says the same.
@@ -26,7 +27,8 @@ def label(advice: Advice) -> str:
 def reason(advice: Advice) -> str:
     """Why: the rule's evidence or the protected place, as a full sentence."""
     if advice.group is not None:
-        return tr(f"advice_{advice.kind}_tip") + "\n" + explanation(advice.group.key, advice.group.details)
+        return (f"{title(advice.group.key)} — {tr(f'advice_{advice.kind}_tip')}\n"
+                + explanation(advice.group.key, advice.group.details))
     if advice.protection is not None:
         return tr("advice_protected_tip", reason=tr(f"protected_{advice.protection.reason}"))
     return tr(f"advice_{advice.kind}_tip")
@@ -35,6 +37,36 @@ def reason(advice: Advice) -> str:
 def summary(advice: Advice) -> str:
     """The answer and its reason on one line (tooltips, details)."""
     return tr("advice_summary", label=label(advice), reason=reason(advice))
+
+
+def tree_label(advice: Advice, contained: tuple[int, int, tuple[str, ...]] | None, unit: str) -> str:
+    """Concise folder-tree mark: the matched rule name, a protection notice or a contained summary."""
+    if advice.group is not None:
+        return title(advice.group.key)
+    if advice.kind in (PROTECTED, MANAGED):
+        return label(advice)
+    if advice.kind == PERSONAL and contained is not None:
+        count, size, _keys = contained
+        return tr("tree_contains_cleanup", count=format_count(count), size=format_size(size, unit))
+    return ""
+
+
+def tree_icon(advice: Advice) -> QIcon | None:
+    """Coloured marker for flagged, protected or OS-managed entries in the folder tree."""
+    if advice.group is not None or advice.kind in (PROTECTED, MANAGED):
+        return dot(advice.kind)
+    return None
+
+
+def tree_tooltip(advice: Advice, contained: tuple[int, int, tuple[str, ...]] | None, unit: str) -> str:
+    """Full hover explanation for a folder-tree advice cell."""
+    if advice.group is not None or advice.kind in (PROTECTED, MANAGED):
+        return summary(advice)
+    if advice.kind == PERSONAL and contained is not None:
+        count, size, keys = contained
+        groups = ", ".join(title(key) for key in keys[:4])
+        return tr("tree_contains_cleanup_tip", count=format_count(count), size=format_size(size, unit), groups=groups)
+    return summary(advice)
 
 
 def legend() -> list[tuple[str, str]]:

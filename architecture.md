@@ -88,9 +88,12 @@ opening it does not suspend readers. Its explicit shutdown rejects the editor du
 of a suggested folder above (lower risk / manual review), else the user's own call; without
 completed clean-up groups an unprotected entry is pending. Answers are cached (4,096) and grant no
 authority. `ResultsView._refresh_advice` rebuilds the adviser on the GUI thread only when
-`CleanupPanel` publishes a different result (it reads the suggested entries, never the tree) and
-hands it to `LargestFilesModel` (Largest files and Search: advice column, size bar relative to the
-biggest row), `ResultHighlights.show_files` (three captured largest files) and `DetailsPanel`.
+`CleanupPanel` publishes a different result (it reads the suggested entries, never the tree; ancestor
+totals are rolled up once by parent pointers for `Adviser.contained`) and hands it to
+`FolderTreeModel` (the `ADVICE` column shown beside Name and Size, marking matched rule titles,
+protected/managed status and ancestor contained summaries without relayout), `LargestFilesModel`
+(Largest files and Search: advice column, size bar relative to the biggest row),
+`ResultHighlights.show_files` (three captured largest files) and `DetailsPanel`.
 `gui.advice_text` owns wording, colours and the drawn dot. `MainWindow.move_to_trash` is unchanged.
 Because that hand-over changes list data, `MainWindow.export_list` starts its `ListCapture` only after
 `ResultsView.advice_arriving(view)` is false: for Largest files and Search it waits for the running
@@ -130,8 +133,8 @@ shutdown. A queued finished callback is idempotent; closing readiness does not d
 
 | Layer | Path | Depends on | Holds |
 |---|---|---|---|
-| Core | `je_file_tree/core/` | standard library only | `node.py` (the tree), `scanner.py` (parallel scan), `allocation.py` (size on disk), `protected.py` (system and program folders), `advice.py` (whether an entry can go), `exclusions.py` (folders to skip), `analysis.py` (largest files, per-type and per-age totals), `search.py` (find by name), `duplicates.py` (same content), `cleanup.py` (clean-up suggestions), `reclaim.py` (free-up-space plan), `permanent_delete.py` (confirmed permanent removal), `compare.py` (against a saved scan), `pacing.py` (background work gives way to the window), `treemap.py` (layout), `sunburst.py` (rings), `tree_layout.py` (bounded hierarchy rows), `formatting.py`, `export.py` (CSV / JSON) |
-| GUI | `je_file_tree/gui/` | PySide6, core | `app.py` (start-up), `main_window.py` + `window_*.py`, `welcome.py`, `scan_bar.py`, `results_view.py`, `charts.py` + `bar_chart.py` + `sunburst_widget.py` + `tree_diagram.py`, `search_panel.py`, `cleanup_panel.py`, `advice_text.py`, `reclaim_dialog.py`, `duplicates_panel.py`, `grouped_list.py`, `changes_panel.py`, `tree_model.py`, `tables.py`, `treemap_widget.py`, `delegates.py`, `scan_worker.py`, `file_actions.py`, `help_dialog.py`, `i18n.py` + `strings/` (one module per language), `qt_translation.py`, `elevation.py`, `icon.py` (drawn in code) |
+| Core | `je_file_tree/core/` | standard library only | `node.py` (the tree), `scanner.py` (parallel scan), `allocation.py` (size on disk), `protected.py` (system and program folders), `advice.py` (whether an entry can go), `exclusions.py` (folders to skip), `analysis.py` (largest files, per-type and per-age totals), `search.py` (find by name), `duplicates.py` (same content), `cleanup.py` (clean-up suggestions), `ai_usage.py` (AI temp/model/worktree inventory), `git_usage.py` (Git repo/worktree/submodule inventory), `reclaim.py` (free-up-space plan), `permanent_delete.py` (confirmed permanent removal), `compare.py` (against a saved scan), `pacing.py` (background work gives way to the window), `treemap.py` (layout), `sunburst.py` (rings), `tree_layout.py` (bounded hierarchy rows), `formatting.py`, `export.py` (CSV / JSON) |
+| GUI | `je_file_tree/gui/` | PySide6, core | `app.py` (start-up), `main_window.py` + `window_*.py`, `welcome.py`, `scan_bar.py`, `results_view.py`, `charts.py` + `bar_chart.py` + `sunburst_widget.py` + `tree_diagram.py`, `search_panel.py`, `cleanup_panel.py`, `ai_panel.py`, `git_panel.py`, `programs.py`, `advice_text.py`, `reclaim_dialog.py`, `duplicates_panel.py`, `grouped_list.py`, `changes_panel.py`, `tree_model.py`, `tables.py`, `treemap_widget.py`, `delegates.py`, `scan_worker.py`, `file_actions.py`, `help_dialog.py`, `i18n.py` + `strings/` (one module per language), `qt_translation.py`, `elevation.py`, `icon.py` (drawn in code) |
 | Entry script | `start_file_tree.py` | GUI | Starts the window from a source copy; the file Nuitka compiles |
 | Tools | `tools/` | GUI | `make_screenshots.py` (README pictures), `build_nuitka.py` (stand-alone builds, see `nuitka.md`) |
 | Tests | `test/` | both | one file per area; Qt tests on the offscreen platform |

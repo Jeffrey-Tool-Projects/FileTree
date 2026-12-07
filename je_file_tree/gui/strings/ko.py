@@ -2311,4 +2311,71 @@ KO: dict[str, str] = {
     "program_unread": "이 탭을 표시하면 설치된 앱을 읽습니다.",
     "program_measuring": "스캔에 포함되지 않은 설치 폴더 측정 중: {done} / {total}",
     "program_refresh": "다시 읽기",
+    "cleanup_category_workspace": "Git worktree",
+    "cleanup_stale_worktrees": "오래 갱신되지 않은 Git worktree",
+    "cleanup_stale_worktrees_tip": (
+        "며칠 동안 수정되지 않은 연결된 Git worktree입니다. 작업이 끝난 뒤에도 남아 작업 트리와 의존성으로 용"
+        "량을 차지합니다."
+    ),
+    "cleanup_rebuild_stale_worktrees": (
+        "먼저 git status와 푸시하지 않은 커밋을 확인하세요. 가능하면 git worktree remove로 제거하거나, 이동 "
+        "뒤 git worktree prune을 실행하세요."
+    ),
+    "cleanup_ai_temp": "AI 도구 임시 파일 및 캐시(Claude, Codex, Gemini, Cursor…)",
+    "cleanup_ai_temp_tip": (
+        "AI 코딩 도구와 로컬 AI 클라이언트가 남긴 임시 폴더, 스크래치, 디버그 로그, 녹화, 캐시입니다. 모델 가"
+        "중치와 설정은 제외됩니다."
+    ),
+    "cleanup_rebuild_ai_temp": (
+        "사용 중인 AI 도구를 먼저 닫으세요. 캐시는 필요할 때 다시 만들어지지만 임시 출력, 로그, 녹화는 다시 "
+        "만들 수 없습니다."
+    ),
+    "cleanup_updater_and_logs": "오래된 앱 로그 및 업데이터 잔여물",
+    "cleanup_updater_and_logs_tip": (
+        "자동 업데이트 설치 잔여물, 스토어 앱 TempState, 개발 도구의 오래된 로그 폴더처럼 눈에 띄지 않게 용량"
+        "을 차지하는 항목입니다."
+    ),
+    "cleanup_rebuild_updater_and_logs": (
+        "먼저 해당 앱을 닫으세요. 문제 해결에 필요한 로그는 남겨 두세요. 지난 로그는 다시 만들 수 없습니다."
+    ),
+    "tree_contains_cleanup": "표시된 항목 {count}개 포함({size})",
+    "tree_contains_cleanup_tip": (
+        "표시된 정리 후보 {count}개(논리 크기 {size})가 들어 있습니다: {groups}. 폴더를 펼치거나 정리 탭에서 "
+        "검토하세요."
+    ),
+    "program_drive": "드라이브",
+    "program_drive_all": "모든 드라이브({count})",
+    "program_drive_item": "{drive}({count}개 — {size})",
+    "program_drive_unknown": "알 수 없는 드라이브({count})",
+    "tab_ai": "AI",
+    "ai_tool": "AI 도구",
+    "ai_kind": "종류",
+    "ai_status": "상태",
+    "ai_kind_all": "모든 AI 항목",
+    "ai_kind_temp": "임시 / 캐시",
+    "ai_kind_model": "모델 저장소",
+    "ai_kind_worktree": "AI worktree",
+    "ai_status_reviewable": "오래됨(검토 가능)",
+    "ai_status_recent": "최근 사용",
+    "ai_status_model": "모델(보관)",
+    "ai_filter": "도구 이름이나 경로로 필터",
+    "ai_review_stale": "오래된 임시 폴더 검토…",
+    "ai_reading": "이 스캔에서 AI 폴더를 찾는 중…",
+    "ai_hint": "이 탭을 표시하면 AI 도구 임시 폴더, 캐시, 모델 저장소 및 worktree를 나열합니다.",
+    "ai_none": "이 스캔에서 알려진 AI 도구 폴더를 찾지 못했습니다.",
+    "ai_summary": "AI 폴더 {count}개(총 {size}); 검토 가능한 오래된 항목 {reviewable}개({reviewable_size}).",
+    "tab_git": "Git",
+    "git_tab_kind": "종류",
+    "git_kind_all": "모든 Git 항목",
+    "git_kind_stale_worktree": "오래된 worktree",
+    "git_kind_active_worktree": "사용 중인 worktree",
+    "git_kind_all_worktrees": "모든 worktree",
+    "git_kind_repository": "저장소",
+    "git_kind_submodule": "서브모듈",
+    "git_filter": "저장소 이름이나 경로로 필터",
+    "git_review_stale": "오래된 worktree 검토…",
+    "git_tab_reading": "이 스캔에서 Git 저장소와 worktree를 찾는 중…",
+    "git_tab_hint": "이 탭을 표시하면 Git 저장소, worktree 및 서브모듈을 나열합니다.",
+    "git_none": "이 스캔에서 Git 저장소나 worktree를 찾지 못했습니다.",
+    "git_tab_summary": "Git 폴더 {count}개(worktree {worktrees}개, 오래된 항목 {stale}개 · {stale_size}).",
 }

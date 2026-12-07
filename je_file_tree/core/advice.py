@@ -52,12 +52,17 @@ class Adviser:
         self._ready = groups is not None
         self._claimed: dict[Node, CleanupGroup] = {
             node: group for group in groups or () for node in group.nodes}
+        self._contained = _contained_by_ancestor(groups or ())
         self._cache: dict[Node, Advice] = {}
 
     @property
     def ready(self) -> bool:
         """Whether the clean-up suggestions are known, so no answer is *pending*."""
         return self._ready
+
+    def contained(self, node: Node) -> tuple[int, int, tuple[str, ...]] | None:
+        """Suggested clean-up count, total logical bytes and largest-first group keys beneath ``node``."""
+        return self._contained.get(node)
 
     def advice(self, node: Node) -> Advice:
         """The answer for ``node``; reads recorded paths and parents only, never the disk."""
@@ -90,3 +95,35 @@ class Adviser:
                 return group
             current = current.parent
         return None
+
+
+def _contained_by_ancestor(groups: Sequence[CleanupGroup]) -> dict[Node, tuple[int, int, tuple[str, ...]]]:
+    """Roll suggested entries up through parent pointers once (never reads children or storage)."""
+    direct: dict[Node, list] = {}
+    for group in groups:
+        for node in group.nodes:
+            parent = node.parent
+            if parent is None:
+                continue
+            bucket = direct.get(parent)
+            if bucket is None:
+                bucket = direct[parent] = [0, 0, {}]
+            bucket[0] += 1
+            bucket[1] += node.size
+            bucket[2][group.key] = bucket[2].get(group.key, 0) + node.size
+    totals: dict[Node, list] = {}
+    for parent, (count, size, keys) in direct.items():
+        current: Node | None = parent
+        while current is not None:
+            bucket = totals.get(current)
+            if bucket is None:
+                bucket = totals[current] = [0, 0, {}]
+            bucket[0] += count
+            bucket[1] += size
+            for key, amount in keys.items():
+                bucket[2][key] = bucket[2].get(key, 0) + amount
+            current = current.parent
+    return {
+        node: (count, size, tuple(sorted(keys, key=lambda key: (-keys[key], key))))
+        for node, (count, size, keys) in totals.items()
+    }

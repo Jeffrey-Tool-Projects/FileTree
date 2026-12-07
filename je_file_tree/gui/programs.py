@@ -14,14 +14,15 @@ import sys
 import threading
 from typing import Any
 
-from PySide6.QtCore import QSortFilterProxyModel, QThread, Qt, QUrl, Signal
+from PySide6.QtCore import QModelIndex, QSignalBlocker, QSortFilterProxyModel, QThread, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy,
-                               QTableView, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+                               QSizePolicy, QTableView, QVBoxLayout, QWidget)
 
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
-from je_file_tree.core.programs import FolderMeasure, Program, Programs, installed_programs, measurable, measure_folder
+from je_file_tree.core.programs import (FolderMeasure, Program, Programs, drive_of, installed_programs,
+                                        measurable, measure_folder)
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -30,6 +31,8 @@ from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.tree_model import NODE_ROLE
 
 SIZE_COLUMN = 1
+DRIVE_COLUMN = 2
+_UNKNOWN_DRIVE = "__unknown__"
 
 
 def location_key(location: str) -> str:
@@ -46,9 +49,11 @@ class ProgramsModel(_TableModel[Program]):
         self.waiting: set[str] = set()  # folders still to be measured
 
     def build_columns(self) -> Sequence[Column[Program]]:
-        """Name, best known size and where it comes from, the installer's estimate, then the details."""
+        """Name, best known size, drive and where size comes from, installer estimate, then details."""
         return (Column("program_name", lambda row: row.name, lambda row: row.name.casefold()),
                 Column("program_size", self._size_text, self._sort_size, numeric=True),
+                Column("program_drive", lambda row: drive_of(row.location) or tr("size_unknown"),
+                       lambda row: drive_of(row.location) or "\uffff"),
                 Column("program_basis", lambda row: tr("program_basis_" + self.basis(row)), self.basis),
                 Column("program_reported", lambda row: _size(row.reported, self.unit),
                        lambda row: row.reported if row.reported is not None else -1, numeric=True),
@@ -102,6 +107,38 @@ def _size(amount: int | None, unit: str) -> str:
     return tr("size_unknown") if amount is None else format_size(amount, unit)
 
 
+class _ProgramsProxy(QSortFilterProxyModel):
+    """Filter installed programs by both selected drive and name text."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._drive = ""
+
+    @property
+    def drive(self) -> str:
+        """Selected drive key (empty for all drives, ``_UNKNOWN_DRIVE`` for unknown locations)."""
+        return self._drive
+
+    def set_drive(self, drive: str) -> None:
+        """Filter rows to one drive (or all when empty)."""
+        if drive != self._drive:
+            self._drive = drive
+            self.invalidate()
+
+    def filterAcceptsRow(self, source_row: int, source_parent: QModelIndex) -> bool:  # noqa: N802 - Qt's name
+        """Qt: keep rows matching both the drive chooser and the name filter."""
+        if not super().filterAcceptsRow(source_row, source_parent):
+            return False
+        if not self._drive:
+            return True
+        model = self.sourceModel()
+        row = model.row_at(source_row) if isinstance(model, ProgramsModel) else None
+        if row is None:
+            return False
+        key = drive_of(row.location) or _UNKNOWN_DRIVE
+        return key == self._drive
+
+
 class ProgramsWorker(QThread):
     """Read registrations and small snapshot-guarded manifests off the GUI thread."""
 
@@ -150,19 +187,13 @@ class ProgramsPanel(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.model = ProgramsModel(self)
-        self.proxy = QSortFilterProxyModel(self)
+        self.proxy = _ProgramsProxy(self)
         self.proxy.setSourceModel(self.model)
         self.proxy.setSortRole(SORT_ROLE)
         self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        self.view = QTableView()
-        self.view.setModel(self.proxy)
-        self.view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.view.setSortingEnabled(True)
-        self.view.sortByColumn(SIZE_COLUMN, Qt.SortOrder.DescendingOrder)
-        self.view.doubleClicked.connect(self._activate)
-        for column, width in enumerate((260, 110, 170, 120, 130, 180, 140, 420)):
-            self.view.setColumnWidth(column, text_scaled(width))
-        install_copy(self.view)
+        self.view = self._build_view()
+        self.drive_filter = QComboBox()
+        self.drive_filter.currentIndexChanged.connect(self._drive_changed)
         self.filter = QLineEdit()
         self.filter.setClearButtonEnabled(True)
         self.filter.textChanged.connect(self.proxy.setFilterFixedString)
@@ -177,6 +208,7 @@ class ProgramsPanel(QWidget):
         self.os_button.clicked.connect(self.open_uninstall_page)
         self.os_button.setVisible(sys.platform == "win32")
         bar = QHBoxLayout()
+        bar.addWidget(self.drive_filter)
         bar.addWidget(self.filter, 1)
         for button in (self.refresh_button, self.stop_button, self.os_button):
             bar.addWidget(button)
@@ -194,6 +226,18 @@ class ProgramsPanel(QWidget):
         self._running: set[QThread] = set()
         self._measure_total = 0
         self.retranslate()
+
+    def _build_view(self) -> QTableView:
+        view = QTableView()
+        view.setModel(self.proxy)
+        view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        view.setSortingEnabled(True)
+        view.sortByColumn(SIZE_COLUMN, Qt.SortOrder.DescendingOrder)
+        view.doubleClicked.connect(self._activate)
+        for column, width in enumerate((250, 105, 72, 160, 115, 120, 170, 130, 400)):
+            view.setColumnWidth(column, text_scaled(width))
+        install_copy(view)
+        return view
 
     @property
     def busy(self) -> bool:
@@ -256,6 +300,8 @@ class ProgramsPanel(QWidget):
     def retranslate(self) -> None:
         """Texts in the current language."""
         self.model.refresh()
+        self._update_drives()
+        self.drive_filter.setAccessibleName(tr("program_drive"))
         self.filter.setPlaceholderText(tr("program_filter"))
         self.refresh_button.setText(tr("program_refresh"))
         self.stop_button.setText(tr("action_stop"))
@@ -264,6 +310,36 @@ class ProgramsPanel(QWidget):
         self.stop_button.setEnabled(self.busy)
         self.hint.setText(tr("program_hint"))
         self.status.setText(self._status_text())
+
+    def _drive_changed(self, index: int) -> None:
+        drive = self.drive_filter.itemData(index)
+        self.proxy.set_drive(drive if isinstance(drive, str) else "")
+
+    def _update_drives(self) -> None:
+        rows = self.model.rows()
+        counts: dict[str, int] = {}
+        sizes: dict[str, int] = {}
+        for row in rows:
+            key = drive_of(row.location) or _UNKNOWN_DRIVE
+            counts[key] = counts.get(key, 0) + 1
+            size = self.model.size_of(row)
+            if size is not None:
+                sizes[key] = sizes.get(key, 0) + size
+        wanted = self.proxy.drive
+        with QSignalBlocker(self.drive_filter):
+            self.drive_filter.clear()
+            self.drive_filter.addItem(tr("program_drive_all", count=format_count(len(rows))), "")
+            for key in sorted(k for k in counts if k != _UNKNOWN_DRIVE):
+                size_text = format_size(sizes[key], self.model.unit) if key in sizes else tr("size_unknown")
+                self.drive_filter.addItem(
+                    tr("program_drive_item", drive=key, count=format_count(counts[key]), size=size_text), key)
+            if _UNKNOWN_DRIVE in counts:
+                self.drive_filter.addItem(
+                    tr("program_drive_unknown", count=format_count(counts[_UNKNOWN_DRIVE])), _UNKNOWN_DRIVE)
+            found = self.drive_filter.findData(wanted)
+            self.drive_filter.setCurrentIndex(found if found >= 0 else 0)
+        if found < 0 and wanted:
+            self.proxy.set_drive("")
 
     def _status_text(self) -> str:
         if self._reader is not None:
@@ -341,6 +417,7 @@ class ProgramsPanel(QWidget):
     def _measured(self, worker: MeasureWorker, key: str, measure: FolderMeasure) -> None:
         if worker is self._measurer:
             self.model.measured(key, measure)
+            self._update_drives()
             self.status.setText(self._status_text())
 
     def _finished(self, worker: QThread) -> None:

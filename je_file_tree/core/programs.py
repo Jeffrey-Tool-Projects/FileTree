@@ -37,6 +37,7 @@ _MAX_SIZE = (1 << 63) - 1
 _FIELD_LIMIT = 4096
 MEASURE_LIMIT = 2_000_000  # entries read below one installation folder before its total is called partial
 _REPARSE_POINT = 0x400
+_DRIVE_LEN = 2
 _SHALLOW_PARTS = 3  # C:\ + Program Files: a folder this high holds other programs too
 _STEAM = re.compile(r"appmanifest_([0-9]+)\.acf\Z", re.IGNORECASE)
 _KV_TOKEN = re.compile(r'\s+|//[^\n]*(?:\n|$)|"(?:[^"\\]|\\.)*"|[{}]')
@@ -72,6 +73,18 @@ class FolderMeasure:
     size: int
     files: int
     complete: bool
+
+
+def drive_of(location: str) -> str:
+    """Drive letter (``C:``), UNC share or POSIX root of ``location``; empty when unknown."""
+    if not location:
+        return ""
+    if len(location) >= _DRIVE_LEN and location[0].isascii() and location[0].isalpha() and location[1] == ":":
+        return location[:_DRIVE_LEN].upper()
+    if location.startswith("\\\\"):
+        parts = [part for part in location.lstrip("\\").split("\\") if part]
+        return f"\\\\{parts[0]}\\{parts[1]}" if len(parts) >= _DRIVE_LEN else "\\\\"
+    return "/" if location.startswith("/") else ""
 
 
 def measurable(location: str) -> bool:

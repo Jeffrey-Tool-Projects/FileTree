@@ -1932,4 +1932,70 @@ ZH_CN: dict[str, str] = {
     "program_unread": "显示此标签页时会读取已安装的应用程序。",
     "program_measuring": "正在测量本次扫描未包含的安装文件夹：{done} / {total}",
     "program_refresh": "重新读取",
+    "cleanup_category_workspace": "Git worktree 工作副本",
+    "cleanup_stale_worktrees": "久未更新的 Git worktree",
+    "cleanup_stale_worktrees_tip": (
+        "多天未修改的链接式 Git worktree，常在分支或任务完成后遗留，并默默保留整份工作目录与依赖包。"
+    ),
+    "cleanup_rebuild_stale_worktrees": (
+        "请先确认 git status 与未推送的提交；建议改用 git worktree remove 移除，或在移动后执行 "
+        "git worktree prune 清理 Git 注册记录。"
+    ),
+    "cleanup_ai_temp": "AI 工具临时文件与缓存（Claude、Codex、Gemini、Cursor…）",
+    "cleanup_ai_temp_tip": (
+        "各个 AI 开发工具与本地 AI 客户端留下的临时、草稿、调试日志、录屏与缓存文件夹；模型权重与个人设置不列入。"
+    ),
+    "cleanup_rebuild_ai_temp": (
+        "先关闭正在使用的 AI 工具；缓存会在需要时重新生成，但临时草稿、日志与录屏无法重建。"
+    ),
+    "cleanup_updater_and_logs": "旧程序日志与更新残留",
+    "cleanup_updater_and_logs_tip": (
+        "自动更新残留的安装包、应用商店 TempState 与开发工具的历史日志文件夹，常会在后台默默占用空间。"
+    ),
+    "cleanup_rebuild_updater_and_logs": (
+        "先关闭使用它的应用程序；若仍需排查问题请保留日志文件，过去的日志无法重建。"
+    ),
+    "tree_contains_cleanup": "内含 {count} 项标记（{size}）",
+    "tree_contains_cleanup_tip": (
+        "内含 {count} 个已标记的清理候选项（逻辑大小 {size}）：{groups}。展开文件夹或打开“清理”标签页审查。"
+    ),
+    "program_drive": "驱动器",
+    "program_drive_all": "全部驱动器（{count}）",
+    "program_drive_item": "{drive}（{count} 项 — {size}）",
+    "program_drive_unknown": "未知位置（{count}）",
+    "tab_ai": "AI 工具",
+    "ai_tool": "AI 工具",
+    "ai_kind": "类型",
+    "ai_status": "状态",
+    "ai_kind_all": "全部 AI 项目",
+    "ai_kind_temp": "临时／缓存",
+    "ai_kind_model": "模型存储",
+    "ai_kind_worktree": "AI worktree",
+    "ai_status_reviewable": "久未更新（可审查）",
+    "ai_status_recent": "近期使用",
+    "ai_status_model": "模型（保留）",
+    "ai_filter": "按 AI 工具或路径筛选",
+    "ai_review_stale": "审查久未更新临时项…",
+    "ai_reading": "正在查找本次扫描中的 AI 文件夹…",
+    "ai_hint": "显示此标签页时，会列出本次扫描中的 AI 工具临时文件、缓存、模型与 worktree。",
+    "ai_none": "本次扫描中未找到已知的 AI 工具文件夹。",
+    "ai_summary": (
+        "共 {count} 个 AI 文件夹（合计 {size}）；其中 {reviewable} 个久未更新项目（{reviewable_size}）可审查。"
+    ),
+    "tab_git": "Git",
+    "git_tab_kind": "类型",
+    "git_kind_all": "全部 Git 项目",
+    "git_kind_stale_worktree": "久未更新的 worktree",
+    "git_kind_active_worktree": "使用中的 worktree",
+    "git_kind_all_worktrees": "全部 worktree",
+    "git_kind_repository": "仓库",
+    "git_kind_submodule": "子模块",
+    "git_filter": "按仓库名称或路径筛选",
+    "git_review_stale": "审查久未更新的 worktree…",
+    "git_tab_reading": "正在查找本次扫描中的 Git 仓库与 worktree…",
+    "git_tab_hint": "显示此标签页时，会列出本次扫描中的 Git 仓库、worktree 与子模块。",
+    "git_none": "本次扫描中未找到 Git 仓库或 worktree。",
+    "git_tab_summary": (
+        "共 {count} 个 Git 文件夹（worktree 共 {worktrees} 个；其中 {stale} 个久未更新，共 {stale_size}）。"
+    ),
 }

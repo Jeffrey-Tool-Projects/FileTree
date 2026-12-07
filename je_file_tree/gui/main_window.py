@@ -210,6 +210,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                                                            for key, details in DETAILS.items()))
                 self.statusBar().showMessage(tr("policy_saved_invalid"))
         self.results.cleanup.set_policy(self._cleanup_policy)
+        self.results.ai.set_policy(self._cleanup_policy)
+        self.results.git.set_policy(self._cleanup_policy)
 
     def quit_application(self) -> None:
         """Close the containing workspace, or this standalone integration window."""
@@ -1102,6 +1104,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.cleanup.stop(wait=wait)
         self.results.users.stop(wait=wait)
         self.results.programs.stop(wait=wait)
+        self.results.ai.stop(wait=wait)
+        self.results.git.stop(wait=wait)
         self.results.changes.stop(wait=wait)
         self.results.details.stop(wait=wait)
         self.results.wait_for_lists(wait=wait)
@@ -1157,6 +1161,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.duplicates.link_requested.connect(self.show_duplicate_links)
         self.results.cleanup.review_requested.connect(self.move_to_trash)
         self.results.cleanup.reclaim_requested.connect(self.show_reclaim)
+        self.results.cleanup.policy_requested.connect(self.edit_cleanup_policy)
+        self.results.ai.review_requested.connect(self.move_to_trash)
+        self.results.ai.policy_requested.connect(self.edit_cleanup_policy)
+        self.results.git.review_requested.connect(self.move_to_trash)
+        self.results.git.policy_requested.connect(self.edit_cleanup_policy)
+        self.results.git.history_requested.connect(self.show_git_history_for)
         self.welcome.choose_folder_requested.connect(self.choose_folder)
         self.welcome.scan_requested.connect(self.start_scan)
         self.welcome.presets_requested.connect(self.configure_scan_presets)

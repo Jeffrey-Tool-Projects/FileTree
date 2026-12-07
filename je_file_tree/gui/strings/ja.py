@@ -2427,4 +2427,73 @@ JA: dict[str, str] = {
     "program_unread": "このタブを表示すると、インストール済みのアプリを読み取ります。",
     "program_measuring": "スキャンに含まれていないインストール フォルダーを測定中: {done} / {total}",
     "program_refresh": "再読み込み",
+    "cleanup_category_workspace": "Git worktree",
+    "cleanup_stale_worktrees": "長期間更新されていない Git worktree",
+    "cleanup_stale_worktrees_tip": (
+        "何日も更新されていないリンク済み Git worktree です。作業終了後も残り続け、作業ツリーや依存パッケー"
+        "ジで容量を消費します。"
+    ),
+    "cleanup_rebuild_stale_worktrees": (
+        "先に git status と未プッシュのコミットを確認してください。可能なら git worktree remove で削除する"
+        "か、移動後に git worktree prune を実行してください。"
+    ),
+    "cleanup_ai_temp": "AI ツールの一時ファイルとキャッシュ (Claude、Codex、Gemini、Cursor…)",
+    "cleanup_ai_temp_tip": (
+        "AI 開発ツールやローカル AI クライアントが残す一時フォルダー、下書き、デバッグログ、録画、キャッシュ"
+        "です。モデル本体や設定は対象外です。"
+    ),
+    "cleanup_rebuild_ai_temp": (
+        "実行中の AI ツールを先に閉じてください。キャッシュは必要時に再作成されますが、一時的な出力、ログ、"
+        "録画は再作成できません。"
+    ),
+    "cleanup_updater_and_logs": "古いアプリログと更新の残り",
+    "cleanup_updater_and_logs_tip": (
+        "自動更新のインストーラー残骸、ストアアプリの TempState、開発ツールの古いログフォルダーなど、気づか"
+        "ないうちに容量を占める項目です。"
+    ),
+    "cleanup_rebuild_updater_and_logs": (
+        "先に該当アプリを閉じてください。調査に必要なログは残してください。過去のログは再作成できません。"
+    ),
+    "tree_contains_cleanup": "対象 {count} 件を含む ({size})",
+    "tree_contains_cleanup_tip": (
+        "マークされたクリーンアップ候補を {count} 件含みます (論理サイズ {size}): {groups}。フォルダーを展開する"
+        "か「クリーンアップ」タブで確認してください。"
+    ),
+    "program_drive": "ドライブ",
+    "program_drive_all": "すべてのドライブ ({count})",
+    "program_drive_item": "{drive} ({count} 件 — {size})",
+    "program_drive_unknown": "不明なドライブ ({count})",
+    "tab_ai": "AI",
+    "ai_tool": "AI ツール",
+    "ai_kind": "種類",
+    "ai_status": "状態",
+    "ai_kind_all": "すべての AI 項目",
+    "ai_kind_temp": "一時／キャッシュ",
+    "ai_kind_model": "モデル保存先",
+    "ai_kind_worktree": "AI worktree",
+    "ai_status_reviewable": "古い (確認対象)",
+    "ai_status_recent": "最近使用",
+    "ai_status_model": "モデル (保持)",
+    "ai_filter": "ツール名やパスで絞り込む",
+    "ai_review_stale": "古い一時フォルダーを確認…",
+    "ai_reading": "スキャン内の AI フォルダーを検索中…",
+    "ai_hint": "このタブを表示すると、AI ツールの一時フォルダー、キャッシュ、モデル、worktree を一覧します。",
+    "ai_none": "このスキャンでは既知の AI ツール フォルダーが見つかりませんでした。",
+    "ai_summary": (
+        "AI フォルダー {count} 件 (合計 {size})。うち古い項目 {reviewable} 件 ({reviewable_size}) を確認できます。"
+    ),
+    "tab_git": "Git",
+    "git_tab_kind": "種類",
+    "git_kind_all": "すべての Git 項目",
+    "git_kind_stale_worktree": "古い worktree",
+    "git_kind_active_worktree": "使用中の worktree",
+    "git_kind_all_worktrees": "すべての worktree",
+    "git_kind_repository": "リポジトリ",
+    "git_kind_submodule": "サブモジュール",
+    "git_filter": "リポジトリ名やパスで絞り込む",
+    "git_review_stale": "古い worktree を確認…",
+    "git_tab_reading": "スキャン内の Git リポジトリと worktree を検索中…",
+    "git_tab_hint": "このタブを表示すると、Git リポジトリ、worktree、サブモジュールを一覧します。",
+    "git_none": "このスキャンでは Git リポジトリや worktree が見つかりませんでした。",
+    "git_tab_summary": "Git フォルダー {count} 件 (worktree {worktrees} 件、うち古いもの {stale} 件・{stale_size})。",
 }

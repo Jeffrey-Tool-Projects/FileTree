@@ -2172,4 +2172,72 @@ EN: dict[str, str] = {
     "program_unread": "Installed programs are read when this tab is shown.",
     "program_measuring": "Measuring installation folders the scan did not include: {done} of {total}",
     "program_refresh": "Read again",
+    "cleanup_category_workspace": "Git worktrees",
+    "cleanup_stale_worktrees": "Stale Git worktrees",
+    "cleanup_stale_worktrees_tip": (
+        "Linked Git worktree checkouts untouched for days, often left behind after finished tasks or "
+        "parallel branches while keeping a full working tree and dependencies."
+    ),
+    "cleanup_rebuild_stale_worktrees": (
+        "Check git status and unpushed commits first. Prefer removing with 'git worktree remove' or "
+        "run 'git worktree prune' afterwards so Git drops its worktree link."
+    ),
+    "cleanup_ai_temp": "AI tool temp & caches (Claude, Codex, Gemini, Cursor…)",
+    "cleanup_ai_temp_tip": (
+        "Temporary files, scratch folders, debug logs, recordings and caches left by AI coding tools "
+        "and local AI clients; model weights and settings are excluded."
+    ),
+    "cleanup_rebuild_ai_temp": (
+        "Close active AI tools first; caches are recreated when needed, while scratch outputs, logs "
+        "and recordings cannot be recreated."
+    ),
+    "cleanup_updater_and_logs": "Old app logs & updater leftovers",
+    "cleanup_updater_and_logs_tip": (
+        "Downloaded auto-updater packages, store app TempState and rolling tool logs that quietly "
+        "accumulate disk space over time."
+    ),
+    "cleanup_rebuild_updater_and_logs": (
+        "Close the owning application first; keep logs you still need for troubleshooting, as past "
+        "logs cannot be recreated."
+    ),
+    "tree_contains_cleanup": "Contains {count} flagged ({size})",
+    "tree_contains_cleanup_tip": (
+        "Contains {count} flagged clean-up entries ({size} logical size): {groups}. Expand or open "
+        "Clean up to review them."
+    ),
+    "program_drive": "Drive",
+    "program_drive_all": "All drives ({count})",
+    "program_drive_item": "{drive} ({count} — {size})",
+    "program_drive_unknown": "Unknown drive ({count})",
+    "tab_ai": "AI",
+    "ai_tool": "AI tool",
+    "ai_kind": "Kind",
+    "ai_status": "Status",
+    "ai_kind_all": "All AI items",
+    "ai_kind_temp": "Temp / cache",
+    "ai_kind_model": "Model store",
+    "ai_kind_worktree": "AI worktree",
+    "ai_status_reviewable": "Stale (reviewable)",
+    "ai_status_recent": "Recent",
+    "ai_status_model": "Models (keep)",
+    "ai_filter": "Filter by tool or path",
+    "ai_review_stale": "Review stale temp…",
+    "ai_reading": "Finding AI folders in this scan…",
+    "ai_hint": "AI tool temp folders, caches, model stores and AI worktrees appear here when shown.",
+    "ai_none": "No recognised AI tool folders found in this scan.",
+    "ai_summary": "{count} AI folders ({size} total); {reviewable} stale items ({reviewable_size}) ready to review.",
+    "tab_git": "Git",
+    "git_tab_kind": "Kind",
+    "git_kind_all": "All Git items",
+    "git_kind_stale_worktree": "Stale worktree",
+    "git_kind_active_worktree": "Active worktree",
+    "git_kind_all_worktrees": "All worktrees",
+    "git_kind_repository": "Repository",
+    "git_kind_submodule": "Submodule",
+    "git_filter": "Filter by repository or path",
+    "git_review_stale": "Review stale worktrees…",
+    "git_tab_reading": "Finding Git repositories and worktrees in this scan…",
+    "git_tab_hint": "Git repositories, linked worktrees and submodules appear here when shown.",
+    "git_none": "No Git repositories or worktrees found in this scan.",
+    "git_tab_summary": "{count} Git folders ({worktrees} worktrees; {stale} stale, {stale_size}).",
 }

@@ -104,6 +104,7 @@ from je_file_tree.gui.short_layout import ShortLayout
 from je_file_tree.gui.text_scale import compact_rows, text_scaled
 from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.tree_model import (
+    ADVICE,
     ALLOCATED,
     DRIVE_SHARE,
     FILES,
@@ -120,12 +121,15 @@ from je_file_tree.gui.treemap_widget import BY_AGE, BY_CHANGE, BY_FOLDER, COLOUR
 from je_file_tree.gui.tree_diagram import ORIENTATIONS
 from je_file_tree.gui.tree_columns import TreeColumns
 from je_file_tree.gui.type_locations import TypeLocationsModel, TypeLocationsWorker
+from je_file_tree.gui.ai_panel import AiPanel
+from je_file_tree.gui.git_panel import GitPanel
 from je_file_tree.gui.programs import ProgramsPanel
 from je_file_tree.gui.users_panel import UsersPanel
 
 _LARGEST_SIZE_COLUMN = 1
 # Name starts at 250 px; extra columns use horizontal scrolling.
-_TREE_COLUMN_WIDTHS = {SIZE: 75, ALLOCATED: 75, SHARE: 95, DRIVE_SHARE: 95, FILES: 55, FOLDERS: 65, MODIFIED: 120}
+_TREE_COLUMN_WIDTHS = {SIZE: 75, ALLOCATED: 75, SHARE: 95, DRIVE_SHARE: 95, FILES: 55, FOLDERS: 65, MODIFIED: 120,
+                       ADVICE: 155}
 _LARGEST_COLUMN_WIDTHS = {0: 165, 1: 80, 2: 104, 4: 112}
 _LARGEST_FOLDER_COLUMN = 3
 _HIGHLIGHT_FILES = 3
@@ -135,8 +139,9 @@ _TYPES_SHARE_COLUMN = 3
 _AGE_SHARE_COLUMN = 2
 _COMPACT_NAVIGATION_WIDTH = 1000
 CHART_TAB, LARGEST_TAB, SEARCH_TAB, CLEANUP_TAB, TYPES_TAB, AGE_TAB, CHANGES_TAB, PROBLEMS_TAB = range(8)
-USERS_TAB, PROGRAMS_TAB = 8, 9
-_TAB_ICONS = ("chart", "largest", "search", "cleanup", "types", "age", "changes", "problems", "users", "programs")
+USERS_TAB, PROGRAMS_TAB, AI_TAB, GIT_TAB = 8, 9, 10, 11
+_TAB_ICONS = ("chart", "largest", "search", "cleanup", "types", "age", "changes", "problems", "users", "programs",
+              "ai", "git")
 SUGGESTIONS_PAGE, DUPLICATES_PAGE = range(2)  # the pages of the Clean up tab
 
 
@@ -259,8 +264,8 @@ class ResultsView(QWidget):
         self.search.set_root(None)
         self.duplicates.set_root(None)
         self.cleanup.set_root(None)
-        self.users.set_root(None)
-        self.programs.set_root(None)
+        for panel in (self.users, self.programs, self.ai, self.git):
+            panel.set_root(None)
         self.changes.set_root(None)
         self.charts.set_changes(())
         self._live_ticks = 0
@@ -338,8 +343,8 @@ class ResultsView(QWidget):
         self.search.set_root(root)
         self.duplicates.set_root(root)
         self.cleanup.set_root(root, partial=outcome.partial)
-        self.users.set_root(root, partial=outcome.partial)
-        self.programs.set_root(root, partial=outcome.partial)
+        for panel in (self.users, self.programs, self.ai, self.git):
+            panel.set_root(root, partial=outcome.partial)
         self.changes.set_root(root)
         self._update_texts()
         self.selection_changed.emit(self.selected_node())  # its size is final now
@@ -368,8 +373,8 @@ class ResultsView(QWidget):
         self.search.rerun()
         self.duplicates.prune()
         self.cleanup.refresh()
-        self.users.refresh()
-        self.programs.refresh()
+        for panel in (self.users, self.programs, self.ai, self.git):
+            panel.refresh()
         self.changes.refresh()
         self._update_texts()
         self.selection_changed.emit(self.selected_node())
@@ -402,8 +407,8 @@ class ResultsView(QWidget):
         self.search.rerun()
         self.duplicates.prune()
         self.cleanup.refresh()
-        self.users.refresh()
-        self.programs.refresh()
+        for panel in (self.users, self.programs, self.ai, self.git):
+            panel.refresh()
         self.changes.refresh()
         self._update_texts()
         self.selection_changed.emit(self.selected_node())
@@ -475,8 +480,8 @@ class ResultsView(QWidget):
         self.search.retranslate()
         self.duplicates.set_unit(unit)
         self.cleanup.set_unit(unit)
-        self.users.set_unit(unit)
-        self.programs.set_unit(unit)
+        for panel in (self.users, self.programs, self.ai, self.git):
+            panel.set_unit(unit)
         self.charts.set_unit(unit)
         self.details.unit = unit
         self.details.retranslate()
@@ -505,7 +510,8 @@ class ResultsView(QWidget):
 
     def focused_selection(self) -> list[Node]:
         """The entries selected where the keyboard is: the largest-files, search or duplicates list, else the tree."""
-        for view in (self.largest_table, self.search_table, self.duplicates.view, self.cleanup.view):
+        for view in (self.largest_table, self.search_table, self.duplicates.view, self.cleanup.view,
+                     self.ai.view, self.git.view):
             if view.hasFocus():
                 return _selected_in(view)
         return self.tree_filter.selected_nodes()
@@ -551,6 +557,7 @@ class ResultsView(QWidget):
                  SEARCH_TAB: self.search_table, TYPES_TAB: self.types_table,
                  AGE_TAB: self.age_table, CHANGES_TAB: self.changes_table, PROBLEMS_TAB: self.problems_table,
                  USERS_TAB: self.users.view, PROGRAMS_TAB: self.programs.view,
+                 AI_TAB: self.ai.view, GIT_TAB: self.git.view,
                  CLEANUP_TAB: self.cleanup.view if self.cleanup_pages.currentIndex() == SUGGESTIONS_PAGE
                  else self.duplicates.view}
         return lists.get(self.tabs.currentIndex())
@@ -616,8 +623,8 @@ class ResultsView(QWidget):
         self.search.rerun()
         self.duplicates.prune()
         self.cleanup.refresh()
-        self.users.refresh()
-        self.programs.refresh()
+        for panel in (self.users, self.programs, self.ai, self.git):
+            panel.refresh()
         self.changes.refresh()
         if self._focus is not None:
             self._read_focused(self._focus)
@@ -665,8 +672,8 @@ class ResultsView(QWidget):
         self.search.retranslate()
         self.duplicates.retranslate()
         self.cleanup.retranslate()
-        self.users.retranslate()
-        self.programs.retranslate()
+        for panel in (self.users, self.programs, self.ai, self.git):
+            panel.retranslate()
         self.changes.retranslate()
         self.breadcrumbs.retranslate()
         self._problems_hint.setText(tr("problems_hint"))
@@ -692,6 +699,10 @@ class ResultsView(QWidget):
         self.users = UsersPanel()
         self.programs = ProgramsPanel()
         self.programs.selected.connect(self.select_node)
+        self.ai = AiPanel()
+        self.ai.selected.connect(self.select_node)
+        self.git = GitPanel()
+        self.git.selected.connect(self.select_node)
         self.cleanup_pages = QTabWidget()
         self._advice_legend = ChartLegend()
         self._places = protected_places()
@@ -699,6 +710,7 @@ class ResultsView(QWidget):
         self._advice_groups: object = None  # the clean-up result the adviser was built from
         for model in (self.largest_model, self.search_model):
             model.set_adviser(self._adviser)
+        self.tree_model.set_adviser(self._adviser)
         self.details.set_adviser(self._adviser)
 
     def _build_scope_switch(self) -> None:
@@ -745,6 +757,7 @@ class ResultsView(QWidget):
             tree.setColumnWidth(column, text_scaled(width))
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
         tree.setColumnWidth(0, text_scaled(250))
+        header.moveSection(header.visualIndex(ADVICE), 2)
         self.tree_columns = TreeColumns(tree, settings)
         tree.selectionModel().currentChanged.connect(self._tree_current_changed)
         tree.selectionModel().selectionChanged.connect(lambda *_: self.selection_changed.emit(self.selected_node()))
@@ -928,11 +941,13 @@ class ResultsView(QWidget):
         self._assemble_navigation(splitter, layout)
 
     def _assemble_lazy_tabs(self) -> None:
-        """The tabs that read only while shown: Users and Programs."""
-        self.tabs.addTab(self.users, "")
-        self.tabs.currentChanged.connect(lambda index: self.users.set_active(index == USERS_TAB))
-        self.tabs.addTab(self.programs, "")
-        self.tabs.currentChanged.connect(lambda index: self.programs.set_active(index == PROGRAMS_TAB))
+        """The tabs that read only while shown: Users, Programs, AI and Git."""
+        for index, panel in ((USERS_TAB, self.users), (PROGRAMS_TAB, self.programs),
+                             (AI_TAB, self.ai), (GIT_TAB, self.git)):
+            self.tabs.addTab(panel, "")
+            self.tabs.currentChanged.connect(lambda current, tab=index, widget=panel: widget.set_active(current == tab))
+        for view in (self.ai.view, self.git.view):
+            view.customContextMenuRequested.connect(lambda point, widget=view: self._menu_for(widget, point))
 
     def _assemble_navigation(self, splitter: QSplitter, layout: QVBoxLayout) -> None:
         self.tabs.tabBar().hide()
@@ -1005,6 +1020,7 @@ class ResultsView(QWidget):
         self._adviser = Adviser(self._places, groups)
         for model in (self.largest_model, self.search_model):
             model.set_adviser(self._adviser)
+        self.tree_model.set_adviser(self._adviser)
         self.details.set_adviser(self._adviser)
         self._update_overview()
 
@@ -1335,6 +1351,8 @@ class ResultsView(QWidget):
         self.tabs.setTabText(PROBLEMS_TAB, tr("tab_problems_count", count=errors) if errors else tr("tab_problems"))
         self.tabs.setTabText(USERS_TAB, tr("tab_users"))
         self.tabs.setTabText(PROGRAMS_TAB, tr("tab_programs"))
+        self.tabs.setTabText(AI_TAB, tr("tab_ai"))
+        self.tabs.setTabText(GIT_TAB, tr("tab_git"))
         self.navigation.refresh()
         self._focus_label.setText(tr("largest_focus", what=self._focus_text()) if self._focus else "")
         self._problems_bar.setVisible(bool(errors) and elevation.can_elevate())

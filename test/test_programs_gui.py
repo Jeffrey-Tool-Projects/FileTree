@@ -125,3 +125,31 @@ def test_the_menu_action_opens_the_tab_which_follows_the_scan(window, qapp, samp
     _wait(qapp, lambda: not window.results.programs.busy)
     assert seen == [window.results.outcome.result.root]
     assert core.installed_programs(window.results.outcome.result.root) is not None
+
+
+def test_programs_tab_shows_drive_column_and_filters_by_drive(qapp, sample_tree, monkeypatch):
+    rows = [
+        Program("Alpha", "", "", "registry", r"C:\Program Files\Alpha", 5000),
+        Program("Beta", "", "", "steam", r"D:\Games\Beta", 9000),
+        Program("Gamma", "", "", "registry", r"D:\Apps\Gamma", 2000),
+        Program("UnknownLoc", "", "", "registry", "", 1000),
+    ]
+    monkeypatch.setattr(programs, "installed_programs", lambda *_args, **_kwargs: Programs(rows, 4, 0))
+    monkeypatch.setattr(programs, "measure_folder", lambda *_args, **_kwargs: FolderMeasure(0, 0, False))
+    panel = ProgramsPanel()
+    _shown(panel, scan(sample_tree).root, qapp)
+    by_name = {panel.proxy.index(row, 0).data(): panel.proxy.index(row, programs.DRIVE_COLUMN).data()
+               for row in range(panel.proxy.rowCount())}
+    assert by_name["Alpha"] == "C:" and by_name["Beta"] == "D:" and by_name["Gamma"] == "D:"
+    drives = [panel.drive_filter.itemData(i) for i in range(panel.drive_filter.count())]
+    assert drives == ["", "C:", "D:", programs._UNKNOWN_DRIVE]
+    panel.drive_filter.setCurrentIndex(drives.index("D:"))
+    assert [panel.proxy.index(row, 0).data() for row in range(panel.proxy.rowCount())] == ["Beta", "Gamma"]
+    panel.drive_filter.setCurrentIndex(drives.index("C:"))
+    assert [panel.proxy.index(row, 0).data() for row in range(panel.proxy.rowCount())] == ["Alpha"]
+    panel.drive_filter.setCurrentIndex(drives.index(programs._UNKNOWN_DRIVE))
+    assert [panel.proxy.index(row, 0).data() for row in range(panel.proxy.rowCount())] == ["UnknownLoc"]
+    panel.drive_filter.setCurrentIndex(0)
+    assert panel.proxy.rowCount() == 4
+    panel.stop(wait=True)
+    panel.deleteLater()

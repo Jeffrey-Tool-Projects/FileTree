@@ -139,3 +139,40 @@ def test_results_answer_once_the_clean_up_analysis_is_done(window, sample_tree, 
     assert results._adviser is adviser, "unit and language changes do not rebuild the answers"
     results.begin_scan()
     assert not results._adviser.ready and all(button.isHidden() for button in highlights.files)
+
+
+def test_folder_tree_marks_flagged_worktrees_ai_temp_and_ancestors(qapp) -> None:
+    from PySide6.QtCore import Qt
+    from je_file_tree.gui.tree_model import ADVICE, NAME, FolderTreeModel
+
+    root = _node(r"D:\workspace", is_dir=True, size=900)
+    claude = _node(r"D:\workspace\.claude", is_dir=True, parent=root, size=300)
+    debug = _node(r"D:\workspace\.claude\debug", is_dir=True, parent=claude, size=300)
+    wt = _node(r"D:\workspace\old-wt", is_dir=True, parent=root, size=500)
+    plain = _node(r"D:\workspace\notes", is_dir=True, parent=root, size=100)
+    groups = [
+        CleanupGroup("stale_worktrees", [wt], wt.size, DETAILS["stale_worktrees"]),
+        CleanupGroup("ai_temp", [debug], debug.size, DETAILS["ai_temp"]),
+    ]
+    adviser = _adviser(groups)
+    assert adviser.contained(claude) == (1, 300, ("ai_temp",))
+    assert adviser.contained(root) == (2, 800, ("stale_worktrees", "ai_temp"))
+    model = FolderTreeModel()
+    model.set_root(root)
+    model.set_adviser(adviser)
+    wt_advice = model.index_for(wt).siblingAtColumn(ADVICE)
+    assert wt_advice.data() == i18n.tr("cleanup_stale_worktrees")
+    assert not wt_advice.data(Qt.ItemDataRole.DecorationRole).isNull()
+    assert i18n.tr("cleanup_stale_worktrees") in wt_advice.data(Qt.ItemDataRole.ToolTipRole)
+    assert i18n.tr("cleanup_stale_worktrees") in model.index_for(wt).siblingAtColumn(NAME).data(
+        Qt.ItemDataRole.ToolTipRole)
+    claude_advice = model.index_for(claude).siblingAtColumn(ADVICE)
+    assert i18n.tr("tree_contains_cleanup", count="1", size="300 B") == claude_advice.data()
+    assert claude_advice.data(Qt.ItemDataRole.DecorationRole) is None
+    assert i18n.tr("cleanup_ai_temp") in claude_advice.data(Qt.ItemDataRole.ToolTipRole)
+    assert model.index_for(plain).siblingAtColumn(ADVICE).data() == ""
+    model.sort(ADVICE, Qt.SortOrder.AscendingOrder)
+    root_idx = model.index_for(root)
+    ordered = [model.index(row, NAME, root_idx).data() for row in range(3)]
+    assert ordered[0] == "old-wt" and ordered[1] == ".claude" and ordered[2] == "notes"
+    model.deleteLater()
