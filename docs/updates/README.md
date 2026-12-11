@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261212-07 | 2026-12-12 | 主題測試前刪除先前測試已關閉但仍留存的視窗，macOS CI 不再逾時 | #fix #test #ci | [2026-12](2026-12.md) |
 | U-20261212-06 | 2026-12-12 | 整合 Ruff 0.17.6、pycryptodomex、pycparser 與 Nuitka 更新 | #migration #tooling #ci | [2026-12](2026-12.md) |
 | U-20261212-05 | 2026-12-12 | 新增 GitHub Pages 專案網站：五種語言的介紹與使用說明 | #feature #docs | [2026-12](2026-12.md) |
 | U-20261212-04 | 2026-12-12 | 首頁的快速存取與最近資料夾卡片重複使用，不再每次換語言都重建 | #fix #performance #gui | [2026-12](2026-12.md) |

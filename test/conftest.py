@@ -20,10 +20,20 @@ def closed_windows_gone():
     For tests that restyle the whole program: every widget still alive is repolished at each change (16,842 after the
     workspace tests; one theme test took over a minute on a Windows CI runner, measured 2026-11-26).
     """
-    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtCore import QCoreApplication, QEvent, QThread
+    from PySide6.QtWidgets import QApplication, QDialog, QMainWindow
 
-    if QCoreApplication.instance() is not None:
-        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    if QCoreApplication.instance() is None:
+        return
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    # Windows and dialogs earlier files closed but kept a reference to (22 workspaces and 15 Recycle Bin
+    # dialogs, 26,848 widgets, after the first files on Windows); one theme change on macOS then ran past
+    # the 60 s limit (2026-12-12). Each closed one without a running thread is deleted now.
+    for widget in QApplication.topLevelWidgets():
+        if (isinstance(widget, (QMainWindow, QDialog)) and widget.parent() is None and not widget.isVisible()
+                and not any(thread.isRunning() for thread in widget.findChildren(QThread))):
+            widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 @pytest.fixture(autouse=True)
