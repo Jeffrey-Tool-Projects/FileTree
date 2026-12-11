@@ -11,6 +11,30 @@ EN: dict[str, str] = {
         "Try again once it has finished."),
     "remove_already_running": ('{count} of these entries are already being removed. '
         'Nothing more to do: the running batch finishes them and reports what happened.'),
+    'trash_original': 'Deleted from',
+    'trash_deleted': 'Deleted',
+    'trash_view_title': 'Recycle Bin contents',
+    'trash_view_filter': 'Filter by name or folder…',
+    'trash_view_drive': 'Drive:',
+    'trash_view_refresh': 'Refresh',
+    'trash_view_open_system': 'Open the Recycle Bin',
+    'trash_view_open_system_tip': "Open the system's own Recycle Bin window, where items can be restored",
+    'trash_view_reading': 'Reading the Recycle Bin of {drive}…',
+    'trash_view_count': '{drive}: {count} items, {size}.',
+    'trash_view_orphans': ('{count} leftover records have no deleted item any more and are '
+        'not listed; the system does not show them either.'),
+    'trash_view_incomplete': 'The list may be incomplete: {reason}.',
+    'trash_view_show': 'Show contents…',
+    'trash_view_show_tip': ("List what is in the selected drive's Recycle Bin: name, original "
+        'folder, size and when it was deleted'),
+    'trash_changed_retry': ('{count} entries changed after the scan, so they were not moved, '
+        'to keep what you approved and what is moved the same:\n{names}\n'
+        '\nRescan them and try again? You will be asked again before anything '
+        'moves.'),
+    'trash_retry': 'Rescan and try again',
+    'trash_retry_busy': ('The rescan could not start because another scan or operation '
+        'is running. Try again when it finishes.'),
+    'trash_retry_gone': 'Those entries are no longer there after the rescan, so there is nothing to move.',
     "budget_filter": "Show budgets",
     "budget_filter_all": "All budgets",
     "budget_filter_over": "Over limit",

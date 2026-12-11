@@ -28,6 +28,7 @@ from je_file_tree.gui import elevation, file_actions, notices, shell_integration
 from je_file_tree.gui.bin_dialog import BinDialog
 from je_file_tree.gui.bin_labels import BinLabels
 from je_file_tree.gui.busy_notice import show_busy, show_notice
+from je_file_tree.gui.trash_retry import TrashRetry
 from je_file_tree.gui.operation_progress import OperationProgress
 from je_file_tree.gui.change_watch import FollowChanges
 from je_file_tree.gui.cleanup_review import CleanupReview
@@ -115,6 +116,8 @@ class FolderContext:
 
 class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainWindow):
     """The FileTree window."""
+
+    _retry: TrashRetry | None = None  # made on first use (``trash_retry``)
 
     shutdown_finished = Signal()
     scan_scope_changed = Signal()
@@ -560,6 +563,13 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         queue_worker(worker, lambda: not self._closing and self._trash_worker is worker
                      and not worker._cancel.is_set(), self, lambda: self._discard_trash(worker))
 
+    @property
+    def trash_retry(self) -> TrashRetry:
+        """Rescans and asks again for entries a Recycle Bin move kept because they changed (made on first use)."""
+        if self._retry is None:
+            self._retry = TrashRetry(self)
+        return self._retry
+
     def _close_reports(self, *, wait: bool) -> None:
         """Closing: cancel the open reports' clipboard capture and close them."""
         for report in tuple(self._reports):
@@ -580,7 +590,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         again = [node for node in chosen if any(id(step) in batch for step in _ancestry(node))]
         if not again:
             return False
-        show_notice(self, tr("remove_already_running", count=format_count(len(again))))
+        show_notice(self, tr("remove_already_running", count=format_count(len(again))), tr("trash_confirm_title"))
         return True
 
     def _discard_trash(self, worker: TrashWorker) -> None:
@@ -807,8 +817,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if result is None:
             return
         self._show_failed(result)
-        if skipped and result.skipped:
-            self._show_skipped(result.skipped)
+        changed = [node for node, reason in result.skipped if reason == "changed"]
+        others = [(node, reason) for node, reason in result.skipped if reason != "changed"]
+        if skipped and others:
+            self._show_skipped(others)
+        if skipped and changed:
+            self.trash_retry.offer(changed)  # they changed since the scan: rescan and ask again, if wanted
         if result.journal_errors:
             notices.warn(self, tr("action_recent_actions"),
                          tr("journal_write_failed", reason="\n".join(result.journal_errors)))

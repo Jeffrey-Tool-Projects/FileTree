@@ -14,6 +14,7 @@ from je_file_tree.core.bin_empty import BinEmptyPlan, empty_posix_bin, prepare_b
 from je_file_tree.core.finder_bin import (MAX_ROOTS, FinderEmptyPlan, empty_finder_bin, prepare_finder_empty)
 from je_file_tree.core.trash_size import TrashUsage, empty_windows_bin
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.trash_view import TrashContentsDialog
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker, retire_worker
 from je_file_tree.gui.volumes import Volume, VolumesDialog
@@ -113,6 +114,11 @@ class BinDialog(VolumesDialog):
         self.empty_button.setVisible(sys.platform in ("win32", "darwin") or sys.platform.startswith("linux"))
         self.empty_button.clicked.connect(self.empty_selected)
         self.layout().insertWidget(self.layout().count() - 1, self.empty_button)
+        self.contents_button = QPushButton(tr("trash_view_show"))
+        self.contents_button.setToolTip(tr("trash_view_show_tip"))
+        self.contents_button.clicked.connect(self.show_contents)
+        self.layout().insertWidget(self.layout().count() - 1, self.contents_button)
+        self.contents: TrashContentsDialog | None = None
         self.view.selectionModel().currentChanged.connect(self._buttons)
 
     def _show(self, rows: list[Volume], count: int) -> None:
@@ -137,6 +143,16 @@ class BinDialog(VolumesDialog):
                    and (finder or row is not None and row.trash.complete and row.trash.count > 0)
                    and not self._closed)
         self.empty_button.setEnabled(enabled)
+
+    def show_contents(self) -> None:
+        """Open the selected drive's bin as a list beside this window (``gui/trash_view.py``)."""
+        roots = [row.root for row in self.model.rows()]
+        selected = self._selected()
+        if self.contents is None:
+            self.contents = TrashContentsDialog(roots, selected.root if selected else None, self.model.unit, self)
+            self.contents.finished.connect(lambda _result: setattr(self, "contents", None))
+        self.contents.show()
+        self.contents.raise_()
 
     def empty_selected(self) -> None:
         """Ask twice with the current drive/size/count and irreversibility before starting deletion."""
@@ -250,7 +266,9 @@ class BinDialog(VolumesDialog):
             super().done(result)
 
     def shutdown(self, *, wait: bool = True) -> None:
-        """Join any native operation and the current metadata survey before destruction."""
+        """Join any native operation, the contents listing and the current metadata survey before destruction."""
+        if self.contents is not None:
+            self.contents.shutdown(wait=wait)
         if wait and self._empty_worker is not None:
             wait_for(self._empty_worker)
             self.last_error, self._empty_worker = self._empty_worker.reason, None

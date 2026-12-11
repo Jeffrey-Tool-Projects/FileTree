@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261212-09 | 2026-12-12 | 查看資源回收筒內容；掃描後變動而未移動的項目可重新掃描再試；操作警告改用 QMessageBox | #feature #fix #gui | [2026-12](2026-12.md) |
 | U-20261212-08 | 2026-12-12 | 刪除時不再卡住視窗；重複刪除與失敗項目只提醒、不阻擋 | #feature #gui | [2026-12](2026-12.md) |
 | U-20261212-07 | 2026-12-12 | 主題測試前刪除先前測試已關閉但仍留存的視窗，macOS CI 不再逾時 | #fix #test #ci | [2026-12](2026-12.md) |
 | U-20261212-06 | 2026-12-12 | 整合 Ruff 0.17.6、pycryptodomex、pycparser 與 Nuitka 更新 | #migration #tooling #ci | [2026-12](2026-12.md) |

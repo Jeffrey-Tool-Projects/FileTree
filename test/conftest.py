@@ -77,8 +77,11 @@ def no_administrator_prompt(guards: pytest.MonkeyPatch, tmp_path: Path):
     guards.setattr(notices, "present", lambda dialog: (dialog.exec(), False)[1])
 
     def modal_warning(parent, title, text):
+        if inspect.isbuiltin(QMessageBox.warning):
+            return None  # no test is reading warnings: a real modal box would wait for nobody
         return QMessageBox.warning(parent, title, text)  # looked up now: a test may have replaced it
     guards.setattr(notices, "warn", modal_warning)
+    guards.setattr(notices, "warn_once", modal_warning)
 
     emptied: list[str] = []
     original_empty_scope = bin_empty._empty_scope

@@ -17,6 +17,7 @@ def beside(monkeypatch: pytest.MonkeyPatch):
     """The program's own notices, which open beside the window (tests usually read them modally)."""
     monkeypatch.setattr(notices, "present", notices.show_beside)
     monkeypatch.setattr(notices, "warn", notices.warn_beside)
+    monkeypatch.setattr(notices, "warn_once", notices.warn_once_beside)
 
 
 def _open_boxes() -> list[QDialog]:
@@ -76,3 +77,15 @@ def test_a_long_report_stays_open_without_holding_anything(window: MainWindow, q
     assert report in window._reports and not window.operation_busy  # other actions are not held up
     report.close()
     _wait(qapp, lambda: report not in window._reports)
+
+
+def test_a_warning_the_user_can_repeat_is_one_message_box(window: MainWindow, qapp: QApplication, beside) -> None:
+    from je_file_tree.gui.busy_notice import show_busy
+
+    before = set(_open_boxes())
+    show_busy(window, "Rescan", scanning=True)
+    show_busy(window, "Move to Recycle Bin", scanning=False)  # pressed again while the first is open
+    boxes = [box for box in _open_boxes() if box not in before]
+    assert len(boxes) == 1 and isinstance(boxes[0], QMessageBox) and not boxes[0].isModal()
+    assert "Move to Recycle Bin" in boxes[0].text() and window.statusBar().currentMessage() == boxes[0].text()
+    boxes[0].close()

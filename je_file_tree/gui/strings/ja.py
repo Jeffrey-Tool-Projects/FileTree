@@ -14,6 +14,28 @@ JA: dict[str, str] = {
         "操作の完了後にもう一度お試しください。"),
     "remove_already_running": ('このうち {count} 個の項目はすでに削除中です。'
         'もう一度行う必要はありません。実行中の処理が完了し、結果を報告します。'),
+    'trash_original': '元の場所',
+    'trash_deleted': '削除日時',
+    'trash_view_title': 'ごみ箱の中身',
+    'trash_view_filter': '名前またはフォルダーで絞り込み…',
+    'trash_view_drive': 'ドライブ：',
+    'trash_view_refresh': '最新の情報に更新',
+    'trash_view_open_system': 'ごみ箱を開く',
+    'trash_view_open_system_tip': 'システムのごみ箱ウィンドウを開きます。そこで項目を元に戻せます',
+    'trash_view_reading': '{drive} のごみ箱を読み取っています…',
+    'trash_view_count': '{drive}：{count} 個の項目、{size}。',
+    'trash_view_orphans': ('{count} 件の記録は対応する削除項目がもうないため一覧に出していません。'
+        'システムでも表示されません。'),
+    'trash_view_incomplete': '一覧が不完全な可能性があります：{reason}。',
+    'trash_view_show': '中身を表示…',
+    'trash_view_show_tip': '選んだドライブのごみ箱の中身を一覧にします：名前、元の場所、サイズ、削除日時',
+    'trash_changed_retry': ('{count} 個の項目はスキャン後に変更されたため、承認した内容と実際に移動する内容を一致させ'
+        'るために移動しませんでした：\n{names}\n\n再スキャンしてもう一度試しますか？移動の前にもう一'
+        '度確認します。'),
+    'trash_retry': '再スキャンしてもう一度試す',
+    'trash_retry_busy': ('ほかのスキャンや操作が実行中のため、再スキャンを開始できません。'
+        '完了後にもう一度お試しください。'),
+    'trash_retry_gone': '再スキャンの結果、これらの項目はもうないため、移動するものはありません。',
     "budget_filter": "予算を表示",
     "budget_filter_all": "すべての予算",
     "budget_filter_over": "上限超過",

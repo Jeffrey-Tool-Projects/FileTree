@@ -167,6 +167,12 @@ Windows scan that fell back to Python, `slow_reason`/`slow_detail`: a scanner co
 `layout`, `volume`) or `native_scan.status()` (`missing`, `incompatible` with the interpreter and its
 import message, `refused`, `disabled`). Multi-root scans keep the first slow drive's reason; the results
 page shows it without querying anything.
+`core/trash_items.py` lists the current user's bin of one drive without touching it: Windows `$I`
+receipts in `<drive>\$Recycle.Bin\<SID>` (SID from the process token), freedesktop `.trashinfo`
+records, or the plain macOS Trash; receipts without their payload are counted as orphans.
+`gui/trash_view.py` shows it from *Recycle Bins*; `gui/trash_retry.py` rescans entries a Trash move
+kept as changed and calls `MainWindow.move_to_trash` again. `gui/notices.py` opens warnings and
+reports beside the window without blocking; tests route them to the modal calls they patch.
 `cards.py` gives every flat result list one card look: a model answers `TILE_ROLE` with a `Tile`
 (`_TableModel.tile`), `RowTileDelegate` paints it, and `CardSwitch` puts a tile `QListView` beside the
 table that shares its model and selection model, forwards its activation signals and is its focus

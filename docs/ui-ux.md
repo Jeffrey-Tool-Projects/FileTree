@@ -150,6 +150,16 @@ waiting without inventing a completion percentage or implying that an incomplete
   label and flow complete entries onto new rows as the pane narrows. Inherit fonts and theme ink;
   expose literal accessible names. Do not add invisible word joiners to labels: they trigger slow
   first-use native Windows font fallback. Empty legends reserve no row height.
+- **Recycle Bin contents:** *Recycle Bins → Show contents* lists the selected drive's bin (name, original
+  folder, size, deletion time) as cards or a table, read on a worker from the bin's own records
+  (`core/trash_items.py`); records without their item are counted, not listed. *Open the Recycle Bin*
+  opens the system window for restoring; nothing is restored or emptied from the list.
+- **Changed entries:** a Recycle Bin move keeps entries that changed after the scan. They are named in
+  a message box beside the window with *Rescan and try again* (`gui/trash_retry.py`), which rescans
+  their folders (or the whole scan) and starts the ordinary move again with its questions.
+- **Operation warnings:** an action that has to wait, a removal already running and a retry that cannot
+  start are told in a `QMessageBox` beside the window (one per window, reworded while open) and the
+  status bar; it never blocks the window.
 - **Removing without stopping the window:** while a Recycle Bin move or a deletion runs, the results stay
   usable; only actions that would change the scanned entries wait, and say so. Asking again to remove
   entries the running batch is already removing only shows a notice (status bar and pointer tooltip):

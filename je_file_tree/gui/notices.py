@@ -16,6 +16,8 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QMessageBox, QWidget
 
+_OPEN: dict[int, QMessageBox] = {}  # the one open warning of each window (``warn_once``)
+
 
 def show_beside(dialog: QDialog) -> bool:
     """Open ``dialog`` without blocking; True: its ``finished`` signal follows when the user closes it."""
@@ -34,5 +36,27 @@ def warn_beside(parent: QWidget, title: str, text: str) -> None:
     present(box)
 
 
+def warn_once_beside(parent: QWidget, title: str, text: str) -> None:
+    """A warning box beside ``parent``; while its last one is still open, that box is reworded and raised.
+
+    For warnings a user can cause again and again (an action that has to wait, a removal already
+    running): pressing the same key ten times gives one box, not ten.
+    """
+    key = id(parent)
+    box = _OPEN.get(key)
+    if box is not None and box.isVisible():
+        box.setWindowTitle(title)
+        box.setText(text)
+        box.raise_()
+        box.activateWindow()
+        return
+    box = QMessageBox(QMessageBox.Icon.Warning, title, text, QMessageBox.StandardButton.Ok, parent)
+    box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    _OPEN[key] = box
+    box.destroyed.connect(lambda _object=None, owner=key: _OPEN.pop(owner, None))
+    present(box)
+
+
 present = show_beside
 warn = warn_beside
+warn_once = warn_once_beside

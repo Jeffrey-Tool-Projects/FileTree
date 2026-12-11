@@ -11,6 +11,27 @@ KO: dict[str, str] = {
         "작업이 끝난 후 다시 시도하세요."),
     "remove_already_running": ('이 중 {count}개 항목은 이미 삭제 중입니다. '
         '다시 할 필요가 없습니다. 진행 중인 작업이 마치고 결과를 알려 줍니다.'),
+    'trash_original': '원래 위치',
+    'trash_deleted': '삭제한 날짜',
+    'trash_view_title': '휴지통 내용',
+    'trash_view_filter': '이름 또는 폴더로 필터…',
+    'trash_view_drive': '드라이브:',
+    'trash_view_refresh': '새로 고침',
+    'trash_view_open_system': '휴지통 열기',
+    'trash_view_open_system_tip': '시스템 휴지통 창을 엽니다. 그곳에서 항목을 복원할 수 있습니다',
+    'trash_view_reading': '{drive}의 휴지통을 읽는 중…',
+    'trash_view_count': '{drive}: 항목 {count}개, {size}.',
+    'trash_view_orphans': ('{count}개의 남은 기록은 더 이상 삭제된 항목이 없어 목록에 표시하지 '
+        '않습니다. 시스템에서도 표시되지 않습니다.'),
+    'trash_view_incomplete': '목록이 완전하지 않을 수 있습니다: {reason}.',
+    'trash_view_show': '내용 보기…',
+    'trash_view_show_tip': '선택한 드라이브 휴지통의 항목을 보여 줍니다: 이름, 원래 위치, 크기, 삭제한 날짜',
+    'trash_changed_retry': ('{count}개 항목이 스캔 후 바뀌어, 승인한 내용과 실제로 옮기는 '
+        '내용을 같게 유지하기 위해 옮기지 않았습니다:\n{names}\n\n다시 스캔하고 '
+        '다시 시도할까요? 옮기기 전에 다시 묻습니다.'),
+    'trash_retry': '다시 스캔하고 다시 시도',
+    'trash_retry_busy': '다른 스캔이나 작업이 진행 중이라 다시 스캔을 시작할 수 없습니다. 끝난 뒤 다시 시도하세요.',
+    'trash_retry_gone': '다시 스캔해 보니 해당 항목이 더 이상 없어 옮길 것이 없습니다.',
     "budget_filter": "예산 표시",
     "budget_filter_all": "모든 예산",
     "budget_filter_over": "한도 초과",
