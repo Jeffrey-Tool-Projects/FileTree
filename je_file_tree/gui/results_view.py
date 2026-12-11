@@ -148,7 +148,8 @@ USERS_TAB, PROGRAMS_TAB, AI_TAB, GIT_TAB = 9, 10, 11, 12
 _TAB_ICONS = ("folder", "chart", "largest", "search", "cleanup", "types", "age", "changes", "problems", "users",
               "programs", "ai", "git")
 # The first split of the left (tree and views), middle (contents or a view) and right (details) panes.
-_PANE_SHARES = (.3, .46, .24)
+_PANE_SHARES = (.24, .54, .22)
+_TREE_PANE_SLACK = 24  # the tree's frame and vertical scroll bar beside its name and size columns
 SUGGESTIONS_PAGE, DUPLICATES_PAGE = range(2)  # the pages of the Clean up tab
 
 
@@ -203,7 +204,7 @@ class ResultsView(QWidget):
         self.overview = ResultOverview()
         self.capacity = CapacityPanel()
         self.tree = self._build_tree(settings)
-        self.contents = self._build_contents()
+        self.contents = self._build_contents(settings)
         self._build_chart_controls()
         self._treemap_up = QToolButton()
         self.breadcrumbs = Breadcrumbs()
@@ -525,7 +526,8 @@ class ResultsView(QWidget):
     def focused_selection(self) -> list[Node]:
         """The entries selected where the keyboard is: the open folder's, largest-files, search or duplicates
         list, else the tree."""
-        for view in (self.contents.view, self.largest_table, self.search_table, self.duplicates.view,
+        for view in (self.contents.view, self.contents.tiles, self.largest_table, self.search_table,
+                     self.duplicates.view,
                      self.cleanup.view, self.ai.view, self.git.view):
             if view.hasFocus():
                 return _selected_in(view)
@@ -569,7 +571,7 @@ class ResultsView(QWidget):
     def current_list(self) -> QAbstractItemView | None:
         """The active result list, including filtered/sorted and grouped model order."""
         largest = self.type_locations_table if self.type_locations_table.hasFocus() else self.largest_table
-        lists = {CONTENTS_TAB: self.contents.view, LARGEST_TAB: largest,
+        lists = {CONTENTS_TAB: self.contents.active, LARGEST_TAB: largest,
                  SEARCH_TAB: self.search_table, TYPES_TAB: self.types_table,
                  AGE_TAB: self.age_table, CHANGES_TAB: self.changes_table, PROBLEMS_TAB: self.problems_table,
                  USERS_TAB: self.users.view, PROGRAMS_TAB: self.programs.view,
@@ -776,9 +778,9 @@ class ResultsView(QWidget):
         self.tree_filter.selection_model_changed.connect(self._connect_tree_selection)
         return tree
 
-    def _build_contents(self) -> FolderContents:
-        """The open folder's list: the tree's model and columns, sorted the way the tree is."""
-        contents = FolderContents(self.tree_model)
+    def _build_contents(self, settings: QSettings | None) -> FolderContents:
+        """The open folder's tiles and list: the tree's model and columns, sorted the way the tree is."""
+        contents = FolderContents(self.tree_model, settings=settings)
         view = contents.view
         _shape_columns(view)
         self.tree_columns.add_view(view)
@@ -792,7 +794,7 @@ class ResultsView(QWidget):
         contents.opened.connect(self._contents_opened)
         contents.entry_activated.connect(self.select_node)
         contents.more_requested.connect(self._contents_more)
-        contents.menu_requested.connect(lambda point: self._menu_for(view, point))
+        contents.menu_requested.connect(self._menu_for)
         self._following = False  # the tree is being moved to the list's entry: do not open it again
         return contents
 
@@ -988,10 +990,9 @@ class ResultsView(QWidget):
         self._empty_hints = (EmptyHint(self.problems_table, self._problems_empty_text),
                              EmptyHint(self.largest_table, self._largest_empty_text))
         self._assemble_lazy_tabs()
-        for view in (self.tree, self.contents.view, self.largest_table, self.search_table, self.types_table,
-                     self.age_table,
-                     self.changes_table, self.problems_table, self.cleanup.view, self.duplicates.view,
-                     self.type_locations_table):
+        for view in (self.tree, self.contents.view, self.contents.tiles, self.largest_table, self.search_table,
+                     self.types_table, self.age_table, self.changes_table, self.problems_table, self.cleanup.view,
+                     self.duplicates.view, self.type_locations_table):
             install_copy(view)  # the Programs tab installs its own
 
         layout = QVBoxLayout(self)
@@ -1505,7 +1506,11 @@ class ResultsView(QWidget):
             return
         self._splitter_initialized = True
         width = self.splitter.width()
-        self.splitter.setSizes([round(width * share) for share in _PANE_SHARES])
+        # The tree keeps its names and sizes readable; the open folder's tiles take what is left.
+        readable = self.tree.columnWidth(0) + self.tree.columnWidth(SIZE) + text_scaled(_TREE_PANE_SLACK)
+        left = max(round(width * _PANE_SHARES[0]), min(readable, width // 3))
+        right = round(width * _PANE_SHARES[2])
+        self.splitter.setSizes([left, max(width - left - right, 0), right])
 
     def _legend_items(self) -> list[tuple[str, str]]:
         if self.charts.mode in (TREEMAP, SUNBURST) and self.charts.treemap.colour_mode == BY_AGE:

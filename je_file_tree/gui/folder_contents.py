@@ -1,25 +1,36 @@
-"""The open folder's entries, the way a file manager lists a folder, sized by the scan on screen.
+"""The open folder's entries, the way a file manager shows a folder, sized by the scan on screen.
 
-The list is a second view of the folder tree's own model (``FolderTreeModel``): it never copies the
-tree, its rows are created lazily like the tree's, and a large folder's *show more* row works the same.
+*Tiles* (the default) draws each entry as a card with a large kind icon; *Details* lists them with the
+folder tree's columns. Both are views of the folder tree's own model (``FolderTreeModel``): they never
+copy the tree, their rows are created lazily like the tree's, and a large folder's *show more* row works
+the same.
 Selecting a row selects that entry everywhere (``ResultsView``), so the context menu, the details pane
 and every confirmation stay the ones the tree already uses.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QModelIndex, QObject, QPoint, Qt, Signal
+from PySide6.QtCore import QEvent, QModelIndex, QObject, QPoint, QSettings, QSize, Qt, Signal
 from PySide6.QtGui import QKeyEvent
-from PySide6.QtWidgets import QAbstractItemView, QBoxLayout, QToolButton, QTreeView, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QAbstractItemView, QBoxLayout, QButtonGroup, QListView, QStackedWidget, QStyle, QToolButton, QTreeView,
+    QVBoxLayout, QWidget,
+)
 
 from je_file_tree.core.node import Node
 from je_file_tree.gui.breadcrumbs import Breadcrumbs
 from je_file_tree.gui.delegates import ShareBarDelegate
+from je_file_tree.gui.entry_tiles import TILE_GAP, EntryTileDelegate, tile_size
+from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.node_text import node_path
+from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.tree_model import DRIVE_SHARE, NODE_ROLE, SHARE, FolderTreeModel, MoreRows
 
 _OPEN_KEYS = (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+TILES, DETAILS = "tiles", "details"
+_MODE_SETTING = "contents_view"
 
 
 def is_folder(node: Node | None) -> bool:
@@ -34,18 +45,20 @@ class FolderContents(QWidget):
     ``entry_changed(node)``: the row under the cursor changed to ``node``.
     ``entry_activated(node)``: a file was double-clicked or had Enter pressed on it.
     ``more_requested(index)``: the *show more* row of a large folder was activated.
-    ``menu_requested(point)``: a context menu was asked for at ``point`` in the list.
+    ``menu_requested(view, point)``: a context menu was asked for at ``point`` in ``view``.
     """
 
     opened = Signal(object)
     entry_changed = Signal(object)
     entry_activated = Signal(object)
     more_requested = Signal(QModelIndex)
-    menu_requested = Signal(QPoint)
+    menu_requested = Signal(object, QPoint)
 
-    def __init__(self, model: FolderTreeModel, parent: QWidget | None = None) -> None:
+    def __init__(self, model: FolderTreeModel, parent: QWidget | None = None, *,
+                 settings: QSettings | None = None) -> None:
         super().__init__(parent)
         self.model = model
+        self._settings = settings
         self._folder: Node | None = None
         self.up = QToolButton()
         self.up.setArrowType(Qt.ArrowType.UpArrow)
@@ -57,12 +70,103 @@ class FolderContents(QWidget):
         if isinstance(bar, QBoxLayout):
             bar.insertWidget(2, self.up)  # Back, Forward, Up, then the path
         self.view = self._build_view()
+        self.tiles = self._build_tiles()
+        self._pages = QStackedWidget()
+        self._pages.addWidget(self.tiles)
+        self._pages.addWidget(self.view)
+        self._build_modes()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
         layout.addWidget(self.breadcrumbs)
-        layout.addWidget(self.view, 1)
+        layout.addWidget(self._pages, 1)
         model.modelReset.connect(self._model_reset)
+        saved = str(settings.value(_MODE_SETTING, TILES)) if settings is not None else TILES
+        self.set_mode(saved if saved in (TILES, DETAILS) else TILES)
+        text_size_controller().changed.connect(lambda _percent: self._fit_tiles())
         self.retranslate()
+
+    @property
+    def mode(self) -> str:
+        """``TILES`` or ``DETAILS``: how the entries are shown."""
+        return TILES if self._pages.currentWidget() is self.tiles else DETAILS
+
+    @property
+    def active(self) -> QAbstractItemView:
+        """The view on screen (the tiles or the details list)."""
+        return self.tiles if self.mode == TILES else self.view
+
+    def set_mode(self, mode: str) -> None:
+        """Show the entries as tiles or as a details list, keeping the selection and the cursor."""
+        shown = self.tiles if mode == TILES else self.view
+        hidden = self.view if shown is self.tiles else self.tiles
+        current = hidden.currentIndex()
+        self._pages.setCurrentWidget(shown)
+        self._mode_buttons[TILES if shown is self.tiles else DETAILS].setChecked(True)
+        if current.isValid():
+            self._follow_cursor(shown, current)
+        if self._settings is not None:
+            self._settings.setValue(_MODE_SETTING, self.mode)
+
+    def _build_modes(self) -> None:
+        self._mode_buttons = {TILES: QToolButton(), DETAILS: QToolButton()}
+        group = QButtonGroup(self)
+        bar = self.breadcrumbs.layout()
+        for mode, button in self._mode_buttons.items():
+            button.setCheckable(True)
+            button.setAutoRaise(True)
+            button.setIconSize(QSize(18, 18))
+            group.addButton(button)
+            button.clicked.connect(lambda _checked=False, chosen=mode: self.set_mode(chosen))
+            if isinstance(bar, QBoxLayout):
+                bar.addWidget(button)
+
+    def _build_tiles(self) -> QListView:
+        tiles = QListView()
+        tiles.setObjectName("entry_tiles")
+        tiles.setModel(self.model)
+        tiles.setViewMode(QListView.ViewMode.IconMode)
+        tiles.setFlow(QListView.Flow.LeftToRight)
+        tiles.setWrapping(True)
+        tiles.setResizeMode(QListView.ResizeMode.Adjust)
+        tiles.setMovement(QListView.Movement.Static)
+        tiles.setUniformItemSizes(True)  # thousands of entries lay out without measuring each
+        tiles.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        tiles.setSelectionRectVisible(True)
+        tiles.setMouseTracking(True)  # the card under the pointer lights up
+        tiles.setItemDelegate(EntryTileDelegate(tiles))
+        tiles.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self._connect(tiles)
+        self._fit_tiles(tiles)
+        return tiles
+
+    def _fit_tiles(self, tiles: QListView | None = None) -> None:
+        """Fill each row with whole tiles at the chosen text size, widening them to share the spare room.
+
+        Measured on the view's own width with room for a scroll bar kept aside, so a scroll bar coming
+        or going never changes the grid (and the grid never makes one come or go).
+        """
+        tiles = tiles or self.tiles
+        gap = text_scaled(TILE_GAP)
+        smallest = tile_size()
+        room = tiles.width() - 2 * tiles.frameWidth() - tiles.style().pixelMetric(
+            QStyle.PixelMetric.PM_ScrollBarExtent) - 2
+        columns = max(1, room // (smallest.width() + gap))
+        cell = max(smallest.width() + gap, room // columns)
+        delegate = tiles.itemDelegate()
+        if isinstance(delegate, EntryTileDelegate) and delegate.width != cell - gap:
+            delegate.width = cell - gap
+        grid = QSize(cell, smallest.height() + gap)
+        if tiles.gridSize() != grid:
+            tiles.setGridSize(grid)
+            tiles.doItemsLayout()
+
+    def _connect(self, view: QAbstractItemView) -> None:
+        view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        view.customContextMenuRequested.connect(lambda point, source=view: self.menu_requested.emit(source, point))
+        view.doubleClicked.connect(self._activate)
+        view.clicked.connect(self._clicked)
+        view.selectionModel().currentChanged.connect(self._current_changed)
+        view.installEventFilter(self)
 
     def _build_view(self) -> QTreeView:
         view = QTreeView()
@@ -76,12 +180,7 @@ class FolderContents(QWidget):
         view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         view.setItemDelegateForColumn(SHARE, ShareBarDelegate(view))
         view.setItemDelegateForColumn(DRIVE_SHARE, ShareBarDelegate(view))
-        view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        view.customContextMenuRequested.connect(self.menu_requested)
-        view.doubleClicked.connect(self._activate)
-        view.clicked.connect(self._clicked)
-        view.selectionModel().currentChanged.connect(self._current_changed)
-        view.installEventFilter(self)
+        self._connect(view)
         return view
 
     @property
@@ -115,19 +214,25 @@ class FolderContents(QWidget):
     def select(self, node: Node | None) -> None:
         """Put the cursor on ``node`` when it is listed here, without opening anything."""
         index = self.model.index_for(node) if node is not None else QModelIndex()
-        selection = self.view.selectionModel()
-        if not index.isValid() or index.parent() != self.view.rootIndex():
-            selection.clearSelection()
-            return
-        if self.view.currentIndex() != index:
+        for view in (self.tiles, self.view):
+            if not index.isValid() or index.parent() != view.rootIndex():
+                view.selectionModel().clearSelection()
+            else:
+                self._follow_cursor(view, index)
+
+    @staticmethod
+    def _follow_cursor(view: QAbstractItemView, index: QModelIndex) -> None:
+        """Put ``view``'s cursor and selection on ``index`` quietly: the selection is already everywhere."""
+        selection = view.selectionModel()
+        if view.currentIndex() != index:
             selection.blockSignals(True)
             try:
                 selection.setCurrentIndex(index, selection.SelectionFlag.ClearAndSelect
                                           | selection.SelectionFlag.Rows)
             finally:
                 selection.blockSignals(False)
-            self.view.viewport().update()
-        self.view.scrollTo(index)
+            view.viewport().update()
+        view.scrollTo(index)
 
     def follow(self) -> None:
         """List the folder again after its rows changed (a rescan, a removal, a refreshed branch).
@@ -149,13 +254,31 @@ class FolderContents(QWidget):
         self.up.setToolTip(tr("contents_up_tip"))
         self.up.setAccessibleName(tr("contents_up"))
         self.view.setAccessibleName(tr("contents_list"))
+        self.tiles.setAccessibleName(tr("contents_list"))
+        for mode, button in self._mode_buttons.items():
+            button.setToolTip(tr(f"contents_{mode}"))
+            button.setAccessibleName(tr(f"contents_{mode}"))
+        self._paint_icons()
         self.breadcrumbs.retranslate()
+
+    def _paint_icons(self) -> None:
+        for mode, button in self._mode_buttons.items():
+            button.setIcon(palette_icon(mode, self.palette()))
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: redraw the Tiles/Details icons in the new palette's text colour."""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and hasattr(self, "_mode_buttons"):
+            self._paint_icons()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         """Qt: Enter opens the folder under the cursor and Backspace goes up, like a file manager."""
-        if watched is self.view and event.type() == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
+        if watched is self.tiles and event.type() == QEvent.Type.Resize:
+            self._fit_tiles()
+        if (watched in (self.view, self.tiles) and event.type() == QEvent.Type.KeyPress
+                and isinstance(event, QKeyEvent) and isinstance(watched, QAbstractItemView)):
             if event.key() in _OPEN_KEYS and not event.modifiers():
-                self._activate(self.view.currentIndex())
+                self._activate(watched.currentIndex())
                 return True
             if event.key() == Qt.Key.Key_Backspace and not event.modifiers():
                 self.go_up()
@@ -165,8 +288,9 @@ class FolderContents(QWidget):
     def _show(self, folder: Node | None) -> None:
         self._folder = folder
         index = self.model.index_for(folder) if folder is not None else QModelIndex()
-        self.view.setRootIndex(index)
-        self.view.setEnabled(folder is not None)
+        for view in (self.tiles, self.view):
+            view.setRootIndex(index)
+            view.setEnabled(folder is not None)
         self.up.setEnabled(folder is not None and folder.parent is not None)
         self.up.setToolTip(tr("contents_up_tip") if folder is None or folder.parent is None
                            else tr("contents_up_to", path=node_path(folder.parent)))

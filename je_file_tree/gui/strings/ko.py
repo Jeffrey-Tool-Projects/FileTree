@@ -1619,6 +1619,14 @@ KO: dict[str, str] = {
     'welcome_drive_free': '전체 {total}, 여유 공간 {free}',
     'welcome_drive_used': '사용률 {percent}',
     'welcome_recent': '최근에 스캔됨',
+    'welcome_places': '빠른 액세스',
+    'place_home': '홈',
+    'place_desktop': '바탕 화면',
+    'place_documents': '문서',
+    'place_downloads': '다운로드',
+    'place_pictures': '사진',
+    'place_music': '음악',
+    'place_videos': '동영상',
     'welcome_tip': (
         "팁: 파일 관리자에서 폴더를 이 창으로 끌어다 놓을 수도 있습니다. Windows에서는 UNC 공유의 "
         "절대 경로(\\\\server\\share)를 붙여 넣을 수 있으며, 현재 계정으로 접근합니다. 스캔 작업자 "
@@ -1652,6 +1660,11 @@ KO: dict[str, str] = {
     'contents_up_tip': '상위 폴더 열기(Backspace)',
     'contents_up_to': '{path} 열기(Backspace)',
     'contents_list': '열린 폴더의 항목',
+    'contents_tiles': '타일',
+    'contents_details': '자세히',
+    'tile_counts': '파일 {files}개, 폴더 {folders}개',
+    'tile_files': '파일 {files}개',
+    'tile_folders': '폴더 {folders}개',
     'chart_treemap': '트리맵',
     'treemap_levels': '레벨',
     'treemap_levels_all': '모두',

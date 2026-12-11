@@ -20,8 +20,9 @@ the middle, the way File Explorer does.</li>
 share of the folder above (<i>{column_share}</i>), how many files and folders it holds and when something in it last
 changed. Click a column title to sort. <i>{details_title}</i>, in the pane on the right, says more about the selected
 entry.</li>
-<li><b>{tab_contents}</b>: the open folder's entries in the middle, the way File Explorer lists a folder, with the
-same columns. Double-click or Enter opens a folder, Backspace goes up, Alt+Left and Alt+Right go back and forward.
+<li><b>{tab_contents}</b>: the open folder's entries in the middle, the way File Explorer shows a folder: as tiles
+with large icons, or as a details list with the tree's columns.
+Double-click or Enter opens a folder, Backspace goes up, Alt+Left and Alt+Right go back and forward.
 The scan's totals and highlights are in the pane on the right.</li>
 <li><b>{highlights_title}</b>: the largest folders and files, and what could be cleaned up.</li>
 <li><b>{tab_chart}</b>: four views of the same folder. <i>{chart_treemap}</i> draws every file as a rectangle,

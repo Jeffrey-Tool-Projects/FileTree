@@ -83,7 +83,9 @@ waiting without inventing a completion percentage or implying that an incomplete
   tree's selection across language/unit changes, using worker-captured data without source queries.
 
 - **Welcome:** a primary folder chooser beside all-drive scanning, followed by a short workflow hint,
-  cached drive rows, grouped drive tools and recent folders. The content scrolls when many drives or
+  cached drive cards with a drive icon, grouped drive tools, *Quick access* cards for the user's common
+  folders (Home, Desktop, Documents, Downloads, Pictures, Music, Videos, each with its own icon and
+  colour; the system names them, nothing is read on disk) and recent folders as icon cards. The content scrolls when many drives or
   recent entries exceed the window height. Recent-path buttons preserve literal ampersands and expose
   their entire path through tooltips and accessible names. Drive rows show the root in native form
   (`C:\`), free and total space on one line in the selected size unit, and the used share in the bar's
@@ -104,7 +106,11 @@ waiting without inventing a completion percentage or implying that an incomplete
   chosen analysis view. Right: a scrolling details pane with the totals cards, highlights, summary,
   capacity line and the selection's details. The cards no longer sit above the tree, so the tree and
   the list keep the page's height on any window.
-- **Folder contents:** double-click or Enter opens a folder, Backspace or Up goes to the folder above,
+- **Folder contents:** *Tiles* (the default) draws each entry as a card like a file manager's tiles
+  view: a large kind icon on a tinted badge (folder yellow; files in their file-type colour; problems
+  red), the name, size with folder counts or the file's last change, a share bar of its folder and the
+  removal-advice dot. *Details* (the button beside Tiles, remembered) lists the tree's columns. Both
+  views paint only what the tree's model already answers. Double-click or Enter opens a folder, Backspace or Up goes to the folder above,
   Alt+Left/Alt+Right walk the visits. A link to a folder is listed, never followed. Picking a row
   selects it in the tree and every view (context menu, details, confirmations are the tree's); picking
   in the tree opens the entry's folder in the list. Double-clicking a file selects it in the tree.
@@ -113,8 +119,9 @@ waiting without inventing a completion percentage or implying that an incomplete
   tab strip. Below 1,000 logical pixels of result-page width, a dropdown replaces the list. Hidden
   comparison pages stay absent from both until available. Keyboard selection, menu shortcuts,
   comparison reveals and cross-view selections synchronize with the original page indexes.
-- **Analysis workspace:** the three panes share a noncollapsible splitter, initially about 30% / 46% /
-  24% of its actual width unless a valid saved split is restored; extra width goes to the middle.
+- **Analysis workspace:** the three panes share a noncollapsible splitter, initially about 24% / 54% /
+  22% of its actual width unless a valid saved split is restored, the tree pane at least wide enough
+  for its name and size columns; extra width goes to the middle.
   Later user resizing is retained within the tab and the saved split survives reopening. A saved
   two-pane split from earlier versions is ignored. Inactive pages' minimum widths do not squeeze the
   tree pane; the active page retains its control minimum. Selected-folder list scope stays above the

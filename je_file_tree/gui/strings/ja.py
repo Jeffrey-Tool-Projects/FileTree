@@ -1700,6 +1700,14 @@ JA: dict[str, str] = {
     'welcome_drive_free': '合計 {total}、空き容量 {free}',
     'welcome_drive_used': '使用率 {percent}',
     'welcome_recent': '最近スキャンした',
+    'welcome_places': 'クイック アクセス',
+    'place_home': 'ホーム',
+    'place_desktop': 'デスクトップ',
+    'place_documents': 'ドキュメント',
+    'place_downloads': 'ダウンロード',
+    'place_pictures': 'ピクチャ',
+    'place_music': 'ミュージック',
+    'place_videos': 'ビデオ',
     'welcome_tip': (
         "ヒント: ファイル マネージャーからフォルダーをこのウィンドウにドラッグすることもできます。"
         "Windows では UNC 共有の絶対パス (\\\\server\\share) を貼り付けられます。アクセスには現在のアカウントを使い"
@@ -1739,6 +1747,11 @@ JA: dict[str, str] = {
     'contents_up_tip': '一つ上のフォルダーを開く（Backspace）',
     'contents_up_to': '{path} を開く（Backspace）',
     'contents_list': '開いているフォルダーの項目',
+    'contents_tiles': '並べて表示',
+    'contents_details': '詳細',
+    'tile_counts': '{files} 個のファイル、{folders} 個のフォルダー',
+    'tile_files': '{files} 個のファイル',
+    'tile_folders': '{folders} 個のフォルダー',
     'chart_treemap': 'ツリーマップ',
     'treemap_levels': 'レベル',
     'treemap_levels_all': 'すべて',

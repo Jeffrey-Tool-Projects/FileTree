@@ -1,0 +1,81 @@
+"""A clickable card with a large tinted icon, a title and a caption, as a file manager's start page shows
+places and drives."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QRect, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPalette
+from PySide6.QtWidgets import QPushButton, QSizePolicy, QWidget
+
+from je_file_tree.gui.entry_tiles import blend, paint_badge
+from je_file_tree.gui.text_scale import text_scaled
+
+_HEIGHT, _MINIMUM_WIDTH, _BADGE, _RADIUS = 64, 180, 40, 8
+
+
+class IconTile(QPushButton):
+    """A push button drawn as a card; ``text()`` stays what keyboard users and screen readers get."""
+
+    def __init__(self, icon_name: str, tint: QColor | str, title: str, caption: str = "",
+                 parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.icon_name, self.tint = icon_name, QColor(tint)
+        self.title, self.caption = title, caption
+        self.setText(" — ".join(part for part in (title, caption) if part).replace("&", "&&"))
+        self.setAccessibleName(title)
+        self.setAccessibleDescription(caption)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+
+    def set_texts(self, title: str, caption: str = "") -> None:
+        """Change the title and caption (a language or unit change)."""
+        self.title, self.caption = title, caption
+        self.setText(" — ".join(part for part in (title, caption) if part).replace("&", "&&"))
+        self.setAccessibleName(title)
+        self.setAccessibleDescription(caption)
+        self.update()
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt's name
+        """Qt: one card height at the chosen text size."""
+        return QSize(text_scaled(_MINIMUM_WIDTH), text_scaled(_HEIGHT))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt's name
+        """Qt: narrow windows shorten the texts rather than the card."""
+        return QSize(text_scaled(_MINIMUM_WIDTH) // 2, text_scaled(_HEIGHT))
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: the card, its icon badge, the bold title and the quiet caption."""
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        palette = self.palette()
+        base = palette.color(QPalette.ColorRole.Base)
+        fill = base
+        if self.isDown():
+            fill = blend(base, palette.color(QPalette.ColorRole.Highlight), .28)
+        elif self.underMouse():
+            fill = blend(base, palette.color(QPalette.ColorRole.Text), .06)
+        edge = palette.color(QPalette.ColorRole.Text) if self.hasFocus() else palette.color(QPalette.ColorRole.Mid)
+        painter.setPen(edge)
+        painter.setBrush(fill)
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), _RADIUS, _RADIUS)
+        side = text_scaled(_BADGE)
+        badge = QRect(10, (self.height() - side) // 2, side, side)
+        paint_badge(painter, badge, self.icon_name, self.tint, enabled=self.isEnabled())
+        left, right = badge.right() + 10, self.width() - 10
+        regular = QFont(self.font())
+        bold = QFont(regular)
+        bold.setBold(True)
+        line = self.fontMetrics().height()
+        top = (self.height() - (2 * line if self.caption else line)) // 2
+        painter.setFont(bold)
+        painter.setPen(palette.color(QPalette.ColorRole.Text))
+        painter.drawText(QRect(left, top, right - left, line), Qt.AlignmentFlag.AlignVCenter,
+                         painter.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, right - left))
+        if self.caption:
+            painter.setFont(regular)
+            painter.setPen(palette.color(QPalette.ColorRole.PlaceholderText))
+            painter.drawText(QRect(left, top + line, right - left, line), Qt.AlignmentFlag.AlignVCenter,
+                             self.fontMetrics().elidedText(self.caption, Qt.TextElideMode.ElideMiddle, right - left))
+        painter.end()
+

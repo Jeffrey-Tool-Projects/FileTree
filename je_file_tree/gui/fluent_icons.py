@@ -65,6 +65,11 @@ def _person() -> list[QPainterPath]:
     return [_circle(12, 8, 3.8), shoulders]
 
 
+def _page() -> list[QPainterPath]:
+    """A sheet with its top right corner folded."""
+    return [_closed((5.5, 3), (14, 3), (18.5, 7.5), (18.5, 21), (5.5, 21)), _lines((14, 3), (14, 7.5), (18.5, 7.5))]
+
+
 _SHAPES: dict[str, Callable[[], list[QPainterPath]]] = {
     "chart": lambda: [_rounded(3.5, 4.5, 20.5, 19.5, 2.5), _lines((11, 4.5), (11, 19.5)), _lines((11, 12), (20.5, 12))],
     "largest": lambda: [_lines((4, 7), (20, 7)), _lines((4, 12), (15, 12)), _lines((4, 17), (10, 17))],
@@ -89,7 +94,33 @@ _SHAPES: dict[str, Callable[[], list[QPainterPath]]] = {
     "refresh": _refresh,
     "stop": lambda: [_rounded(6.5, 6.5, 17.5, 17.5, 2)],
     "help": lambda: [_circle(12, 12, 8.5), _question(), _circle(12, 16.6, .4)],
+    # Entry kinds, drawn large on the folder-contents tiles and the start page.
+    "file": _page,
+    "document": lambda: [*_page(), _lines((8.5, 12), (15.5, 12)), _lines((8.5, 15), (15.5, 15)),
+                         _lines((8.5, 18), (12.5, 18))],
+    "image": lambda: [_rounded(3.5, 5, 20.5, 19, 2.5), _lines((3.5, 16.5), (9, 11.5), (13, 15), (15.5, 12.5),
+                                                              (20.5, 17)), _circle(15.5, 8.8, 1.5)],
+    "video": lambda: [_rounded(3.5, 5.5, 20.5, 18.5, 2.5), _closed((10, 9), (15.5, 12), (10, 15))],
+    "audio": lambda: [_circle(7.5, 17.5, 2.5), _circle(17, 15.5, 2.5), _lines((10, 17.5), (10, 6), (19.5, 4),
+                                                                             (19.5, 15.5))],
+    "archive": lambda: [_rounded(4.5, 3.5, 19.5, 20.5, 2), _lines((12, 3.5), (12, 6)), _lines((12, 8), (12, 10)),
+                        _rounded(10, 12, 14, 16, 1)],
+    "code": lambda: [_lines((8.5, 7), (3.5, 12), (8.5, 17)), _lines((15.5, 7), (20.5, 12), (15.5, 17)),
+                     _lines((13.5, 5), (10.5, 19))],
+    "program": lambda: [_rounded(3.5, 4.5, 20.5, 19.5, 2), _lines((3.5, 8.5), (20.5, 8.5)),
+                        _lines((8, 12.5), (11, 15), (8, 17.5)), _lines((13, 17.5), (16.5, 17.5))],
+    "drive": lambda: [_rounded(2.5, 7.5, 21.5, 16.5, 2.5), _lines((6, 12), (12, 12)), _circle(17.5, 12, .8)],
+    "download": lambda: [_lines((12, 3.5), (12, 15)), _lines((7.5, 10.5), (12, 15), (16.5, 10.5)),
+                         _lines((4.5, 19.5), (19.5, 19.5))],
+    "desktop": lambda: [_rounded(3, 4.5, 21, 15.5, 2), _lines((12, 15.5), (12, 19.5)), _lines((8, 19.5), (16, 19.5))],
+    "home": lambda: [_lines((3, 11.5), (12, 4), (21, 11.5)), _lines((5.5, 9.5), (5.5, 20), (18.5, 20), (18.5, 9.5)),
+                     _lines((10, 20), (10, 14.5), (14, 14.5), (14, 20))],
+    "tiles": lambda: [_rounded(3.5, 3.5, 10.5, 10.5, 1.5), _rounded(13.5, 3.5, 20.5, 10.5, 1.5),
+                      _rounded(3.5, 13.5, 10.5, 20.5, 1.5), _rounded(13.5, 13.5, 20.5, 20.5, 1.5)],
+    "details": lambda: [_lines((9, 6.5), (20.5, 6.5)), _lines((9, 12), (20.5, 12)), _lines((9, 17.5), (20.5, 17.5)),
+                        _circle(4.8, 6.5, .6), _circle(4.8, 12, .6), _circle(4.8, 17.5, .6)],
 }
+
 
 
 def _question() -> QPainterPath:

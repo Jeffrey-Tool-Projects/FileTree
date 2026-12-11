@@ -9,7 +9,8 @@ from PySide6.QtWidgets import QApplication, QSplitter, QWidget
 from test_gui import _child, _wait, window as window  # noqa: PLC0414 - shared pytest fixture
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui.folder_contents import is_folder
+from je_file_tree.gui.entry_tiles import FOLDER_TINT, entry_kind, tile_size
+from je_file_tree.gui.folder_contents import DETAILS, TILES, FolderContents, is_folder
 from je_file_tree.gui.main_window import MainWindow
 from je_file_tree.gui.results_view import CONTENTS_TAB, _pane_count
 from je_file_tree.gui.scan_worker import analyse
@@ -133,7 +134,7 @@ def test_a_new_scan_empties_the_list(window: MainWindow, sample_tree: Path) -> N
     _shown(window, sample_tree)
     window.results.begin_scan()
     assert window.results.contents.folder is None
-    assert not window.results.contents.view.isEnabled()
+    assert not window.results.contents.view.isEnabled() and not window.results.contents.tiles.isEnabled()
     window.results.end_scan()
 
 
@@ -142,7 +143,8 @@ def test_list_actions_use_the_lists_selection(window: MainWindow, qapp: QApplica
     results = window.results
     window.pages.setCurrentIndex(RESULTS_PAGE)
     window.show()
-    view = results.contents.view
+    view = results.contents.active
+    assert view is results.contents.tiles  # tiles are the first look at a folder
     view.selectAll()
     view.setFocus()
     _wait(qapp, view.hasFocus)
@@ -159,3 +161,48 @@ def test_a_saved_two_pane_split_is_refused(qapp: QApplication, window: MainWindo
     assert not window.results.restore_splitter(state)
     assert not window.results._splitter_initialized
     assert len(window.results.splitter.sizes()) == 3
+
+
+def test_tiles_and_details_switch_keep_the_cursor_and_are_remembered(window: MainWindow, qapp: QApplication,
+                                                                    sample_tree: Path) -> None:
+    root = _shown(window, sample_tree)
+    contents = window.results.contents
+    assert contents.mode == TILES and contents.tiles.rootIndex() == contents.view.rootIndex()
+    code = _child(root, "code")
+    contents.tiles.setCurrentIndex(window.results.tree_model.index_for(code))
+    assert window.results.selected_node() is code
+    contents.set_mode(DETAILS)
+    assert contents.active is contents.view and contents.view.currentIndex().data(NODE_ROLE) is code
+    assert window.settings.value("contents_view") == DETAILS
+    other = FolderContents(window.results.tree_model, settings=window.settings)
+    try:
+        assert other.mode == DETAILS
+    finally:
+        other.deleteLater()
+    QTest.keyClick(contents.view, Qt.Key.Key_Return)
+    assert contents.folder is code
+    contents.set_mode(TILES)
+    QTest.keyClick(contents.tiles, Qt.Key.Key_Backspace)
+    assert contents.folder is root
+
+
+def test_tiles_draw_every_entry_kind_without_reading_the_disk(window: MainWindow, qapp: QApplication,
+                                                              sample_tree: Path) -> None:
+    root = _shown(window, sample_tree)
+    assert entry_kind(_child(root, "photos"))[0] == "folder"
+    assert entry_kind(_child(root, "photos"))[1].name() == FOLDER_TINT
+    assert entry_kind(_child(_child(root, "photos"), "a.jpg"))[0] == "image"
+    assert entry_kind(_child(_child(root, "code"), "main.py"))[0] == "code"
+    assert entry_kind(_child(root, "big.bin")) == ("file", None)
+    tiles = window.results.contents.tiles
+    window.pages.setCurrentIndex(RESULTS_PAGE)
+    window.show()
+    _wait(qapp, tiles.isVisible)
+    picture = tiles.grab()  # paints every visible tile through the delegate
+    assert not picture.isNull()
+    window.resize(1400, 800)
+    _wait(qapp, lambda: tiles.gridSize().width() > tile_size().width())
+    first = tiles.visualRect(tiles.model().index(0, 0, tiles.rootIndex()))
+    assert first.height() == tile_size().height() and first.width() >= tile_size().width()
+    columns = tiles.width() // tiles.gridSize().width()
+    assert columns >= 1 and tiles.width() - columns * tiles.gridSize().width() < tiles.gridSize().width()

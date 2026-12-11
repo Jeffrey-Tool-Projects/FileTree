@@ -18,7 +18,8 @@ HELP = cjk("""
 <li><b>資料夾樹</b>：每個資料夾或檔案的大小、實際佔用的磁碟空間（<i>{column_allocated}</i>）、
 佔上一層資料夾的比例（<i>{column_share}</i>）、裡面有幾個檔案和資料夾，以及最近一次變動的時間。
 按欄位標題可以排序。右側窗格的<i>{details_title}</i>有選取項目的更多資料。</li>
-<li><b>{tab_contents}</b>：中間像檔案總管一樣列出目前資料夾的項目，欄位與資料夾樹相同。按兩下或按 Enter 開啟資料夾，
+<li><b>{tab_contents}</b>：中間像檔案總管一樣以附大圖示的並排卡片顯示目前資料夾的項目，
+也可切換成與資料夾樹同欄位的詳細資料。按兩下或按 Enter 開啟資料夾，
 Backspace 回到上一層，Alt+Left 與 Alt+Right 上一頁／下一頁。掃描總計與重點在右側窗格。</li>
 <li><b>{highlights_title}</b>：最大的資料夾與檔案，以及可以清理的項目。</li>
 <li><b>{tab_chart}</b>：同一個資料夾的四種看法。<i>{chart_treemap}</i>把每個檔案畫成一個方塊，檔案越大、方塊越

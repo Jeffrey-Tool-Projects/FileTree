@@ -162,8 +162,9 @@ minimum geometry follows the active page, so inactive search controls cannot squ
 `results_view.py` lays the page out like a file manager in a noncollapsible three-pane splitter: the
 folder tree over the list of views (left), the open folder's entries or the chosen view (middle), and a
 scrolling details pane with the totals cards, highlights, summary, capacity and `DetailsPanel` (right).
-`folder_contents.FolderContents` is a second `QTreeView` of the tree's own `FolderTreeModel` with its
-root index set to the open folder: no copy, lazy rows and *show more* pages as in the tree, columns
+`folder_contents.FolderContents` shows the open folder as tiles (a `QListView` in icon mode painted by
+`entry_tiles.EntryTileDelegate`) or as details (a second `QTreeView`); both are views of the tree's own
+`FolderTreeModel` with their root index set to the open folder: no copy, lazy rows and *show more* pages as in the tree, columns
 shared through `TreeColumns.add_view` and the sort indicator mirrored. Selecting a row there selects
 the entry in the tree (and so in every view); selecting in the tree opens the entry's folder there. A
 removal, branch rescan or refill calls `FolderContents.follow`, which falls back to the nearest folder

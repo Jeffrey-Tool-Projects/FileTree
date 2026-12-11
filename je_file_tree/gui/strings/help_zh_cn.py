@@ -18,7 +18,8 @@ HELP = cjk("""
 <li><b>文件夹树</b>：每个文件夹或文件的大小、实际占用的磁盘空间（<i>{column_allocated}</i>）、
 占上级文件夹的比例（<i>{column_share}</i>）、里面有几个文件和文件夹，以及最近一次变动的时间。
 点列标题可以排序。右侧窗格的<i>{details_title}</i>有所选项目的更多信息。</li>
-<li><b>{tab_contents}</b>：中间像文件资源管理器一样列出当前文件夹的项目，列与文件夹树相同。双击或按 Enter 打开文件夹，
+<li><b>{tab_contents}</b>：中间像文件资源管理器一样以带大图标的平铺卡片显示当前文件夹的项目，
+也可切换为与文件夹树同列的详细信息。双击或按 Enter 打开文件夹，
 Backspace 返回上一级，Alt+Left 与 Alt+Right 后退／前进。扫描总计与重点在右侧窗格。</li>
 <li><b>{highlights_title}</b>：最大的文件夹与文件，以及可以清理的项目。</li>
 <li><b>{tab_chart}</b>：同一个文件夹的四种看法。<i>{chart_treemap}</i>把每个文件画成一个方块，文件越大、方块越
