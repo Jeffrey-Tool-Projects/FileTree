@@ -813,8 +813,12 @@ class ResultsView(QWidget):
             self._following = False
 
     def _contents_opened(self, folder: Node | None) -> None:
-        """The tree follows the folder opened in the list (double-click, Up, the path or Back/Forward)."""
-        if folder is not None and self.selected_node() is not folder:
+        """The tree follows the folder opened in the list (double-click, Up, the path or Back/Forward).
+
+        Not while the list itself follows the tree: picking a file there opens its folder in the list,
+        and the tree must keep the file selected.
+        """
+        if not self._following and folder is not None and self.selected_node() is not folder:
             self._following = True
             try:
                 self.select_node(folder)
@@ -835,9 +839,13 @@ class ResultsView(QWidget):
         if self._following or node is None:
             return
         folder = node if is_folder(node) else node.parent
-        self.contents.open(folder)
-        if folder is not node:
-            self.contents.select(node)
+        self._following = True
+        try:
+            self.contents.open(folder)
+            if folder is not node:
+                self.contents.select(node)
+        finally:
+            self._following = False
 
     def _show_more_rows(self, index: QModelIndex) -> None:
         """A click or Enter on a large folder's last row shows its next page and moves to the first new row."""

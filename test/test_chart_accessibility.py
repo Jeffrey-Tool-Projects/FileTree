@@ -9,6 +9,7 @@ from test_gui import window as window  # noqa: PLC0414 - explicit pytest fixture
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanResult
 from je_file_tree.gui.charts import BARS, MODES, TREE
+from je_file_tree.gui.results_view import CHART_TAB
 from je_file_tree.gui.window_settings import RESULTS_PAGE
 from je_file_tree.gui.scan_worker import analyse
 
@@ -28,6 +29,7 @@ def test_keyboard_selection_open_up_and_qt_accessibility(window, qapp, mode) -> 
     root, folder, nested = _tree()
     window.results.show_outcome(analyse(ScanResult(root, [], 0)))
     window.pages.setCurrentIndex(RESULTS_PAGE)
+    window.results.tabs.setCurrentIndex(CHART_TAB)  # the open folder's list comes first; show the chart
     window.results.set_chart_mode(mode)
     window.show()
     window.activateWindow()
@@ -72,6 +74,7 @@ def test_bar_keyboard_selection_scrolls_last_bounded_row_into_view(window, qapp)
     root.children.extend(Node(str(number), False, size=100, parent=root) for number in range(250))
     window.results.show_outcome(analyse(ScanResult(root, [], 0)))
     window.pages.setCurrentIndex(RESULTS_PAGE)
+    window.results.tabs.setCurrentIndex(CHART_TAB)
     charts = window.results.charts
     charts.set_mode(BARS)
     window.show()

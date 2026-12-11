@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from PySide6.QtCore import (
     QEvent, QModelIndex, QObject, QPersistentModelIndex, QPoint, QRect, QRectF, QSettings, QSize, Qt, Signal,
 )
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView, QButtonGroup, QHBoxLayout, QListView, QStackedWidget, QStyle, QStyledItemDelegate,
     QStyleOptionViewItem, QToolButton, QVBoxLayout, QWidget,
@@ -253,8 +253,6 @@ class CardSwitch(QWidget):
         table = self.table
         tiles = QListView()
         tiles.setObjectName("card_tiles")
-        tiles.setModel(table.model())
-        tiles.setSelectionModel(table.selectionModel())  # one selection: menus and actions read the table's
         tiles.setViewMode(QListView.ViewMode.IconMode)
         tiles.setFlow(QListView.Flow.LeftToRight)
         tiles.setWrapping(True)
@@ -274,7 +272,26 @@ class CardSwitch(QWidget):
         tiles.installEventFilter(self)
         from je_file_tree.gui.clipboard_copy import install_copy  # noqa: PLC0415 - a GUI service, loaded late
         install_copy(tiles, source=table)  # Ctrl+C copies the table's rows with their column titles
+        self.tiles = tiles
+        self.bind()
         return tiles
+
+    def bind(self) -> None:
+        """Show the table's model through its selection model, once the table has them.
+
+        A table may be handed over before its model is set (a panel fills it later); Qt crashes when a
+        view is given a selection model that does not exist, so binding waits for one.
+        """
+        model, selection = self.table.model(), self.table.selectionModel()
+        if model is None or selection is None or self.tiles.selectionModel() is selection:
+            return
+        self.tiles.setModel(model)
+        self.tiles.setSelectionModel(selection)  # one selection: menus and actions read the table's
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: a table that got its model after the switch was built is bound now."""
+        self.bind()
+        super().showEvent(event)
 
     @property
     def mode(self) -> str:
@@ -288,6 +305,7 @@ class CardSwitch(QWidget):
 
     def set_mode(self, mode: str) -> None:
         """Show tiles or the table; the selection and the cursor are shared, so both keep them."""
+        self.bind()
         tiles = mode == TILES
         focused = self.table.hasFocus()
         self.pages.setCurrentWidget(self.tiles if tiles else self.table)
