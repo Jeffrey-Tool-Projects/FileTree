@@ -1,12 +1,14 @@
-"""The first page: pick a folder or a drive to scan, in one click."""
+"""The first page, laid out like a file manager's start page: drives and common places as cards with
+large icons, then the recently scanned folders; any of them is scanned in one click."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 import threading
 
-from PySide6.QtCore import QDir, QStorageInfo, QThread, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QPalette, QShowEvent
+from PySide6.QtCore import QDir, QSize, QStandardPaths, QStorageInfo, QThread, QTimer, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPalette, QShowEvent
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -23,15 +25,52 @@ from PySide6.QtWidgets import (
 from je_file_tree.core.formatting import AUTO_UNIT, format_share, format_size
 from je_file_tree.core.trash_size import TrashUsage
 from je_file_tree.gui.bin_labels import bin_caption, bin_key
+from je_file_tree.gui.chart_palette import CATEGORY_COLOURS
+from je_file_tree.gui.cards import paint_badge
+from je_file_tree.gui.entry_tiles import FOLDER_TINT
+from je_file_tree.gui.icon_tile import IconTile
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.locale_font import emphasise
 from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.worker_lifecycle import after_threads
 
 _MAX_RECENT = 6
 NEARLY_FULL = .9  # used share from which a drive's bar turns red
 _DRIVE_COLUMNS = 2
 _NEARLY_FULL_COLOUR = "#d13438"  # readable on light and dark surfaces
+_TILE_COLUMNS = 3
+_DRIVE_TINT = "#3b82c4"
+_BADGE = 44
+# Common places: (translation key, standard location, icon, tint). Tints follow the file-type colours of
+# what usually lives there, so Pictures here is the colour of pictures in the charts.
+_PLACES = (
+    ("place_home", QStandardPaths.StandardLocation.HomeLocation, "home", FOLDER_TINT),
+    ("place_desktop", QStandardPaths.StandardLocation.DesktopLocation, "desktop", "#1f9bb4"),
+    ("place_documents", QStandardPaths.StandardLocation.DocumentsLocation, "document", "documents"),
+    ("place_downloads", QStandardPaths.StandardLocation.DownloadLocation, "download", "#2e9d55"),
+    ("place_pictures", QStandardPaths.StandardLocation.PicturesLocation, "image", "images"),
+    ("place_music", QStandardPaths.StandardLocation.MusicLocation, "audio", "audio"),
+    ("place_videos", QStandardPaths.StandardLocation.MoviesLocation, "video", "video"),
+)
+
+
+def common_places() -> list[tuple[str, str, str, str]]:
+    """The user's common folders as (translation key, path, icon, tint), each path once.
+
+    Only the paths the system names: nothing on disk is read, so a place that does not exist is
+    reported by the scan like any other missing folder. A place the system maps to the home folder
+    (an unset Music folder on Linux, say) is left out after Home itself.
+    """
+    places, seen = [], set()
+    for key, location, name, tint in _PLACES:
+        path = QStandardPaths.writableLocation(location)
+        normal = os.path.normcase(os.path.normpath(path)) if path else ""
+        if not path or normal in seen:
+            continue
+        seen.add(normal)
+        places.append((key, path, name, CATEGORY_COLOURS.get(tint, tint)))
+    return places
 
 
 def drives() -> list[QStorageInfo]:
@@ -114,8 +153,11 @@ class WelcomePage(QWidget):
         self.bin_refresh = QPushButton()
         self.bin_refresh.clicked.connect(self.bin_refresh_requested)
         self._drives = QGridLayout()
+        self._places_title = QLabel()
+        self._places = QGridLayout()
+        self._place_paths = common_places()
         self._recent_title = QLabel()
-        self._recent_box = QVBoxLayout()
+        self._recent_box = QGridLayout()
         self._tip = QLabel()
         self._workflow = QLabel()
         self._build()
@@ -211,9 +253,11 @@ class WelcomePage(QWidget):
         self.bin_refresh.setText(tr("bin_labels_refresh"))
         self.bin_refresh.setToolTip(tr("bin_labels_hint"))
         self._recent_title.setText(tr("welcome_recent"))
+        self._places_title.setText(tr("welcome_places"))
         self._tip.setText(tr("welcome_tip"))
         self._workflow.setText(tr("overview_workflow"))
         self._fill_drives()
+        self._fill_places()
         self._fill_recent()
 
     def _decorate(self) -> None:
@@ -231,7 +275,7 @@ class WelcomePage(QWidget):
         for label in (self._title, self._subtitle, self._workflow, self._tip):
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
-        for label in (self._drives_title, self._recent_title):
+        for label in (self._drives_title, self._places_title, self._recent_title):
             emphasise(label)
 
     def _build(self) -> None:
@@ -255,6 +299,9 @@ class WelcomePage(QWidget):
         for button in (self._overview, self._bins, self.bin_refresh, self.presets):
             tools.addWidget(button)
         column.addLayout(tools)
+        column.addSpacing(8)
+        column.addWidget(self._places_title)
+        column.addLayout(self._places)
         column.addSpacing(8)
         column.addWidget(self._recent_title)
         column.addLayout(self._recent_box)
@@ -319,18 +366,30 @@ class WelcomePage(QWidget):
         free.setTextFormat(Qt.TextFormat.PlainText)
         return button, bar, free
 
+    def _fill_places(self) -> None:
+        """One card per common folder, scanned on a click."""
+        _clear(self._places)
+        self._places_title.setVisible(bool(self._place_paths))
+        for number, (key, path, name, tint) in enumerate(self._place_paths):
+            shown = QDir.toNativeSeparators(path)
+            tile = IconTile(name, tint, tr(key), shown)
+            tile.setToolTip(tr("welcome_drive_tip", path=shown))
+            tile.clicked.connect(lambda _checked=False, target=path: self.scan_requested.emit(target))
+            self._places.addWidget(tile, number // _TILE_COLUMNS, number % _TILE_COLUMNS)
+        _even_columns(self._places)
+
     def _fill_recent(self) -> None:
         _clear(self._recent_box)
         self._recent_title.setVisible(bool(self._recent))
-        for folder in self._recent:
-            button = QPushButton(folder.replace("&", "&&"))
-            button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            button.setAccessibleName(folder)
-            button.setFlat(True)
-            button.setProperty("role", "list")
-            button.setToolTip(tr("welcome_drive_tip", path=folder))
-            button.clicked.connect(lambda _checked=False, path=folder: self.scan_requested.emit(path))
-            self._recent_box.addWidget(button)
+        for number, folder in enumerate(self._recent):
+            name = os.path.basename(folder.rstrip("\\/")) or folder
+            tile = IconTile("folder", FOLDER_TINT, name, folder)
+            tile.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            tile.setAccessibleName(folder)
+            tile.setToolTip(tr("welcome_drive_tip", path=folder))
+            tile.clicked.connect(lambda _checked=False, path=folder: self.scan_requested.emit(path))
+            self._recent_box.addWidget(tile, number // _TILE_COLUMNS, number % _TILE_COLUMNS)
+        _even_columns(self._recent_box)
 
 
 class DriveCard(QFrame):
@@ -348,18 +407,41 @@ class DriveCard(QFrame):
         self.bin_label.setWordWrap(True)
         self.bin_label.setTextFormat(Qt.TextFormat.PlainText)
         self.bin_label.setProperty("role", "caption")
+        self.badge = Badge("drive", _DRIVE_TINT)
         layout = QGridLayout(self)
-        layout.setContentsMargins(8, 6, 12, 10)
+        layout.setContentsMargins(12, 8, 12, 10)
         layout.setHorizontalSpacing(8)
         layout.setVerticalSpacing(6)
-        layout.addWidget(button, 0, 0)
-        layout.addWidget(free, 0, 1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        layout.addWidget(bar, 1, 0, 1, 2)
-        layout.addWidget(self.bin_label, 2, 0, 1, 2)
-        layout.setColumnStretch(0, 1)
+        layout.addWidget(self.badge, 0, 0, 3, 1, Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(button, 0, 1)
+        layout.addWidget(free, 0, 2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(bar, 1, 1, 1, 2)
+        layout.addWidget(self.bin_label, 2, 1, 1, 2)
+        layout.setColumnStretch(1, 1)
 
 
-def _clear(layout: QGridLayout | QVBoxLayout) -> None:
+class Badge(QWidget):
+    """A large icon on a tinted square, beside a card's title."""
+
+    def __init__(self, icon_name: str, tint: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.icon_name, self.tint = icon_name, QColor(tint)
+        side = text_scaled(_BADGE)
+        self.setFixedSize(QSize(side, side))
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: the tinted square and its icon."""
+        painter = QPainter(self)
+        paint_badge(painter, self.rect(), self.icon_name, self.tint, enabled=self.isEnabled())
+        painter.end()
+
+
+def _even_columns(grid: QGridLayout) -> None:
+    for column in range(_TILE_COLUMNS):
+        grid.setColumnStretch(column, 1)
+
+
+def _clear(layout: QGridLayout) -> None:
     while layout.count():
         item = layout.takeAt(0)
         widget = item.widget()

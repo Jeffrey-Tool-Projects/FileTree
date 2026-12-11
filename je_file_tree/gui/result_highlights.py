@@ -1,17 +1,36 @@
 """Bounded result guidance using captured worker statistics, without filesystem queries."""
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QGridLayout, QLabel, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QIcon, QPaintEvent, QPalette
+from PySide6.QtWidgets import (
+    QLabel, QPushButton, QSizePolicy, QStyle, QStyleOptionButton, QStylePainter, QToolButton, QVBoxLayout, QWidget,
+)
 
 from je_file_tree.core.advice import Adviser
 from je_file_tree.core.coverage import Coverage
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.gui import advice_text
+from je_file_tree.gui.entry_tiles import FOLDER_TINT, entry_kind
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.icon_tile import IconTile
 
 _SHOWN = 3  # folders and files named, each on its own row
+
+
+class ElidedButton(QPushButton):
+    """A push button that ends a text too long for it with an ellipsis; ``text()`` stays the whole text."""
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: draw the button with its text shortened to the room inside its padding and beside its icon."""
+        painter = QStylePainter(self)
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        room = self.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, self).width()
+        if not option.icon.isNull():
+            room -= option.iconSize.width() + 4
+        option.text = self.fontMetrics().elidedText(option.text, Qt.TextElideMode.ElideRight, max(room, 0))
+        painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
 
 
 class ResultHighlights(QWidget):
@@ -40,35 +59,32 @@ class ResultHighlights(QWidget):
         self.message.setTextFormat(Qt.TextFormat.PlainText)
         self.message.setWordWrap(True)
         self.folders_label, self.files_label = QLabel(), QLabel()
-        self.folders = [QPushButton() for _ in range(_SHOWN)]
-        self.files = [QPushButton() for _ in range(_SHOWN)]
+        self.folders = [IconTile("folder", FOLDER_TINT, "", compact=True) for _ in range(_SHOWN)]
+        self.files = [IconTile("file", FOLDER_TINT, "", compact=True) for _ in range(_SHOWN)]
         for index, (folder, file) in enumerate(zip(self.folders, self.files, strict=True)):
             folder.clicked.connect(lambda _checked=False, row=index: self._choose(row))
             file.clicked.connect(lambda _checked=False, row=index: self._choose_file(row))
             for button in (folder, file):
                 button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.cleanup = QPushButton()
+        self.cleanup = ElidedButton()
         self.cleanup.clicked.connect(self.cleanup_requested)
-        self.problems = QPushButton()
+        self.problems = ElidedButton()
         self.problems.clicked.connect(self.problems_requested)
-        self.problems.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        grid = QGridLayout(self.body)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.addWidget(self.message, 0, 0, 1, _SHOWN + 1)
-        for row, (caption, buttons) in enumerate(((self.folders_label, self.folders),
-                                                  (self.files_label, self.files)), start=1):
+        column = QVBoxLayout(self.body)  # one entry per row: the highlights sit in the narrow details pane
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(4)
+        column.addWidget(self.message)
+        for caption, buttons in ((self.folders_label, self.folders), (self.files_label, self.files)):
             caption.setProperty("role", "caption")
-            grid.addWidget(caption, row, 0)
-            for index, button in enumerate(buttons, start=1):
-                grid.addWidget(button, row, index)
-        actions = QGridLayout()
-        actions.addWidget(self.cleanup, 0, 0)
-        actions.addWidget(self.problems, 0, 1)
-        actions.setColumnStretch(0, 1)
-        actions.setColumnStretch(1, 2)
-        grid.addLayout(actions, 3, 0, 1, _SHOWN + 1)  # under the message, folder and file rows
-        for column in range(1, _SHOWN + 1):
-            grid.setColumnStretch(column, 1)
+            column.addWidget(caption)
+            for button in buttons:
+                column.addWidget(button)
+        column.addSpacing(4)
+        column.addWidget(self.cleanup)
+        column.addWidget(self.problems)
+        for button in (self.cleanup, self.problems):
+            button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            button.setProperty("role", "list")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
@@ -123,19 +139,21 @@ class ResultHighlights(QWidget):
             button.setVisible(node is not None)
             if node is not None:
                 text = tr("highlights_folder", name=node.name, size=format_size(node.size, self.unit))
-                button.setText(text.replace("&", "&&"))
+                button.set_texts(node.name, format_size(node.size, self.unit))
                 button.setAccessibleName(text)
                 button.setToolTip(node.path or node.name)
         for index, button in enumerate(self.files):
             self._show_file(button, self._files[index] if index < len(self._files) else None)
         self._show_actions()
 
-    def _show_file(self, button: QPushButton, node: Node | None) -> None:
+    def _show_file(self, button: IconTile, node: Node | None) -> None:
         button.setVisible(node is not None)
         if node is None:
             return
         text = tr("highlights_folder", name=node.name, size=format_size(node.size, self.unit))
-        button.setText(text.replace("&", "&&"))
+        name, tint = entry_kind(node)
+        button.set_kind(name, tint or button.palette().color(QPalette.ColorRole.PlaceholderText))
+        button.set_texts(node.name, format_size(node.size, self.unit))
         advice = self._adviser.advice(node) if self._adviser is not None else None
         button.setIcon(advice_text.dot(advice.kind) if advice is not None else QIcon())
         answer = "" if advice is None else advice_text.summary(advice)

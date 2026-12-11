@@ -32,6 +32,7 @@ from je_file_tree.core.scanner import ScanOptions
 from je_file_tree.gui.workspace_templates import ReplacementImpact, TabImpact, WorkspaceTemplate
 from je_file_tree.gui.workspace_templates_dialog import WorkspaceTemplatesDialog
 from je_file_tree.gui.window_fit import fit_window
+from je_file_tree.gui.window_settings import CLOSE_WITH_LAST_TAB_KEY, WELCOME_PAGE, read_flag
 
 
 class ScanWorkspace(QMainWindow):
@@ -183,13 +184,20 @@ class ScanWorkspace(QMainWindow):
             self._budget_dialog.set_unit(self.current._unit)
 
     def close_tab(self, index: int) -> None:
-        """Cancel only this tab; keep its ownership until its asynchronous shutdown completes."""
+        """Cancel only this tab; keep its ownership until its asynchronous shutdown completes.
+
+        Closing the last tab leaves FileTree open on an empty start page (a fresh tab takes its place;
+        an empty, idle one simply stays), unless *Close FileTree with its last tab* is on.
+        """
         if self._closing or self._replacement is not None or not 0 <= index < self.tabs.count():
             return
-        if self.tabs.count() == 1:
-            self.close()
-            return
         window = self.tabs.widget(index)
+        if self.tabs.count() == 1:
+            if read_flag(self.settings, CLOSE_WITH_LAST_TAB_KEY, False):
+                self.close()
+                return
+            if _blank(window) or self.add_tab() is None:
+                return
         window.close()
 
     def _remove_closed_tab(self, window: MainWindow) -> None:
@@ -396,3 +404,9 @@ class ScanWorkspace(QMainWindow):
         self.close()
         if hidden:  # in the tray: closing a hidden window does not count as closing the last one, so nothing would end
             QApplication.quit()
+
+
+def _blank(window: MainWindow) -> bool:
+    """Whether a tab shows the empty start page with nothing typed, scanned or running."""
+    return (window.pages.currentIndex() == WELCOME_PAGE and window.results.outcome is None
+            and window._worker is None and not window.path_edit.text().strip())

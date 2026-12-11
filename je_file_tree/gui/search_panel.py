@@ -24,6 +24,7 @@ from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.name_regex import NameRegexError
 from je_file_tree.core.node import Node
 from je_file_tree.core.search import Query, SearchResult, accepts
+from je_file_tree.gui.cards import CardSwitch
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import SearchWorker, wait_for
 from je_file_tree.gui.search_filters import SearchFilters
@@ -91,7 +92,8 @@ class SearchPanel(QWidget):
         self.conditions_view.edit_requested.connect(self._show_controls)
         layout.addWidget(self.conditions_view)
         layout.addWidget(self.summary)
-        layout.addWidget(table, 1)
+        self.cards = CardSwitch(table, "search")
+        layout.addWidget(self.cards, 1)
         self.set_root(None)
 
     def _filter_controls(self, saved_row: QHBoxLayout) -> QScrollArea:

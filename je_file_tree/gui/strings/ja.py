@@ -257,7 +257,8 @@ JA: dict[str, str] = {
         "記録された割り当ては推定値や共有領域である場合があります。回収可能な容量ではありません。"
     ),
     'overview_live_hint': '更新中のツリーとグラフを確認できます。分析リストはスキャン終了後に表示されます。',
-    'overview_result_hint': '分析ビューを選択し、項目を選んでツリー内の位置を確認します。',
+    'overview_result_hint': ('フォルダーをダブルクリックすると開き、Backspace で一つ上に戻ります。'
+        '左側で別のビューを選べます。'),
     'overview_path': 'フォルダーまたはドライブのパス',
     'overview_scan_path': 'パスをスキャン',
     'overview_scan_path_tip': ('入力したフォルダーまたはドライブをスキャン（Enter）。'
@@ -1352,6 +1353,9 @@ JA: dict[str, str] = {
     ),
     'action_gentle': '低負荷スキャン',
     'action_gentle_tip': '新しいスキャンの CPU と I/O の優先順位が低くなります。もっと時間がかかるかもしれない',
+    'action_close_with_last_tab': '最後のタブを閉じたら FileTree を終了',
+    'action_close_with_last_tab_tip': ('オンにすると、最後のタブを閉じたときに FileTree を終了します。'
+        'オフ（既定）では空のホームが開いたままになります。'),
     'scan_priority_warning': 'スキャンの注意事項: {reason}',
     'scan_pause': '一時停止',
     'scan_resume': '再開',
@@ -1699,6 +1703,14 @@ JA: dict[str, str] = {
     'welcome_drive_free': '合計 {total}、空き容量 {free}',
     'welcome_drive_used': '使用率 {percent}',
     'welcome_recent': '最近スキャンした',
+    'welcome_places': 'クイック アクセス',
+    'place_home': 'ホーム',
+    'place_desktop': 'デスクトップ',
+    'place_documents': 'ドキュメント',
+    'place_downloads': 'ダウンロード',
+    'place_pictures': 'ピクチャ',
+    'place_music': 'ミュージック',
+    'place_videos': 'ビデオ',
     'welcome_tip': (
         "ヒント: ファイル マネージャーからフォルダーをこのウィンドウにドラッグすることもできます。"
         "Windows では UNC 共有の絶対パス (\\\\server\\share) を貼り付けられます。アクセスには現在のアカウントを使い"
@@ -1733,6 +1745,31 @@ JA: dict[str, str] = {
         " · <b>不完全</b>: スキャンは {time} 後に停止しました"
     ),
     'tab_chart': 'チャート',
+    'tab_contents': 'フォルダーの内容',
+    'contents_up': '上へ',
+    'contents_up_tip': '一つ上のフォルダーを開く（Backspace）',
+    'contents_up_to': '{path} を開く（Backspace）',
+    'contents_list': '開いているフォルダーの項目',
+    'contents_tiles': '並べて表示',
+    'contents_details': '詳細',
+    'tile_counts': '{files} 個のファイル、{folders} 個のフォルダー',
+    'tile_files': '{files} 個のファイル',
+    'tile_folders': '{folders} 個のフォルダー',
+    'reader_slow': 'このスキャンは低速な Python の読み取りを使ったため、通常より時間がかかりました。{why}',
+    'reader_slow_missing': ('この FileTree にはネイティブ読み取りモジュール（je_file_tree/_native.'
+        'pyd）がインストールされていません。'),
+    'reader_slow_incompatible': ('ネイティブ読み取りモジュールはありますが読み込めませんでした。'
+        '多くの場合、別の Python バージョン用にビルドされています（{detail}）'
+        '。ビルドしたときの Python で FileTree を実行するか、モジュールをビルドし直してください。'),
+    'reader_slow_refused': ('このコンピューターでのネイティブ読み取りモジュールの起動時チェックが '
+        'Python の結果と一致しなかったため、使用しませんでした。'),
+    'reader_slow_disabled': 'ネイティブ読み取りモジュールは環境変数 FILE_TREE_NATIVE_SCAN=0 で無効になっています。',
+    'reader_slow_options': ('このスキャンでは Windows の所有者または正確な割り当てがオンになっており、'
+        'それらの読み取りには Python が必要です。'),
+    'reader_slow_layout': ('このフォルダーには、ネイティブ読み取りモジュールが対応しないマウントポイントや割り当ての'
+        '規則があります。'),
+    'reader_slow_volume': ('このドライブはネイティブ読み取りモジュールのチェックとは異なる方法でファイルを識別するた'
+        'め、Python で読み取りました。'),
     'chart_treemap': 'ツリーマップ',
     'treemap_levels': 'レベル',
     'treemap_levels_all': 'すべて',
@@ -2116,6 +2153,7 @@ JA: dict[str, str] = {
     "settings_following": "追跡と監視",
     "settings_cleaning": "クリーンアップと履歴",
     "settings_system": "Windows",
+    'settings_window': 'ウィンドウ',
     "settings_export": "設定を書き出す…",
     "settings_import": "設定を読み込む…",
     "settings_file_tip": (

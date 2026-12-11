@@ -236,7 +236,6 @@ def test_details_tab_chain_reaches_workspace_counts(workspace, tmp_path, qapp):
         visited.add(current)
         QTest.keyClick(current, Qt.Key.Key_Tab)
     assert workspace.budget_over in visited
-    assert workspace.current.results._levels_combo in visited
 
 
 def test_focused_details_action_remains_visible_after_translation_and_resize(workspace, tmp_path, qapp):

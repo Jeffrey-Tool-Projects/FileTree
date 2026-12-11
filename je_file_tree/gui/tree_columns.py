@@ -23,6 +23,7 @@ class TreeColumns:
 
     def __init__(self, tree: QTreeView, settings: QSettings | None = None) -> None:
         self.tree, self.settings = tree, settings
+        self.views: list[QTreeView] = [tree]  # every view of the tree's model that shows these columns
         visible = _DEFAULT
         if settings is not None:
             try:
@@ -32,9 +33,19 @@ class TreeColumns:
             if isinstance(stored, list) and all(isinstance(key, str) and key in COLUMN_KEYS for key in stored):
                 visible = stored
         self._apply(visible)
-        header = tree.header()
+        self._offer_menu(tree)
+
+    def add_view(self, view: QTreeView) -> None:
+        """Show the same columns in ``view`` (another view of the same model) and offer the same chooser."""
+        self.views.append(view)
+        for column in range(len(COLUMN_KEYS)):
+            view.setColumnHidden(column, self.tree.isColumnHidden(column))
+        self._offer_menu(view)
+
+    def _offer_menu(self, view: QTreeView) -> None:
+        header = view.header()
         header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        header.customContextMenuRequested.connect(self.show_menu)
+        header.customContextMenuRequested.connect(lambda point, shown=view: self.show_menu(point, shown))
 
     def menu(self) -> QMenu:
         """Build current translated choices, including a reset to the default columns."""
@@ -49,27 +60,30 @@ class TreeColumns:
         menu.addAction(tr("columns_reset"), self.reset)
         return menu
 
-    def show_menu(self, point: QPoint) -> None:
-        """Open the chooser at the header's requested screen position."""
+    def show_menu(self, point: QPoint, view: QTreeView | None = None) -> None:
+        """Open the chooser at the requested position of ``view``'s header (the tree's by default)."""
         menu = self.menu()
-        menu.exec(self.tree.header().mapToGlobal(point))
+        menu.exec((view or self.tree).header().mapToGlobal(point))
         menu.deleteLater()
 
     def set_visible(self, column: int, visible: bool) -> None:
         """Change one optional column and persist its stable translation key."""
         if 0 < column < len(COLUMN_KEYS):
-            self.tree.setColumnHidden(column, not visible)
+            for view in self.views:
+                view.setColumnHidden(column, not visible)
             self._save()
 
     def reset(self) -> None:
         """Restore the default columns and a readable name width."""
         self._apply(_DEFAULT)
-        self.tree.setColumnWidth(NAME, text_scaled(250))
+        for view in self.views:
+            view.setColumnWidth(NAME, text_scaled(250))
         self._save()
 
     def _apply(self, visible: list[str]) -> None:
         for column, key in enumerate(COLUMN_KEYS):
-            self.tree.setColumnHidden(column, column != NAME and key not in visible)
+            for view in self.views:
+                view.setColumnHidden(column, column != NAME and key not in visible)
 
     def _save(self) -> None:
         if self.settings is not None:

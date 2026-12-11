@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTableView, QVBo
 from je_file_tree.core.compare import FolderChange, SavedScan
 from je_file_tree.core.formatting import format_change, format_count, format_size, format_time
 from je_file_tree.core.node import Node
+from je_file_tree.gui.cards import CardSwitch
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import CompareWorker, wait_for
 from je_file_tree.gui.tables import ChangesModel
@@ -47,7 +48,8 @@ class ChangesPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
         layout.addLayout(bar)
-        layout.addWidget(table, 1)
+        self.cards = CardSwitch(table, "changes")
+        layout.addWidget(self.cards, 1)
         self.retranslate()
 
     @property

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
+    QDialog, QDialogButtonBox, QFormLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
 
 from je_file_tree.core.capacity import CapacityLedger
@@ -26,10 +26,10 @@ class CapacityPanel(QWidget):
         self.summary.setWordWrap(True)
         self.details = QPushButton()
         self.details.clicked.connect(self._show_details)
-        layout = QHBoxLayout(self)
+        layout = QVBoxLayout(self)  # the sentence over its button: the panel sits in the narrow details pane
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.summary, 1)
-        layout.addWidget(self.details)
+        layout.addWidget(self.summary)
+        layout.addWidget(self.details, 0, Qt.AlignmentFlag.AlignLeft)
         self.set_ledger(None)
 
     def set_ledger(self, ledger: CapacityLedger | None) -> None:

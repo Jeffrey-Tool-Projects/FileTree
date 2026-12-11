@@ -281,7 +281,8 @@ EN: dict[str, str] = {
     'overview_coverage_hint': 'Coverage describes this scan. Exclusions and mount boundaries still apply.',
     'overview_allocation_hint': 'Recorded allocation may be estimated or shared. It is not recoverable space.',
     'overview_live_hint': 'Explore the growing tree and charts. Analysis lists populate when scanning finishes.',
-    'overview_result_hint': 'Choose an analysis view; select an entry to locate it in the tree.',
+    'overview_result_hint': ('Double-click a folder to open it and press Backspace to go up;'
+        ' choose another view on the left.'),
     'overview_path': 'Folder or drive path',
     'overview_scan_path': 'Scan path',
     'overview_scan_path_tip': 'Scan the entered folder or drive (Enter). A running scan is replaced safely.',
@@ -1253,6 +1254,9 @@ EN: dict[str, str] = {
                         "Grouped tiles stay grey."),
     "action_gentle": "Gentle scanning",
     "action_gentle_tip": "Lower CPU and I/O priority for new scans; may take longer",
+    'action_close_with_last_tab': 'Close FileTree with its last tab',
+    'action_close_with_last_tab_tip': ('When on, closing the last tab quits FileTree. '
+        'When off (the default), an empty start page stays open.'),
     "scan_priority_warning": "Scan notes: {reason}",
     "scan_pause": "Pause",
     "scan_resume": "Resume",
@@ -1521,6 +1525,14 @@ EN: dict[str, str] = {
     "welcome_drive_free": "{free} free of {total}",
     "welcome_drive_used": "{percent} used",
     "welcome_recent": "Recently scanned",
+    'welcome_places': 'Quick access',
+    'place_home': 'Home',
+    'place_desktop': 'Desktop',
+    'place_documents': 'Documents',
+    'place_downloads': 'Downloads',
+    'place_pictures': 'Pictures',
+    'place_music': 'Music',
+    'place_videos': 'Videos',
     "welcome_tip": "Tip: you can also drag a folder from your file manager onto this window. Paste an absolute "
                    "UNC share path on Windows (\\\\server\\share); access uses your current account. Scan workers "
                    "can be adjusted in Options. Denied/disconnected branches remain incomplete, not empty.",
@@ -1544,6 +1556,30 @@ EN: dict[str, str] = {
     "summary_partial": "<b>{path}</b> — {size} ({allocated} on disk) in {files} files and {folders} folders · "
                        "<b>incomplete</b>: the scan was stopped after {time}",
     "tab_chart": "Chart",
+    'tab_contents': 'Folder contents',
+    'contents_up': 'Up',
+    'contents_up_tip': 'Open the folder above (Backspace)',
+    'contents_up_to': 'Open {path} (Backspace)',
+    'contents_list': 'Entries of the open folder',
+    'contents_tiles': 'Tiles',
+    'contents_details': 'Details',
+    'tile_counts': '{files} files, {folders} folders',
+    'tile_files': '{files} files',
+    'tile_folders': '{folders} folders',
+    'reader_slow': 'Scanned with the slower Python reader, so this took longer than usual. {why}',
+    'reader_slow_missing': ('The native reader (je_file_tree/_native.pyd) is not installed '
+        'with this copy of FileTree.'),
+    'reader_slow_incompatible': ('The native reader is installed but could not be loaded, usually '
+        'because it was built for another Python version ({detail}). '
+        'Run FileTree with the Python it was built for, or build it again.'),
+    'reader_slow_refused': ("The native reader's start-up check on this computer did not "
+        'give the same results as Python, so it was not used.'),
+    'reader_slow_disabled': 'The native reader is switched off by the environment variable FILE_TREE_NATIVE_SCAN=0.',
+    'reader_slow_options': ('Windows owners or exact allocation is on for this scan; reading '
+        'those needs the Python reader.'),
+    'reader_slow_layout': 'This folder has mount points or allocation rules the native reader does not cover.',
+    'reader_slow_volume': ('This drive identifies its files differently from what the native '
+        'reader was checked against, so it was read in Python.'),
     "chart_treemap": "Treemap",
     "treemap_levels": "Levels",
     "treemap_levels_all": "All",
@@ -1885,6 +1921,7 @@ EN: dict[str, str] = {
     "settings_following": "Following and watching",
     "settings_cleaning": "Clean-up and history",
     "settings_system": "Windows",
+    'settings_window': 'Window',
     "settings_export": "Export settings…",
     "settings_import": "Import settings…",
     "settings_file_tip": (

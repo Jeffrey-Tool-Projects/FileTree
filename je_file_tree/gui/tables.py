@@ -11,6 +11,7 @@ from PySide6.QtCore import (
     QAbstractTableModel, QAbstractItemModel, QModelIndex, QObject, QPersistentModelIndex,
     QSortFilterProxyModel, Qt,
 )
+from PySide6.QtGui import QColor
 
 from je_file_tree.core.advice import Advice, Adviser
 from je_file_tree.core.analysis import AGES, AgeStat, ExtensionStat
@@ -27,6 +28,10 @@ from je_file_tree.core.node import Node
 from je_file_tree.gui import advice_text
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.reasons import problem_text
+from je_file_tree.gui.age_colours import AGE_COLOURS, UNKNOWN_AGE_COLOUR
+from je_file_tree.gui.cards import TILE_ROLE, Tile
+from je_file_tree.gui.change_colours import CHANGE_COLOURS, GREW, NEW, SAME, SHRANK
+from je_file_tree.gui.entry_tiles import WARNING_TINT, category_kind, entry_kind
 from je_file_tree.gui.tree_model import NODE_ROLE, SHARE_ROLE
 
 SORT_ROLE = Qt.ItemDataRole.UserRole + 10
@@ -173,6 +178,8 @@ class _TableModel(QAbstractTableModel, Generic[Row]):
             return column.text(row)
         if role == SORT_ROLE:
             return column.sort_value(row)
+        if role == TILE_ROLE:
+            return self.tile(row)
         if role == Qt.ItemDataRole.TextAlignmentRole and column.numeric:
             return _RIGHT
         return self._cell_data(column, row, role)
@@ -187,6 +194,10 @@ class _TableModel(QAbstractTableModel, Generic[Row]):
 
     def extra_data(self, row: Row, role: int) -> Any:
         """Other roles a table supports (tooltips, the node behind a row...)."""
+        return None
+
+    def tile(self, _row: Row) -> Tile | None:
+        """The card a row shows in a tiles view (None: its first columns, ``cards.RowTileDelegate``)."""
         return None
 
 
@@ -268,6 +279,14 @@ class LargestFilesModel(_TableModel[Node]):
             return row.size / self._largest if self._largest > 0 else 0.0
         return None
 
+    def tile(self, row: Node) -> Tile:
+        """The file's kind icon, name, size and folder, a bar beside the biggest and its advice dot."""
+        name, tint = entry_kind(row)
+        dot = self._advice(row, lambda advice: advice_text.dot(advice.kind), None)
+        return Tile(name, tint, row.name, " · ".join(part for part in (format_size(row.size, self.unit),
+                                                                      _folder_of(row)) if part),
+                    row.size / self._largest if self._largest > 0 else 0.0, dot=dot)
+
     def _advice(self, node: Node, show: Callable[[Advice], Any], missing: Any) -> Any:
         return missing if self._adviser is None else show(self._adviser.advice(node))
 
@@ -297,6 +316,13 @@ class ChangesModel(_TableModel[FolderChange]):
 
     def _size_or(self, size: int | None, missing_key: str) -> str:
         return tr(missing_key) if size is None else format_size(size, self.unit)
+
+    def tile(self, row: FolderChange) -> Tile:
+        """The folder, its size then and now, and the change in the colour the charts give it."""
+        kind = NEW if row.before is None else SHRANK if row.change < 0 else GREW if row.change > 0 else SAME
+        caption = f"{self._size_or(row.before, 'changes_new')} → {self._size_or(row.after, 'changes_gone')}"
+        return Tile("changes", QColor(CHANGE_COLOURS[kind]), _change_folder(row),
+                    f"{caption} · {format_change(row.change, self.unit)}")
 
 
 class FileTypesModel(_TableModel[ExtensionStat]):
@@ -332,6 +358,13 @@ class FileTypesModel(_TableModel[ExtensionStat]):
     def _share(self, stat: ExtensionStat) -> float:
         return stat.size / self._total if self._total else 0.0
 
+    def tile(self, row: ExtensionStat) -> Tile:
+        """The extension in its type group's icon and colour, its size and file count, its share."""
+        name, tint = category_kind(row.category)
+        caption = f"{tr(f'category_{row.category}')} · {format_size(row.size, self.unit)} · " + tr(
+            "tile_files", files=format_count(row.count))
+        return Tile(name, tint, _extension_text(row), caption, self._share(row), format_share(self._share(row)))
+
 
 class AgeModel(_TableModel[AgeStat]):
     """Space taken per age group (time since files last changed)."""
@@ -365,6 +398,12 @@ class AgeModel(_TableModel[AgeStat]):
     def _share(self, stat: AgeStat) -> float:
         return stat.size / self._total if self._total else 0.0
 
+    def tile(self, row: AgeStat) -> Tile:
+        """The age group in the colour the age charts use, its size and file count, its share."""
+        caption = f"{format_size(row.size, self.unit)} · " + tr("tile_files", files=format_count(row.count))
+        return Tile("age", QColor(AGE_COLOURS.get(row.age, UNKNOWN_AGE_COLOUR)), tr(f"age_{row.age}"), caption,
+                    self._share(row), format_share(self._share(row)))
+
 
 class ProblemsModel(_TableModel[tuple[str, str]]):
     """Entries that could not be read, with the reason."""
@@ -379,6 +418,11 @@ class ProblemsModel(_TableModel[tuple[str, str]]):
     def extra_data(self, row: tuple[str, str], role: int) -> Any:
         """The full path as the tooltip."""
         return row[0] if role == Qt.ItemDataRole.ToolTipRole else None
+
+    def tile(self, row: tuple[str, str]) -> Tile:
+        """The unreadable entry's name over its folder, with what went wrong."""
+        name = os.path.basename(row[0].rstrip("\\/")) or row[0]
+        return Tile("problems", QColor(WARNING_TINT), name, f"{problem_text(row[1])} · {os.path.dirname(row[0])}")
 
 
 def _change_folder(change: FolderChange) -> str:

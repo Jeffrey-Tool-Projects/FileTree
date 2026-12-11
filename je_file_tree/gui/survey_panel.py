@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.formatting import AUTO_UNIT
 from je_file_tree.core.node import Node
+from je_file_tree.gui.cards import CardSwitch
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -103,7 +104,8 @@ class SurveyPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.addLayout(bar)
         layout.addWidget(self.status)
-        layout.addWidget(self.view, 1)
+        self.cards = CardSwitch(self.view, type(self).__name__.lower())
+        layout.addWidget(self.cards, 1)
         self._root: Node | None = None
         self._policy = CleanupPolicy()
         self._partial = self._active = self._stale = False

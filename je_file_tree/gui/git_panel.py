@@ -6,10 +6,12 @@ from collections.abc import Sequence
 from typing import Any
 
 from PySide6.QtCore import QModelIndex, Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QPushButton, QWidget
 
 from je_file_tree.core.formatting import format_count, format_size, format_time
 from je_file_tree.core.git_usage import ACTIVE_WORKTREE, REPOSITORY, STALE_WORKTREE, SUBMODULE, GitEntry, git_usage
+from je_file_tree.gui.cards import Tile
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.survey_panel import SurveyPanel, SurveyProxy
 from je_file_tree.gui.tables import Column, _TableModel
@@ -17,6 +19,9 @@ from je_file_tree.gui.tree_model import NODE_ROLE
 
 SIZE_COLUMN = 2
 _ALL_WORKTREES = "__worktrees__"
+
+
+_GIT_TINT, _STALE_TINT = "#f05133", "#d55e00"
 
 
 class GitModel(_TableModel[GitEntry]):
@@ -41,6 +46,13 @@ class GitModel(_TableModel[GitEntry]):
         if role == NODE_ROLE:
             return row.node
         return row.node.path or row.node.name if role == Qt.ItemDataRole.ToolTipRole else None
+
+    def tile(self, row: GitEntry) -> Tile:
+        """The repository or worktree, its kind, its size and the size of its ``.git``; stale ones in amber."""
+        parts = (tr("git_kind_" + row.kind), format_size(row.node.size, self.unit),
+                 f".git {format_size(row.git_size, self.unit)}")
+        return Tile("git", QColor(_STALE_TINT if row.kind == STALE_WORKTREE else _GIT_TINT), row.node.name,
+                    " · ".join(parts))
 
     def _kind_rank(self, row: GitEntry) -> int:
         order = (STALE_WORKTREE, ACTIVE_WORKTREE, REPOSITORY, SUBMODULE)

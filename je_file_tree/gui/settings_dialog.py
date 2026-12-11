@@ -41,11 +41,13 @@ _GROUPS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("settings_following", ("follow_changes", "check_updates"), ("background_monitor", "folder_budgets")),
     ("settings_cleaning", (), ("cleanup_policy", "history_settings")),
     ("settings_system", ("ask_admin",), ("shell_integration",)),
+    ("settings_window", ("close_with_last_tab",), ()),
 )
 _FLAGS = {"include_hidden": "hidden", "gentle_scan": "gentle", "auto_cpu": "auto_cpu", "mft_scan": "mft_scan",
           "capture_file_times": "capture_file_times", "capture_owners": "capture_owners",
           "exact_allocation": "exact_allocation", "count_hard_links": "count_hard_links",
-          "follow_changes": "follow_changes", "check_updates": "check_updates", "ask_admin_at_start": "ask_admin"}
+          "follow_changes": "follow_changes", "check_updates": "check_updates", "ask_admin_at_start": "ask_admin",
+          "close_with_last_tab": "close_with_last_tab"}
 
 
 class SettingsDialog(QDialog):

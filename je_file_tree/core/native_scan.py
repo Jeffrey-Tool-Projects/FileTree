@@ -19,6 +19,7 @@ Python 3.11 reports a 32-bit volume number and a 64-bit file number where later 
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import sys
 import threading
@@ -37,6 +38,10 @@ _lock = threading.Lock()
 _checked = False
 _reader: Reader | None = None
 _chosen: tuple[object, int, bool] | None = None  # the module, its query and which time is st_ctime
+# Why there is no reader: one of the codes below and, for a module that would not load, Python's message.
+READY, OTHER_SYSTEM, DISABLED, MISSING, INCOMPATIBLE, REFUSED = (
+    "ready", "other_system", "disabled", "missing", "incompatible", "refused")
+_status: tuple[str, str] = (READY, "")
 
 
 def reader() -> Reader | None:
@@ -48,6 +53,17 @@ def reader() -> Reader | None:
                 _reader = _calibrated()
                 _checked = True
     return _reader
+
+
+def status() -> tuple[str, str]:
+    """Why ``reader`` hands out a native reader or not: (``READY`` or a reason code, a detail).
+
+    ``MISSING``: the module is not installed. ``INCOMPATIBLE``: it is there but this interpreter cannot
+    load it (built for another Python version, say); the detail names the interpreter and its message.
+    ``REFUSED``: it loaded but disagreed with ``os.lstat``. ``DISABLED``: switched off by the variable.
+    """
+    reader()
+    return _status
 
 
 def chosen() -> tuple[object, bool, bool] | None:
@@ -73,18 +89,23 @@ def agrees_on(path: str) -> bool:
 
 def reset() -> None:
     """Forget the calibration (tests switch the reader on and off)."""
-    global _checked, _reader, _chosen  # noqa: PLW0603
+    global _checked, _reader, _chosen, _status  # noqa: PLW0603
     with _lock:
-        _checked, _reader, _chosen = False, None, None
+        _checked, _reader, _chosen, _status = False, None, None, (READY, "")
 
 
 def _calibrated() -> Reader | None:
-    global _chosen  # noqa: PLW0603 - set with the reader, under the lock
-    if sys.platform != "win32" or os.environ.get(DISABLE_VARIABLE, "1") == "0":
+    global _chosen, _status  # noqa: PLW0603 - set with the reader, under the lock
+    if sys.platform != "win32":
+        _status = (OTHER_SYSTEM, "")
+        return None
+    if os.environ.get(DISABLE_VARIABLE, "1") == "0":
+        _status = (DISABLED, "")
         return None
     try:
         from je_file_tree import _native  # noqa: PLC0415 - optional: absent without a compiler or on other systems
-    except ImportError:
+    except ImportError as error:
+        _status = _import_failure(error)
         return None
     queries = [_native.QUERY_BY_HANDLE, _native.QUERY_BY_HANDLE_SHORT]
     if _native.by_name_available():
@@ -96,8 +117,25 @@ def _calibrated() -> Reader | None:
                          _change: bool = change_time) -> list[Row]:
                     return _native.read_folder(path, file_times, _change, _query)
                 _chosen = (_native, query, change_time)
+                _status = (READY, "")
                 return read
+    _status = (REFUSED, "")
     return None
+
+
+def _import_failure(error: ImportError) -> tuple[str, str]:
+    """``MISSING`` when no module file is installed, else ``INCOMPATIBLE`` with the interpreter and message.
+
+    A module built for Python 3.14 is found by 3.13 too, which then refuses to load it.
+    """
+    try:
+        found = importlib.util.find_spec("je_file_tree._native") is not None
+    except (ImportError, ValueError):
+        found = False
+    if not found:
+        return MISSING, ""
+    version = f"{sys.version_info.major}.{sys.version_info.minor}"
+    return INCOMPATIBLE, f"Python {version}: {error}"
 
 
 def _agrees(native: object, query: int, change_time: bool) -> bool:

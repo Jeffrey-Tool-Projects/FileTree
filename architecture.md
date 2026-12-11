@@ -159,10 +159,29 @@ The GUI presentation follows `docs/ui-ux.md`: `result_overview.py` renders root 
 explicit live/finished/incomplete coverage; `result_navigation.py` synchronizes a sidebar or narrow
 dropdown with existing result-page indexes and hides unavailable comparisons. Its `AnalysisTabs`
 minimum geometry follows the active page, so inactive search controls cannot squeeze the tree.
-`results_view.py` retains the shared tree/analysis selection and selected-folder scope above a
-noncollapsible splitter. `ResultsView.restore_splitter` restores valid saved state before first
+`results_view.py` lays the page out like a file manager in a noncollapsible three-pane splitter: the
+folder tree over the list of views (left), the open folder's entries or the chosen view (middle), and a
+scrolling details pane with the totals cards, highlights, summary, capacity and `DetailsPanel` (right).
+`ScanResult.reader` records how a scan read its folders (`table`, `native`, `python`) and, for a
+Windows scan that fell back to Python, `slow_reason`/`slow_detail`: a scanner code (`options`,
+`layout`, `volume`) or `native_scan.status()` (`missing`, `incompatible` with the interpreter and its
+import message, `refused`, `disabled`). Multi-root scans keep the first slow drive's reason; the results
+page shows it without querying anything.
+`cards.py` gives every flat result list one card look: a model answers `TILE_ROLE` with a `Tile`
+(`_TableModel.tile`), `RowTileDelegate` paints it, and `CardSwitch` puts a tile `QListView` beside the
+table that shares its model and selection model, forwards its activation signals and is its focus
+proxy, so callers keep working with the table. `entry_tiles.py` maps scanned entries to icons and
+colours; `icon_tile.IconTile` is the card button of the start page and the highlights.
+`folder_contents.FolderContents` shows the open folder as tiles (a `QListView` in icon mode painted by
+`entry_tiles.EntryTileDelegate`) or as details (a second `QTreeView`); both are views of the tree's own
+`FolderTreeModel` with their root index set to the open folder: no copy, lazy rows and *show more* pages as in the tree, columns
+shared through `TreeColumns.add_view` and the sort indicator mirrored. Selecting a row there selects
+the entry in the tree (and so in every view); selecting in the tree opens the entry's folder there. A
+removal, branch rescan or refill calls `FolderContents.follow`, which falls back to the nearest folder
+still in the scan. `ResultsView.restore_splitter` restores a valid saved three-pane state before first
 display and marks the initial layout established, preserving saved proportions while disabling legacy
-pane collapse. Invalid saved state leaves first-display defaults available. The welcome content
+pane collapse; a state with another pane count (the former two-pane page) is refused and the first
+display divides the page afresh. The welcome content
 scrolls; an explicit path Scan button and Enter share
 one enabled condition under the existing operation guard. `scan_bar.py` owns only a visible-page
 one-second elapsed timer and a plain-text elided path; cooperative pause/analysis/stop feedback does
@@ -436,7 +455,9 @@ it preserves namespace fallbacks and refuses changed storage locations. Validati
 
 `gui.app.main` creates a `ScanWorkspace` containing up to sixteen independently owned `MainWindow`
 result tabs. Each tab retains its own `ResultsView`, scan/analyser/search/export lifetimes and captured
-sources; close cancels and joins only that owner, while workspace Quit joins every tab. `OperationGroup`
+sources; close cancels and joins only that owner, while workspace Quit joins every tab. Closing the last
+tab installs a fresh empty tab first (an empty idle tab simply stays), unless `close_with_last_tab` asks
+the workspace to close as before. `OperationGroup`
 checks all local source-operation owners on the GUI thread and synchronizes action availability without
 processing events. Trash/Undo and modal copy/namespace/link/compression/compaction/bin reviews block peer
 mutations; completed scans still undergo their normal per-source snapshot/approval checks. Language
@@ -753,8 +774,8 @@ modal help window. `TextSizeController.apply` sets the application font through 
 (always from the captured base font), delivers Qt's posted font change, scales the columns and rows of
 open lists by the ratio, then emits `changed` for geometry derived from text. New pixel sizes chosen for
 text (column widths above all) go through `text_scaled`; `fit_window` grows dialogs within the screen.
-`ScrollingPage` holds the results page, so its minimum size never becomes the window's. Its `room_changed`
-drives `ShortLayout`, which folds the highlights, inlines the totals and hides the hint before anything scrolls.
+`ScrollingPage` holds the results page, so its minimum size never becomes the window's. The totals and
+highlights live in the results page's scrolling details pane, so a short window needs no folded layout.
 `ChangeColours` colours treemap and sunburst from the changes the Changes tab already holds.
 `SettingsDialog` shows the menu actions themselves (no second copy of a setting); `settings_file` holds the
 portable keys with their validators and reads or writes them all or nothing (`file-tree-settings/1`).

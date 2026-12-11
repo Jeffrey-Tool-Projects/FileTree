@@ -1,0 +1,131 @@
+"""Every list shows its rows as cards by default and keeps its table one click away."""
+
+from pathlib import Path
+
+from PySide6.QtCore import SIGNAL, QCoreApplication, QEvent, QItemSelectionModel
+from PySide6.QtGui import QStandardItem, QStandardItemModel
+from PySide6.QtWidgets import QApplication, QTableView
+
+from test_gui import _wait, window as window  # noqa: PLC0414 - shared pytest fixture
+from je_file_tree.core.scanner import scan
+from je_file_tree.gui.cards import DETAILS, TILE_ROLE, TILES, CardSwitch, RowTileDelegate, Tile
+from je_file_tree.gui.main_window import MainWindow
+from je_file_tree.gui.results_view import LARGEST_TAB
+from je_file_tree.gui.scan_worker import analyse
+from je_file_tree.gui.text_size import text_size_controller
+from je_file_tree.gui.tree_model import NODE_ROLE
+from je_file_tree.gui.window_settings import RESULTS_PAGE
+
+
+def _shown(window: MainWindow, qapp: QApplication, sample_tree: Path):
+    outcome = analyse(scan(sample_tree))
+    window.results.show_outcome(outcome)
+    window.pages.setCurrentIndex(RESULTS_PAGE)
+    window.show()
+    return outcome
+
+
+def test_every_result_list_starts_as_tiles(window: MainWindow, qapp: QApplication, sample_tree: Path) -> None:
+    _shown(window, qapp, sample_tree)
+    results = window.results
+    switches = (results.largest_cards, results.search.cards, results.types_cards, results.age_cards,
+                results.changes.cards, results.problems_cards, results.users.cards, results.programs.cards,
+                results.ai.cards, results.git.cards)
+    for cards in switches:
+        assert cards.mode == TILES and cards.active is cards.tiles
+        assert cards.tiles.model() is cards.table.model()
+        assert cards.tiles.selectionModel() is cards.table.selectionModel()
+
+
+def test_the_rows_of_each_table_describe_their_cards(window: MainWindow, qapp: QApplication,
+                                                     sample_tree: Path) -> None:
+    _shown(window, qapp, sample_tree)
+    results = window.results
+    for model in (results.largest_model, results.types_model, results.age_model):
+        tile = model.index(0, 0).data(TILE_ROLE)
+        assert isinstance(tile, Tile) and tile.title and tile.caption
+    largest = results.largest_model.index(0, 0)
+    assert largest.data(TILE_ROLE).title == largest.data(NODE_ROLE).name
+    results.problems_model.set_rows([(str(sample_tree / "locked"), "denied")])
+    problem = results.problems_model.index(0, 0).data(TILE_ROLE)
+    assert problem.icon == "problems" and problem.title == "locked"
+
+
+def test_tiles_share_selection_activation_and_the_keyboard_with_the_table(window: MainWindow, qapp: QApplication,
+                                                                         sample_tree: Path) -> None:
+    outcome = _shown(window, qapp, sample_tree)
+    results = window.results
+    results.tabs.setCurrentIndex(LARGEST_TAB)
+    cards = results.largest_cards
+    _wait(qapp, cards.tiles.isVisible)
+    first = cards.tiles.model().index(0, 0)
+    cards.tiles.selectionModel().setCurrentIndex(
+        first, QItemSelectionModel.SelectionFlag.ClearAndSelect | QItemSelectionModel.SelectionFlag.Rows)
+    assert [index.row() for index in cards.table.selectionModel().selectedRows(0)] == [0]
+    cards.tiles.setFocus()
+    _wait(qapp, cards.tiles.hasFocus)
+    assert cards.table.hasFocus()  # the tiles stand in for the table: list actions still find it
+    assert [node.name for node in results.focused_selection()] == [outcome.largest[0].name]
+    cards.tiles.doubleClicked.emit(first)  # forwarded to the table's own connection
+    assert results.selected_node() is first.data(NODE_ROLE)
+
+
+def test_the_switch_keeps_the_cursor_and_is_remembered(window: MainWindow, qapp: QApplication,
+                                                       sample_tree: Path) -> None:
+    _shown(window, qapp, sample_tree)
+    cards = window.results.age_cards
+    cards.table.selectRow(1)
+    cards.buttons[DETAILS].click()
+    assert cards.active is cards.table and cards.table.currentIndex().row() == 1
+    assert window.settings.value("card_view/age") == DETAILS
+    other = QTableView()
+    other.setModel(QStandardItemModel(1, 1, other))
+    again = CardSwitch(other, "age")  # a new list reads the remembered choice
+    try:
+        assert again.mode == DETAILS
+    finally:
+        again.deleteLater()
+    cards.set_mode(TILES)
+    assert window.settings.value("card_view/age") == TILES
+
+
+def test_a_context_menu_on_a_tile_is_the_lists_menu(window: MainWindow, qapp: QApplication,
+                                                     sample_tree: Path) -> None:
+    _shown(window, qapp, sample_tree)
+    results = window.results
+    results.tabs.setCurrentIndex(LARGEST_TAB)
+    cards = results.largest_cards
+    _wait(qapp, lambda: cards.tiles.visualRect(cards.tiles.model().index(0, 0)).isValid()
+          and cards.tiles.isVisible())
+    asked = []
+    results.node_menu_requested.disconnect()  # the window would open a real menu; record it only
+    results.node_menu_requested.connect(lambda node, picked, _point: asked.append((node, picked)))
+    point = cards.tiles.visualRect(cards.tiles.model().index(0, 0)).center()
+    cards.tiles.customContextMenuRequested.emit(point)
+    node = cards.tiles.model().index(0, 0).data(NODE_ROLE)
+    assert asked == [(node, [node])]
+
+
+def test_a_model_without_cards_still_shows_its_first_columns(qapp: QApplication) -> None:
+    model = QStandardItemModel(1, 3)
+    for column, text in enumerate(("report.pdf", "2 MB", "Documents")):
+        model.setItem(0, column, QStandardItem(text))
+    tile = RowTileDelegate(icon_name="file").tile(model.index(0, 0))
+    assert tile == Tile("file", None, "report.pdf", "2 MB · Documents")
+    model.setItem(0, 0, QStandardItem(""))
+    assert RowTileDelegate().tile(model.index(0, 0)) is None  # a quiet card with the row's text only
+
+
+def test_a_closed_list_leaves_nothing_connected_to_the_text_size(qapp: QApplication) -> None:
+    controller = text_size_controller()
+    signal = SIGNAL("changed(int)")
+    before = controller.receivers(signal)
+    model = QStandardItemModel(1, 1)
+    table = QTableView()
+    table.setModel(model)
+    cards = CardSwitch(table, "leak-check")
+    assert controller.receivers(signal) > before
+    cards.deleteLater()
+    QCoreApplication.sendPostedEvents(cards, QEvent.Type.DeferredDelete)
+    assert controller.receivers(signal) == before  # no handler reaches the deleted tiles later
+    controller.changed.emit(100)  # and the signal still runs cleanly

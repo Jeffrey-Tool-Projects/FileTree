@@ -6,6 +6,7 @@ import threading
 from collections.abc import Sequence
 
 from PySide6.QtCore import QSortFilterProxyModel, QThread, Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QHeaderView, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QTableView, QVBoxLayout, QWidget,
 )
@@ -13,11 +14,15 @@ from PySide6.QtWidgets import (
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.owners import OwnerInventory, OwnerStat, owner_stats
+from je_file_tree.gui.cards import CardSwitch, Tile
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.tables import SORT_ROLE, Column, _TableModel
 from je_file_tree.gui.text_scale import text_scaled
+
+
+USERS_TINT = "#8e6cc8"
 
 
 class UsersModel(_TableModel[OwnerStat]):
@@ -40,6 +45,12 @@ class UsersModel(_TableModel[OwnerStat]):
         if role == Qt.ItemDataRole.ToolTipRole:
             return row.name + "\n" + row.identifier if row.identifier else tr("owner_unknown")
         return None
+
+    def tile(self, row: OwnerStat) -> Tile:
+        """The account, its size and file count, and its share of the scan."""
+        caption = f"{format_size(row.size, self.unit)} · " + tr("tile_files", files=format_count(row.files))
+        return Tile("users", QColor(USERS_TINT), row.name or tr("owner_unknown"), caption, row.share,
+                    format_share(row.share))
 
 
 class UsersWorker(QThread):
@@ -95,7 +106,8 @@ class UsersPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.addLayout(bar)
         layout.addWidget(self.hint)
-        layout.addWidget(self.view, 1)
+        self.cards = CardSwitch(self.view, "users")
+        layout.addWidget(self.cards, 1)
         self.retranslate()
 
     @property

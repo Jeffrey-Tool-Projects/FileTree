@@ -74,7 +74,8 @@ waiting without inventing a completion percentage or implying that an incomplete
   answer for the tree's selection. The answer is pending until the clean-up analysis of the scan on
   screen is complete, protected and system-managed places win over clean-up rules, and lower risk
   never means safe: the column selects nothing and every move keeps its review and confirmations.
-- **Result highlights:** a keyboard-collapsible section below the metric cards links the three largest
+- **Result highlights:** a keyboard-collapsible section in the details pane, below the metric cards, links the
+  three largest
   direct folders and the three largest files (each with its advice dot) to the tree, candidate cleanup
   data to Clean up, and skipped/unreadable/pending
   coverage to Problems. Row captions replace the general sentence once results are complete. Pending analysis differs from a completed empty result; partial sizes remain
@@ -82,7 +83,9 @@ waiting without inventing a completion percentage or implying that an incomplete
   tree's selection across language/unit changes, using worker-captured data without source queries.
 
 - **Welcome:** a primary folder chooser beside all-drive scanning, followed by a short workflow hint,
-  cached drive rows, grouped drive tools and recent folders. The content scrolls when many drives or
+  cached drive cards with a drive icon, grouped drive tools, *Quick access* cards for the user's common
+  folders (Home, Desktop, Documents, Downloads, Pictures, Music, Videos, each with its own icon and
+  colour; the system names them, nothing is read on disk) and recent folders as icon cards. The content scrolls when many drives or
   recent entries exceed the window height. Recent-path buttons preserve literal ampersands and expose
   their entire path through tooltips and accessible names. Drive rows show the root in native form
   (`C:\`), free and total space on one line in the selected size unit, and the used share in the bar's
@@ -97,17 +100,46 @@ waiting without inventing a completion percentage or implying that an incomplete
   Live, finished and incomplete states remain explicit. Unreadable-entry counts link to Problems.
   Exclusions/mount boundaries remain applicable; allocation may be estimated/shared and is never
   presented as recoverable space. The existing detailed summary and capacity ledger remain visible.
-- **Analysis navigation:** a vertical list provides all existing result views without a crowded tab
-  strip. Below 1,000 logical pixels of result-page width, a dropdown replaces the sidebar. Hidden
+- **File-manager layout:** the results page has three panes. Left: the folder tree (files included)
+  over the list of views. Middle: *Folder contents* first, the open folder's entries with the tree's
+  columns, sizes, share bars and removal advice, under Back/Forward/Up and the clickable path; or the
+  chosen analysis view. Right: a scrolling details pane with the totals cards, highlights, summary,
+  capacity line and the selection's details. The cards no longer sit above the tree, so the tree and
+  the list keep the page's height on any window.
+- **Folder contents:** *Tiles* (the default) draws each entry as a card like a file manager's tiles
+  view: a large kind icon on a tinted badge (folder yellow; files in their file-type colour; problems
+  red), the name, size with folder counts or the file's last change, a share bar of its folder and the
+  removal-advice dot. *Details* (the button beside Tiles, remembered) lists the tree's columns. Both
+  views paint only what the tree's model already answers. Double-click or Enter opens a folder, Backspace or Up goes to the folder above,
+  Alt+Left/Alt+Right walk the visits. A link to a folder is listed, never followed. Picking a row
+  selects it in the tree and every view (context menu, details, confirmations are the tree's); picking
+  in the tree opens the entry's folder in the list. Double-clicking a file selects it in the tree.
+  Multi-selection in the list is what list actions act on while the list has the keyboard.
+- **Analysis navigation:** a vertical list under the tree provides all result views without a crowded
+  tab strip. Below 1,000 logical pixels of result-page width, a dropdown replaces the list. Hidden
   comparison pages stay absent from both until available. Keyboard selection, menu shortcuts,
   comparison reveals and cross-view selections synchronize with the original page indexes.
-- **Analysis workspace:** the tree and current analysis share a noncollapsible splitter, initially
-  about 45% / 55% of its actual width unless a valid saved split is restored. Later user resizing is
-  retained within the tab and the saved split survives reopening. Legacy saved states cannot restore
-  collapsible panes; both the tree and analysis remain available. Inactive pages'
-  minimum widths do not squeeze the chart's tree pane; the active page retains its control minimum.
-  Selected-folder list scope stays above the views. A short hint explains when whole-scan analysis
-  lists will become available.
+- **Analysis workspace:** the three panes share a noncollapsible splitter, initially about 24% / 54% /
+  22% of its actual width unless a valid saved split is restored, the tree pane at least wide enough
+  for its name and size columns; extra width goes to the middle.
+  Later user resizing is retained within the tab and the saved split survives reopening. A saved
+  two-pane split from earlier versions is ignored. Inactive pages' minimum widths do not squeeze the
+  tree pane; the active page retains its control minimum. Selected-folder list scope stays above the
+  views. A short hint in the details pane explains how to browse and when whole-scan analysis lists
+  will become available.
+- **Slow-reader notice:** when a Windows scan read its folders in Python although the native reader is
+  faster, a caution box at the top of the details pane says so and why (`ScanResult.slow_reason`:
+  missing, incompatible with the interpreter named in the detail, refused by its self-check, switched
+  off, scan options, mount/allocation layout, or a volume that identifies files differently). The text
+  is selectable; nothing is shown for fast scans or on other systems.
+- **Cards everywhere:** Largest files, Search, File types, Age, Changes, Problems, Users, Programs, AI and
+  Git open as cards (`cards.CardSwitch`): a large icon on a badge in the row's colour (file type, age
+  group, change kind, problem red, review amber), title, caption with the figures that matter, share bar
+  and advice dot. Two buttons at the list's top right switch to the full table and back; each list keeps
+  its choice in the window's settings. Tiles share the table's model and selection model, forward clicks,
+  double-clicks and Enter to the table and act as its focus proxy, so menus, Delete, Ctrl+C, exports and
+  confirmations are the table's own. Empty-list hints appear on both. Clean up and Duplicates keep their
+  checkable grouped lists (`progress.md` #166).
 - **Result lists:** folder columns in Largest files, Search, type locations, Clean up and Duplicates
   elide from the left so the nearest folders stay visible; names keep middle elision to retain their
   extension, and full paths remain in tooltips. Share bars use a more opaque highlight on dark surfaces.
@@ -118,6 +150,9 @@ waiting without inventing a completion percentage or implying that an incomplete
   label and flow complete entries onto new rows as the pane narrows. Inherit fonts and theme ink;
   expose literal accessible names. Do not add invisible word joiners to labels: they trigger slow
   first-use native Windows font fallback. Empty legends reserve no row height.
+- **Last tab:** closing the last tab (its ×, Ctrl+W) leaves FileTree open on an empty start page;
+  an empty, idle tab simply stays. *Options → Close FileTree with its last tab* (also under Settings →
+  Window, off by default) brings back quitting with the last tab.
 - **Closing:** display a translated closing status, cancel pending readers and release paused scans,
   and keep ordinary Qt events running until native calls and exports finish. Retain each tab and all
   its workers until joined; peer scans remain independent. Report late source-operation failures
@@ -125,7 +160,8 @@ waiting without inventing a completion percentage or implying that an incomplete
 - **Elevation identity:** administrator-action tips explain that Python source elevates Python/pythonw,
   so UAC identifies the interpreter. Compiled Windows FileTree embeds its own product/file descriptions;
   changing Qt titles cannot change source-mode UAC identity or establish publisher verification.
-- **Small windows:** overview cards wrap to two columns below 680 logical pixels. The welcome scroll
+- **Small windows:** overview cards stay in two columns in the details pane, which scrolls; highlight
+  buttons end long texts with an ellipsis and keep the whole text in their tooltip. The welcome scroll
   area retains access to tools and recent sources. Existing list horizontal scrolling continues to
   expose extra columns; it does not hide or discard data.
 - **Scanning feedback:** the indeterminate bar avoids a fabricated percentage. A one-second
@@ -148,7 +184,9 @@ confirmations rather than creating a parallel action path.
 ## Execution and verification
 
 `ResultOverview` renders only root scalar counters and captured coverage/error counts, without
-traversal or disk queries. `ResultNavigation` copies at most nine page labels/visibility states.
+traversal or disk queries. `ResultNavigation` copies at most thirteen page labels/visibility states.
+`FolderContents` shows the tree's existing model under another root index: it adds no tree walk, no
+copy and no filesystem query.
 `AnalysisTabs` derives its minimum geometry from the active page. Qt widgets/models and the elapsed
 timer remain on the GUI thread; scanning, discovery, validation and analysis retain their workers.
 No nested event loop, blocking join, new storage query or native filesystem call is added by these

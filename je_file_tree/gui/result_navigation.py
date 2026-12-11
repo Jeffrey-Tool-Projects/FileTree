@@ -36,9 +36,11 @@ class AnalysisTabs(QTabWidget):
 class ResultNavigation(QWidget):
     """Use a sidebar on wide windows and a compact chooser on narrow windows."""
 
-    def __init__(self, tabs: QTabWidget, parent: QWidget | None = None, icons: Sequence[str] = ()) -> None:
+    def __init__(self, tabs: QTabWidget, parent: QWidget | None = None, icons: Sequence[str] = (), *,
+                 fill_width: bool = False) -> None:
         super().__init__(parent)
         self.tabs = tabs
+        self._fill_width = fill_width  # under the folder tree: as wide as its pane, not as its longest label
         self._icon_names = tuple(icons)  # one fluent_icons name per page index, in page order
         self.list = QListWidget()
         self.list.setIconSize(QSize(_ICON_SIZE, _ICON_SIZE))
@@ -83,6 +85,8 @@ class ResultNavigation(QWidget):
         self.compact = compact
         self.list.setVisible(not compact)
         self.combo.setVisible(compact)
+        if self._fill_width:
+            return
         width = max(text_scaled(170), max((self.list.fontMetrics().horizontalAdvance(self.list.item(index).text())
                              for index in range(self.list.count())), default=110) + _ITEM_PADDING
                 + (_ICON_SIZE + 8 if self._icon_names else 0))
