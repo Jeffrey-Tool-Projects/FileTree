@@ -81,7 +81,8 @@ class FolderContents(QWidget):
         model.modelReset.connect(self._model_reset)
         saved = str(settings.value(_MODE_SETTING, TILES)) if settings is not None else TILES
         self.set_mode(saved if saved in (TILES, DETAILS) else TILES)
-        text_size_controller().changed.connect(lambda _percent: self._fit_tiles())
+        # A bound method, not a lambda: Qt drops the connection when this view is destroyed.
+        text_size_controller().changed.connect(self._text_size_changed)
         self.retranslate()
 
     @property
@@ -141,6 +142,10 @@ class FolderContents(QWidget):
     def _fit_tiles(self, tiles: QListView | None = None) -> None:
         """Fill each row of tiles, widening them to share the spare room (``cards.fit_tiles``)."""
         fit_tiles(tiles or self.tiles)
+
+    def _text_size_changed(self, _percent: int) -> None:
+        """Refit the tiles to a new text size."""
+        self._fit_tiles()
 
     def _connect(self, view: QAbstractItemView) -> None:
         view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
