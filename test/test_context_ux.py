@@ -203,7 +203,7 @@ def test_history_uses_one_query_and_retains_current_tab_selection_scroll(workspa
         dialogs.append(dialog)
         _wait(qapp, lambda: not dialog._running)
         assert dialog.root == root.path
-        assert dialog.folder.text() == os.path.relpath(folder.path, root.path)
+        assert dialog.folder_input.text() == os.path.relpath(folder.path, root.path)
         dialog.reject()
         return 0
     monkeypatch.setattr(window_dialogs.HistoryDialog, 'exec', inspect)
