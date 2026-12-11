@@ -246,8 +246,8 @@ class CardSwitch(QWidget):
         layout.addWidget(self.pages, 1)
         saved = str(self._settings.value(self._key, TILES)) if self._settings is not None else TILES
         self.set_mode(saved if saved in (TILES, DETAILS) else TILES)
-        # A bound method, not a lambda: Qt drops the connection when this switch is destroyed, so a later
-        # text-size change never reaches a deleted tile view.
+        # A bound method, not a lambda: Qt drops the connection when this switch is destroyed, while a
+        # lambda would keep reaching deleted tiles after every window closes (CI, 2026-12-11).
         text_size_controller().changed.connect(self._text_size_changed)
         self.retranslate()
 
@@ -329,13 +329,12 @@ class CardSwitch(QWidget):
             button.setAccessibleName(tr(f"contents_{mode}"))
             button.setIcon(palette_icon(mode, self.palette()))
 
+    def _text_size_changed(self, _percent: int) -> None:
+        self.fit()
+
     def fit(self) -> None:
         """Fill each row of tiles, widening them to share the spare room (``fit_tiles``)."""
         fit_tiles(self.tiles)
-
-    def _text_size_changed(self, _percent: int) -> None:
-        """Refit the tiles to a new text size."""
-        self.fit()
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt's name
         """Qt: redraw the switch's icons in a new palette."""
