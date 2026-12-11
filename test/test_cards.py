@@ -78,11 +78,12 @@ def test_the_switch_keeps_the_cursor_and_is_remembered(window: MainWindow, qapp:
     cards.buttons[DETAILS].click()
     assert cards.active is cards.table and cards.table.currentIndex().row() == 1
     assert window.settings.value("card_view/age") == DETAILS
-    again = CardSwitch(cards.table, "age")  # a new list reads the remembered choice
+    other = QTableView()
+    other.setModel(QStandardItemModel(1, 1, other))
+    again = CardSwitch(other, "age")  # a new list reads the remembered choice
     try:
         assert again.mode == DETAILS
     finally:
-        cards.pages.addWidget(cards.table)  # the table goes back to its own switch
         again.deleteLater()
     cards.set_mode(TILES)
     assert window.settings.value("card_view/age") == TILES
