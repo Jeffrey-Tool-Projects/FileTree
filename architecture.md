@@ -162,6 +162,11 @@ minimum geometry follows the active page, so inactive search controls cannot squ
 `results_view.py` lays the page out like a file manager in a noncollapsible three-pane splitter: the
 folder tree over the list of views (left), the open folder's entries or the chosen view (middle), and a
 scrolling details pane with the totals cards, highlights, summary, capacity and `DetailsPanel` (right).
+`cards.py` gives every flat result list one card look: a model answers `TILE_ROLE` with a `Tile`
+(`_TableModel.tile`), `RowTileDelegate` paints it, and `CardSwitch` puts a tile `QListView` beside the
+table that shares its model and selection model, forwards its activation signals and is its focus
+proxy, so callers keep working with the table. `entry_tiles.py` maps scanned entries to icons and
+colours; `icon_tile.IconTile` is the card button of the start page and the highlights.
 `folder_contents.FolderContents` shows the open folder as tiles (a `QListView` in icon mode painted by
 `entry_tiles.EntryTileDelegate`) or as details (a second `QTreeView`); both are views of the tree's own
 `FolderTreeModel` with their root index set to the open folder: no copy, lazy rows and *show more* pages as in the tree, columns

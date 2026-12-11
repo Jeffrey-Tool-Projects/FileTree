@@ -6,16 +6,21 @@ from collections.abc import Sequence
 from typing import Any
 
 from PySide6.QtCore import QModelIndex, Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QWidget
 
 from je_file_tree.core.ai_usage import MODEL_KIND, TEMP_KIND, WORKTREE_KIND, AiEntry, ai_usage
 from je_file_tree.core.formatting import format_count, format_size, format_time
+from je_file_tree.gui.cards import Tile
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.survey_panel import SurveyPanel, SurveyProxy
 from je_file_tree.gui.tables import Column, _TableModel
 from je_file_tree.gui.tree_model import NODE_ROLE
 
 SIZE_COLUMN = 3
+
+
+_MODEL_TINT, _REVIEW_TINT = "#3b82c4", "#d55e00"
 
 
 class AiModel(_TableModel[AiEntry]):
@@ -46,6 +51,12 @@ class AiModel(_TableModel[AiEntry]):
         if row.kind == MODEL_KIND:
             return tr("ai_status_model")
         return tr("ai_status_reviewable" if row.reviewable else "ai_status_recent")
+
+    def tile(self, row: AiEntry) -> Tile:
+        """The tool and what it keeps, its size and whether it is ready for review (amber) or a model store."""
+        tint = _MODEL_TINT if row.kind == MODEL_KIND else _REVIEW_TINT if row.reviewable else None
+        parts = (tr("ai_kind_" + row.kind), format_size(row.node.size, self.unit), self._status_text(row))
+        return Tile("ai", QColor(tint) if tint else None, row.tool, " · ".join(parts))
 
     def _status_rank(self, row: AiEntry) -> int:
         if row.reviewable:

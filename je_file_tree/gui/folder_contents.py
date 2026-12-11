@@ -13,23 +13,22 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QModelIndex, QObject, QPoint, QSettings, QSize, Qt, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
-    QAbstractItemView, QBoxLayout, QButtonGroup, QListView, QStackedWidget, QStyle, QToolButton, QTreeView,
+    QAbstractItemView, QBoxLayout, QButtonGroup, QListView, QStackedWidget, QToolButton, QTreeView,
     QVBoxLayout, QWidget,
 )
 
 from je_file_tree.core.node import Node
 from je_file_tree.gui.breadcrumbs import Breadcrumbs
 from je_file_tree.gui.delegates import ShareBarDelegate
-from je_file_tree.gui.entry_tiles import TILE_GAP, EntryTileDelegate, tile_size
+from je_file_tree.gui.cards import DETAILS, TILES, fit_tiles
+from je_file_tree.gui.entry_tiles import EntryTileDelegate
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.node_text import node_path
-from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.tree_model import DRIVE_SHARE, NODE_ROLE, SHARE, FolderTreeModel, MoreRows
 
 _OPEN_KEYS = (Qt.Key.Key_Return, Qt.Key.Key_Enter)
-TILES, DETAILS = "tiles", "details"
 _MODE_SETTING = "contents_view"
 
 
@@ -140,25 +139,8 @@ class FolderContents(QWidget):
         return tiles
 
     def _fit_tiles(self, tiles: QListView | None = None) -> None:
-        """Fill each row with whole tiles at the chosen text size, widening them to share the spare room.
-
-        Measured on the view's own width with room for a scroll bar kept aside, so a scroll bar coming
-        or going never changes the grid (and the grid never makes one come or go).
-        """
-        tiles = tiles or self.tiles
-        gap = text_scaled(TILE_GAP)
-        smallest = tile_size()
-        room = tiles.width() - 2 * tiles.frameWidth() - tiles.style().pixelMetric(
-            QStyle.PixelMetric.PM_ScrollBarExtent) - 2
-        columns = max(1, room // (smallest.width() + gap))
-        cell = max(smallest.width() + gap, room // columns)
-        delegate = tiles.itemDelegate()
-        if isinstance(delegate, EntryTileDelegate) and delegate.width != cell - gap:
-            delegate.width = cell - gap
-        grid = QSize(cell, smallest.height() + gap)
-        if tiles.gridSize() != grid:
-            tiles.setGridSize(grid)
-            tiles.doItemsLayout()
+        """Fill each row of tiles, widening them to share the spare room (``cards.fit_tiles``)."""
+        fit_tiles(tiles or self.tiles)
 
     def _connect(self, view: QAbstractItemView) -> None:
         view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)

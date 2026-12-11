@@ -7,19 +7,21 @@ from PySide6.QtCore import QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPalette
 from PySide6.QtWidgets import QPushButton, QSizePolicy, QWidget
 
-from je_file_tree.gui.entry_tiles import blend, paint_badge
+from je_file_tree.gui.cards import blend, paint_badge
 from je_file_tree.gui.text_scale import text_scaled
 
 _HEIGHT, _MINIMUM_WIDTH, _BADGE, _RADIUS = 64, 180, 40, 8
+_COMPACT_HEIGHT, _COMPACT_BADGE = 50, 32
 
 
 class IconTile(QPushButton):
     """A push button drawn as a card; ``text()`` stays what keyboard users and screen readers get."""
 
     def __init__(self, icon_name: str, tint: QColor | str, title: str, caption: str = "",
-                 parent: QWidget | None = None) -> None:
+                 parent: QWidget | None = None, *, compact: bool = False) -> None:
         super().__init__(parent)
         self.icon_name, self.tint = icon_name, QColor(tint)
+        self._height, self._badge = (_COMPACT_HEIGHT, _COMPACT_BADGE) if compact else (_HEIGHT, _BADGE)
         self.title, self.caption = title, caption
         self.setText(" — ".join(part for part in (title, caption) if part).replace("&", "&&"))
         self.setAccessibleName(title)
@@ -27,6 +29,11 @@ class IconTile(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+
+    def set_kind(self, icon_name: str, tint: QColor | str) -> None:
+        """Change the badge's icon and colour."""
+        self.icon_name, self.tint = icon_name, QColor(tint)
+        self.update()
 
     def set_texts(self, title: str, caption: str = "") -> None:
         """Change the title and caption (a language or unit change)."""
@@ -38,11 +45,11 @@ class IconTile(QPushButton):
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt's name
         """Qt: one card height at the chosen text size."""
-        return QSize(text_scaled(_MINIMUM_WIDTH), text_scaled(_HEIGHT))
+        return QSize(text_scaled(_MINIMUM_WIDTH), text_scaled(self._height))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt's name
         """Qt: narrow windows shorten the texts rather than the card."""
-        return QSize(text_scaled(_MINIMUM_WIDTH) // 2, text_scaled(_HEIGHT))
+        return QSize(text_scaled(_MINIMUM_WIDTH) // 2, text_scaled(self._height))
 
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802 - Qt's name
         """Qt: the card, its icon badge, the bold title and the quiet caption."""
@@ -59,10 +66,15 @@ class IconTile(QPushButton):
         painter.setPen(edge)
         painter.setBrush(fill)
         painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), _RADIUS, _RADIUS)
-        side = text_scaled(_BADGE)
+        side = text_scaled(self._badge)
         badge = QRect(10, (self.height() - side) // 2, side, side)
         paint_badge(painter, badge, self.icon_name, self.tint, enabled=self.isEnabled())
         left, right = badge.right() + 10, self.width() - 10
+        dot = self.icon()  # a marker beside the title (the removal-advice dot of a file)
+        if not dot.isNull():
+            size = text_scaled(12)
+            dot.paint(painter, QRect(right - size, 8, size, size))
+            right -= size + 4
         regular = QFont(self.font())
         bold = QFont(regular)
         bold.setBold(True)

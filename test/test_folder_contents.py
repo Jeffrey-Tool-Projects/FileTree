@@ -9,7 +9,8 @@ from PySide6.QtWidgets import QApplication, QSplitter, QWidget
 from test_gui import _child, _wait, window as window  # noqa: PLC0414 - shared pytest fixture
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui.entry_tiles import FOLDER_TINT, entry_kind, tile_size
+from je_file_tree.gui.cards import tile_size
+from je_file_tree.gui.entry_tiles import FOLDER_TINT, entry_kind
 from je_file_tree.gui.folder_contents import DETAILS, TILES, FolderContents, is_folder
 from je_file_tree.gui.main_window import MainWindow
 from je_file_tree.gui.results_view import CONTENTS_TAB, _pane_count

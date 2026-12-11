@@ -73,7 +73,7 @@ For running from source or building a standalone app, see the [detailed guide](d
 ## Get started
 
 1. **Choose a folder or drive**, click a Quick access card such as Downloads, or drag a folder into the window.
-2. **Wait for the scan**, then browse it like File Explorer: the folder tree is on the left, the open folder's contents appear in the middle as tiles with icons, sizes and share bars (or as a details list), and the scan's totals are on the right. Double-click a folder to open it. Pick **Chart** or another view on the left; bigger chart blocks mean more space used.
+2. **Wait for the scan**, then browse it like File Explorer: the folder tree is on the left, the open folder's contents appear in the middle as tiles with icons, sizes and share bars (or as a details list), and the scan's totals are on the right. Double-click a folder to open it. Pick **Chart** or another view on the left; bigger chart blocks mean more space used. Every list shows its rows as cards too; the button at its top right switches to a table.
 3. **Review anything you want to remove**, then right-click → **Move to Recycle Bin**. FileTree asks for confirmation, displaying filenames and paths as written.
 
 You can stop a scan at any time; the results collected so far stay visible and are marked incomplete.

@@ -1,7 +1,7 @@
 """Bounded result guidance using captured worker statistics, without filesystem queries."""
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QIcon, QPaintEvent
+from PySide6.QtGui import QIcon, QPaintEvent, QPalette
 from PySide6.QtWidgets import (
     QLabel, QPushButton, QSizePolicy, QStyle, QStyleOptionButton, QStylePainter, QToolButton, QVBoxLayout, QWidget,
 )
@@ -11,7 +11,9 @@ from je_file_tree.core.coverage import Coverage
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.gui import advice_text
+from je_file_tree.gui.entry_tiles import FOLDER_TINT, entry_kind
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.icon_tile import IconTile
 
 _SHOWN = 3  # folders and files named, each on its own row
 
@@ -57,8 +59,8 @@ class ResultHighlights(QWidget):
         self.message.setTextFormat(Qt.TextFormat.PlainText)
         self.message.setWordWrap(True)
         self.folders_label, self.files_label = QLabel(), QLabel()
-        self.folders = [ElidedButton() for _ in range(_SHOWN)]
-        self.files = [ElidedButton() for _ in range(_SHOWN)]
+        self.folders = [IconTile("folder", FOLDER_TINT, "", compact=True) for _ in range(_SHOWN)]
+        self.files = [IconTile("file", FOLDER_TINT, "", compact=True) for _ in range(_SHOWN)]
         for index, (folder, file) in enumerate(zip(self.folders, self.files, strict=True)):
             folder.clicked.connect(lambda _checked=False, row=index: self._choose(row))
             file.clicked.connect(lambda _checked=False, row=index: self._choose_file(row))
@@ -76,7 +78,6 @@ class ResultHighlights(QWidget):
             caption.setProperty("role", "caption")
             column.addWidget(caption)
             for button in buttons:
-                button.setProperty("role", "list")  # left-aligned like a list row (``fluent_style``)
                 column.addWidget(button)
         column.addSpacing(4)
         column.addWidget(self.cleanup)
@@ -138,19 +139,21 @@ class ResultHighlights(QWidget):
             button.setVisible(node is not None)
             if node is not None:
                 text = tr("highlights_folder", name=node.name, size=format_size(node.size, self.unit))
-                button.setText(text.replace("&", "&&"))
+                button.set_texts(node.name, format_size(node.size, self.unit))
                 button.setAccessibleName(text)
                 button.setToolTip(node.path or node.name)
         for index, button in enumerate(self.files):
             self._show_file(button, self._files[index] if index < len(self._files) else None)
         self._show_actions()
 
-    def _show_file(self, button: QPushButton, node: Node | None) -> None:
+    def _show_file(self, button: IconTile, node: Node | None) -> None:
         button.setVisible(node is not None)
         if node is None:
             return
         text = tr("highlights_folder", name=node.name, size=format_size(node.size, self.unit))
-        button.setText(text.replace("&", "&&"))
+        name, tint = entry_kind(node)
+        button.set_kind(name, tint or button.palette().color(QPalette.ColorRole.PlaceholderText))
+        button.set_texts(node.name, format_size(node.size, self.unit))
         advice = self._adviser.advice(node) if self._adviser is not None else None
         button.setIcon(advice_text.dot(advice.kind) if advice is not None else QIcon())
         answer = "" if advice is None else advice_text.summary(advice)

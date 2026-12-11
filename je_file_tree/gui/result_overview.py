@@ -35,6 +35,7 @@ class ResultOverview(QWidget):
         self.state = QLabel()
         self.state.setTextFormat(Qt.TextFormat.PlainText)
         self.state.setProperty("role", "chip")
+        self.state.setWordWrap(True)  # a long incomplete-scan notice wraps inside the narrow details pane
         self.problems = QPushButton()
         self.problems.clicked.connect(self.problems_requested)
         self.cards: list[QFrame] = []

@@ -15,7 +15,7 @@ import threading
 from typing import Any
 
 from PySide6.QtCore import QModelIndex, QSignalBlocker, QSortFilterProxyModel, QThread, Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QTableView, QVBoxLayout, QWidget)
 
@@ -23,6 +23,7 @@ from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.programs import (FolderMeasure, Program, Programs, drive_of, installed_programs,
                                         measurable, measure_folder)
+from je_file_tree.gui.cards import CardSwitch, Tile
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -38,6 +39,9 @@ _UNKNOWN_DRIVE = "__unknown__"
 def location_key(location: str) -> str:
     """The form two spellings of one installation folder share."""
     return os.path.normcase(os.path.normpath(location)) if location else ""
+
+
+PROGRAMS_TINT = "#3b82c4"
 
 
 class ProgramsModel(_TableModel[Program]):
@@ -101,6 +105,11 @@ class ProgramsModel(_TableModel[Program]):
     def _sort_size(self, row: Program) -> int:
         size = self.size_of(row)
         return -1 if size is None else size
+
+    def tile(self, row: Program) -> Tile:
+        """The program, its best known size, its drive and its publisher."""
+        parts = (self._size_text(row), drive_of(row.location), row.publisher)
+        return Tile("program", QColor(PROGRAMS_TINT), row.name, " · ".join(part for part in parts if part))
 
 
 def _size(amount: int | None, unit: str) -> str:
@@ -215,7 +224,8 @@ class ProgramsPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.addLayout(bar)
         layout.addWidget(self.status)
-        layout.addWidget(self.view, 1)
+        self.cards = CardSwitch(self.view, "programs")
+        layout.addWidget(self.cards, 1)
         layout.addWidget(self.hint)
         self._root: Node | None = None
         self._partial = self._active = self._stale = False

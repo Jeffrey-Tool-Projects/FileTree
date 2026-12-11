@@ -127,6 +127,14 @@ waiting without inventing a completion percentage or implying that an incomplete
   tree pane; the active page retains its control minimum. Selected-folder list scope stays above the
   views. A short hint in the details pane explains how to browse and when whole-scan analysis lists
   will become available.
+- **Cards everywhere:** Largest files, Search, File types, Age, Changes, Problems, Users, Programs, AI and
+  Git open as cards (`cards.CardSwitch`): a large icon on a badge in the row's colour (file type, age
+  group, change kind, problem red, review amber), title, caption with the figures that matter, share bar
+  and advice dot. Two buttons at the list's top right switch to the full table and back; each list keeps
+  its choice in the window's settings. Tiles share the table's model and selection model, forward clicks,
+  double-clicks and Enter to the table and act as its focus proxy, so menus, Delete, Ctrl+C, exports and
+  confirmations are the table's own. Empty-list hints appear on both. Clean up and Duplicates keep their
+  checkable grouped lists (`progress.md` #166).
 - **Result lists:** folder columns in Largest files, Search, type locations, Clean up and Duplicates
   elide from the left so the nearest folders stay visible; names keep middle elision to retain their
   extension, and full paths remain in tooltips. Share bars use a more opaque highlight on dark surfaces.

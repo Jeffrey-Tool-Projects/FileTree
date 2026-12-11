@@ -147,8 +147,13 @@ def _controller() -> _CopyController:
     return controller
 
 
-def install_copy(view: QAbstractItemView) -> None:
-    """Keep the copy shortcut on this view, with one latest pending request per application."""
+def install_copy(view: QAbstractItemView, *, source: QAbstractItemView | None = None) -> None:
+    """Keep the copy shortcut on this view, with one latest pending request per application.
+
+    ``source``: the list whose rows and column titles are copied, when ``view`` shows it another way
+    (the tiles of a list copy the list's table).
+    """
+    copied = source or view
     shortcut = QShortcut(QKeySequence.StandardKey.Copy, view)
     shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
-    shortcut.activated.connect(lambda: _controller().copy(view))
+    shortcut.activated.connect(lambda: _controller().copy(copied))

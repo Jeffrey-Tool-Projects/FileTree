@@ -70,6 +70,7 @@ from je_file_tree.core.type_locations import TypeMatches
 from je_file_tree.gui import advice_text, elevation
 from je_file_tree.gui.changes_panel import ChangesPanel
 from je_file_tree.gui.capacity_panel import CapacityPanel
+from je_file_tree.gui.cards import CardSwitch, remember_card_modes
 from je_file_tree.gui.age_colours import AGE_COLOURS, UNKNOWN_AGE_COLOUR
 from je_file_tree.gui.change_colours import CHANGE_COLOURS, SAME
 from je_file_tree.gui.chart_palette import CATEGORY_COLOURS, palette_controller
@@ -187,6 +188,8 @@ class ResultsView(QWidget):
 
     def __init__(self, parent: QWidget | None = None, *, settings: QSettings | None = None) -> None:
         super().__init__(parent)
+        if settings is not None:
+            remember_card_modes(settings)  # every list's Tiles/Details choice is kept with the window's
         self.tree_model = FolderTreeModel(self)
         self.archives = ArchiveController(self.tree_model, self)
         self.largest_model = LargestFilesModel(self)
@@ -976,8 +979,10 @@ class ResultsView(QWidget):
         for view in (self.cleanup.view, self.duplicates.view):
             view.customContextMenuRequested.connect(lambda point, view=view: self._menu_for(view, point))
             view.doubleClicked.connect(lambda index, view=view: self._table_activated(view, index))
-        self.tabs.addTab(_column(self._types_combo, self.types_table), "")
-        self.tabs.addTab(self.age_table, "")
+        self.types_cards = CardSwitch(self.types_table, "types", corner=self._types_combo)
+        self.tabs.addTab(_column(self.types_cards), "")
+        self.age_cards = CardSwitch(self.age_table, "age")
+        self.tabs.addTab(self.age_cards, "")
         self._problems_hint.setWordWrap(True)
         self._elevate_button.clicked.connect(self.elevate_requested)
         self.tabs.addTab(self.changes, "")
@@ -986,9 +991,15 @@ class ResultsView(QWidget):
         self.changes.shown.connect(self._changes_shown)
         self.changes.failed.connect(self._compare_failed)
         self._problems_bar = _row(self._problems_hint, self._elevate_button)
-        self.tabs.addTab(_column(self._problems_bar, self.problems_table), "")
+        self.problems_cards = CardSwitch(self.problems_table, "problems")
+        self.tabs.addTab(_column(self._problems_bar, self.problems_cards), "")
         self._empty_hints = (EmptyHint(self.problems_table, self._problems_empty_text),
                              EmptyHint(self.largest_table, self._largest_empty_text))
+        self._tile_hints = (EmptyHint(self.problems_cards.tiles, self._problems_empty_text),
+                            EmptyHint(self.largest_cards.tiles, self._largest_empty_text))
+        for cards in (self.largest_cards, self.search.cards, self.changes.cards, self.problems_cards,
+                      self.ai.cards, self.git.cards):
+            cards.menu_requested.connect(self._menu_for)
         self._assemble_lazy_tabs()
         for view in (self.tree, self.contents.view, self.contents.tiles, self.largest_table, self.search_table,
                      self.types_table, self.age_table, self.changes_table, self.problems_table, self.cleanup.view,
@@ -1136,8 +1147,9 @@ class ResultsView(QWidget):
         self._type_locations_label = QLabel()
         self._type_locations_pane = _column(self._type_locations_label, self.type_locations_table)
         self._type_locations_pane.hide()
+        self.largest_cards = CardSwitch(self.largest_table, "largest")
         splitter = QSplitter(Qt.Orientation.Vertical)
-        splitter.addWidget(self.largest_table)
+        splitter.addWidget(self.largest_cards)
         splitter.addWidget(self._type_locations_pane)
         splitter.setSizes([300, 150])
         return splitter
@@ -1446,7 +1458,7 @@ class ResultsView(QWidget):
         self._legend.set_items(self._legend_items())
         self.summary.setText(self._summary_text())
         self._update_overview()
-        for hint in self._empty_hints:
+        for hint in (*self._empty_hints, *self._tile_hints):
             hint.refresh()
 
     def _problems_empty_text(self) -> str:
@@ -1638,5 +1650,5 @@ def _column(*widgets: QWidget) -> QWidget:
     layout = QVBoxLayout(box)
     layout.setContentsMargins(0, 4, 0, 0)
     for widget in widgets:
-        layout.addWidget(widget, 1 if isinstance(widget, (QTableView, ChartStack)) else 0)
+        layout.addWidget(widget, 1 if isinstance(widget, (QTableView, ChartStack, CardSwitch)) else 0)
     return box

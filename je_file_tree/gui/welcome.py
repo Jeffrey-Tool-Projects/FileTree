@@ -26,7 +26,8 @@ from je_file_tree.core.formatting import AUTO_UNIT, format_share, format_size
 from je_file_tree.core.trash_size import TrashUsage
 from je_file_tree.gui.bin_labels import bin_caption, bin_key
 from je_file_tree.gui.chart_palette import CATEGORY_COLOURS
-from je_file_tree.gui.entry_tiles import FOLDER_TINT, paint_badge
+from je_file_tree.gui.cards import paint_badge
+from je_file_tree.gui.entry_tiles import FOLDER_TINT
 from je_file_tree.gui.icon_tile import IconTile
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.locale_font import emphasise
