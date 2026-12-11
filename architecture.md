@@ -455,7 +455,9 @@ it preserves namespace fallbacks and refuses changed storage locations. Validati
 
 `gui.app.main` creates a `ScanWorkspace` containing up to sixteen independently owned `MainWindow`
 result tabs. Each tab retains its own `ResultsView`, scan/analyser/search/export lifetimes and captured
-sources; close cancels and joins only that owner, while workspace Quit joins every tab. `OperationGroup`
+sources; close cancels and joins only that owner, while workspace Quit joins every tab. Closing the last
+tab installs a fresh empty tab first (an empty idle tab simply stays), unless `close_with_last_tab` asks
+the workspace to close as before. `OperationGroup`
 checks all local source-operation owners on the GUI thread and synchronizes action availability without
 processing events. Trash/Undo and modal copy/namespace/link/compression/compaction/bin reviews block peer
 mutations; completed scans still undergo their normal per-source snapshot/approval checks. Language

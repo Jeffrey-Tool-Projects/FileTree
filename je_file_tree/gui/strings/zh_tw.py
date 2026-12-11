@@ -1107,6 +1107,9 @@ ZH_TW: dict[str, str] = {
     "age_colour_tip": "距離修改的時間。資料夾依最新的修改記錄著色，無可用日期時為灰色；合併的小項目保持灰色。",
     "action_gentle": "低優先順序掃描",
     "action_gentle_tip": "降低新掃描的 CPU 與 I/O 優先順序，可能花較久時間",
+    'action_close_with_last_tab': '關閉最後一個分頁時結束 FileTree',
+    'action_close_with_last_tab_tip': ('開啟時，關閉最後一個分頁會結束 FileTree；'
+        '關閉時（預設），會保留一個空白的首頁。'),
     "scan_priority_warning": "掃描注意事項：{reason}",
     "scan_pause": "暫停",
     "scan_resume": "繼續",
@@ -1717,6 +1720,7 @@ ZH_TW: dict[str, str] = {
     "settings_following": "跟隨與監視",
     "settings_cleaning": "清理與歷史",
     "settings_system": "Windows",
+    'settings_window': '視窗',
     "settings_export": "匯出設定…",
     "settings_import": "匯入設定…",
     "settings_file_tip": (

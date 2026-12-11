@@ -1304,6 +1304,9 @@ KO: dict[str, str] = {
     ),
     'action_gentle': '부하가 적은 스캔',
     'action_gentle_tip': '새로운 스캔에 대해서는 CPU 및 I/O 우선순위를 낮춥니다. 더 오래 걸릴 수 있습니다',
+    'action_close_with_last_tab': '마지막 탭을 닫으면 FileTree 종료',
+    'action_close_with_last_tab_tip': ('켜면 마지막 탭을 닫을 때 FileTree가 종료됩니다. '
+        '끄면(기본값) 빈 시작 화면이 열린 채로 남습니다.'),
     'scan_priority_warning': '스캔 참고 사항: {reason}',
     'scan_pause': '일시중지',
     'scan_resume': "계속",
@@ -2051,6 +2054,7 @@ KO: dict[str, str] = {
     "settings_following": "따라가기와 감시",
     "settings_cleaning": "정리와 기록",
     "settings_system": "Windows",
+    'settings_window': '창',
     "settings_export": "설정 내보내기…",
     "settings_import": "설정 가져오기…",
     "settings_file_tip": (

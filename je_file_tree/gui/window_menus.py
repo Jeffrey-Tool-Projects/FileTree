@@ -19,7 +19,7 @@ from je_file_tree.gui.list_transfer import ListCapture
 from je_file_tree.gui.text_size import TextSizeMenu
 from je_file_tree.gui.themes import ThemeMenu
 from je_file_tree.gui.updates import UpdateNotice
-from je_file_tree.gui.window_settings import ASK_ADMIN_KEY, AUTO_CPU_KEY, MFT_SCAN_KEY, UNITS
+from je_file_tree.gui.window_settings import ASK_ADMIN_KEY, AUTO_CPU_KEY, CLOSE_WITH_LAST_TAB_KEY, MFT_SCAN_KEY, UNITS
 
 _ACTION_ICONS = {"open": "folder", "rescan": "refresh", "stop": "stop", "help": "help"}
 
@@ -89,6 +89,8 @@ class WindowMenus:
             ("auto_cpu", None, lambda: self.settings.setValue(AUTO_CPU_KEY, self._actions["auto_cpu"].isChecked())),
             ("mft_scan", None, lambda: self.settings.setValue(MFT_SCAN_KEY, self._actions["mft_scan"].isChecked())),
             ("ask_admin", None, lambda: self.settings.setValue(ASK_ADMIN_KEY, self._actions["ask_admin"].isChecked())),
+            ("close_with_last_tab", None, lambda: self.settings.setValue(
+                CLOSE_WITH_LAST_TAB_KEY, self._actions["close_with_last_tab"].isChecked())),
             ("help", QKeySequence.StandardKey.HelpContents, self.show_help),
             ("about", None, self.show_about),
             ("check_updates", None, lambda: None),
@@ -115,6 +117,7 @@ class WindowMenus:
         self._actions["recurring"].setEnabled(False)
         self._actions["hidden"].setCheckable(True)
         self._actions["ask_admin"].setCheckable(True)
+        self._actions["close_with_last_tab"].setCheckable(True)
         self._actions["gentle"].setCheckable(True)
         self._actions["auto_cpu"].setCheckable(True)
         self._actions["mft_scan"].setCheckable(True)
@@ -196,7 +199,7 @@ class WindowMenus:
         for key in ("cleanup_policy", "gentle", "scan_workers", "auto_cpu", "mft_scan", "scan_presets",
                     "history_settings", "check_updates", "follow_changes", "background_monitor",
                     "capture_file_times", "capture_owners", "exact_allocation", "count_hard_links",
-                    "shell_integration"):
+                    "close_with_last_tab", "shell_integration"):
             options_menu.addAction(self._actions[key])
         help_menu = bar.addMenu("")
         for key in ("palette", "help", "about"):

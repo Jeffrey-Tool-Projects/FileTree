@@ -1254,6 +1254,9 @@ EN: dict[str, str] = {
                         "Grouped tiles stay grey."),
     "action_gentle": "Gentle scanning",
     "action_gentle_tip": "Lower CPU and I/O priority for new scans; may take longer",
+    'action_close_with_last_tab': 'Close FileTree with its last tab',
+    'action_close_with_last_tab_tip': ('When on, closing the last tab quits FileTree. '
+        'When off (the default), an empty start page stays open.'),
     "scan_priority_warning": "Scan notes: {reason}",
     "scan_pause": "Pause",
     "scan_resume": "Resume",
@@ -1918,6 +1921,7 @@ EN: dict[str, str] = {
     "settings_following": "Following and watching",
     "settings_cleaning": "Clean-up and history",
     "settings_system": "Windows",
+    'settings_window': 'Window',
     "settings_export": "Export settings…",
     "settings_import": "Import settings…",
     "settings_file_tip": (

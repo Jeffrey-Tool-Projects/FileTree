@@ -150,6 +150,9 @@ waiting without inventing a completion percentage or implying that an incomplete
   label and flow complete entries onto new rows as the pane narrows. Inherit fonts and theme ink;
   expose literal accessible names. Do not add invisible word joiners to labels: they trigger slow
   first-use native Windows font fallback. Empty legends reserve no row height.
+- **Last tab:** closing the last tab (its ×, Ctrl+W) leaves FileTree open on an empty start page;
+  an empty, idle tab simply stays. *Options → Close FileTree with its last tab* (also under Settings →
+  Window, off by default) brings back quitting with the last tab.
 - **Closing:** display a translated closing status, cancel pending readers and release paused scans,
   and keep ordinary Qt events running until native calls and exports finish. Retain each tab and all
   its workers until joined; peer scans remain independent. Report late source-operation failures

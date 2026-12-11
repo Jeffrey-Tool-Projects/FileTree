@@ -1107,6 +1107,9 @@ ZH_CN: dict[str, str] = {
     "age_colour_tip": "距离修改的时间。文件夹按最新修改记录着色，无可用日期时为灰色；合并的小项目保持灰色。",
     "action_gentle": "低优先级扫描",
     "action_gentle_tip": "降低新扫描的 CPU 与 I/O 优先级，可能花费较长时间",
+    'action_close_with_last_tab': '关闭最后一个标签页时退出 FileTree',
+    'action_close_with_last_tab_tip': ('开启时，关闭最后一个标签页会退出 FileTree；'
+        '关闭时（默认），会保留一个空白的首页。'),
     "scan_priority_warning": "扫描注意事项：{reason}",
     "scan_pause": "暂停",
     "scan_resume": "继续",
@@ -1718,6 +1721,7 @@ ZH_CN: dict[str, str] = {
     "settings_following": "跟随与监视",
     "settings_cleaning": "清理与历史",
     "settings_system": "Windows",
+    'settings_window': '窗口',
     "settings_export": "导出设置…",
     "settings_import": "导入设置…",
     "settings_file_tip": (

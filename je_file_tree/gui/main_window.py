@@ -71,6 +71,7 @@ from je_file_tree.gui.window_settings import (
     ASK_ADMIN_KEY,
     AUTO_CPU_KEY,
     CLEANUP_POLICY_KEY,
+    CLOSE_WITH_LAST_TAB_KEY,
     MFT_SCAN_KEY,
     RESULTS_PAGE,
     SEARCHES_KEY,
@@ -1015,6 +1016,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._actions["hidden"].setChecked(read_flag(self.settings, "include_hidden", True))
         self._actions["ask_admin"].setChecked(read_flag(self.settings, ASK_ADMIN_KEY, True))
         self._actions["gentle"].setChecked(read_flag(self.settings, "gentle_scan", False))
+        self._actions["close_with_last_tab"].setChecked(read_flag(self.settings, CLOSE_WITH_LAST_TAB_KEY, False))
         self._actions["auto_cpu"].setChecked(read_flag(self.settings, AUTO_CPU_KEY, True))
         self._actions["mft_scan"].setChecked(read_flag(self.settings, MFT_SCAN_KEY, True))
         with QSignalBlocker(self._actions["check_updates"]):

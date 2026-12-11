@@ -76,6 +76,7 @@ SETTINGS: dict[str, Setting] = {
     "follow_changes": _flag(False),
     "check_updates": _flag(True),
     "ask_admin_at_start": _flag(True),
+    "close_with_last_tab": _flag(False),
     "scan_workers": _number(1, _MAX_WORKERS, min(4, os.cpu_count() or 1)),
     "history_enabled": _flag(True),
     "history_limit_mib": _number(1, _MAX_HISTORY_MIB, 1024),

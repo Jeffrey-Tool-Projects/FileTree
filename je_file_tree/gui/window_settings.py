@@ -14,6 +14,7 @@ WELCOME_PAGE, RESULTS_PAGE = range(2)
 UNITS = (AUTO_UNIT, *SIZE_UNITS[1:5])
 STATUS_TIMEOUT_MS = 8000
 ASK_ADMIN_KEY = "ask_admin_at_start"
+CLOSE_WITH_LAST_TAB_KEY = "close_with_last_tab"  # off: closing the last tab leaves an empty start page open
 EXCLUSIONS_KEY = "exclusions"
 SEARCHES_KEY = "saved_searches"
 CLEANUP_POLICY_KEY = "cleanup_policy"

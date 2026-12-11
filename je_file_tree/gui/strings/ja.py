@@ -1353,6 +1353,9 @@ JA: dict[str, str] = {
     ),
     'action_gentle': '低負荷スキャン',
     'action_gentle_tip': '新しいスキャンの CPU と I/O の優先順位が低くなります。もっと時間がかかるかもしれない',
+    'action_close_with_last_tab': '最後のタブを閉じたら FileTree を終了',
+    'action_close_with_last_tab_tip': ('オンにすると、最後のタブを閉じたときに FileTree を終了します。'
+        'オフ（既定）では空のホームが開いたままになります。'),
     'scan_priority_warning': 'スキャンの注意事項: {reason}',
     'scan_pause': '一時停止',
     'scan_resume': '再開',
@@ -2150,6 +2153,7 @@ JA: dict[str, str] = {
     "settings_following": "追跡と監視",
     "settings_cleaning": "クリーンアップと履歴",
     "settings_system": "Windows",
+    'settings_window': 'ウィンドウ',
     "settings_export": "設定を書き出す…",
     "settings_import": "設定を読み込む…",
     "settings_file_tip": (
