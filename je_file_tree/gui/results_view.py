@@ -65,7 +65,8 @@ from je_file_tree.core.protected import protected_places
 from je_file_tree.core.refresh import refreshed_errors
 from je_file_tree.gui.node_text import node_name, node_path
 from je_file_tree.core.compare import SavedScan
-from je_file_tree.core.scanner import ScanProgress, ScanResult
+from je_file_tree.core.native_scan import DISABLED, INCOMPATIBLE, MISSING, REFUSED
+from je_file_tree.core.scanner import SLOW_LAYOUT, SLOW_OPTIONS, SLOW_VOLUME, ScanProgress, ScanResult
 from je_file_tree.core.type_locations import TypeMatches
 from je_file_tree.gui import advice_text, elevation
 from je_file_tree.gui.changes_panel import ChangesPanel
@@ -142,6 +143,8 @@ _TYPES_SHARE_COLUMN = 3
 _AGE_SHARE_COLUMN = 2
 _COMPACT_NAVIGATION_WIDTH = 1000
 _INFO_PANE_MINIMUM = 240
+# The reasons ``ScanResult.slow_reason`` can give, each with a ``reader_slow_<reason>`` text.
+_SLOW_REASONS = frozenset((MISSING, INCOMPATIBLE, REFUSED, DISABLED, SLOW_OPTIONS, SLOW_LAYOUT, SLOW_VOLUME))
 _SPLITTER_MARKER = 0xFF  # the first word of every state ``QSplitter.saveState`` writes
 CONTENTS_TAB = 0  # the open folder's entries, shown first like a file manager's list
 CHART_TAB, LARGEST_TAB, SEARCH_TAB, CLEANUP_TAB, TYPES_TAB, AGE_TAB, CHANGES_TAB, PROBLEMS_TAB = range(1, 9)
@@ -1075,7 +1078,14 @@ class ResultsView(QWidget):
         column.setContentsMargins(0, 0, 4, 0)
         column.setSpacing(10)
         self.summary.setWordWrap(True)
-        for widget in (self.overview, self.highlights, self.summary, self.capacity, self.details):
+        self.reader_notice = QLabel()  # why a Windows scan read its folders the slow way, when it did
+        self.reader_notice.setWordWrap(True)
+        self.reader_notice.setTextFormat(Qt.TextFormat.PlainText)
+        self.reader_notice.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.reader_notice.setProperty("role", "notice")
+        self.reader_notice.hide()
+        for widget in (self.reader_notice, self.overview, self.highlights, self.summary, self.capacity,
+                       self.details):
             column.addWidget(widget)
         column.addWidget(self._analysis_hint)
         column.addStretch(1)
@@ -1457,9 +1467,25 @@ class ResultsView(QWidget):
         self._problems_bar.setVisible(bool(errors) and elevation.can_elevate())
         self._legend.set_items(self._legend_items())
         self.summary.setText(self._summary_text())
+        self._update_reader_notice()
         self._update_overview()
         for hint in (*self._empty_hints, *self._tile_hints):
             hint.refresh()
+
+    def _update_reader_notice(self) -> None:
+        """Say when a scan read its folders in Python although a faster reader exists, and why.
+
+        The reason is recorded by the scan (``ScanResult.slow_reason``): nothing is asked of the disk here.
+        """
+        result = self._outcome.result if self._outcome is not None else None
+        reason = result.slow_reason if result is not None else ""
+        if reason not in _SLOW_REASONS or result is None:
+            self.reader_notice.hide()
+            return
+        why = tr(f"reader_slow_{reason}", detail=result.slow_detail)
+        self.reader_notice.setText(tr("reader_slow", why=why))
+        self.reader_notice.setToolTip(result.slow_detail)
+        self.reader_notice.show()
 
     def _problems_empty_text(self) -> str:
         """Reassure only about a complete scan: a running or stopped one has not read everything."""

@@ -7,9 +7,10 @@ from pathlib import Path
 
 import pytest
 
+import je_file_tree
 from je_file_tree.core import native_scan, scanner
 from je_file_tree.core.node import Node
-from je_file_tree.core.scanner import ScanOptions, scan
+from je_file_tree.core.scanner import NATIVE_READER, PYTHON_READER, SLOW_OPTIONS, ScanOptions, scan
 from je_file_tree.core.snapshot import pack_snapshot
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="the native reader is built on Windows only")
@@ -164,6 +165,7 @@ def test_the_reader_is_refused_when_switched_off_or_when_it_disagrees(monkeypatc
     monkeypatch.delenv(native_scan.DISABLE_VARIABLE)
     monkeypatch.setattr(native_scan, "pack_snapshot", lambda info, **_: b"different")
     assert native_scan.reader() is None  # snapshots that do not equal os.lstat's turn it off
+    assert native_scan.status() == (native_scan.REFUSED, "")
     native_scan.reset()
 
 
@@ -243,3 +245,51 @@ def test_a_junction_whose_target_is_gone_is_no_folder_either_way(tmp_path, monke
                 node = scan(tmp_path / "scan").root.children[0]
             kinds.append((node.is_link, node.is_dir))
         assert kinds == [(True, not gone)] * 2
+
+
+@pytest.fixture
+def fresh_reader():
+    """A new calibration for the test, and another one afterwards for everything else."""
+    native_scan.reset()
+    yield
+    native_scan.reset()
+
+
+def test_a_module_that_is_not_installed_is_missing(monkeypatch, fresh_reader):
+    monkeypatch.setattr(native_scan.sys, "platform", "win32")
+    monkeypatch.delenv(native_scan.DISABLE_VARIABLE, raising=False)
+    monkeypatch.setitem(sys.modules, "je_file_tree._native", None)  # importing it raises ImportError
+    monkeypatch.delattr(je_file_tree, "_native", raising=False)  # loaded before: the package holds it too
+    monkeypatch.setattr(native_scan.importlib.util, "find_spec", lambda _name: None)
+    assert native_scan.reader() is None
+    assert native_scan.status() == (native_scan.MISSING, "")
+
+
+def test_a_module_for_another_python_is_incompatible_and_says_which(monkeypatch, fresh_reader):
+    monkeypatch.setattr(native_scan.sys, "platform", "win32")
+    monkeypatch.delenv(native_scan.DISABLE_VARIABLE, raising=False)
+    monkeypatch.setitem(sys.modules, "je_file_tree._native", None)
+    monkeypatch.delattr(je_file_tree, "_native", raising=False)  # loaded before: the package holds it too
+    monkeypatch.setattr(native_scan.importlib.util, "find_spec", lambda _name: object())
+    code, detail = native_scan.status()
+    assert code == native_scan.INCOMPATIBLE
+    assert detail.startswith(f"Python {sys.version_info.major}.{sys.version_info.minor}: ")
+
+
+def test_switching_the_reader_off_is_a_reason_too(monkeypatch, fresh_reader):
+    monkeypatch.setattr(native_scan.sys, "platform", "win32")
+    monkeypatch.setenv(native_scan.DISABLE_VARIABLE, "0")
+    assert native_scan.status() == (native_scan.DISABLED, "")
+
+
+def test_a_windows_scan_records_its_reader_and_why_it_was_slow(made_up: Path, monkeypatch, fresh_reader):
+    monkeypatch.setenv(native_scan.DISABLE_VARIABLE, "0")
+    off = scan(made_up)
+    assert (off.reader, off.slow_reason) == (PYTHON_READER, native_scan.DISABLED)
+    monkeypatch.delenv(native_scan.DISABLE_VARIABLE)
+    native_scan.reset()
+    owners = scan(made_up, options=ScanOptions(windows_owners=True))
+    assert (owners.reader, owners.slow_reason) == (PYTHON_READER, SLOW_OPTIONS)
+    usual = scan(made_up)
+    if native_scan.status()[0] == native_scan.READY:  # the compiled module is there (a source checkout may lack it)
+        assert (usual.reader, usual.slow_reason) == (NATIVE_READER, "")

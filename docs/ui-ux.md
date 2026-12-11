@@ -127,6 +127,11 @@ waiting without inventing a completion percentage or implying that an incomplete
   tree pane; the active page retains its control minimum. Selected-folder list scope stays above the
   views. A short hint in the details pane explains how to browse and when whole-scan analysis lists
   will become available.
+- **Slow-reader notice:** when a Windows scan read its folders in Python although the native reader is
+  faster, a caution box at the top of the details pane says so and why (`ScanResult.slow_reason`:
+  missing, incompatible with the interpreter named in the detail, refused by its self-check, switched
+  off, scan options, mount/allocation layout, or a volume that identifies files differently). The text
+  is selectable; nothing is shown for fast scans or on other systems.
 - **Cards everywhere:** Largest files, Search, File types, Age, Changes, Problems, Users, Programs, AI and
   Git open as cards (`cards.CardSwitch`): a large icon on a badge in the row's colour (file type, age
   group, change kind, problem red, review amber), title, caption with the figures that matter, share bar

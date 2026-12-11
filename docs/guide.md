@@ -560,6 +560,7 @@ On macOS use ⌘ instead of Ctrl (⌘R rescans).
 
 ### Good to know
 
+- **Slow scans on Windows**: FileTree reads folders with its native reader (`je_file_tree/_native.pyd`), several times faster than Python; a whole system drive of 1.45 million files took about 20 s with it against 2–5 minutes without it (measured 2026-12-11). When a scan had to use the Python reader, a notice at the top of the details pane says why: the module is not installed, it was built for another Python version and could not be loaded (the notice names the Python and its message), its start-up check disagreed with Python on this computer, it is switched off with `FILE_TREE_NATIVE_SCAN=0`, the scan asked for Windows owners or exact allocation, the folder has mount points or allocation rules the reader does not cover, or the drive identifies files differently. Run FileTree with the Python the module was built for, or build it again (`python setup.py build_ext --inplace`).
 - Windows open at a size taken from the screen: the main window and every dialog are cut back to fit a small screen (at most 92 % of the usable area, so the title bar and buttons stay reachable) and grow in proportion on a large one, up to one and a half times. The main window still reopens at the size and place you left it.
 - Sizes are real file sizes in binary units (1 KB = 1,024 bytes), the same as Windows Explorer. Pick a
   fixed unit under *View → Size unit*.

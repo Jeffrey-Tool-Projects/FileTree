@@ -1563,6 +1563,20 @@ EN: dict[str, str] = {
     'tile_counts': '{files} files, {folders} folders',
     'tile_files': '{files} files',
     'tile_folders': '{folders} folders',
+    'reader_slow': 'Scanned with the slower Python reader, so this took longer than usual. {why}',
+    'reader_slow_missing': ('The native reader (je_file_tree/_native.pyd) is not installed '
+        'with this copy of FileTree.'),
+    'reader_slow_incompatible': ('The native reader is installed but could not be loaded, usually '
+        'because it was built for another Python version ({detail}). '
+        'Run FileTree with the Python it was built for, or build it again.'),
+    'reader_slow_refused': ("The native reader's start-up check on this computer did not "
+        'give the same results as Python, so it was not used.'),
+    'reader_slow_disabled': 'The native reader is switched off by the environment variable FILE_TREE_NATIVE_SCAN=0.',
+    'reader_slow_options': ('Windows owners or exact allocation is on for this scan; reading '
+        'those needs the Python reader.'),
+    'reader_slow_layout': 'This folder has mount points or allocation rules the native reader does not cover.',
+    'reader_slow_volume': ('This drive identifies its files differently from what the native '
+        'reader was checked against, so it was read in Python.'),
     "chart_treemap": "Treemap",
     "treemap_levels": "Levels",
     "treemap_levels_all": "All",

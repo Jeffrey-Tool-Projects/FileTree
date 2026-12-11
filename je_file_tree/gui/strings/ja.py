@@ -1752,6 +1752,21 @@ JA: dict[str, str] = {
     'tile_counts': '{files} 個のファイル、{folders} 個のフォルダー',
     'tile_files': '{files} 個のファイル',
     'tile_folders': '{folders} 個のフォルダー',
+    'reader_slow': 'このスキャンは低速な Python の読み取りを使ったため、通常より時間がかかりました。{why}',
+    'reader_slow_missing': ('この FileTree にはネイティブ読み取りモジュール（je_file_tree/_native.'
+        'pyd）がインストールされていません。'),
+    'reader_slow_incompatible': ('ネイティブ読み取りモジュールはありますが読み込めませんでした。'
+        '多くの場合、別の Python バージョン用にビルドされています（{detail}）'
+        '。ビルドしたときの Python で FileTree を実行するか、モジュールをビルドし直してください。'),
+    'reader_slow_refused': ('このコンピューターでのネイティブ読み取りモジュールの起動時チェックが '
+        'Python の結果と一致しなかったため、使用しませんでした。'),
+    'reader_slow_disabled': 'ネイティブ読み取りモジュールは環境変数 FILE_TREE_NATIVE_SCAN=0 で無効になっています。',
+    'reader_slow_options': ('このスキャンでは Windows の所有者または正確な割り当てがオンになっており、'
+        'それらの読み取りには Python が必要です。'),
+    'reader_slow_layout': ('このフォルダーには、ネイティブ読み取りモジュールが対応しないマウントポイントや割り当ての'
+        '規則があります。'),
+    'reader_slow_volume': ('このドライブはネイティブ読み取りモジュールのチェックとは異なる方法でファイルを識別するた'
+        'め、Python で読み取りました。'),
     'chart_treemap': 'ツリーマップ',
     'treemap_levels': 'レベル',
     'treemap_levels_all': 'すべて',
