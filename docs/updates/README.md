@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261212-04 | 2026-12-12 | 首頁的快速存取與最近資料夾卡片重複使用，不再每次換語言都重建 | #fix #performance #gui | [2026-12](2026-12.md) |
 | U-20261212-03 | 2026-12-12 | 修正 dev CI：歷史對話框測試讀取不存在的欄位 | #fix #test | [2026-12](2026-12.md) |
 | U-20261212-02 | 2026-12-12 | 視窗建立改為先掛上容器、卡片延後建立，CI 不再逾時 | #fix #performance #gui | [2026-12](2026-12.md) |
 | U-20261212-01 | 2026-12-12 | 卡片清單與資料夾內容不再在關閉後留下文字大小訊號連線 | #fix #gui #performance | [2026-12](2026-12.md) |
