@@ -246,7 +246,9 @@ class CardSwitch(QWidget):
         layout.addWidget(self.pages, 1)
         saved = str(self._settings.value(self._key, TILES)) if self._settings is not None else TILES
         self.set_mode(saved if saved in (TILES, DETAILS) else TILES)
-        text_size_controller().changed.connect(lambda _percent: self.fit())
+        # A bound method, not a lambda: Qt drops the connection when this switch is destroyed, while a
+        # lambda would keep reaching deleted tiles after every window closes (CI, 2026-12-11).
+        text_size_controller().changed.connect(self._text_size_changed)
         self.retranslate()
 
     def _build_tiles(self, delegate: QStyledItemDelegate) -> QListView:
@@ -326,6 +328,9 @@ class CardSwitch(QWidget):
             button.setToolTip(tr(f"contents_{mode}"))
             button.setAccessibleName(tr(f"contents_{mode}"))
             button.setIcon(palette_icon(mode, self.palette()))
+
+    def _text_size_changed(self, _percent: int) -> None:
+        self.fit()
 
     def fit(self) -> None:
         """Fill each row of tiles, widening them to share the spare room (``fit_tiles``)."""
