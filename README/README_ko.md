@@ -7,6 +7,8 @@ FileTree는 폴더나 드라이브를 스캔하고 공간을 많이 차지하는
 
 [English](../README.md) | [繁體中文](README_zh-TW.md) | [简体中文](README_zh-CN.md) | [日本語](README_ja.md) | [한국어](README_ko.md)
 
+웹사이트: [https://jeffrey-tool-projects.github.io/FileTree/ko/](https://jeffrey-tool-projects.github.io/FileTree/ko/)
+
 ![FileTree: 왼쪽에는 폴더 트리와 보기 목록, 가운데에는 열린 폴더의 내용과 크기, 오른쪽에는 스캔 합계](../docs/images/main_window_ko.png)
 
 예산 목록에서 방향키로 행을 선택하고 Tab으로 편집 필드로 이동합니다. 검색을 다시 열면 이름 필드가 보이도록 스크롤합니다.

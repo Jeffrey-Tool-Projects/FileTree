@@ -7,6 +7,8 @@ FileTree はフォルダーやドライブをスキャンし、容量の大き�
 
 [English](../README.md) | [繁體中文](README_zh-TW.md) | [简体中文](README_zh-CN.md) | [日本語](README_ja.md) | [한국어](README_ko.md)
 
+ウェブサイト：[https://jeffrey-tool-projects.github.io/FileTree/ja/](https://jeffrey-tool-projects.github.io/FileTree/ja/)
+
 ![FileTree：左にフォルダーツリーとビューの一覧、中央に開いているフォルダーの内容とサイズ、右にスキャンの合計](../docs/images/main_window_ja.png)
 
 予算一覧では矢印キーで行を選び、Tab で編集欄へ移動します。検索を開き直すと名前欄が見える位置までスクロールします。

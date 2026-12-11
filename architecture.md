@@ -1948,6 +1948,11 @@ required for worker metadata reads, including integrations supplying explicit IN
 None. FileTree is standalone: no other repository imports it or calls its command line, and it depends on
 no other repository in the workspace — only on PySide6.
 
+The project website (https://jeffrey-tool-projects.github.io/FileTree/) is static: `tools/build_site.py`
+writes one page per language from `site/content/<language>.json` into one template, with the README
+screenshot of that language, and `.github/workflows/pages.yml` publishes it to GitHub Pages when `main`
+changes the site, its tool or those screenshots. It loads no external fonts, scripts or trackers;
+`test/test_site.py` keeps the languages' structure and the relative links whole.
 Outside the workspace it is published as `je_file_tree` on PyPI (command `je-file-tree`): the names
 `file_tree` and `file-tree` belong to FSL's `file-tree`, which installs a module and a command of that
 name, so they must not come back. `.github/workflows/release.yml` releases on every pull request merged
@@ -1974,7 +1979,7 @@ guards locked installs, the producer's backend, publisher token isolation and co
 The source distribution carries no tests (`MANIFEST.in`,
 `test/test_sdist_manifest.py`).
 
-Development tooling uses pytest >=9.2.0 and Ruff 0.17.3. The hash-locked CI test requirements
+Development tooling uses pytest >=9.2.0 and Ruff 0.17.6. The hash-locked CI test requirements
 match that pytest floor; the local Ruff requirement, locked CI wheel and dedicated lint job share
 one exact version. `test/test_workflow_actions.py` rejects a partial Ruff update across those files.
 
