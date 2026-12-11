@@ -7,21 +7,24 @@ entries; the worker deletes exactly the approved ones through ``core.permanent_d
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, Qt, QThread, Signal
-from PySide6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtWidgets import QCheckBox, QMessageBox, QWidget
 
 from je_file_tree.core.analysis import AnalysisCancelledError, Summary, summarise
 from je_file_tree.core.hard_links import HardLinkPlan, plan_hard_links
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.operation_journal import JournalBatch, OperationJournal, OperationOutcome, OperationRecord
-from je_file_tree.core.permanent_delete import PENDING, DeleteResult, delete_entries
+from je_file_tree.core.permanent_delete import PENDING, Approval, DeleteResult, delete_entries
 from je_file_tree.core.protected import Protection
+from je_file_tree.core.snapshot import unpack_snapshot
 from je_file_tree.gui.entry_report import EntryReportDialog
 from je_file_tree.gui import notices
 from je_file_tree.gui.i18n import tr
@@ -30,18 +33,51 @@ from je_file_tree.gui.tables import Column, _TableModel
 
 LISTED = 8  # entries named in the question; the rest are counted
 JOURNAL_REASON = "permanent_delete"
+READ_ONLY_REASON = "permanent_delete_read_only"  # the user also allowed read-only entries
+_READ_ONLY = 0x1  # FILE_ATTRIBUTE_READONLY
 
 
-def confirm_permanent_delete(parent: QWidget, title: str, text: str) -> QMessageBox.StandardButton:
-    """Ask Yes/No in plain text; No is the default, and Escape or closing the box answer No."""
+@dataclass(slots=True)
+class ReadOnlyChoice:
+    """The question's "also delete read-only entries" box: whether it is shown, and whether it was ticked."""
+
+    offered: bool
+    allowed: bool = False
+
+
+def offers_read_only(nodes: Sequence[Node]) -> bool:
+    """Whether the question offers the read-only box: on Windows, for a folder or a read-only entry.
+
+    A folder's contents are not walked here (that is a worker's job); it may hold read-only files.
+    """
+    if os.name != "nt":
+        return False  # removing a name elsewhere does not depend on the entry's own permissions
+    return any((node.is_dir and not node.is_link) or (node.snapshot is not None
+               and unpack_snapshot(node.snapshot).attributes & _READ_ONLY) for node in nodes)
+
+
+def confirm_permanent_delete(parent: QWidget, title: str, text: str,
+                             read_only: ReadOnlyChoice | None = None) -> QMessageBox.StandardButton:
+    """Ask Yes/No in plain text; No is the default, and Escape or closing the box answer No.
+
+    With an offered ``read_only`` choice the box also shows "Also delete read-only entries", never
+    ticked beforehand; ``read_only.allowed`` is True only when it was ticked and the answer was Yes.
+    """
     dialog = QMessageBox(QMessageBox.Icon.Warning, title, "",
                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, parent)
     dialog.setTextFormat(Qt.TextFormat.PlainText)
     dialog.setText(text)
     dialog.setDefaultButton(QMessageBox.StandardButton.No)
     dialog.setEscapeButton(QMessageBox.StandardButton.No)
+    box = None
+    if read_only is not None and read_only.offered:
+        box = QCheckBox(tr("permanent_read_only_box"))
+        box.setToolTip(tr("permanent_read_only_tip"))
+        dialog.setCheckBox(box)
     try:
         answer = QMessageBox.StandardButton(dialog.exec())
+        if read_only is not None:
+            read_only.allowed = box is not None and box.isChecked() and answer == QMessageBox.StandardButton.Yes
         return answer if answer == QMessageBox.StandardButton.Yes else QMessageBox.StandardButton.No
     finally:
         dialog.deleteLater()
@@ -131,6 +167,7 @@ class PermanentDeleteWorker(QThread):
         self._events: dict[Node, OperationRecord] = {}
         self._outcomes: JournalBatch | None = None  # outcome records waiting to be written together
         self.summary_now = time.time()
+        self.read_only = False  # the user ticked "also delete read-only entries" in the question
         self.removed_summary: Summary | None = None
         self.counted_plan: HardLinkPlan | None = None
         self.journal_errors: list[str] = []
@@ -150,7 +187,8 @@ class PermanentDeleteWorker(QThread):
     def run(self) -> None:
         """Thread body: record the approval, delete, record each outcome; the GUI updates on ``done``."""
         if self._record_approval():
-            result = delete_entries(self.root, self.nodes, places=self._places, approved=self._approvals,
+            approval = Approval(self._approvals, read_only=self.read_only)
+            result = delete_entries(self.root, self.nodes, places=self._places, approved=approval,
                                     cancel=self._cancel, progress=self.progressed.emit, finished=self._record)
             if self._outcomes is not None and not self._outcomes.flush():
                 self.journal_errors.extend(self._outcomes.errors[-1:])
@@ -165,7 +203,8 @@ class PermanentDeleteWorker(QThread):
         if self._journal is None:
             return True
         batch = uuid.uuid4().hex
-        self._events = {node: OperationRecord.approved(batch, node, JOURNAL_REASON) for node in self.nodes}
+        reason = READ_ONLY_REASON if self.read_only else JOURNAL_REASON
+        self._events = {node: OperationRecord.approved(batch, node, reason) for node in self.nodes}
         self._outcomes = JournalBatch(self._journal)
         return self._append(list(self._events.values()))
 

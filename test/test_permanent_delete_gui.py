@@ -7,6 +7,7 @@ temporary directory, and any question a test does not answer itself counts as de
 from __future__ import annotations
 
 import os
+import stat
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -43,7 +44,7 @@ def answers(monkeypatch) -> list[str]:
     """Answer the main question Yes and record its text."""
     asked: list[str] = []
     monkeypatch.setattr(main_window, "confirm_permanent_delete",
-                        lambda _parent, _title, text: asked.append(text) or YES)
+                        lambda _parent, _title, text, _read_only=None: asked.append(text) or YES)
     return asked
 
 
@@ -106,7 +107,7 @@ def test_the_question_names_entries_count_size_and_that_it_cannot_be_undone(wind
     root = window.results.tree_model.root
     monkeypatch_nodes = [_child(root, "big.bin"), _child(root, "photos")]
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(main_window, "confirm_permanent_delete", lambda _p, _t, text: answers.append(text) or NO)
+        patch.setattr(main_window, "confirm_permanent_delete", lambda _p, _t, text, _r=None: answers.append(text) or NO)
         window.delete_permanently(monkeypatch_nodes)
     text = answers[0]
     assert text == gui_delete.permanent_question(monkeypatch_nodes, window._unit)
@@ -396,3 +397,62 @@ def test_the_strings_form_one_block_after_the_trash_question(language):
     start = keys.index("trash_done_many") + 1
     assert permanent == list(range(start, start + len(permanent)))
     assert [keys[index] for index in permanent] == [key for key in STRINGS["en"] if key.startswith("permanent_")]
+
+
+# --- read-only entries --------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the read-only attribute is a Windows rule")
+def test_the_read_only_box_is_offered_for_folders_and_read_only_files(window, qapp, tmp_path):
+    make_tree(tmp_path, {"scan": {"box": {"a.txt": b"a"}, "plain.txt": b"p", "locked.txt": b"l"}})
+    locked = tmp_path / "scan" / "locked.txt"
+    os.chmod(locked, stat.S_IREAD)
+    try:
+        _scanned(window, qapp, tmp_path / "scan")
+        root = window.results.tree_model.root
+        assert gui_delete.offers_read_only([_child(root, "box")])
+        assert gui_delete.offers_read_only([_child(root, "locked.txt")])
+        assert not gui_delete.offers_read_only([_child(root, "plain.txt")])
+    finally:
+        os.chmod(locked, stat.S_IREAD | stat.S_IWRITE)
+
+
+@pytest.mark.parametrize("ticked, answer, allowed", [(True, YES, True), (False, YES, False), (True, NO, False)])
+def test_read_only_entries_are_allowed_only_by_ticking_the_box_and_answering_yes(qapp, monkeypatch,
+                                                                                 ticked, answer, allowed):
+    seen = []
+    def answering(dialog):
+        box = dialog.checkBox()
+        seen.append(box.isChecked())  # never ticked beforehand
+        box.setChecked(ticked)
+        return answer
+    monkeypatch.setattr(QMessageBox, "exec", answering)
+    choice = gui_delete.ReadOnlyChoice(offered=True)
+    assert gui_delete.confirm_permanent_delete(None, "t", "q", choice) == answer
+    assert seen == [False] and choice.allowed is allowed
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the read-only attribute is a Windows rule")
+def test_an_allowed_read_only_file_inside_a_folder_is_deleted_and_journalled(window, qapp, tmp_path, monkeypatch,
+                                                                            reports):
+    make_tree(tmp_path, {"scan": {"box": {"a.txt": b"a", "locked.txt": b"l"}}})
+    locked = tmp_path / "scan" / "box" / "locked.txt"
+    os.chmod(locked, stat.S_IREAD)
+    def allow(_parent, _title, _text, read_only=None):
+        read_only.allowed = True
+        return YES
+    monkeypatch.setattr(main_window, "confirm_permanent_delete", allow)
+    reasons = []
+    original = gui_delete.OperationRecord.approved
+    monkeypatch.setattr(gui_delete.OperationRecord, "approved",
+                        classmethod(lambda cls, batch, node, reason: reasons.append(reason)
+                                    or original.__func__(cls, batch, node, reason)))
+    try:
+        _scanned(window, qapp, tmp_path / "scan")
+        window.delete_permanently([_child(window.results.tree_model.root, "box")])
+        _finish(window, qapp)
+        assert not (tmp_path / "scan" / "box").exists() and reports == []
+        assert reasons == [gui_delete.READ_ONLY_REASON]
+    finally:
+        if locked.exists():
+            os.chmod(locked, stat.S_IREAD | stat.S_IWRITE)

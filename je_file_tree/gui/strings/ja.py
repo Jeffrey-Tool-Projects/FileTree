@@ -2102,7 +2102,13 @@ JA: dict[str, str] = {
     'permanent_skip_system_managed': 'Windows が管理する項目のため削除しません',
     'permanent_skip_cancelled': 'この項目の前に停止したため削除しません',
     'permanent_skip_journal': '承認した操作を記録できなかったため、何も削除しませんでした',
-    'permanent_skip_read_only': '読み取り専用です。FileTree は属性を解除しないため削除しません',
+    'permanent_read_only_box': '読み取り専用の項目も削除する',
+    'permanent_read_only_tip': ('Windows は一部のファイルを保護するために読み取り専用にしています。オンにすると、'
+                                '承認した項目のうち読み取り専用のものも削除します。読み取り専用の属性は先に変更し'
+                                'ません。'),
+    'permanent_journal_read_only': '完全に削除（読み取り専用を許可）',
+    'permanent_skip_read_only': ('読み取り専用です。削除するには、確認時に「読み取り専用の項目も削除する」をオン'
+                                 'にしてください'),
     'permanent_skip_mount_point': 'マウントされたボリュームまたはマウントポイントのため削除しません',
     'permanent_skip_other_volume': '別のボリューム上にあるため削除しません',
     'permanent_skip_arrived': 'スキャン後に追加されたため残しました',

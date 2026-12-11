@@ -1667,7 +1667,11 @@ ZH_CN: dict[str, str] = {
     "permanent_skip_system_managed": "此项目由 Windows 管理，未删除",
     "permanent_skip_cancelled": "在处理此项目前已停止，未删除",
     "permanent_skip_journal": "无法记录已确认的操作，未删除任何项目",
-    "permanent_skip_read_only": "只读项目；FileTree 不会清除此属性，因此未删除",
+    "permanent_read_only_box": "一并删除只读项目",
+    "permanent_read_only_tip": ("Windows 会把部分文件标为只读来保护它们。勾选后，批准的项目中只读的也会删除；不会"
+                                "先更改它们的只读标记。"),
+    "permanent_journal_read_only": "永久删除（允许只读项目）",
+    "permanent_skip_read_only": "只读；如要删除，请在询问时勾选“一并删除只读项目”",
     "permanent_skip_mount_point": "已挂载的卷或挂载点，未删除",
     "permanent_skip_other_volume": "位于其他卷，未删除",
     "permanent_skip_arrived": "扫描后新增，保留在原处",

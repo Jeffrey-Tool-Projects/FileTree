@@ -135,8 +135,9 @@ class RecentActions(WorkerDialog):
 def _cells(record: OperationRecord) -> tuple[str, ...]:
     """The shown texts of one record; a permanent deletion has its own reason, statuses and details."""
     outcome = record.outcome
-    if record.reason == "permanent_delete":
-        reason = tr("permanent_journal_reason")
+    if record.reason in ("permanent_delete", "permanent_delete_read_only"):
+        reason = tr("permanent_journal_reason" if record.reason == "permanent_delete"
+                    else "permanent_journal_read_only")
         status = (tr(f"permanent_journal_{outcome.status}") if outcome.status in ("deleted", "partial")
                   else tr(f"journal_status_{outcome.status}"))
         detail = _record_text(f"permanent_skip_{outcome.detail}", outcome.detail) if outcome.detail else ""

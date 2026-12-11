@@ -169,7 +169,8 @@ import message, `refused`, `disabled`). Multi-root scans keep the first slow dri
 page shows it without querying anything.
 `MainWindow` keeps lists of removal workers (`_trash_workers`, `_delete_workers`): removals of
 non-overlapping entries run together across tabs (`removal_blocked`, `_already_removing`, by path), and
-`OperationProgress.track/move/end` sums them. Outcome journal records are written in batches
+`OperationProgress.track/move/end` sums them. `core.permanent_delete.Approval` carries the question's read-only choice to the worker.
+Outcome journal records are written in batches
 (`JournalBatch`); approvals are still written before anything is removed.
 `core/trash_items.py` lists the current user's bin of one drive without touching it: Windows `$I`
 receipts in `<drive>\$Recycle.Bin\<SID>` (SID from the process token), freedesktop `.trashinfo`

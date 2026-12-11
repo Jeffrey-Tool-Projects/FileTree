@@ -160,6 +160,10 @@ waiting without inventing a completion percentage or implying that an incomplete
 - **Operation warnings:** an action that has to wait, a removal already running and a retry that cannot
   start are told in a `QMessageBox` beside the window (one per window, reworded while open) and the
   status bar; it never blocks the window.
+- **Read-only entries:** the permanent-delete question offers *Also delete read-only entries* (Windows,
+  for folders and read-only files), never ticked beforehand. Ticked with Yes, exactly the approved
+  read-only entries go with `FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE`, attributes untouched; the
+  journal reason is `permanent_delete_read_only`. Unticked, they are refused and the report says how.
 - **Several removals at once:** a Recycle Bin move or permanent delete may start while others run, in
   this tab or another, unless its entries are, hold or lie inside entries already being removed (a
   message box says so). Only a scan here, an Undo or an open review makes it wait; with hard-link

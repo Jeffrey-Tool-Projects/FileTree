@@ -41,7 +41,7 @@ def _prepare(window, tmp_path, monkeypatch, count=96):
         workers.append(worker)
         return worker
     monkeypatch.setattr(main_window, "TrashWorker", capture_worker)
-    monkeypatch.setattr(main_window, "queue_worker", lambda worker, *_args: queued.append(worker))
+    monkeypatch.setattr(main_window, "queue_worker", lambda worker, *_args, **_kwargs: queued.append(worker))
     monkeypatch.setattr(window, "_update_actions", lambda: None)
     monkeypatch.setattr(QMessageBox, "question", lambda *_args: QMessageBox.StandardButton.Yes)
     return root, nodes, workers, queued

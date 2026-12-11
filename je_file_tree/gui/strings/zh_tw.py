@@ -1667,7 +1667,11 @@ ZH_TW: dict[str, str] = {
     "permanent_skip_system_managed": "此項目由 Windows 管理，未刪除",
     "permanent_skip_cancelled": "在處理此項目前已停止，未刪除",
     "permanent_skip_journal": "無法記錄已確認的操作，未刪除任何項目",
-    "permanent_skip_read_only": "唯讀項目；FileTree 不會清除此屬性，因此未刪除",
+    "permanent_read_only_box": "一併刪除唯讀項目",
+    "permanent_read_only_tip": ("Windows 會把部分檔案標為唯讀來保護它們。勾選後，核准的項目中唯讀的也會刪除；不會"
+                                "先變更它們的唯讀標記。"),
+    "permanent_journal_read_only": "永久刪除（允許唯讀項目）",
+    "permanent_skip_read_only": "唯讀；若要刪除，請在詢問時勾選「一併刪除唯讀項目」",
     "permanent_skip_mount_point": "已掛接的磁碟區或掛接點，未刪除",
     "permanent_skip_other_volume": "位於其他磁碟區，未刪除",
     "permanent_skip_arrived": "掃描後新增，保留在原處",

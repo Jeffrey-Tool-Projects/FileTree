@@ -26,7 +26,7 @@ class OperationProgress(QWidget):
         self._key = ""
         self._total = 0
         self._done = 0
-        self._parts: dict[object, list] = {}  # several operations shown as one: owner -> [key, total, done]
+        self._parts: dict[int, list] = {}  # several operations shown as one: id(owner) -> [key, total, done]
         self.label = QLabel()
         self.label.setTextFormat(Qt.TextFormat.PlainText)
         self.bar = QProgressBar()
@@ -55,20 +55,20 @@ class OperationProgress(QWidget):
 
     def track(self, owner: object, key: str, total: int) -> None:
         """Add one of several operations running together (removals): the bar shows their sum."""
-        self._parts[owner] = [key, max(1, total), 0]
+        self._parts[id(owner)] = [key, max(1, total), 0]
         self.stop_button.setEnabled(True)
         self._show_parts()
 
     def move(self, owner: object, done: int) -> None:
         """``done`` entries of ``owner``'s operation handled; never backwards."""
-        part = self._parts.get(owner)
+        part = self._parts.get(id(owner))
         if part is not None and done > part[2]:
             part[2] = done
             self._show_parts()
 
     def end(self, owner: object) -> None:
         """``owner``'s operation has ended; the bar hides when none is left."""
-        if self._parts.pop(owner, None) is None:
+        if self._parts.pop(id(owner), None) is None:
             return
         if self._parts:
             self._show_parts()

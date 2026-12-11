@@ -394,6 +394,40 @@ def test_a_read_only_file_is_refused_and_its_attribute_left_alone(scanned):
         os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
 
 
+@pytest.mark.skipif(os.name != "nt", reason="the read-only attribute is a Windows rule")
+def test_a_read_only_file_goes_when_the_user_allowed_it(scanned):
+    path = scanned / "sibling.txt"
+    os.chmod(path, stat.S_IREAD)
+    try:
+        root = scan(scanned).root
+        node = _find(root, "sibling.txt")
+        result, statuses = _delete(root, [node], approved=permanent_delete.Approval({node: None}, read_only=True))
+        assert statuses == {"sibling.txt": (DELETED, "")} and not path.exists()
+    finally:
+        if path.exists():
+            os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the read-only attribute is a Windows rule")
+def test_read_only_files_in_an_approved_folder_go_only_when_allowed(tmp_path):
+    make_tree(tmp_path, {"scan": {"box": {"plain.txt": b"p", "locked.txt": b"l"}}})
+    locked = tmp_path / "scan" / "box" / "locked.txt"
+    os.chmod(locked, stat.S_IREAD)
+    try:
+        root = scan(tmp_path / "scan").root
+        box = _find(root, "box")
+        result, statuses = _delete(root, [box])
+        assert statuses == {"box": (PARTIAL, "not_empty")} and locked.exists()
+        assert (str(locked), "read_only") in result.refused
+        root = scan(tmp_path / "scan").root
+        box = _find(root, "box")
+        result, statuses = _delete(root, [box], approved=permanent_delete.Approval({box: None}, read_only=True))
+        assert statuses == {"box": (DELETED, "")} and not (tmp_path / "scan" / "box").exists()
+    finally:
+        if locked.exists():
+            os.chmod(locked, stat.S_IREAD | stat.S_IWRITE)
+
+
 @pytest.mark.skipif(os.name != "nt", reason="volume mount folders are Windows junctions")
 def test_a_volume_mount_folder_is_never_removed(tmp_path, monkeypatch):
     make_tree(tmp_path, {"scan": {"box": {"own.txt": b"o"}}, "target": {"keep.txt": b"keep"}})

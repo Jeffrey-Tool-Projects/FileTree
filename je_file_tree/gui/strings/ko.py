@@ -2000,7 +2000,11 @@ KO: dict[str, str] = {
     'permanent_skip_system_managed': 'Windows가 관리하는 항목이므로 삭제하지 않음',
     'permanent_skip_cancelled': '이 항목 전에 중지되어 삭제하지 않음',
     'permanent_skip_journal': '승인한 작업을 기록할 수 없어 아무것도 삭제하지 않음',
-    'permanent_skip_read_only': '읽기 전용입니다. FileTree는 속성을 해제하지 않으므로 삭제하지 않음',
+    'permanent_read_only_box': '읽기 전용 항목도 삭제',
+    'permanent_read_only_tip': ('Windows는 일부 파일을 보호하려고 읽기 전용으로 표시합니다. 선택하면 승인한 항목 '
+                                '중 읽기 전용인 것도 삭제합니다. 읽기 전용 표시는 먼저 바꾸지 않습니다.'),
+    'permanent_journal_read_only': '영구 삭제(읽기 전용 허용)',
+    'permanent_skip_read_only': '읽기 전용입니다. 삭제하려면 물을 때 「읽기 전용 항목도 삭제」를 선택하세요',
     'permanent_skip_mount_point': '마운트된 볼륨 또는 마운트 지점이므로 삭제하지 않음',
     'permanent_skip_other_volume': '다른 볼륨에 있어 삭제하지 않음',
     'permanent_skip_arrived': '스캔 후 추가되어 그대로 둠',

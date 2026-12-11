@@ -49,7 +49,9 @@ from je_file_tree.gui.operation_group import OperationGroup
 from je_file_tree.gui.permanent_delete import (
     PermanentDeleteWorker,
     PermanentReportDialog,
+    ReadOnlyChoice,
     confirm_permanent_delete,
+    offers_read_only,
     permanent_question,
     refuse_managed,
     report_rows,
@@ -677,7 +679,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         approvals = {node: protection_of(node.path, self._protected) for node in chosen}
         if not self._confirm_protected(chosen, "permanent_protected_question"):
             return
-        answer = confirm_permanent_delete(self, tr("permanent_title"), permanent_question(chosen, self._unit))
+        read_only = ReadOnlyChoice(offers_read_only(chosen))  # never ticked beforehand
+        answer = confirm_permanent_delete(self, tr("permanent_title"), permanent_question(chosen, self._unit),
+                                          read_only)
         if answer != QMessageBox.StandardButton.Yes or self._closing:
             return
         if self.removal_blocked or self.results.tree_model.root is not root:
@@ -689,6 +693,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if self.results.duplicates.running:
             self.results.duplicates.stop()
         worker = PermanentDeleteWorker(root, chosen, self._protected, approvals, self._journal, self)
+        worker.read_only = read_only.allowed
         if self.results.outcome is not None:
             worker.summary_now = self.results.outcome.now
         self._undo.expire()

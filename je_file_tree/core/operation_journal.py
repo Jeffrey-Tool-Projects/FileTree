@@ -305,15 +305,16 @@ class JournalBatch:
 
     Each ``append`` rewrites a segment atomically: 13 ms apiece, so a 200-entry deletion spent 2.6 s of
     8.2 s writing its outcomes one by one (measured 2026-12-12). Approvals are still written before
-    anything is removed; only the outcomes wait, and a crash in between leaves an approved-only record,
-    which reads as an unknown outcome.
+    anything is removed, and the first outcome at once, so a journal that cannot be written stops the
+    batch after one entry as before. Later outcomes wait; a crash in between leaves an approved-only
+    record, which reads as an unknown outcome.
     """
 
     def __init__(self, journal: OperationJournal, interval: float = 0.5) -> None:
         self.journal, self.interval = journal, interval
         self.waiting: list[OperationRecord] = []
         self.errors: list[str] = []
-        self._written = time.monotonic()
+        self._written = float("-inf")  # the first outcome is written at once
 
     def add(self, records: Sequence[OperationRecord]) -> bool:
         """Keep ``records``; write what waits once ``interval`` has passed. False when that write failed."""

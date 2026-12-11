@@ -1869,7 +1869,11 @@ EN: dict[str, str] = {
     "permanent_skip_system_managed": "Windows manages this entry; not deleted",
     "permanent_skip_cancelled": "stopped before this entry; not deleted",
     "permanent_skip_journal": "the approved action could not be recorded; nothing was deleted",
-    "permanent_skip_read_only": "read-only; FileTree does not clear the attribute, so it was not deleted",
+    "permanent_read_only_box": "Also delete read-only entries",
+    "permanent_read_only_tip": ("Windows marks some files read-only to protect them. Tick this to delete those amo"
+                                "ng the approved entries as well; their read-only mark is not changed first."),
+    "permanent_journal_read_only": "Permanent delete (read-only allowed)",
+    "permanent_skip_read_only": "read-only; to delete it, tick “Also delete read-only entries” when asked",
     "permanent_skip_mount_point": "a mounted volume or mount point; not deleted",
     "permanent_skip_other_volume": "on another volume; not deleted",
     "permanent_skip_arrived": "added after the scan; left in place",

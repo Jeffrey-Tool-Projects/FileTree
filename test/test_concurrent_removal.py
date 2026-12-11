@@ -109,8 +109,8 @@ def test_outcomes_are_written_together_and_a_failed_write_is_told(tmp_path: Path
     nodes = [Node(f"f{number}.txt", False, 1) for number in range(5)]
     for node in nodes:
         assert batch.add([OperationRecord.approved("batch", node, "manual")])
-    assert written == [] and len(batch.waiting) == 5
-    assert batch.flush() and written == [5] and not batch.waiting
+    assert written == [1] and len(batch.waiting) == 4  # the first at once, so a broken journal shows at once
+    assert batch.flush() and written == [1, 4] and not batch.waiting
     monkeypatch.setattr(journal, "append", lambda _records: (_ for _ in ()).throw(OSError("disk full")))
     assert batch.add([OperationRecord.approved("batch", nodes[0], "manual")])  # waits: no write yet
     assert not batch.flush() and batch.errors == ["disk full"]
