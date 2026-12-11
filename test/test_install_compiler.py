@@ -35,7 +35,7 @@ def test_the_locks_hold_the_backend_the_compiler_is_built_with():
     native = (folder / "native.txt").read_text(encoding="utf-8")
     setuptools = next(line for line in locked.splitlines() if line.startswith("setuptools=="))
     assert setuptools in native, "the native reader and Nuitka are built with one setuptools"
-    assert "nuitka==4.2.2" in (folder / "nuitka.txt").read_text(encoding="utf-8")
+    assert "nuitka==4.3.5" in (folder / "nuitka.txt").read_text(encoding="utf-8")
 
 
 def test_failed_install_stops_before_other_tools(monkeypatch):
