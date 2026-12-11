@@ -2191,6 +2191,7 @@ EN: dict[str, str] = {
     "duplicates_failed": "The search could not be finished: {reason}",
     "operation_trash_progress": "Moving to the Recycle Bin: {done} of {total}",
     "operation_delete_progress": "Deleting permanently: {done} of {total} entries",
+    "operation_removals_progress": "{count} removals running: {done} of {total} entries",
     "operation_progress": "Progress of the running operation",
     "operation_stop": "Stop the running operation after the current entry",
     "operation_stopping": "Stopping after the current entry…",

@@ -19,7 +19,7 @@ from je_file_tree.core.analysis import AnalysisCancelledError, Summary, summaris
 from je_file_tree.core.hard_links import HardLinkPlan, plan_hard_links
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.node import Node
-from je_file_tree.core.operation_journal import OperationJournal, OperationOutcome, OperationRecord
+from je_file_tree.core.operation_journal import JournalBatch, OperationJournal, OperationOutcome, OperationRecord
 from je_file_tree.core.permanent_delete import PENDING, DeleteResult, delete_entries
 from je_file_tree.core.protected import Protection
 from je_file_tree.gui.entry_report import EntryReportDialog
@@ -129,6 +129,7 @@ class PermanentDeleteWorker(QThread):
         self._cancel = threading.Event()
         self._summary_cancel = threading.Event()
         self._events: dict[Node, OperationRecord] = {}
+        self._outcomes: JournalBatch | None = None  # outcome records waiting to be written together
         self.summary_now = time.time()
         self.removed_summary: Summary | None = None
         self.counted_plan: HardLinkPlan | None = None
@@ -151,6 +152,8 @@ class PermanentDeleteWorker(QThread):
         if self._record_approval():
             result = delete_entries(self.root, self.nodes, places=self._places, approved=self._approvals,
                                     cancel=self._cancel, progress=self.progressed.emit, finished=self._record)
+            if self._outcomes is not None and not self._outcomes.flush():
+                self.journal_errors.extend(self._outcomes.errors[-1:])
         else:
             result = DeleteResult(refused=[(node.path, "journal") for node in self.nodes],
                                   parents=[node.parent for node in self.nodes if node.parent is not None])
@@ -163,12 +166,15 @@ class PermanentDeleteWorker(QThread):
             return True
         batch = uuid.uuid4().hex
         self._events = {node: OperationRecord.approved(batch, node, JOURNAL_REASON) for node in self.nodes}
+        self._outcomes = JournalBatch(self._journal)
         return self._append(list(self._events.values()))
 
     def _record(self, node: Node, status: str, detail: str) -> None:
+        """Note one approved entry's outcome; outcomes are written together (``JournalBatch``)."""
         event = self._events.get(node)
-        if self._journal is not None and event is not None and not self._append(
+        if self._outcomes is not None and event is not None and not self._outcomes.add(
                 [event.finished(OperationOutcome(status, detail))]):
+            self.journal_errors.extend(self._outcomes.errors[-1:])
             self._cancel.set()  # keep what happened, but delete nothing more without a record
 
     def _append(self, records: list[OperationRecord]) -> bool:

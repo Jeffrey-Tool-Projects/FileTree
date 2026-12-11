@@ -26,6 +26,7 @@ class OperationProgress(QWidget):
         self._key = ""
         self._total = 0
         self._done = 0
+        self._parts: dict[object, list] = {}  # several operations shown as one: owner -> [key, total, done]
         self.label = QLabel()
         self.label.setTextFormat(Qt.TextFormat.PlainText)
         self.bar = QProgressBar()
@@ -48,13 +49,45 @@ class OperationProgress(QWidget):
 
     def start(self, key: str, total: int) -> None:
         """Show the operation named by the text ``key``; a ``total`` below 2 shows a moving bar instead."""
-        self._key, self._total, self._done = key, max(1, total), 0
+        self._parts.clear()
+        self._show(key, max(1, total), 0)
+        self.stop_button.setEnabled(True)
+
+    def track(self, owner: object, key: str, total: int) -> None:
+        """Add one of several operations running together (removals): the bar shows their sum."""
+        self._parts[owner] = [key, max(1, total), 0]
+        self.stop_button.setEnabled(True)
+        self._show_parts()
+
+    def move(self, owner: object, done: int) -> None:
+        """``done`` entries of ``owner``'s operation handled; never backwards."""
+        part = self._parts.get(owner)
+        if part is not None and done > part[2]:
+            part[2] = done
+            self._show_parts()
+
+    def end(self, owner: object) -> None:
+        """``owner``'s operation has ended; the bar hides when none is left."""
+        if self._parts.pop(owner, None) is None:
+            return
+        if self._parts:
+            self._show_parts()
+        else:
+            self.finish()
+
+    def _show_parts(self) -> None:
+        parts = self._parts.values()
+        keys = {part[0] for part in parts}
+        key = next(iter(keys)) if len(self._parts) == 1 else "operation_removals_progress"
+        self._show(key, sum(part[1] for part in parts), sum(part[2] for part in parts))
+
+    def _show(self, key: str, total: int, done: int) -> None:
+        self._key, self._total, self._done = key, total, done
         if self._total > 1:
             self.bar.setRange(0, self._total)
-            self.bar.setValue(0)
+            self.bar.setValue(min(done, self._total))
         else:
             self.bar.setRange(0, 0)  # one entry: the system call cannot report its own progress
-        self.stop_button.setEnabled(True)
         self._update_text()
         self.show()
 
@@ -70,6 +103,7 @@ class OperationProgress(QWidget):
     def finish(self) -> None:
         """Hide the bar when the operation has ended, however it ended."""
         self._key, self._total, self._done = "", 0, 0
+        self._parts.clear()
         self.hide()
 
     def retranslate(self) -> None:
@@ -87,4 +121,4 @@ class OperationProgress(QWidget):
 
     def _update_text(self) -> None:
         self.label.setText(tr(self._key, done=format_count(min(self._done, self._total)),
-                              total=format_count(self._total)))
+                              total=format_count(self._total), count=format_count(len(self._parts))))

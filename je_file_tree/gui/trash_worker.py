@@ -20,7 +20,7 @@ from je_file_tree.core.operations import move_batch, summarise_moves, validate_t
 from je_file_tree.core.recurring import ProposalContext
 from je_file_tree.core.operations import MoveReceipt, MoveResult
 from je_file_tree.core.windows_trash import recycle_reason
-from je_file_tree.core.operation_journal import JournalApproval, OperationOutcome, OperationRecord
+from je_file_tree.core.operation_journal import JournalApproval, JournalBatch, OperationOutcome, OperationRecord
 from je_file_tree.core.duplicates import DuplicateGroup
 from je_file_tree.core.duplicate_decisions import check_group
 from je_file_tree.core.protected import Protection
@@ -209,6 +209,8 @@ class _AuditBatch:
         self.events: dict[str, OperationRecord] = {}
         self.recorded: set[str] = set()
         self.errors: list[str] = []
+        self._outcomes = JournalBatch(approval.journal) if approval is not None else None
+        self._waiting: list[str] = []  # paths whose outcome waits in ``_outcomes``
 
     def begin(self, nodes: list[Node]) -> bool:
         if self.approval is None:
@@ -224,17 +226,28 @@ class _AuditBatch:
         except OSError:
             raw = False
         receipt = raw if isinstance(raw, MoveReceipt) else MoveReceipt(bool(raw))
-        if self.approval is not None:
+        if self._outcomes is not None:
             outcome = OperationOutcome("moved" if receipt.success else "failed", destination=receipt.destination)
-            if self._append([self.events[path].finished(outcome)]):
-                self.recorded.add(path)
-            else:
+            self._waiting.append(path)
+            if not self._note(self._outcomes.add([self.events[path].finished(outcome)])):
                 self.cancel.set()  # Preserve the observed result, but stop any remaining moves.
         return receipt
 
+    def _note(self, written: bool) -> bool:
+        """After a batch write: what waited is recorded, or the failure is kept; ``written`` is returned."""
+        if self._outcomes is not None and not self._outcomes.waiting:  # a write happened (or nothing waits)
+            if written:
+                self.recorded.update(self._waiting)
+            else:
+                self.errors.extend(self._outcomes.errors[-1:])
+            self._waiting = []
+        return written
+
     def finish(self, result: MoveResult) -> None:
-        if self.approval is None:
+        if self.approval is None or self._outcomes is None:
             return
+        if self._outcomes.waiting:
+            self._note(self._outcomes.flush())
         outcomes = {node.path: OperationOutcome("moved", destination=result.destinations.get(node))
                     for node in result.moved}
         outcomes.update((node.path, OperationOutcome("failed")) for node in result.failed)

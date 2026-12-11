@@ -89,7 +89,8 @@ def test_a_changed_entry_is_offered_again_and_moves_after_a_rescan(window: MainW
     monkeypatch.setattr(notices, "present", lambda box: offered.append(box) or True)
     finished = []
     original = window._trash_finished
-    monkeypatch.setattr(window, "_trash_finished", lambda result: finished.append(result) or original(result))
+    monkeypatch.setattr(window, "_trash_finished",
+                        lambda result, *rest: finished.append(result) or original(result, *rest))
     window.move_to_trash([entry_at(root, str(notes))])
     _wait(qapp, lambda: finished)
     assert [(node.name, reason) for node, reason in finished[0].skipped] == [("notes.txt", "changed")], finished[0]

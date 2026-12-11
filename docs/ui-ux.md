@@ -160,6 +160,10 @@ waiting without inventing a completion percentage or implying that an incomplete
 - **Operation warnings:** an action that has to wait, a removal already running and a retry that cannot
   start are told in a `QMessageBox` beside the window (one per window, reworded while open) and the
   status bar; it never blocks the window.
+- **Several removals at once:** a Recycle Bin move or permanent delete may start while others run, in
+  this tab or another, unless its entries are, hold or lie inside entries already being removed (a
+  message box says so). Only a scan here, an Undo or an open review makes it wait; with hard-link
+  counting on, removals run one at a time. The progress bar sums them and Stop stops them all.
 - **Removing without stopping the window:** while a Recycle Bin move or a deletion runs, the results stay
   usable; only actions that would change the scanned entries wait, and say so. Asking again to remove
   entries the running batch is already removing only shows a notice (status bar and pointer tooltip):

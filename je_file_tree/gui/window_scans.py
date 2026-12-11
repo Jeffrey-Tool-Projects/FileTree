@@ -205,10 +205,9 @@ class ScanControls:
         if worker is None:
             if self._undo.busy:
                 self._undo.worker.cancel()
-            elif self._trash_worker is not None:
-                self._trash_worker.cancel()
-            elif self._delete_worker is not None:
-                self._delete_worker.cancel()
+            else:
+                for removal in (*self._trash_workers, *self._delete_workers):
+                    removal.cancel()
             return
         worker.cancel()
         self.results.scan_bar.stopping()

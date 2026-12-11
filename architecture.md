@@ -167,6 +167,10 @@ Windows scan that fell back to Python, `slow_reason`/`slow_detail`: a scanner co
 `layout`, `volume`) or `native_scan.status()` (`missing`, `incompatible` with the interpreter and its
 import message, `refused`, `disabled`). Multi-root scans keep the first slow drive's reason; the results
 page shows it without querying anything.
+`MainWindow` keeps lists of removal workers (`_trash_workers`, `_delete_workers`): removals of
+non-overlapping entries run together across tabs (`removal_blocked`, `_already_removing`, by path), and
+`OperationProgress.track/move/end` sums them. Outcome journal records are written in batches
+(`JournalBatch`); approvals are still written before anything is removed.
 `core/trash_items.py` lists the current user's bin of one drive without touching it: Windows `$I`
 receipts in `<drive>\$Recycle.Bin\<SID>` (SID from the process token), freedesktop `.trashinfo`
 records, or the plain macOS Trash; receipts without their payload are counted as orphans.

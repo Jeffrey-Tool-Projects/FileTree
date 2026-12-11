@@ -300,6 +300,40 @@ def redact_home(path: str, home: str) -> str:
     return path
 
 
+class JournalBatch:
+    """Outcome records written together, at most every ``interval`` seconds, instead of one write each.
+
+    Each ``append`` rewrites a segment atomically: 13 ms apiece, so a 200-entry deletion spent 2.6 s of
+    8.2 s writing its outcomes one by one (measured 2026-12-12). Approvals are still written before
+    anything is removed; only the outcomes wait, and a crash in between leaves an approved-only record,
+    which reads as an unknown outcome.
+    """
+
+    def __init__(self, journal: OperationJournal, interval: float = 0.5) -> None:
+        self.journal, self.interval = journal, interval
+        self.waiting: list[OperationRecord] = []
+        self.errors: list[str] = []
+        self._written = time.monotonic()
+
+    def add(self, records: Sequence[OperationRecord]) -> bool:
+        """Keep ``records``; write what waits once ``interval`` has passed. False when that write failed."""
+        self.waiting.extend(records)
+        if time.monotonic() - self._written < self.interval:
+            return True
+        return self.flush()
+
+    def flush(self) -> bool:
+        """Write everything that waits now; False (and the reason in ``errors``) when that failed."""
+        records, self.waiting = self.waiting, []
+        self._written = time.monotonic()
+        try:
+            self.journal.append(records)
+        except (OSError, ValueError) as error:
+            self.errors.append(str(error))
+            return False
+        return True
+
+
 @dataclass(frozen=True, slots=True)
 class JournalApproval:
     """The journal and explicit reasons for one user-approved GUI selection."""

@@ -1956,6 +1956,7 @@ ZH_CN: dict[str, str] = {
     "duplicates_failed": "无法完成搜索：{reason}",
     "operation_trash_progress": "正在移到回收站：{done} / {total}",
     "operation_delete_progress": "正在永久删除：{done} / {total} 个项目",
+    "operation_removals_progress": "{count} 项移除进行中：{done} / {total} 个项目",
     "operation_progress": "正在运行的操作的进度",
     "operation_stop": "处理完当前项目后停止正在运行的操作",
     "operation_stopping": "处理完当前项目后停止…",

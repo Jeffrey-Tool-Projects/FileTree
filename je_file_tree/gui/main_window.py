@@ -22,7 +22,7 @@ from je_file_tree.core.node import Node, folder_holding, outermost
 from je_file_tree.core.operation_journal import JournalApproval, OperationJournal
 from je_file_tree.core.operations import MoveResult, MoveSummary
 from je_file_tree.core.permanent_delete import DeleteResult
-from je_file_tree.core.protected import protected_places, protection_of
+from je_file_tree.core.protected import Protection, protected_places, protection_of
 from je_file_tree.core.system_files import system_file
 from je_file_tree.gui import elevation, file_actions, notices, shell_integration
 from je_file_tree.gui.bin_dialog import BinDialog
@@ -182,8 +182,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._restore_cleanup_policy()
 
     def _init_operation_workers(self) -> None:
-        self._trash_worker: TrashWorker | None = None
-        self._delete_worker: PermanentDeleteWorker | None = None
+        # Several removals may run together, on entries that do not overlap (``_already_removing``).
+        self._trash_workers: list[TrashWorker] = []
+        self._delete_workers: list[PermanentDeleteWorker] = []
         self._progress = OperationProgress(self)  # a running move or delete, with its Stop button
         self._progress.stop_requested.connect(self.stop_scan)
         self.statusBar().addPermanentWidget(self._progress)
@@ -239,15 +240,60 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self._recurring_show()
 
     @property
+    def _trash_worker(self) -> TrashWorker | None:
+        """The latest Recycle Bin move still running, or None."""
+        return self._trash_workers[-1] if self._trash_workers else None
+
+    @_trash_worker.setter
+    def _trash_worker(self, worker: TrashWorker | None) -> None:
+        self._trash_workers = [] if worker is None else [worker]
+
+    @property
+    def _delete_worker(self) -> PermanentDeleteWorker | None:
+        """The latest permanent deletion still running, or None."""
+        return self._delete_workers[-1] if self._delete_workers else None
+
+    @_delete_worker.setter
+    def _delete_worker(self, worker: PermanentDeleteWorker | None) -> None:
+        self._delete_workers = [] if worker is None else [worker]
+
+    @property
     def local_operation_busy(self) -> bool:
         """Whether this tab owns Trash, permanent deletion, restoration or a source-operation review."""
-        return (self._trash_worker is not None or self._delete_worker is not None or self._undo.busy
-                or bool(self._path_dialogs))
+        return bool(self._trash_workers or self._delete_workers) or self.local_exclusive_busy
+
+    @property
+    def local_exclusive_busy(self) -> bool:
+        """Whether this tab runs an operation that nothing may join: a restoration or an open review."""
+        return self._undo.busy or bool(self._path_dialogs)
 
     @property
     def operation_busy(self) -> bool:
         """Serialize source mutations across this window and any result-tab peers."""
         return self.local_operation_busy or self._operations is not None and self._operations.busy
+
+    @property
+    def removal_blocked(self) -> bool:
+        """Whether a new removal has to wait: a scan here, or a restoration or review in any tab.
+
+        Other removals do not make it wait; only entries they are removing are refused (``_already_removing``).
+        """
+        peers = self._operations.windows if self._operations is not None else (self,)
+        outcome = self.results.outcome
+        # Counting hard links, a finished removal's plan reads the whole tree: one removal at a time then.
+        counting = outcome is not None and outcome.result.hard_links is not None
+        return (self._worker is not None or counting and bool(self._trash_workers or self._delete_workers)
+                or any(window.local_exclusive_busy for window in (self, *peers)))
+
+    def _resume_following(self) -> None:
+        """Follow changes again once this tab's last removal has ended."""
+        if not self._trash_workers and not self._delete_workers:
+            self._follow.resume()
+
+    def removing_paths(self) -> list[str]:
+        """The entries this tab's running removals are removing, as compared paths."""
+        workers = (*self._trash_workers, *self._delete_workers)
+        return [os.path.normcase(node.path) for worker in workers for node in worker.nodes if node.path]
 
     def pending_source_workers(self) -> tuple[QThread, ...]:
         """Quiesce native readers without joining on the GUI thread; queued operations wait for them."""
@@ -512,8 +558,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         root = self.results.tree_model.root
         if (not chosen or root is None or root.path is None
                 or self._already_removing(chosen)  # the same entries again: say so, nothing else
-                or self._explain_busy(tr("action_trash"))  # a scan or operation runs: say so
-                or self._worker is not None or self.operation_busy
+                or self._explain_busy(tr("action_trash"), removal=True)  # a scan or restoration runs: say so
+                or self.removal_blocked
                 or copies is not None and not copies.matches(root, chosen)
                 or proposal is not None and (not proposal.matches(root, chosen)
                                             or not self._proposal_current(proposal))):
@@ -533,9 +579,16 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self, tr("trash_confirm_title"), self._trash_question(chosen))
         if answer != QMessageBox.StandardButton.Yes or proposal is not None and not self._proposal_current(proposal):
             return
-        if self._worker is not None or self.operation_busy or self.results.tree_model.root is not root:
+        if self.removal_blocked or self.results.tree_model.root is not root:
             self._show_skipped([(node, "outside") for node in chosen])
             return
+        if not self._already_removing(chosen):  # another removal of these may have started meanwhile
+            self._start_trash(root, chosen, approvals, reasons, copies, proposal)
+
+    def _start_trash(self, root: Node, chosen: list[Node], approvals: dict[Node, Protection | None],
+                     reasons: dict[Node, CleanupGroup], copies: CopyApproval | None,
+                     proposal: RecurringReview | None) -> None:
+        """Start the approved Recycle Bin move of ``chosen``, beside any other removal running."""
         if self.results.duplicates.running:
             self.results.duplicates.stop()
         decisions = self.results.duplicates.decisions_for(chosen)
@@ -554,14 +607,16 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                                                 copies.redirect)
         self._undo.expire()
         worker.allow_undo = True
-        worker.done.connect(lambda result: after_threads((worker,), lambda: self._trash_finished(result), self))
-        worker.progressed.connect(lambda count: worker is self._trash_worker and self._progress.advance(count))
-        self._trash_worker = worker
+        worker.done.connect(lambda result: after_threads((worker,), lambda: self._trash_finished(result, worker),
+                                                         self))
+        worker.progressed.connect(lambda count: worker in self._trash_workers and self._progress.move(worker, count))
+        beside = (*self._trash_workers, *self._delete_workers)
+        self._trash_workers.append(worker)
         self._update_actions()  # the results stay usable; actions that would change them wait
         self.statusBar().showMessage(tr("trash_running"))
-        self._progress.start("operation_trash_progress", len(chosen))
-        queue_worker(worker, lambda: not self._closing and self._trash_worker is worker
-                     and not worker._cancel.is_set(), self, lambda: self._discard_trash(worker))
+        self._progress.track(worker, "operation_trash_progress", len(chosen))
+        queue_worker(worker, lambda: not self._closing and worker in self._trash_workers
+                     and not worker._cancel.is_set(), self, lambda: self._discard_trash(worker), alongside=beside)
 
     @property
     def trash_retry(self) -> TrashRetry:
@@ -582,21 +637,20 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         Asking to remove entries a running batch is already removing (pressing Delete twice, say) used to
         look like a hang. Nothing is queued: the running batch removes them, and its report follows.
         """
-        running = [*(self._trash_worker.nodes if self._trash_worker is not None else ()),
-                   *(self._delete_worker.nodes if self._delete_worker is not None else ())]
+        peers = self._operations.windows if self._operations is not None else (self,)
+        running = [path for window in {self, *peers} for path in window.removing_paths()]
         if not running:
             return False
-        batch = {id(node) for node in running}
-        again = [node for node in chosen if any(id(step) in batch for step in _ancestry(node))]
+        again = [node for node in chosen if node.path and _overlaps(os.path.normcase(node.path), running)]
         if not again:
             return False
         show_notice(self, tr("remove_already_running", count=format_count(len(again))), tr("trash_confirm_title"))
         return True
 
     def _discard_trash(self, worker: TrashWorker) -> None:
-        if worker is self._trash_worker and not self._closing:
+        if worker in self._trash_workers and not self._closing:
             worker.result = MoveResult()
-            self._trash_finished(worker.result)
+            self._trash_finished(worker.result, worker)
 
     def delete_permanently(self, nodes: Sequence[Node]) -> None:
         """Ask, every time, then permanently delete exactly the approved ``nodes``: the only way in.
@@ -611,8 +665,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         root = self.results.tree_model.root
         if (not chosen or root is None or root.path is None
                 or self._already_removing(chosen)  # the same entries again: say so, nothing else
-                or self._explain_busy(tr("permanent_delete"))  # a scan or operation runs: say so
-                or self._worker is not None or self.operation_busy or self._closing):
+                or self._explain_busy(tr("permanent_delete"), removal=True)  # a scan or restoration runs: say so
+                or self.removal_blocked or self._closing):
             return
         managed = {node for node in chosen if system_file(node.path) is not None}
         if managed:
@@ -626,9 +680,11 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         answer = confirm_permanent_delete(self, tr("permanent_title"), permanent_question(chosen, self._unit))
         if answer != QMessageBox.StandardButton.Yes or self._closing:
             return
-        if self._worker is not None or self.operation_busy or self.results.tree_model.root is not root:
+        if self.removal_blocked or self.results.tree_model.root is not root:
             self._show_entry_report(PermanentReportDialog([(node.path, tr("permanent_skip_outside"))
                                                            for node in chosen], tr("permanent_title"), self))
+            return
+        if self._already_removing(chosen):  # started while the question was open
             return
         if self.results.duplicates.running:
             self.results.duplicates.stop()
@@ -636,33 +692,33 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if self.results.outcome is not None:
             worker.summary_now = self.results.outcome.now
         self._undo.expire()
-        worker.progressed.connect(lambda count: worker is self._delete_worker and not self._closing
-                                  and self._delete_progressed(count))
+        worker.progressed.connect(lambda count: worker in self._delete_workers and not self._closing
+                                  and self._delete_progressed(worker, count))
         worker.done.connect(lambda result: after_threads((worker,), lambda: self._delete_finished(worker, result),
                                                          self))
-        self._delete_worker = worker
+        beside = (*self._trash_workers, *self._delete_workers)
+        self._delete_workers.append(worker)
         self._update_actions()  # the results stay usable; actions that would change them wait
         self.statusBar().showMessage(tr("permanent_running", count=format_count(0)))
-        self._progress.start("operation_delete_progress", sum(_entries(node) for node in chosen))
-        queue_worker(worker, lambda: not self._closing and self._delete_worker is worker and not worker.cancelled,
-                     self, lambda: self._discard_delete(worker))
+        self._progress.track(worker, "operation_delete_progress", sum(_entries(node) for node in chosen))
+        queue_worker(worker, lambda: not self._closing and worker in self._delete_workers and not worker.cancelled,
+                     self, lambda: self._discard_delete(worker), alongside=beside)
 
-    def _delete_progressed(self, count: int) -> None:
+    def _delete_progressed(self, worker: PermanentDeleteWorker, count: int) -> None:
         self.statusBar().showMessage(tr("permanent_running", count=format_count(count)))
-        self._progress.advance(count)
+        self._progress.move(worker, count)
 
     def _stop_delete(self, *, wait: bool) -> None:
-        """Closing: stop after the entry being removed; with ``wait``, until the worker has ended."""
-        worker = self._delete_worker
-        if worker is None:
-            return
-        worker.cancel(discard_results=True)
-        if wait:
+        """Closing: stop each deletion after the entry being removed; with ``wait``, until it has ended."""
+        for worker in tuple(self._delete_workers):
+            worker.cancel(discard_results=True)
+            if not wait:
+                continue
             wait_for(worker)
-            self._delete_worker = None
+            self._delete_workers.remove(worker)
             result = worker.result
             if result is not None:
-                self._unreported.append(lambda: self._report_delete(worker, result))
+                self._unreported.append(lambda worker=worker, result=result: self._report_delete(worker, result))
 
     def _report_delete(self, worker: PermanentDeleteWorker, result: DeleteResult) -> None:
         """Every refusal, failure and unrecorded outcome stays visible."""
@@ -675,16 +731,16 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
     def _discard_delete(self, worker: PermanentDeleteWorker) -> None:
         """A batch stopped before it started deleted nothing; report every entry as left in place."""
-        if worker is self._delete_worker and not self._closing:
+        if worker in self._delete_workers and not self._closing:
             self._delete_finished(worker, DeleteResult(refused=[(node.path, "cancelled") for node in worker.nodes]))
 
     def _delete_finished(self, worker: PermanentDeleteWorker, result: DeleteResult) -> None:
         """Show what happened (every refusal and failure stays visible) and take the removals out of the results."""
-        if worker is not self._delete_worker:
+        if worker not in self._delete_workers:
             return
         worker.deleteLater()
-        self._delete_worker = None
-        self._progress.finish()
+        self._delete_workers.remove(worker)
+        self._progress.end(worker)
         self.refresh_bin_labels()
         if self._closing:
             self._unreported.append(lambda: self._report_delete(worker, result))
@@ -698,7 +754,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._report_delete(worker, result)
         self.statusBar().showMessage(report_summary(result, self._unit), STATUS_TIMEOUT_MS)
         self._update_actions()
-        self._follow.resume()  # the results show the removals; anything else is offered just below
+        self._resume_following()  # the results show the removals; anything else is offered just below
         self._tell_peers(changed)
         if not shown:
             self._mark_changed(result.parents)
@@ -734,7 +790,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
     def _changed_elsewhere(self, paths: Iterable[str]) -> None:
         """Another tab changed entries in the folders ``paths``: follow on, and offer the folders here."""
-        self._follow.resume()
+        self._resume_following()
         outcome = self.results.outcome
         if outcome is None:
             return
@@ -775,12 +831,15 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self._update_actions()
             dialog.deleteLater()
 
-    def _trash_finished(self, result: MoveResult) -> None:
-        worker = self._trash_worker
+    def _trash_finished(self, result: MoveResult, worker: TrashWorker | None = None) -> None:
+        worker = worker if worker is not None else self._trash_worker
         if worker is not None:
             worker.deleteLater()
-        self._trash_worker = None
-        self._progress.finish()
+            if worker in self._trash_workers:
+                self._trash_workers.remove(worker)
+            self._progress.end(worker)
+        if not self._trash_workers and not self._delete_workers:
+            self._progress.finish()
         self.refresh_bin_labels()
         if self._closing:
             self._unreported.append(lambda: self._report_trash(result))
@@ -807,7 +866,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         unavailable = self._undo.offer(worker)
         self.statusBar().showMessage(done + ("\n" + unavailable if unavailable else ""), STATUS_TIMEOUT_MS)
         self._update_actions()
-        self._follow.resume()  # the results show the moves; anything else is offered just below
+        self._resume_following()  # the results show the moves; anything else is offered just below
         self._tell_peers(changed)
         if not shown:
             self._mark_changed(result.parents)
@@ -944,12 +1003,16 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             return
         run()
 
-    def _explain_busy(self, action: str, *, scan: bool = True) -> bool:
-        """Whether ``action`` has to wait (a scan, with ``scan``, or a source operation); if so, say so."""
+    def _explain_busy(self, action: str, *, scan: bool = True, removal: bool = False) -> bool:
+        """Whether ``action`` has to wait (a scan, with ``scan``, or a source operation); if so, say so.
+
+        A ``removal`` waits only for a scan, a restoration or a review: other removals may run alongside.
+        """
         if self._closing:
             return False
         scanning = scan and self._worker is not None
-        if not scanning and not self.operation_busy:
+        busy = self.removal_blocked if removal else self.operation_busy
+        if not scanning and not busy:
             return False
         show_busy(self, action, scanning=scanning)
         return True
@@ -1137,13 +1200,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                     self._unreported.append(lambda reason=dialog.last_error: self._report_bin(reason))
                 dialog.reject()
         self._bin_labels.shutdown(wait=wait)
-        if self._trash_worker is not None:
-            worker = self._trash_worker
+        for worker in tuple(self._trash_workers):
             worker.cancel(discard_results=True)
             if wait:
                 wait_for(worker)
-                self._trash_worker = None
-                self._unreported.append(lambda: self._report_trash(worker.result))
+                self._trash_workers.remove(worker)
+                self._unreported.append(lambda worker=worker: self._report_trash(worker.result))
         self._stop_delete(wait=wait)
         self.stop_scan(wait=wait)
         for worker in self._scan_workers.copy():
@@ -1284,6 +1346,15 @@ def _drop_paths(urls: list) -> tuple[str, ...]:
 def _entries(node: Node) -> int:
     """How many entries deleting ``node`` removes, as the scan recorded them (itself included)."""
     return 1 + node.file_count + node.dir_count if node.is_dir and not node.is_link else 1
+
+
+def _overlaps(path: str, running: Sequence[str]) -> bool:
+    """Whether the compared ``path`` is, holds or lies inside one of the ``running`` paths."""
+    for other in running:
+        inside, holds = path.startswith(other.rstrip(os.sep) + os.sep), other.startswith(path.rstrip(os.sep) + os.sep)
+        if path == other or inside or holds:
+            return True
+    return False
 
 
 def _ancestry(node: Node) -> Iterator[Node]:

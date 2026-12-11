@@ -2325,6 +2325,7 @@ KO: dict[str, str] = {
     "duplicates_failed": "검색을 완료하지 못했습니다: {reason}",
     "operation_trash_progress": "휴지통으로 이동 중: {done} / {total}",
     "operation_delete_progress": "영구 삭제 중: 항목 {done} / {total}개",
+    "operation_removals_progress": "{count}개 제거 진행 중: {done} / {total}개 항목",
     "operation_progress": "실행 중인 작업의 진행률",
     "operation_stop": "현재 항목을 처리한 뒤 실행 중인 작업 중지",
     "operation_stopping": "현재 항목을 처리한 뒤 중지합니다…",
