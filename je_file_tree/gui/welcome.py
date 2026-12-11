@@ -156,6 +156,8 @@ class WelcomePage(QWidget):
         self._places_title = QLabel()
         self._places = QGridLayout()
         self._place_paths = common_places()
+        self._shown_places: list[tuple[str, str, str, str]] | None = None  # the places the cards were made for
+        self._shown_recent: list[str] | None = None
         self._recent_title = QLabel()
         self._recent_box = QGridLayout()
         self._tip = QLabel()
@@ -367,20 +369,39 @@ class WelcomePage(QWidget):
         return button, bar, free
 
     def _fill_places(self) -> None:
-        """One card per common folder, scanned on a click."""
-        _clear(self._places)
+        """One card per common folder, scanned on a click; a language change only rewords them.
+
+        Cards are made again only when the places change: replaced widgets wait for the event loop to be
+        deleted, and every theme change restyles them meanwhile (238 had piled up across the tests,
+        2026-12-12).
+        """
+        if self._shown_places != self._place_paths:
+            self._shown_places = list(self._place_paths)
+            _clear(self._places)
+            for number, (_key, path, name, tint) in enumerate(self._place_paths):
+                tile = IconTile(name, tint, "")
+                tile.clicked.connect(lambda _checked=False, target=path: self.scan_requested.emit(target))
+                self._places.addWidget(tile, number // _TILE_COLUMNS, number % _TILE_COLUMNS)
+            _even_columns(self._places)
         self._places_title.setVisible(bool(self._place_paths))
-        for number, (key, path, name, tint) in enumerate(self._place_paths):
-            shown = QDir.toNativeSeparators(path)
-            tile = IconTile(name, tint, tr(key), shown)
-            tile.setToolTip(tr("welcome_drive_tip", path=shown))
-            tile.clicked.connect(lambda _checked=False, target=path: self.scan_requested.emit(target))
-            self._places.addWidget(tile, number // _TILE_COLUMNS, number % _TILE_COLUMNS)
-        _even_columns(self._places)
+        for number, (key, path, _name, _tint) in enumerate(self._place_paths):
+            tile = self._places.itemAt(number).widget()
+            if isinstance(tile, IconTile):
+                shown = QDir.toNativeSeparators(path)
+                tile.set_texts(tr(key), shown)
+                tile.setToolTip(tr("welcome_drive_tip", path=shown))
 
     def _fill_recent(self) -> None:
-        _clear(self._recent_box)
+        """Recent folders as cards, made again only when the list changes (see ``_fill_places``)."""
         self._recent_title.setVisible(bool(self._recent))
+        if self._shown_recent == self._recent:
+            for number, folder in enumerate(self._recent):
+                tile = self._recent_box.itemAt(number).widget()
+                if tile is not None:
+                    tile.setToolTip(tr("welcome_drive_tip", path=folder))
+            return
+        self._shown_recent = list(self._recent)
+        _clear(self._recent_box)
         for number, folder in enumerate(self._recent):
             name = os.path.basename(folder.rstrip("\\/")) or folder
             tile = IconTile("folder", FOLDER_TINT, name, folder)

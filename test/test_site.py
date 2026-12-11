@@ -1,0 +1,77 @@
+"""The website builds one complete page per language, with the same sections in every language."""
+
+import importlib
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+site = importlib.import_module("tools.build_site")
+_CONTENT = site.SITE / "content"
+
+
+def _shape(value: object) -> object:
+    """The structure of a content file: keys and list lengths, without the words."""
+    if isinstance(value, dict):
+        return {key: _shape(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_shape(item) for item in value]
+    return type(value).__name__
+
+
+def test_every_language_has_the_english_structure() -> None:
+    english = _shape(json.loads((_CONTENT / "en.json").read_text(encoding="utf-8")))
+    codes = [code for code, _folder, _readme, _guide in site.LANGUAGES]
+    assert sorted(path.stem for path in _CONTENT.glob("*.json")) == sorted(codes)
+    for code in codes:
+        text = json.loads((_CONTENT / f"{code}.json").read_text(encoding="utf-8"))
+        assert text["code"] == code
+        assert _shape(text) == english, code
+        assert len(text["keys"]["actions"]) == len(site.KEYS), code
+        assert {item["icon"] for item in text["features"]["items"]} <= set(site.TINTS), code
+
+
+def test_the_build_writes_every_page_with_its_screenshot_and_assets(tmp_path: Path) -> None:
+    pages = site.build(tmp_path / "out")
+    root = tmp_path / "out"
+    assert (root / ".nojekyll").is_file()
+    for name in ("style.css", "site.js", "icon.svg"):
+        assert (root / "assets" / name).is_file()
+    sections = None
+    for (code, folder, readme, guide), page in zip(site.LANGUAGES, pages, strict=True):
+        assert page == (root / folder / "index.html" if folder else root / "index.html")
+        text = page.read_text(encoding="utf-8")
+        assert f'<html lang="{code}">' in text
+        assert (root / "assets" / f"main_window_{code}.png").is_file()
+        assert f"blob/main/{readme}" in text and f"blob/main/{guide}" in text
+        assert (Path(site.ROOT) / readme).is_file() and (Path(site.ROOT) / guide).is_file()
+        found = (text.count('<li class="card"'), text.count("<details>"), text.count("<tr>"),
+                 len(re.findall(r'hreflang="', text)), text.count('class="tile"'))
+        sections = sections or found
+        assert found == sections, code  # the same sections, cards, questions and shortcuts everywhere
+        assert "{" not in re.sub(r"<style.*?</style>", "", text).split("<body>", 1)[1], code
+
+
+def test_pages_link_each_other_and_their_assets_relatively(tmp_path: Path) -> None:
+    pages = site.build(tmp_path / "out")
+    for page in pages:
+        text = page.read_text(encoding="utf-8")
+        for link in re.findall(r'(?:href|src)="([^"#]+)"', text):
+            if link.startswith(("https://", "http://")):
+                continue
+            target = (page.parent / link).resolve()
+            assert target.exists(), f"{page}: {link}"
+
+
+def test_a_language_with_a_missing_shortcut_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = site.load
+
+    def short(code: str) -> dict:
+        text = original(code)
+        text["keys"]["actions"] = text["keys"]["actions"][:-1]
+        return text
+
+    monkeypatch.setattr(site, "load", short)
+    with pytest.raises(ValueError, match="shortcut actions"):
+        site.use(short("en"))
