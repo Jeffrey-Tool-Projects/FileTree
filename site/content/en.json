@@ -1,0 +1,103 @@
+{
+  "code": "en",
+  "name": "English",
+  "title": "FileTree: see what's filling up your disk",
+  "description": "FileTree scans a folder or drive, adds up every file and shows where the space went, so you can decide what to keep and what to clean up. Free and open source for Windows, macOS and Linux.",
+  "nav": {
+    "label": "Sections",
+    "languages": "Languages",
+    "skip": "Skip to content",
+    "features": "Features",
+    "use": "How to use",
+    "install": "Install",
+    "faq": "Questions"
+  },
+  "hero": {
+    "headline": "Find out what's filling up your disk.",
+    "lede": "FileTree scans a folder or a whole drive, adds up every file and shows you where the space went, so you can decide what to keep and what to clean up.",
+    "download": "Download for Windows",
+    "pip": "Install with Python",
+    "platforms": "Free and open source, for Windows, macOS and Linux.",
+    "treemap": "An example scan of a home folder: the bigger the tile, the more space the folder takes."
+  },
+  "screen": {
+    "title": "One window, three panes",
+    "lede": "It works like a file manager, with every folder and file sized by the scan.",
+    "alt": "FileTree showing a scanned home folder: the folder tree on the left, the open folder's contents as cards in the middle, the scan's totals on the right.",
+    "panes": [
+      ["Folder tree and views", "Move through the folders and pick a view: chart, largest files, search, clean-up, file types, age and more."],
+      ["Folder contents", "The open folder as cards with icons, sizes and share bars. Double-click a folder to open it; Backspace goes up."],
+      ["Totals and details", "Size, space on disk, file and folder counts, the largest folders and files, and the details of what you select."]
+    ]
+  },
+  "features": {
+    "title": "What FileTree does",
+    "items": [
+      {"icon": "folder", "title": "Browse it like File Explorer", "text": "Every folder and file shows its size and its share of the folder above, so the big ones stand out wherever you look."},
+      {"icon": "chart", "title": "See the space at a glance", "text": "A treemap, bars, a sunburst and a tree diagram show the same folder four ways. Bigger blocks mean more space."},
+      {"icon": "search", "title": "Find the big and the old", "text": "List the largest files, search by name, size, type or date, and see the space per file type and by how long ago files changed."},
+      {"icon": "cleanup", "title": "Review clean-up suggestions", "text": "Caches, temporary files, old logs, stale Git worktrees and duplicates, each with the reason and the risk. You decide what goes."},
+      {"icon": "recycle", "title": "Remove only what you approve", "text": "Entries go to the Recycle Bin or Trash after a confirmation that names them. System and program folders get a second question."},
+      {"icon": "drive", "title": "Fast on big drives", "text": "On Windows a native reader lists folders without Python's overhead: a system drive of 1.45 million files took about 20 seconds on our test machine."}
+    ]
+  },
+  "steps": {
+    "title": "How to use it",
+    "items": [
+      {"title": "Choose a folder or drive", "text": "Click Choose a folder, a drive or a Quick access card such as Downloads, or drag a folder onto the window."},
+      {"title": "Browse while it scans", "text": "The tree fills in as FileTree reads, with the biggest folders on top. You can stop at any time and keep what was read."},
+      {"title": "Review before removing", "text": "Right-click what you want gone and choose Move to Recycle Bin. FileTree names every entry and asks first."}
+    ]
+  },
+  "keys": {
+    "title": "Keyboard shortcuts",
+    "actions": ["Choose a folder", "Rescan", "Stop the scan", "Search", "Open the folder above", "Back / forward in the folder contents", "Move the selection to the Recycle Bin", "Larger / smaller text", "Text at the system size", "Settings", "Find a command", "Open help", "Quit"],
+    "mac": "On macOS, use Command instead of Ctrl; Command+R rescans."
+  },
+  "install": {
+    "title": "Install",
+    "windows": {
+      "title": "Windows, no Python needed",
+      "text": "Download the stand-alone ZIP or the MSI installer from the latest release. Extract the whole ZIP and run FileTree.exe inside it.",
+      "button": "Download the latest release",
+      "note": "Windows may ask for administrator rights when FileTree starts. You can decline and still scan the folders your account can read."
+    },
+    "python": {
+      "title": "Windows, macOS or Linux, with Python",
+      "text": "With Python 3.11 or later, install the package and start FileTree:",
+      "copy": "Copy",
+      "copied": "Copied",
+      "note": "To scan a folder straight away, name it: je-file-tree D:\\Projects"
+    }
+  },
+  "safety": {
+    "title": "Nothing leaves your disk without a question",
+    "lede": "FileTree reads. It removes only what you select and approve.",
+    "items": [
+      "Removal goes to the Recycle Bin or Trash by default, after a confirmation that names every entry.",
+      "System and program folders get a second question.",
+      "Permanent deletion happens only when you ask for it with Shift+Delete, and FileTree asks every time.",
+      "Scans never follow symbolic links or junctions. A folder that cannot be read is listed under Problems instead of stopping the scan.",
+      "Clean-up suggestions you should check start unticked. Lower risk never means safe.",
+      "Scanning sends nothing anywhere. The only network request is the update check to PyPI, which you can turn off in Options."
+    ]
+  },
+  "faq": {
+    "title": "Questions",
+    "items": [
+      {"q": "Why did a scan take longer than usual?", "a": "On Windows, FileTree normally reads folders with its fast native reader. When it had to use the slower Python reader, a notice at the top of the details pane says why, for example that the reader was built for another Python version. Run FileTree with that Python, or build the reader again."},
+      {"q": "I moved files to the Recycle Bin. Why is the disk not emptier?", "a": "Files in the Recycle Bin or Trash take space until the bin is emptied. The start page shows each drive's bin, and FileTree can empty it after two questions."},
+      {"q": "Why does FileTree ask for administrator rights?", "a": "To read protected folders, such as other accounts' files, and to read an NTFS drive's file table, which is much faster. You can decline and scan what your account can read."},
+      {"q": "Does closing the last tab quit FileTree?", "a": "No. An empty start page stays open. To quit with the last tab, turn on Options, Close FileTree with its last tab."},
+      {"q": "Which languages and systems does it support?", "a": "English, Traditional Chinese, Simplified Chinese, Japanese and Korean, on Windows, macOS and Linux."}
+    ],
+    "guide": "Read the detailed guide",
+    "readme": "Read the README"
+  },
+  "footer": {
+    "license": "FileTree is free and open source under the MIT License.",
+    "source": "Source code",
+    "releases": "Releases",
+    "issues": "Report a problem"
+  }
+}

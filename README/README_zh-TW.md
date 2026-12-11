@@ -7,6 +7,8 @@ FileTree 會掃描資料夾或磁碟，列出最占空間的檔案與資料夾�
 
 [English](../README.md) | [繁體中文](README_zh-TW.md) | [简体中文](README_zh-CN.md) | [日本語](README_ja.md) | [한국어](README_ko.md)
 
+網站：[https://jeffrey-tool-projects.github.io/FileTree/zh-TW/](https://jeffrey-tool-projects.github.io/FileTree/zh-TW/)
+
 ![FileTree：左側是資料夾樹與檢視清單，中間是目前資料夾的內容與大小，右側是掃描總計](../docs/images/main_window_zh-TW.png)
 
 在預算清單使用方向鍵選列、Tab 前往編輯欄位。重新開啟搜尋時，名稱欄位會捲動至可見位置。

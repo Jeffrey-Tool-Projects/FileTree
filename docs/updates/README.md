@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261212-05 | 2026-12-12 | 新增 GitHub Pages 專案網站：五種語言的介紹與使用說明 | #feature #docs | [2026-12](2026-12.md) |
 | U-20261212-04 | 2026-12-12 | 首頁的快速存取與最近資料夾卡片重複使用，不再每次換語言都重建 | #fix #performance #gui | [2026-12](2026-12.md) |
 | U-20261212-03 | 2026-12-12 | 修正 dev CI：歷史對話框測試讀取不存在的欄位 | #fix #test | [2026-12](2026-12.md) |
 | U-20261212-02 | 2026-12-12 | 視窗建立改為先掛上容器、卡片延後建立，CI 不再逾時 | #fix #performance #gui | [2026-12](2026-12.md) |
