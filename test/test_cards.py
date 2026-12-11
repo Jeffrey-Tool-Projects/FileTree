@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QItemSelectionModel
+from PySide6.QtCore import SIGNAL, QCoreApplication, QEvent, QItemSelectionModel
 from PySide6.QtGui import QStandardItem, QStandardItemModel
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QTableView
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - shared pytest fixture
 from je_file_tree.core.scanner import scan
@@ -12,6 +12,7 @@ from je_file_tree.gui.cards import DETAILS, TILE_ROLE, TILES, CardSwitch, RowTil
 from je_file_tree.gui.main_window import MainWindow
 from je_file_tree.gui.results_view import LARGEST_TAB
 from je_file_tree.gui.scan_worker import analyse
+from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.tree_model import NODE_ROLE
 from je_file_tree.gui.window_settings import RESULTS_PAGE
 
@@ -77,11 +78,12 @@ def test_the_switch_keeps_the_cursor_and_is_remembered(window: MainWindow, qapp:
     cards.buttons[DETAILS].click()
     assert cards.active is cards.table and cards.table.currentIndex().row() == 1
     assert window.settings.value("card_view/age") == DETAILS
-    again = CardSwitch(cards.table, "age")  # a new list reads the remembered choice
+    other = QTableView()
+    other.setModel(QStandardItemModel(1, 1, other))
+    again = CardSwitch(other, "age")  # a new list reads the remembered choice
     try:
         assert again.mode == DETAILS
     finally:
-        cards.pages.addWidget(cards.table)  # the table goes back to its own switch
         again.deleteLater()
     cards.set_mode(TILES)
     assert window.settings.value("card_view/age") == TILES
@@ -112,3 +114,18 @@ def test_a_model_without_cards_still_shows_its_first_columns(qapp: QApplication)
     assert tile == Tile("file", None, "report.pdf", "2 MB · Documents")
     model.setItem(0, 0, QStandardItem(""))
     assert RowTileDelegate().tile(model.index(0, 0)) is None  # a quiet card with the row's text only
+
+
+def test_a_closed_list_leaves_nothing_connected_to_the_text_size(qapp: QApplication) -> None:
+    controller = text_size_controller()
+    signal = SIGNAL("changed(int)")
+    before = controller.receivers(signal)
+    model = QStandardItemModel(1, 1)
+    table = QTableView()
+    table.setModel(model)
+    cards = CardSwitch(table, "leak-check")
+    assert controller.receivers(signal) > before
+    cards.deleteLater()
+    QCoreApplication.sendPostedEvents(cards, QEvent.Type.DeferredDelete)
+    assert controller.receivers(signal) == before  # no handler reaches the deleted tiles later
+    controller.changed.emit(100)  # and the signal still runs cleanly

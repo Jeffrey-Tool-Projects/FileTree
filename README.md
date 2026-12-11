@@ -87,6 +87,8 @@ Starting a new scan cancels pending folder-list calculations and discards their 
 - Clean-up suggestions need your review. Background monitoring is off by default and does not clean up automatically.
 - Folders that cannot be read appear under **Problems**; their contents are missing from the totals.
 - Scans do not follow symbolic links or junctions. File size and space used on disk can differ.
+- On Windows, FileTree normally reads folders with its fast native reader. If a scan had to use the slower Python reader, a notice at the top right of the results says why (for example, the reader was built for another Python version).
+- Closing the last tab leaves FileTree open on an empty start page. To quit with the last tab instead, turn on **Options → Close FileTree with its last tab**.
 - Windows may ask for administrator rights at startup. You can decline and scan accessible folders. A restart requested from the window waits in the background; complete or dismiss the Windows prompt to finish. Restart reopens scan tabs in order and rescans their folder lists with each tab’s current scan choices.
 - Advanced actions such as emptying Trash or linking duplicate copies have separate confirmations and consequences; read the [detailed guide](docs/guide.md) first.
 

@@ -65,7 +65,8 @@ from je_file_tree.core.protected import protected_places
 from je_file_tree.core.refresh import refreshed_errors
 from je_file_tree.gui.node_text import node_name, node_path
 from je_file_tree.core.compare import SavedScan
-from je_file_tree.core.scanner import ScanProgress, ScanResult
+from je_file_tree.core.native_scan import DISABLED, INCOMPATIBLE, MISSING, REFUSED
+from je_file_tree.core.scanner import SLOW_LAYOUT, SLOW_OPTIONS, SLOW_VOLUME, ScanProgress, ScanResult
 from je_file_tree.core.type_locations import TypeMatches
 from je_file_tree.gui import advice_text, elevation
 from je_file_tree.gui.changes_panel import ChangesPanel
@@ -142,6 +143,8 @@ _TYPES_SHARE_COLUMN = 3
 _AGE_SHARE_COLUMN = 2
 _COMPACT_NAVIGATION_WIDTH = 1000
 _INFO_PANE_MINIMUM = 240
+# The reasons ``ScanResult.slow_reason`` can give, each with a ``reader_slow_<reason>`` text.
+_SLOW_REASONS = frozenset((MISSING, INCOMPATIBLE, REFUSED, DISABLED, SLOW_OPTIONS, SLOW_LAYOUT, SLOW_VOLUME))
 _SPLITTER_MARKER = 0xFF  # the first word of every state ``QSplitter.saveState`` writes
 CONTENTS_TAB = 0  # the open folder's entries, shown first like a file manager's list
 CHART_TAB, LARGEST_TAB, SEARCH_TAB, CLEANUP_TAB, TYPES_TAB, AGE_TAB, CHANGES_TAB, PROBLEMS_TAB = range(1, 9)
@@ -810,8 +813,12 @@ class ResultsView(QWidget):
             self._following = False
 
     def _contents_opened(self, folder: Node | None) -> None:
-        """The tree follows the folder opened in the list (double-click, Up, the path or Back/Forward)."""
-        if folder is not None and self.selected_node() is not folder:
+        """The tree follows the folder opened in the list (double-click, Up, the path or Back/Forward).
+
+        Not while the list itself follows the tree: picking a file there opens its folder in the list,
+        and the tree must keep the file selected.
+        """
+        if not self._following and folder is not None and self.selected_node() is not folder:
             self._following = True
             try:
                 self.select_node(folder)
@@ -832,9 +839,13 @@ class ResultsView(QWidget):
         if self._following or node is None:
             return
         folder = node if is_folder(node) else node.parent
-        self.contents.open(folder)
-        if folder is not node:
-            self.contents.select(node)
+        self._following = True
+        try:
+            self.contents.open(folder)
+            if folder is not node:
+                self.contents.select(node)
+        finally:
+            self._following = False
 
     def _show_more_rows(self, index: QModelIndex) -> None:
         """A click or Enter on a large folder's last row shows its next page and moves to the first new row."""
@@ -991,12 +1002,10 @@ class ResultsView(QWidget):
         self.changes.shown.connect(self._changes_shown)
         self.changes.failed.connect(self._compare_failed)
         self._problems_bar = _row(self._problems_hint, self._elevate_button)
-        self.problems_cards = CardSwitch(self.problems_table, "problems")
+        self.problems_cards = CardSwitch(self.problems_table, "problems", empty_text=self._problems_empty_text)
         self.tabs.addTab(_column(self._problems_bar, self.problems_cards), "")
         self._empty_hints = (EmptyHint(self.problems_table, self._problems_empty_text),
                              EmptyHint(self.largest_table, self._largest_empty_text))
-        self._tile_hints = (EmptyHint(self.problems_cards.tiles, self._problems_empty_text),
-                            EmptyHint(self.largest_cards.tiles, self._largest_empty_text))
         for cards in (self.largest_cards, self.search.cards, self.changes.cards, self.problems_cards,
                       self.ai.cards, self.git.cards):
             cards.menu_requested.connect(self._menu_for)
@@ -1024,7 +1033,12 @@ class ResultsView(QWidget):
             view.customContextMenuRequested.connect(lambda point, widget=view: self._menu_for(widget, point))
 
     def _assemble_navigation(self, layout: QVBoxLayout) -> None:
-        """Three panes, like a file manager: tree and views | contents or a view | totals and details."""
+        """Three panes, like a file manager: tree and views | contents or a view | totals and details.
+
+        The empty panes are attached first and the large parts (every analysis page, the tree, the
+        details) go into them last: each reparenting restyles the whole moved subtree, and building
+        bottom-up moved the analysis pages three times per window.
+        """
         self.tabs.tabBar().hide()
         self.tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS, fill_width=True)
@@ -1032,61 +1046,67 @@ class ResultsView(QWidget):
         self._analysis_hint.setWordWrap(True)
         self._analysis_hint.setTextFormat(Qt.TextFormat.PlainText)
         self._analysis_hint.setProperty("role", "caption")
+        splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        layout.addWidget(splitter, 1)
+        self._left = QSplitter(Qt.Orientation.Vertical)
         center = QWidget()
-        column = QVBoxLayout(center)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(4)
-        column.addWidget(self._scope_button, 0, Qt.AlignmentFlag.AlignRight)
-        column.addWidget(self.tabs, 1)
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.addWidget(self._navigation_pane())
-        splitter.addWidget(center)
-        splitter.addWidget(self._info_pane())
+        self.info_pane = QScrollArea()
+        for pane in (self._left, center, self.info_pane):
+            splitter.addWidget(pane)
         splitter.setChildrenCollapsible(False)
         for pane, stretch in enumerate((0, 1, 0)):  # a wider window widens the open folder's list
             splitter.setStretchFactor(pane, stretch)
         self._splitter_initialized = False
         self.splitter = splitter
-        layout.addWidget(splitter, 1)
+        column = QVBoxLayout(center)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(4)
+        column.addWidget(self._scope_button, 0, Qt.AlignmentFlag.AlignRight)
+        column.addWidget(self.tabs, 1)
+        self._fill_navigation_pane()
+        self._fill_info_pane()
         self.overview.problems_requested.connect(lambda: self.tabs.setCurrentIndex(PROBLEMS_TAB))
         self._responsive_layout()
         text_size_controller().changed.connect(self._responsive_layout)
         palette_controller().changed.connect(self._palette_changed)
 
-    def _navigation_pane(self) -> QWidget:
+    def _fill_navigation_pane(self) -> None:
         """The folder tree (with its filter) over the list of views, like a file manager's left pane."""
         tree = QWidget()
+        self._left.addWidget(tree)
         column = QVBoxLayout(tree)
         column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(self.tree_filter.line)
         column.addWidget(self.tree, 1)
-        self._left = QSplitter(Qt.Orientation.Vertical)
-        self._left.addWidget(tree)
         self._left.addWidget(self.navigation)
         self._left.setChildrenCollapsible(False)
         self._left.setStretchFactor(0, 1)
-        return self._left
 
-    def _info_pane(self) -> QWidget:
+    def _fill_info_pane(self) -> None:
         """The scan's totals, highlights, summary and capacity, then the selection's details; it scrolls."""
+        pane = self.info_pane
+        pane.setWidgetResizable(True)
+        pane.setFrameShape(QScrollArea.Shape.NoFrame)
+        pane.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        pane.setMinimumWidth(text_scaled(_INFO_PANE_MINIMUM))
         body = QWidget()
         body.setObjectName("details_pane")
+        pane.setWidget(body)
         column = QVBoxLayout(body)
         column.setContentsMargins(0, 0, 4, 0)
         column.setSpacing(10)
         self.summary.setWordWrap(True)
-        for widget in (self.overview, self.highlights, self.summary, self.capacity, self.details):
+        self.reader_notice = QLabel()  # why a Windows scan read its folders the slow way, when it did
+        self.reader_notice.setWordWrap(True)
+        self.reader_notice.setTextFormat(Qt.TextFormat.PlainText)
+        self.reader_notice.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.reader_notice.setProperty("role", "notice")
+        self.reader_notice.hide()
+        for widget in (self.reader_notice, self.overview, self.highlights, self.summary, self.capacity,
+                       self.details):
             column.addWidget(widget)
         column.addWidget(self._analysis_hint)
         column.addStretch(1)
-        pane = QScrollArea()
-        pane.setWidgetResizable(True)
-        pane.setFrameShape(QScrollArea.Shape.NoFrame)
-        pane.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        pane.setWidget(body)
-        pane.setMinimumWidth(text_scaled(_INFO_PANE_MINIMUM))
-        self.info_pane = pane
-        return pane
 
     def _palette_changed(self, _name: str) -> None:
         self.charts.invalidate()
@@ -1147,7 +1167,7 @@ class ResultsView(QWidget):
         self._type_locations_label = QLabel()
         self._type_locations_pane = _column(self._type_locations_label, self.type_locations_table)
         self._type_locations_pane.hide()
-        self.largest_cards = CardSwitch(self.largest_table, "largest")
+        self.largest_cards = CardSwitch(self.largest_table, "largest", empty_text=self._largest_empty_text)
         splitter = QSplitter(Qt.Orientation.Vertical)
         splitter.addWidget(self.largest_cards)
         splitter.addWidget(self._type_locations_pane)
@@ -1457,9 +1477,27 @@ class ResultsView(QWidget):
         self._problems_bar.setVisible(bool(errors) and elevation.can_elevate())
         self._legend.set_items(self._legend_items())
         self.summary.setText(self._summary_text())
+        self._update_reader_notice()
         self._update_overview()
-        for hint in (*self._empty_hints, *self._tile_hints):
+        for hint in self._empty_hints:
             hint.refresh()
+        for cards in (self.problems_cards, self.largest_cards):
+            cards.refresh_hint()
+
+    def _update_reader_notice(self) -> None:
+        """Say when a scan read its folders in Python although a faster reader exists, and why.
+
+        The reason is recorded by the scan (``ScanResult.slow_reason``): nothing is asked of the disk here.
+        """
+        result = self._outcome.result if self._outcome is not None else None
+        reason = result.slow_reason if result is not None else ""
+        if reason not in _SLOW_REASONS or result is None:
+            self.reader_notice.hide()
+            return
+        why = tr(f"reader_slow_{reason}", detail=result.slow_detail)
+        self.reader_notice.setText(tr("reader_slow", why=why))
+        self.reader_notice.setToolTip(result.slow_detail)
+        self.reader_notice.show()
 
     def _problems_empty_text(self) -> str:
         """Reassure only about a complete scan: a running or stopped one has not read everything."""

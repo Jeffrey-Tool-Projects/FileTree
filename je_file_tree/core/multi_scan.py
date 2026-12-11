@@ -66,6 +66,13 @@ def _reached(parent: str, path: str, options: ScanOptions) -> bool:
     return True
 
 
+def _note_reader(result: ScanResult, part: ScanResult) -> None:
+    """Report the first drive that had to be read slowly (and why); otherwise how the last drive was read."""
+    if result.slow_reason:
+        return
+    result.reader, result.slow_reason, result.slow_detail = part.reader, part.slow_reason, part.slow_detail
+
+
 def _aggregate(result: ScanResult, started: float, options: ScanOptions, *, ordered: bool = True) -> ScanResult:
     root = result.root
     root.size = sum(child.size for child in root.children)
@@ -127,5 +134,6 @@ def scan_roots(paths: Sequence[str | os.PathLike[str]], *, options: ScanOptions 
         else:
             result.errors.extend(part.errors)
             result.warnings.extend(part.warnings)
+            _note_reader(result, part)
         _aggregate(result, started, replace(options, count_hard_links=False), ordered=False)
     return _aggregate(result, started, options)

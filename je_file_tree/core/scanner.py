@@ -124,6 +124,13 @@ class ScanProgress:
     current: str
 
 
+TABLE_READER, NATIVE_READER, PYTHON_READER = "table", "native", "python"
+# Why a Windows scan read its folders in Python although the native reader is faster (``ScanResult.slow_reason``):
+# the scan's own choices need it, mount points or allocation rules it does not cover, or the scan's drive
+# identifies files differently from the reader's check. A missing or refused module is a ``native_scan`` status.
+SLOW_OPTIONS, SLOW_LAYOUT, SLOW_VOLUME = "options", "layout", "volume"
+
+
 @dataclass(slots=True)
 class ScanResult:
     """A finished tree, coverage and duration."""
@@ -133,6 +140,11 @@ class ScanResult:
     elapsed: float = 0.0
     warnings: list[str] = field(default_factory=list)
     hard_links: HardLinkAccounting | None = None
+    # How folders were read: ``TABLE_READER`` (the NTFS file table), ``NATIVE_READER`` or ``PYTHON_READER``;
+    # with the Python reader on Windows, ``slow_reason`` says why the faster ones were not used.
+    reader: str = PYTHON_READER
+    slow_reason: str = ""
+    slow_detail: str = ""
 
 
 ProgressCallback = Callable[[ScanProgress], None]
@@ -189,18 +201,15 @@ def scan(path: str | os.PathLike[str], *, options: ScanOptions | None = None,  #
             folder.error = NOT_SCANNED
         _add_up(crawler.folders)
         accounting = account_hard_links(root) if options.count_hard_links else None
-        raise ScanCancelledError(ScanResult(root, crawler.errors, time.monotonic() - started,
-                                            sorted(set(crawler.warnings)), accounting)) from None
+        raise ScanCancelledError(crawler.result(root, time.monotonic() - started, accounting)) from None
     _add_up(crawler.folders)
     accounting = account_hard_links(root, cancel=cancel) if options.count_hard_links else None
     if cancel is not None and cancel.is_set():
-        raise ScanCancelledError(ScanResult(root, crawler.errors, time.monotonic() - started,
-                                            sorted(set(crawler.warnings)), accounting))
+        raise ScanCancelledError(crawler.result(root, time.monotonic() - started, accounting))
     if progress is not None:
         progress(crawler.snapshot())
     crawler.verify_mounts()
-    return ScanResult(root=root, errors=crawler.errors, elapsed=time.monotonic() - started,
-                      warnings=sorted(set(crawler.warnings)), hard_links=accounting)
+    return crawler.result(root, time.monotonic() - started, accounting)
 
 
 class _Crawler:
@@ -213,8 +222,11 @@ class _Crawler:
         self._allocation = (allocation_for(root_path, exact_windows=True) if options.exact_windows_allocation
                             else allocation_for(root_path))
         self._excluded = exclusion_test(options.exclude)
-        self._native = _native_reader(options, self._allocation, self._mounts, root_path)
+        self._native, slow = _native_reader(options, self._allocation, self._mounts, root_path)
         self._table = _table_for(options, self._allocation, self._mounts, root_path)
+        self.reader = (TABLE_READER if self._table is not None else NATIVE_READER if self._native is not None
+                       else PYTHON_READER)
+        self.slow_reason, self.slow_detail = slow if self.reader == PYTHON_READER else ("", "")
         self._cancel = cancel
         self._pause = pause
         self._pending: list[tuple[Node, str]] = [(root, root_path)]
@@ -237,6 +249,11 @@ class _Crawler:
     def options(self) -> ScanOptions:
         """What this scan includes."""
         return self._options
+
+    def result(self, root: Node, elapsed: float, accounting: HardLinkAccounting | None) -> ScanResult:
+        """The scan's result so far, with how its folders were read."""
+        return ScanResult(root, self.errors, elapsed, sorted(set(self.warnings)), accounting,
+                          self.reader, self.slow_reason, self.slow_detail)
 
     @property
     def allocation(self) -> Allocation:
@@ -524,20 +541,27 @@ class _NamedEntry:
         return stat.S_ISDIR(self.stat(follow_symlinks=follow_symlinks).st_mode)
 
 
-def _native_reader(options: ScanOptions, allocation: Allocation,
-                   boundaries: MountSurvey, root_path: str) -> _NativeRead | None:
-    """The native reader when this scan's choices leave every entry to the ordinary rules.
+def _native_reader(options: ScanOptions, allocation: Allocation, boundaries: MountSurvey,
+                   root_path: str) -> tuple[_NativeRead | None, tuple[str, str]]:
+    """The native reader when this scan's choices leave every entry to the ordinary rules, else why not.
 
     It was checked against ``os.lstat`` on this interpreter's own files; the scan's first folder is
-    compared too, because another volume or file system may identify its files differently.
+    compared too, because another volume or file system may identify its files differently. The reason
+    is a ``SLOW_*`` code (or a ``native_scan`` status) with a detail; empty where Python is the only way.
     """
-    if options.windows_owners or options.exact_windows_allocation or not boundaries.plain_listing:
-        return None  # per-file owner and exact allocation queries need the full Python path
+    if sys.platform != "win32":
+        return None, ("", "")
+    if options.windows_owners or options.exact_windows_allocation:
+        return None, (SLOW_OPTIONS, "")  # per-file owner and exact allocation queries need the Python path
     ordinary = ordinary_allocation(allocation)
-    read = native_scan.reader() if ordinary is not None else None
-    if read is None or ordinary is None or not native_scan.agrees_on(root_path):
-        return None
-    return _NativeRead(read, ordinary)
+    if not boundaries.plain_listing or ordinary is None:
+        return None, (SLOW_LAYOUT, "")
+    read = native_scan.reader()
+    if read is None:
+        return None, native_scan.status()
+    if not native_scan.agrees_on(root_path):
+        return None, (SLOW_VOLUME, "")
+    return _NativeRead(read, ordinary), ("", "")
 
 
 @dataclass(frozen=True, slots=True)

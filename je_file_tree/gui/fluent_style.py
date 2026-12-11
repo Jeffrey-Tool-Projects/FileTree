@@ -301,6 +301,10 @@ QLabel[role="chip"] {{
     background: {t.subtle}; color: {t.text_secondary}; border: 1px solid {t.stroke};
     border-radius: 8px; padding: 1px 10px;
 }}
+QLabel[role="notice"] {{
+    background: {t.subtle}; color: {t.caution}; border: 1px solid {t.caution};
+    border-radius: 8px; padding: 6px 10px;
+}}
 QLabel[role="chip"][tone="success"] {{ color: {t.success}; }}
 QLabel[role="chip"][tone="caution"] {{ color: {t.caution}; }}
 QLabel[role="chip"][tone="accent"] {{ color: {t.link}; }}

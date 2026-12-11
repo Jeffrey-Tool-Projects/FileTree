@@ -71,6 +71,7 @@ from je_file_tree.gui.window_settings import (
     ASK_ADMIN_KEY,
     AUTO_CPU_KEY,
     CLEANUP_POLICY_KEY,
+    CLOSE_WITH_LAST_TAB_KEY,
     MFT_SCAN_KEY,
     RESULTS_PAGE,
     SEARCHES_KEY,
@@ -149,12 +150,15 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._bin_labels = BinLabels(self)
         self._bin_labels.ready.connect(self._bin_metadata_ready)
         self._bin_labels.busy_changed.connect(lambda _busy: self._update_bin_buttons())
+        # The stack is put in the window first and each page goes in once: every reparenting restyles the
+        # whole moved subtree, and building bottom-up moved the results page three times per window
+        # (2026-12-12: 54 test windows spent 4.3 s in setCentralWidget alone).
         self.pages = QStackedWidget()
-        scrolled = ScrollingPage(self.results)
-        for page in (self.welcome, scrolled):
-            self.pages.addWidget(page)
-        self._live_timer = LiveRefresh(self.results.refresh_live, self)  # spaced by its cost (U-20261118-01)
         self.setCentralWidget(self.pages)
+        self.pages.addWidget(self.welcome)
+        scrolled = ScrollingPage(self.results, self.pages)
+        self.pages.addWidget(scrolled)
+        self._live_timer = LiveRefresh(self.results.refresh_live, self)  # spaced by its cost (U-20261118-01)
         self.path_edit = QLineEdit()
         self._actions: dict[str, QAction] = {}
         self._menus: dict[str, QMenu] = {}
@@ -1015,6 +1019,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._actions["hidden"].setChecked(read_flag(self.settings, "include_hidden", True))
         self._actions["ask_admin"].setChecked(read_flag(self.settings, ASK_ADMIN_KEY, True))
         self._actions["gentle"].setChecked(read_flag(self.settings, "gentle_scan", False))
+        self._actions["close_with_last_tab"].setChecked(read_flag(self.settings, CLOSE_WITH_LAST_TAB_KEY, False))
         self._actions["auto_cpu"].setChecked(read_flag(self.settings, AUTO_CPU_KEY, True))
         self._actions["mft_scan"].setChecked(read_flag(self.settings, MFT_SCAN_KEY, True))
         with QSignalBlocker(self._actions["check_updates"]):

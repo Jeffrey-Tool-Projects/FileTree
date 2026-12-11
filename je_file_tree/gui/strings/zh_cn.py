@@ -1107,6 +1107,9 @@ ZH_CN: dict[str, str] = {
     "age_colour_tip": "距离修改的时间。文件夹按最新修改记录着色，无可用日期时为灰色；合并的小项目保持灰色。",
     "action_gentle": "低优先级扫描",
     "action_gentle_tip": "降低新扫描的 CPU 与 I/O 优先级，可能花费较长时间",
+    'action_close_with_last_tab': '关闭最后一个标签页时退出 FileTree',
+    'action_close_with_last_tab_tip': ('开启时，关闭最后一个标签页会退出 FileTree；'
+        '关闭时（默认），会保留一个空白的首页。'),
     "scan_priority_warning": "扫描注意事项：{reason}",
     "scan_pause": "暂停",
     "scan_resume": "继续",
@@ -1386,6 +1389,15 @@ ZH_CN: dict[str, str] = {
     'tile_counts': '{files} 个文件、{folders} 个文件夹',
     'tile_files': '{files} 个文件',
     'tile_folders': '{folders} 个文件夹',
+    'reader_slow': '这次扫描使用较慢的 Python 读取，所以比平常久。{why}',
+    'reader_slow_missing': '这份 FileTree 没有安装原生读取模块（je_file_tree/_native.pyd）。',
+    'reader_slow_incompatible': ('已安装原生读取模块但无法加载，通常是因为它是为其他 Python 版本构建的（{detail}）'
+        '。请用构建时的 Python 运行 FileTree，或重新构建模块。'),
+    'reader_slow_refused': '原生读取模块在这台电脑上的启动检查与 Python 的结果不一致，因此没有使用。',
+    'reader_slow_disabled': '原生读取模块已被环境变量 FILE_TREE_NATIVE_SCAN=0 关闭。',
+    'reader_slow_options': '这次扫描开启了 Windows 所有者或精确磁盘分配，这些信息需要用 Python 读取。',
+    'reader_slow_layout': '这个文件夹含有原生读取模块不支持的挂载点或磁盘分配规则。',
+    'reader_slow_volume': '这个磁盘识别文件的方式与原生读取模块的检查不同，因此改用 Python 读取。',
     "chart_treemap": "方块图",
     "treemap_levels": "层数",
     "treemap_levels_all": "全部",
@@ -1709,6 +1721,7 @@ ZH_CN: dict[str, str] = {
     "settings_following": "跟随与监视",
     "settings_cleaning": "清理与历史",
     "settings_system": "Windows",
+    'settings_window': '窗口',
     "settings_export": "导出设置…",
     "settings_import": "导入设置…",
     "settings_file_tip": (

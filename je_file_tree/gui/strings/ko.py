@@ -1304,6 +1304,9 @@ KO: dict[str, str] = {
     ),
     'action_gentle': '부하가 적은 스캔',
     'action_gentle_tip': '새로운 스캔에 대해서는 CPU 및 I/O 우선순위를 낮춥니다. 더 오래 걸릴 수 있습니다',
+    'action_close_with_last_tab': '마지막 탭을 닫으면 FileTree 종료',
+    'action_close_with_last_tab_tip': ('켜면 마지막 탭을 닫을 때 FileTree가 종료됩니다. '
+        '끄면(기본값) 빈 시작 화면이 열린 채로 남습니다.'),
     'scan_priority_warning': '스캔 참고 사항: {reason}',
     'scan_pause': '일시중지',
     'scan_resume': "계속",
@@ -1665,6 +1668,18 @@ KO: dict[str, str] = {
     'tile_counts': '파일 {files}개, 폴더 {folders}개',
     'tile_files': '파일 {files}개',
     'tile_folders': '폴더 {folders}개',
+    'reader_slow': '이번 스캔은 느린 Python 읽기를 사용해 평소보다 오래 걸렸습니다. {why}',
+    'reader_slow_missing': '이 FileTree에는 네이티브 읽기 모듈(je_file_tree/_native.pyd)이 설치되어 있지 않습니다.',
+    'reader_slow_incompatible': ('네이티브 읽기 모듈이 있지만 불러오지 못했습니다. 보통 다른 Python '
+        '버전용으로 빌드되었기 때문입니다({detail}). 빌드할 때 사용한 '
+        'Python으로 FileTree를 실행하거나 모듈을 다시 빌드하세요.'),
+    'reader_slow_refused': ('이 컴퓨터에서 네이티브 읽기 모듈의 시작 검사 결과가 Python과 '
+        '일치하지 않아 사용하지 않았습니다.'),
+    'reader_slow_disabled': '네이티브 읽기 모듈이 환경 변수 FILE_TREE_NATIVE_SCAN=0으로 꺼져 있습니다.',
+    'reader_slow_options': '이번 스캔에서 Windows 소유자 또는 정확한 할당이 켜져 있어 Python 읽기가 필요합니다.',
+    'reader_slow_layout': '이 폴더에는 네이티브 읽기 모듈이 지원하지 않는 마운트 지점이나 할당 규칙이 있습니다.',
+    'reader_slow_volume': ('이 드라이브는 네이티브 읽기 모듈의 검사와 다른 방식으로 파일을 '
+        '식별하므로 Python으로 읽었습니다.'),
     'chart_treemap': '트리맵',
     'treemap_levels': '레벨',
     'treemap_levels_all': '모두',
@@ -2039,6 +2054,7 @@ KO: dict[str, str] = {
     "settings_following": "따라가기와 감시",
     "settings_cleaning": "정리와 기록",
     "settings_system": "Windows",
+    'settings_window': '창',
     "settings_export": "설정 내보내기…",
     "settings_import": "설정 가져오기…",
     "settings_file_tip": (

@@ -162,6 +162,11 @@ minimum geometry follows the active page, so inactive search controls cannot squ
 `results_view.py` lays the page out like a file manager in a noncollapsible three-pane splitter: the
 folder tree over the list of views (left), the open folder's entries or the chosen view (middle), and a
 scrolling details pane with the totals cards, highlights, summary, capacity and `DetailsPanel` (right).
+`ScanResult.reader` records how a scan read its folders (`table`, `native`, `python`) and, for a
+Windows scan that fell back to Python, `slow_reason`/`slow_detail`: a scanner code (`options`,
+`layout`, `volume`) or `native_scan.status()` (`missing`, `incompatible` with the interpreter and its
+import message, `refused`, `disabled`). Multi-root scans keep the first slow drive's reason; the results
+page shows it without querying anything.
 `cards.py` gives every flat result list one card look: a model answers `TILE_ROLE` with a `Tile`
 (`_TableModel.tile`), `RowTileDelegate` paints it, and `CardSwitch` puts a tile `QListView` beside the
 table that shares its model and selection model, forwards its activation signals and is its focus
@@ -450,7 +455,9 @@ it preserves namespace fallbacks and refuses changed storage locations. Validati
 
 `gui.app.main` creates a `ScanWorkspace` containing up to sixteen independently owned `MainWindow`
 result tabs. Each tab retains its own `ResultsView`, scan/analyser/search/export lifetimes and captured
-sources; close cancels and joins only that owner, while workspace Quit joins every tab. `OperationGroup`
+sources; close cancels and joins only that owner, while workspace Quit joins every tab. Closing the last
+tab installs a fresh empty tab first (an empty idle tab simply stays), unless `close_with_last_tab` asks
+the workspace to close as before. `OperationGroup`
 checks all local source-operation owners on the GUI thread and synchronizes action availability without
 processing events. Trash/Undo and modal copy/namespace/link/compression/compaction/bin reviews block peer
 mutations; completed scans still undergo their normal per-source snapshot/approval checks. Language

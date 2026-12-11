@@ -70,18 +70,18 @@ class FolderContents(QWidget):
             bar.insertWidget(2, self.up)  # Back, Forward, Up, then the path
         self.view = self._build_view()
         self.tiles = self._build_tiles()
-        self._pages = QStackedWidget()
+        layout = QVBoxLayout(self)  # the containers first, the views last: each moves once
+        layout.setContentsMargins(0, 4, 0, 0)
+        layout.addWidget(self.breadcrumbs)
+        self._pages = QStackedWidget(self)
+        layout.addWidget(self._pages, 1)
         self._pages.addWidget(self.tiles)
         self._pages.addWidget(self.view)
         self._build_modes()
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 4, 0, 0)
-        layout.addWidget(self.breadcrumbs)
-        layout.addWidget(self._pages, 1)
         model.modelReset.connect(self._model_reset)
         saved = str(settings.value(_MODE_SETTING, TILES)) if settings is not None else TILES
         self.set_mode(saved if saved in (TILES, DETAILS) else TILES)
-        text_size_controller().changed.connect(lambda _percent: self._fit_tiles())
+        text_size_controller().changed.connect(self._text_size_changed)  # bound: dropped with this widget
         self.retranslate()
 
     @property
@@ -137,6 +137,9 @@ class FolderContents(QWidget):
         self._connect(tiles)
         self._fit_tiles(tiles)
         return tiles
+
+    def _text_size_changed(self, _percent: int) -> None:
+        self._fit_tiles()
 
     def _fit_tiles(self, tiles: QListView | None = None) -> None:
         """Fill each row of tiles, widening them to share the spare room (``cards.fit_tiles``)."""

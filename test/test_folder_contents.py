@@ -83,6 +83,7 @@ def test_picking_in_the_tree_opens_the_entrys_folder(window: MainWindow, sample_
     results.select_node(picture)
     assert results.contents.folder is photos
     assert results.contents.view.currentIndex().data(NODE_ROLE) is picture
+    assert results.selected_node() is picture  # the tree keeps the file, not the folder the list opened
 
 
 def test_a_list_row_does_not_reopen_itself_through_the_tree(window: MainWindow, sample_tree: Path) -> None:

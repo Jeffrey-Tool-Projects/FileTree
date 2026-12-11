@@ -9,17 +9,19 @@ as the title and the next ones as the caption.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from PySide6.QtCore import (
     QEvent, QModelIndex, QObject, QPersistentModelIndex, QPoint, QRect, QRectF, QSettings, QSize, Qt, Signal,
 )
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QShowEvent
 from PySide6.QtWidgets import (
-    QAbstractItemView, QButtonGroup, QHBoxLayout, QListView, QStackedWidget, QStyle, QStyledItemDelegate,
+    QAbstractItemView, QButtonGroup, QHBoxLayout, QListView, QStyle, QStyledItemDelegate,
     QStyleOptionViewItem, QToolButton, QVBoxLayout, QWidget,
 )
 
+from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.fluent_icons import icon, palette_icon
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import text_scaled
@@ -215,23 +217,30 @@ class CardSwitch(QWidget):
 
     def __init__(self, table: QAbstractItemView, key: str, parent: QWidget | None = None, *,
                  settings: QSettings | None = None, delegate: QStyledItemDelegate | None = None,
-                 corner: QWidget | None = None) -> None:
+                 corner: QWidget | None = None, empty_text: Callable[[], str] | None = None) -> None:
         super().__init__(parent)
         self.table, self._key = table, f"card_view/{key}"
         self._settings = settings if settings is not None else (_MODES[0] if _MODES else None)
-        self.tiles = self._build_tiles(delegate or RowTileDelegate())
-        self.pages = QStackedWidget()
-        self.pages.addWidget(self.tiles)
-        self.pages.addWidget(table)
-        self.buttons = {TILES: QToolButton(), DETAILS: QToolButton()}
-        group = QButtonGroup(self)
+        self._delegate = delegate
+        self._empty_text = empty_text
+        self._tiles: QListView | None = None
+        self.empty_hint: EmptyHint | None = None  # the tiles' own "nothing here" sentence, once built
+        # Children are made with their parent and the table goes in last: every reparenting restyles the
+        # whole moved subtree, which made each switch cost 5.6 ms (offscreen, 2026-12-12).
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
         bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
         bar.setSpacing(2)
+        layout.addLayout(bar)
+        self._layout = layout
         if corner is not None:
             bar.addWidget(corner, 1)
         else:
             bar.addStretch(1)
+        self.buttons = {TILES: QToolButton(self), DETAILS: QToolButton(self)}
+        group = QButtonGroup(self)
         for mode, button in self.buttons.items():
             button.setCheckable(True)
             button.setAutoRaise(True)
@@ -239,22 +248,37 @@ class CardSwitch(QWidget):
             group.addButton(button)
             button.clicked.connect(lambda _checked=False, chosen=mode: self.set_mode(chosen))
             bar.addWidget(button)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
-        layout.addLayout(bar)
-        layout.addWidget(self.pages, 1)
+        layout.addWidget(table, 1)  # the tiles go beside it when built; one of the two is shown
         saved = str(self._settings.value(self._key, TILES)) if self._settings is not None else TILES
-        self.set_mode(saved if saved in (TILES, DETAILS) else TILES)
-        text_size_controller().changed.connect(lambda _percent: self.fit())
+        self._mode = saved if saved in (TILES, DETAILS) else TILES
+        self.buttons[self._mode].setChecked(True)
+        # A bound method, not a lambda: Qt drops the connection when this switch is destroyed, while a
+        # lambda would keep reaching deleted tiles after every window closes (CI, 2026-12-11).
+        text_size_controller().changed.connect(self._text_size_changed)
         self.retranslate()
+
+    @property
+    def tiles(self) -> QListView:
+        """The tiles view, built the first time it is needed.
+
+        Most lists are never opened in a session, and every widget a window holds is restyled at each
+        theme change: building ten tile views up front made a window 32 % slower to open (892 against
+        675 ms, offscreen, 2026-12-12) and pushed CI past its time limits.
+        """
+        if self._tiles is None:
+            self._tiles = self._build_tiles(self._delegate or RowTileDelegate())
+            self._tiles.hide()
+            self._layout.insertWidget(1, self._tiles, 1)
+            if self._empty_text is not None:
+                self.empty_hint = EmptyHint(self._tiles, self._empty_text)
+            if self._mode == TILES:
+                self._show_mode()
+        return self._tiles
 
     def _build_tiles(self, delegate: QStyledItemDelegate) -> QListView:
         table = self.table
         tiles = QListView()
         tiles.setObjectName("card_tiles")
-        tiles.setModel(table.model())
-        tiles.setSelectionModel(table.selectionModel())  # one selection: menus and actions read the table's
         tiles.setViewMode(QListView.ViewMode.IconMode)
         tiles.setFlow(QListView.Flow.LeftToRight)
         tiles.setWrapping(True)
@@ -274,33 +298,70 @@ class CardSwitch(QWidget):
         tiles.installEventFilter(self)
         from je_file_tree.gui.clipboard_copy import install_copy  # noqa: PLC0415 - a GUI service, loaded late
         install_copy(tiles, source=table)  # Ctrl+C copies the table's rows with their column titles
+        self._bind(tiles)
         return tiles
+
+    def bind(self) -> None:
+        """Show the table's model in the tiles once the table has a model (``_bind``)."""
+        if self._tiles is not None:
+            self._bind(self._tiles)
+
+    def _bind(self, tiles: QListView) -> None:
+        """Share the table's model and selection model, once the table has them.
+
+        A table may be handed over before its model is set (a panel fills it later); Qt crashes when a
+        view is given a selection model that does not exist, so binding waits for one.
+        """
+        model, selection = self.table.model(), self.table.selectionModel()
+        if model is None or selection is None or tiles.selectionModel() is selection:
+            return
+        tiles.setModel(model)
+        tiles.setSelectionModel(selection)  # one selection: menus and actions read the table's
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: build the tiles the first time they come on screen; bind a table that got its model late."""
+        if self._mode == TILES:
+            self.tiles  # noqa: B018 - built on first use
+        self.bind()
+        super().showEvent(event)
 
     @property
     def mode(self) -> str:
         """``TILES`` or ``DETAILS``."""
-        return TILES if self.pages.currentWidget() is self.tiles else DETAILS
+        return self._mode
 
     @property
     def active(self) -> QAbstractItemView:
         """The view on screen."""
-        return self.tiles if self.mode == TILES else self.table
+        return self.tiles if self._mode == TILES else self.table
 
     def set_mode(self, mode: str) -> None:
         """Show tiles or the table; the selection and the cursor are shared, so both keep them."""
-        tiles = mode == TILES
+        self._mode = TILES if mode == TILES else DETAILS
+        if self._mode == TILES and self._tiles is None and not self.isVisible():
+            self.buttons[TILES].setChecked(True)  # built when the list comes on screen
+        else:
+            self._show_mode()
+        if self._settings is not None:
+            self._settings.setValue(self._key, self._mode)
+        self.mode_changed.emit(self._mode)
+
+    def _show_mode(self) -> None:
+        tiles = self._mode == TILES
+        view = self.tiles if tiles else self.table
+        self.bind()
         focused = self.table.hasFocus()
-        self.pages.setCurrentWidget(self.tiles if tiles else self.table)
-        self.table.setFocusProxy(self.tiles if tiles else None)
-        self.buttons[TILES if tiles else DETAILS].setChecked(True)
+        hidden = self.table if tiles else self._tiles
+        if hidden is not None:
+            hidden.hide()
+        view.show()
+        self.table.setFocusProxy(view if tiles else None)
+        self.buttons[self._mode].setChecked(True)
         if focused:
-            self.active.setFocus()
+            view.setFocus()
         current = self.table.currentIndex()
         if current.isValid():
-            self.active.scrollTo(current)
-        if self._settings is not None:
-            self._settings.setValue(self._key, self.mode)
-        self.mode_changed.emit(self.mode)
+            view.scrollTo(current)
 
     def retranslate(self) -> None:
         """Re-read the switch's texts and repaint its icons in the current palette."""
@@ -309,9 +370,18 @@ class CardSwitch(QWidget):
             button.setAccessibleName(tr(f"contents_{mode}"))
             button.setIcon(palette_icon(mode, self.palette()))
 
+    def refresh_hint(self) -> None:
+        """Re-read the tiles' empty-list sentence (the table keeps its own hint)."""
+        if self.empty_hint is not None:
+            self.empty_hint.refresh()
+
+    def _text_size_changed(self, _percent: int) -> None:
+        self.fit()
+
     def fit(self) -> None:
         """Fill each row of tiles, widening them to share the spare room (``fit_tiles``)."""
-        fit_tiles(self.tiles)
+        if self._tiles is not None:
+            fit_tiles(self._tiles)
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt's name
         """Qt: redraw the switch's icons in a new palette."""
@@ -321,7 +391,7 @@ class CardSwitch(QWidget):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt's name
         """Qt: the tiles' width decides how many fit in a row."""
-        if event.type() == QEvent.Type.Resize and watched is getattr(self, "tiles", None):
+        if event.type() == QEvent.Type.Resize and watched is self._tiles:
             self.fit()
         return super().eventFilter(watched, event)
 
