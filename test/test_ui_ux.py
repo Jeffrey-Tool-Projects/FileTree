@@ -19,7 +19,9 @@ from je_file_tree.gui.delegates import PathTailDelegate, bar_colour
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.fluent_style import tokens_for
 from je_file_tree.gui.window_settings import RESULTS_PAGE
-from je_file_tree.gui.results_view import CHANGES_TAB, CHART_TAB, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB
+from je_file_tree.gui.results_view import (
+    CHANGES_TAB, CHART_TAB, CONTENTS_TAB, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB,
+)
 from je_file_tree.gui.result_overview import ResultOverview
 from je_file_tree.gui.scan_bar import ScanBar
 from je_file_tree.gui.scan_worker import analyse
@@ -87,6 +89,9 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
     finally:
         search.setMinimumWidth(original_minimum)
     assert results.splitter.sizes()[0] >= results.tree.columnWidth(0) + results.tree.columnWidth(SIZE)
+    assert results.tabs.currentIndex() == CONTENTS_TAB  # the open folder's list comes first
+    QTest.keyClick(navigation.list, Qt.Key.Key_Down)
+    assert results.tabs.currentIndex() == CHART_TAB
     QTest.keyClick(navigation.list, Qt.Key.Key_Down)
     assert results.tabs.currentIndex() == LARGEST_TAB
     assert results._scope_button.isVisibleTo(results)

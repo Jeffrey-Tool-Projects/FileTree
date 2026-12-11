@@ -1,8 +1,10 @@
 """Bounded result guidance using captured worker statistics, without filesystem queries."""
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QGridLayout, QLabel, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QIcon, QPaintEvent
+from PySide6.QtWidgets import (
+    QLabel, QPushButton, QSizePolicy, QStyle, QStyleOptionButton, QStylePainter, QToolButton, QVBoxLayout, QWidget,
+)
 
 from je_file_tree.core.advice import Adviser
 from je_file_tree.core.coverage import Coverage
@@ -12,6 +14,21 @@ from je_file_tree.gui import advice_text
 from je_file_tree.gui.i18n import tr
 
 _SHOWN = 3  # folders and files named, each on its own row
+
+
+class ElidedButton(QPushButton):
+    """A push button that ends a text too long for it with an ellipsis; ``text()`` stays the whole text."""
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: draw the button with its text shortened to the room inside its padding and beside its icon."""
+        painter = QStylePainter(self)
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        room = self.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, self).width()
+        if not option.icon.isNull():
+            room -= option.iconSize.width() + 4
+        option.text = self.fontMetrics().elidedText(option.text, Qt.TextElideMode.ElideRight, max(room, 0))
+        painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
 
 
 class ResultHighlights(QWidget):
@@ -40,35 +57,33 @@ class ResultHighlights(QWidget):
         self.message.setTextFormat(Qt.TextFormat.PlainText)
         self.message.setWordWrap(True)
         self.folders_label, self.files_label = QLabel(), QLabel()
-        self.folders = [QPushButton() for _ in range(_SHOWN)]
-        self.files = [QPushButton() for _ in range(_SHOWN)]
+        self.folders = [ElidedButton() for _ in range(_SHOWN)]
+        self.files = [ElidedButton() for _ in range(_SHOWN)]
         for index, (folder, file) in enumerate(zip(self.folders, self.files, strict=True)):
             folder.clicked.connect(lambda _checked=False, row=index: self._choose(row))
             file.clicked.connect(lambda _checked=False, row=index: self._choose_file(row))
             for button in (folder, file):
                 button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.cleanup = QPushButton()
+        self.cleanup = ElidedButton()
         self.cleanup.clicked.connect(self.cleanup_requested)
-        self.problems = QPushButton()
+        self.problems = ElidedButton()
         self.problems.clicked.connect(self.problems_requested)
-        self.problems.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        grid = QGridLayout(self.body)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.addWidget(self.message, 0, 0, 1, _SHOWN + 1)
-        for row, (caption, buttons) in enumerate(((self.folders_label, self.folders),
-                                                  (self.files_label, self.files)), start=1):
+        column = QVBoxLayout(self.body)  # one entry per row: the highlights sit in the narrow details pane
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(4)
+        column.addWidget(self.message)
+        for caption, buttons in ((self.folders_label, self.folders), (self.files_label, self.files)):
             caption.setProperty("role", "caption")
-            grid.addWidget(caption, row, 0)
-            for index, button in enumerate(buttons, start=1):
-                grid.addWidget(button, row, index)
-        actions = QGridLayout()
-        actions.addWidget(self.cleanup, 0, 0)
-        actions.addWidget(self.problems, 0, 1)
-        actions.setColumnStretch(0, 1)
-        actions.setColumnStretch(1, 2)
-        grid.addLayout(actions, 3, 0, 1, _SHOWN + 1)  # under the message, folder and file rows
-        for column in range(1, _SHOWN + 1):
-            grid.setColumnStretch(column, 1)
+            column.addWidget(caption)
+            for button in buttons:
+                button.setProperty("role", "list")  # left-aligned like a list row (``fluent_style``)
+                column.addWidget(button)
+        column.addSpacing(4)
+        column.addWidget(self.cleanup)
+        column.addWidget(self.problems)
+        for button in (self.cleanup, self.problems):
+            button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            button.setProperty("role", "list")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)

@@ -257,7 +257,8 @@ JA: dict[str, str] = {
         "記録された割り当ては推定値や共有領域である場合があります。回収可能な容量ではありません。"
     ),
     'overview_live_hint': '更新中のツリーとグラフを確認できます。分析リストはスキャン終了後に表示されます。',
-    'overview_result_hint': '分析ビューを選択し、項目を選んでツリー内の位置を確認します。',
+    'overview_result_hint': ('フォルダーをダブルクリックすると開き、Backspace で一つ上に戻ります。'
+        '左側で別のビューを選べます。'),
     'overview_path': 'フォルダーまたはドライブのパス',
     'overview_scan_path': 'パスをスキャン',
     'overview_scan_path_tip': ('入力したフォルダーまたはドライブをスキャン（Enter）。'
@@ -1733,6 +1734,11 @@ JA: dict[str, str] = {
         " · <b>不完全</b>: スキャンは {time} 後に停止しました"
     ),
     'tab_chart': 'チャート',
+    'tab_contents': 'フォルダーの内容',
+    'contents_up': '上へ',
+    'contents_up_tip': '一つ上のフォルダーを開く（Backspace）',
+    'contents_up_to': '{path} を開く（Backspace）',
+    'contents_list': '開いているフォルダーの項目',
     'chart_treemap': 'ツリーマップ',
     'treemap_levels': 'レベル',
     'treemap_levels_all': 'すべて',

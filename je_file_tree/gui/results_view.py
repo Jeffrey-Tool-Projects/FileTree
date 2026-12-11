@@ -1,7 +1,9 @@
-"""The results page: the folder tree on the left, and treemap / largest files / file types / problems on the right.
+"""The results page, laid out like a file manager: the folder tree and the views on the left, the open
+folder's entries (or the chosen analysis view) in the middle, and the scan's totals, highlights and the
+selection's details in a pane on the right.
 
 Selecting an entry anywhere selects it everywhere: in the tree (expanding the
-folders above it), and outlined in the treemap. While a scan runs, the page
+folders above it), in the open folder's list, and outlined in the treemap. While a scan runs, the page
 already shows its tree (``show_live_root``) under a progress bar and is
 refreshed about once a second (``refresh_live``); the lists that need the whole
 tree (largest files, file types) fill in when the scan ends.
@@ -17,15 +19,15 @@ import time
 from collections.abc import Mapping, Sequence
 
 from PySide6.QtCore import (
-    QByteArray, QEvent, QItemSelectionModel, QModelIndex, QObject, QPoint, QSettings, QSortFilterProxyModel, Qt,
-    QTimer, Signal,
+    QByteArray, QDataStream, QEvent, QItemSelectionModel, QModelIndex, QObject, QPoint, QSettings,
+    QSortFilterProxyModel, Qt, QTimer, Signal,
 )
 from PySide6.QtGui import QFont, QFontMetrics, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
-    QBoxLayout,
     QPushButton,
+    QScrollArea,
     QComboBox,
     QHBoxLayout,
     QHeaderView,
@@ -80,6 +82,7 @@ from je_file_tree.gui.breadcrumbs import Breadcrumbs
 from je_file_tree.gui.cleanup_panel import CleanupPanel
 from je_file_tree.gui.duplicates_panel import DuplicatesPanel
 from je_file_tree.gui.details_panel import DetailsPanel
+from je_file_tree.gui.folder_contents import FolderContents, is_folder
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.i18n import format_duration, tr
 from je_file_tree.gui.refresh_notice import RefreshNotice
@@ -100,7 +103,6 @@ from je_file_tree.gui.tables import (
     ProblemsModel,
     TableProxy,
 )
-from je_file_tree.gui.short_layout import ShortLayout
 from je_file_tree.gui.text_scale import compact_rows, text_scaled
 from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.tree_model import (
@@ -138,10 +140,15 @@ _PROBLEM_COLUMN_WIDTH = 220
 _TYPES_SHARE_COLUMN = 3
 _AGE_SHARE_COLUMN = 2
 _COMPACT_NAVIGATION_WIDTH = 1000
-CHART_TAB, LARGEST_TAB, SEARCH_TAB, CLEANUP_TAB, TYPES_TAB, AGE_TAB, CHANGES_TAB, PROBLEMS_TAB = range(8)
-USERS_TAB, PROGRAMS_TAB, AI_TAB, GIT_TAB = 8, 9, 10, 11
-_TAB_ICONS = ("chart", "largest", "search", "cleanup", "types", "age", "changes", "problems", "users", "programs",
-              "ai", "git")
+_INFO_PANE_MINIMUM = 240
+_SPLITTER_MARKER = 0xFF  # the first word of every state ``QSplitter.saveState`` writes
+CONTENTS_TAB = 0  # the open folder's entries, shown first like a file manager's list
+CHART_TAB, LARGEST_TAB, SEARCH_TAB, CLEANUP_TAB, TYPES_TAB, AGE_TAB, CHANGES_TAB, PROBLEMS_TAB = range(1, 9)
+USERS_TAB, PROGRAMS_TAB, AI_TAB, GIT_TAB = 9, 10, 11, 12
+_TAB_ICONS = ("folder", "chart", "largest", "search", "cleanup", "types", "age", "changes", "problems", "users",
+              "programs", "ai", "git")
+# The first split of the left (tree and views), middle (contents or a view) and right (details) panes.
+_PANE_SHARES = (.3, .46, .24)
 SUGGESTIONS_PAGE, DUPLICATES_PAGE = range(2)  # the pages of the Clean up tab
 
 
@@ -196,6 +203,7 @@ class ResultsView(QWidget):
         self.overview = ResultOverview()
         self.capacity = CapacityPanel()
         self.tree = self._build_tree(settings)
+        self.contents = self._build_contents()
         self._build_chart_controls()
         self._treemap_up = QToolButton()
         self.breadcrumbs = Breadcrumbs()
@@ -217,12 +225,7 @@ class ResultsView(QWidget):
         self._types_proxy = _FileTypesProxy(self)
         self.types_table = self._build_types_table()
         self.age_table = self._build_age_table()
-        self.problems_table, _ = self._build_table(self.problems_model, 0)
-        problems_header = self.problems_table.horizontalHeader()
-        problems_header.setStretchLastSection(False)
-        problems_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.problems_table.setColumnWidth(1, text_scaled(_PROBLEM_COLUMN_WIDTH))
-        self.problems_table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.problems_table = self._build_problems_table()
         self._problems_hint = QLabel()
         self._elevate_button = QPushButton()
         self.tabs = AnalysisTabs()
@@ -243,8 +246,12 @@ class ResultsView(QWidget):
         return self._adviser
 
     def restore_splitter(self, state: QByteArray) -> bool:
-        """Restore a valid saved layout without first-display defaults replacing it; keep both panes available."""
-        restored = self.splitter.restoreState(state)
+        """Restore a valid saved layout without first-display defaults replacing it; keep every pane available.
+
+        A layout saved with another number of panes (the two-pane page before the file-manager layout)
+        is refused, so the first display divides the page afresh.
+        """
+        restored = _pane_count(state) == len(_PANE_SHARES) and self.splitter.restoreState(state)
         if restored:
             self._splitter_initialized = True
         self.splitter.setChildrenCollapsible(False)
@@ -257,6 +264,7 @@ class ResultsView(QWidget):
         self._scope_button.setChecked(False)
         self._outcome = None
         self.breadcrumbs.set_root(None)
+        self.contents.set_root(None)
         self.details.set_node(None)
         self._stop_focused()
         self.charts.set_age_reference(time.time())
@@ -283,6 +291,7 @@ class ResultsView(QWidget):
         """Show the tree a running scan is filling in."""
         self.tree_model.set_root(root, live=True)
         self.breadcrumbs.set_root(root)
+        self.contents.set_root(root)
         self.tree.expand(self.tree_filter.index_for(root))
         self.charts.set_view_root(root)
         self.select_node(root)
@@ -312,6 +321,7 @@ class ResultsView(QWidget):
         self.scan_bar.hide()
         if self._outcome is None:
             self.tree_model.set_root(None)
+            self.contents.set_root(None)
             self.charts.set_view_root(None)
         self._update_overview()
 
@@ -330,6 +340,7 @@ class ResultsView(QWidget):
             self.tree.expand(self.tree_filter.index_for(root))
         self.capacity.set_ledger(outcome.capacity)
         self.breadcrumbs.set_root(root)
+        self.contents.set_root(root)
         self.tree_model.set_drive_total(outcome.capacity.total if outcome.capacity is not None else None)
         self._scope = None
         self._scope_button.setChecked(False)
@@ -340,6 +351,7 @@ class ResultsView(QWidget):
         self.charts.set_view_root(view_root if view_root is not None and view_root.is_in(root) else root)
         if self.selected_node() is None:
             self.select_node(root)
+        self.contents.follow()
         self.search.set_root(root)
         self.duplicates.set_root(root)
         self.cleanup.set_root(root, partial=outcome.partial)
@@ -370,6 +382,7 @@ class ResultsView(QWidget):
             self._outcome = dataclasses.replace(self._outcome, capacity=None, top_folders=None)
             self.problems_model.set_rows(errors)
         self.charts.set_view_root(new if inside_old else view_root)
+        self.contents.follow()
         self.search.rerun()
         self.duplicates.prune()
         self.cleanup.refresh()
@@ -404,6 +417,7 @@ class ResultsView(QWidget):
             view_root = holder
         self.charts.set_view_root(view_root)
         self.charts.invalidate()
+        self.contents.follow()
         self.search.rerun()
         self.duplicates.prune()
         self.cleanup.refresh()
@@ -509,9 +523,10 @@ class ResultsView(QWidget):
         self.tree.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def focused_selection(self) -> list[Node]:
-        """The entries selected where the keyboard is: the largest-files, search or duplicates list, else the tree."""
-        for view in (self.largest_table, self.search_table, self.duplicates.view, self.cleanup.view,
-                     self.ai.view, self.git.view):
+        """The entries selected where the keyboard is: the open folder's, largest-files, search or duplicates
+        list, else the tree."""
+        for view in (self.contents.view, self.largest_table, self.search_table, self.duplicates.view,
+                     self.cleanup.view, self.ai.view, self.git.view):
             if view.hasFocus():
                 return _selected_in(view)
         return self.tree_filter.selected_nodes()
@@ -553,7 +568,8 @@ class ResultsView(QWidget):
 
     def current_list(self) -> QAbstractItemView | None:
         """The active result list, including filtered/sorted and grouped model order."""
-        lists = {LARGEST_TAB: self.type_locations_table if self.type_locations_table.hasFocus() else self.largest_table,
+        largest = self.type_locations_table if self.type_locations_table.hasFocus() else self.largest_table
+        lists = {CONTENTS_TAB: self.contents.view, LARGEST_TAB: largest,
                  SEARCH_TAB: self.search_table, TYPES_TAB: self.types_table,
                  AGE_TAB: self.age_table, CHANGES_TAB: self.changes_table, PROBLEMS_TAB: self.problems_table,
                  USERS_TAB: self.users.view, PROGRAMS_TAB: self.programs.view,
@@ -620,6 +636,7 @@ class ResultsView(QWidget):
         if view_root is not None and not view_root.is_in(root):
             view_root = root
         self.charts.set_view_root(view_root)
+        self.contents.follow()
         self.search.rerun()
         self.duplicates.prune()
         self.cleanup.refresh()
@@ -676,6 +693,7 @@ class ResultsView(QWidget):
             panel.retranslate()
         self.changes.retranslate()
         self.breadcrumbs.retranslate()
+        self.contents.retranslate()
         self._problems_hint.setText(tr("problems_hint"))
         self._elevate_button.setText(tr("action_elevate"))
         self._elevate_button.setToolTip(tr("action_elevate_tip"))
@@ -750,20 +768,68 @@ class ResultsView(QWidget):
         tree.clicked.connect(self._show_more_rows)
         tree.activated.connect(self._show_more_rows)
         tree.installEventFilter(self)  # Return on macOS edits instead of activating: handle it everywhere
-        header = tree.header()
-        header.setStretchLastSection(False)
-        header.setMinimumSectionSize(40)
-        for column, width in _TREE_COLUMN_WIDTHS.items():
-            tree.setColumnWidth(column, text_scaled(width))
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
-        tree.setColumnWidth(0, text_scaled(250))
-        header.moveSection(header.visualIndex(ADVICE), 2)
+        _shape_columns(tree)
         self.tree_columns = TreeColumns(tree, settings)
         tree.selectionModel().currentChanged.connect(self._tree_current_changed)
         tree.selectionModel().selectionChanged.connect(lambda *_: self.selection_changed.emit(self.selected_node()))
         self.tree_filter = TreeFilter(tree, self.tree_model, self)
         self.tree_filter.selection_model_changed.connect(self._connect_tree_selection)
         return tree
+
+    def _build_contents(self) -> FolderContents:
+        """The open folder's list: the tree's model and columns, sorted the way the tree is."""
+        contents = FolderContents(self.tree_model)
+        view = contents.view
+        _shape_columns(view)
+        self.tree_columns.add_view(view)
+        header = view.header()
+        header.setSortIndicator(SIZE, Qt.SortOrder.DescendingOrder)
+        view.setSortingEnabled(True)
+        for source, target in ((self.tree.header(), header), (header, self.tree.header())):
+            source.sortIndicatorChanged.connect(
+                lambda column, order, shown=target: _show_sort(shown, column, order))
+        contents.entry_changed.connect(self._contents_entry_changed)
+        contents.opened.connect(self._contents_opened)
+        contents.entry_activated.connect(self.select_node)
+        contents.more_requested.connect(self._contents_more)
+        contents.menu_requested.connect(lambda point: self._menu_for(view, point))
+        self._following = False  # the tree is being moved to the list's entry: do not open it again
+        return contents
+
+    def _contents_entry_changed(self, node: Node) -> None:
+        """A row picked in the open folder's list is the selection everywhere, without opening it."""
+        self._following = True
+        try:
+            self.select_node(node)
+        finally:
+            self._following = False
+
+    def _contents_opened(self, folder: Node | None) -> None:
+        """The tree follows the folder opened in the list (double-click, Up, the path or Back/Forward)."""
+        if folder is not None and self.selected_node() is not folder:
+            self._following = True
+            try:
+                self.select_node(folder)
+            finally:
+                self._following = False
+
+    def _contents_more(self, index: QModelIndex) -> None:
+        """The open folder's *show more* row shows its next page, like the tree's."""
+        entry = index.internalPointer()
+        if isinstance(entry, MoreRows) and entry.parent is not None:
+            first = self.tree_model.show_more(entry.parent)
+            if first is not None:
+                self.contents.select(first)
+                self._contents_entry_changed(first)
+
+    def _open_for(self, node: Node | None) -> None:
+        """Open the folder the tree's selection is in (the folder itself), and point at the entry there."""
+        if self._following or node is None:
+            return
+        folder = node if is_folder(node) else node.parent
+        self.contents.open(folder)
+        if folder is not node:
+            self.contents.select(node)
 
     def _show_more_rows(self, index: QModelIndex) -> None:
         """A click or Enter on a large folder's last row shows its next page and moves to the first new row."""
@@ -817,6 +883,15 @@ class ResultsView(QWidget):
         table.customContextMenuRequested.connect(lambda point: self._menu_for(table, point))
         table.doubleClicked.connect(lambda index: self._table_activated(table, index))
         return table, proxy
+
+    def _build_problems_table(self) -> QTableView:
+        table, _ = self._build_table(self.problems_model, 0)
+        header = table.horizontalHeader()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        table.setColumnWidth(1, text_scaled(_PROBLEM_COLUMN_WIDTH))
+        table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        return table
 
     def _build_age_table(self) -> QTableView:
         proxy = TableProxy(self)
@@ -886,6 +961,7 @@ class ResultsView(QWidget):
     def _assemble(self) -> None:
         self._largest_filter.setClearButtonEnabled(True)
         self._largest_filter.textChanged.connect(self._largest_proxy.setFilterFixedString)
+        self.tabs.addTab(self.contents, "")
         self._assemble_chart_tab()
         self._show_all.clicked.connect(self.show_all_largest)
         self._focus_bar.hide()
@@ -912,33 +988,19 @@ class ResultsView(QWidget):
         self._empty_hints = (EmptyHint(self.problems_table, self._problems_empty_text),
                              EmptyHint(self.largest_table, self._largest_empty_text))
         self._assemble_lazy_tabs()
-        for view in (self.tree, self.largest_table, self.search_table, self.types_table, self.age_table,
+        for view in (self.tree, self.contents.view, self.largest_table, self.search_table, self.types_table,
+                     self.age_table,
                      self.changes_table, self.problems_table, self.cleanup.view, self.duplicates.view,
                      self.type_locations_table):
             install_copy(view)  # the Programs tab installs its own
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.addWidget(self._tree_with_details())
-        splitter.addWidget(self.tabs)
-        splitter.setChildrenCollapsible(False)
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 1)
-        self._splitter_initialized = False
-        self.splitter = splitter
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 10, 12, 10)
         layout.setSpacing(8)
         layout.addWidget(self.scan_bar)
         layout.addWidget(self.refresh_notice)
-        layout.addWidget(self.overview)
-        layout.addWidget(self.highlights)
         layout.addWidget(self.completion)
-        captions = QVBoxLayout()  # the path summary and capacity line read as one caption block
-        captions.setSpacing(2)
-        captions.addWidget(self.summary)
-        captions.addWidget(self.capacity)
-        layout.addLayout(captions)
-        self._assemble_navigation(splitter, layout)
+        self._assemble_navigation(layout)
 
     def _assemble_lazy_tabs(self) -> None:
         """The tabs that read only while shown: Users, Programs, AI and Git."""
@@ -949,46 +1011,79 @@ class ResultsView(QWidget):
         for view in (self.ai.view, self.git.view):
             view.customContextMenuRequested.connect(lambda point, widget=view: self._menu_for(widget, point))
 
-    def _assemble_navigation(self, splitter: QSplitter, layout: QVBoxLayout) -> None:
+    def _assemble_navigation(self, layout: QVBoxLayout) -> None:
+        """Three panes, like a file manager: tree and views | contents or a view | totals and details."""
         self.tabs.tabBar().hide()
         self.tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS)
+        self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS, fill_width=True)
         self._analysis_hint = QLabel()
         self._analysis_hint.setWordWrap(True)
         self._analysis_hint.setTextFormat(Qt.TextFormat.PlainText)
         self._analysis_hint.setProperty("role", "caption")
-        header = QWidget()
-        row = QHBoxLayout(header)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.addWidget(self._analysis_hint, 1)
-        row.addWidget(self._scope_button)
-        layout.addWidget(header)
-        body = QWidget()
-        self._body_layout = QBoxLayout(QBoxLayout.Direction.LeftToRight, body)
-        self._body_layout.setContentsMargins(0, 0, 0, 0)
-        self._body_layout.setSpacing(12)
-        self._body_layout.addWidget(self.navigation)
-        self._body_layout.addWidget(splitter, 1)
-        layout.addWidget(body, 1)
+        center = QWidget()
+        column = QVBoxLayout(center)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(4)
+        column.addWidget(self._scope_button, 0, Qt.AlignmentFlag.AlignRight)
+        column.addWidget(self.tabs, 1)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.addWidget(self._navigation_pane())
+        splitter.addWidget(center)
+        splitter.addWidget(self._info_pane())
+        splitter.setChildrenCollapsible(False)
+        for pane, stretch in enumerate((0, 1, 0)):  # a wider window widens the open folder's list
+            splitter.setStretchFactor(pane, stretch)
+        self._splitter_initialized = False
+        self.splitter = splitter
+        layout.addWidget(splitter, 1)
         self.overview.problems_requested.connect(lambda: self.tabs.setCurrentIndex(PROBLEMS_TAB))
-        self._short_layout = ShortLayout(self, self.highlights, self.overview, self._analysis_hint)
         self._responsive_layout()
         text_size_controller().changed.connect(self._responsive_layout)
         palette_controller().changed.connect(self._palette_changed)
+
+    def _navigation_pane(self) -> QWidget:
+        """The folder tree (with its filter) over the list of views, like a file manager's left pane."""
+        tree = QWidget()
+        column = QVBoxLayout(tree)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.addWidget(self.tree_filter.line)
+        column.addWidget(self.tree, 1)
+        self._left = QSplitter(Qt.Orientation.Vertical)
+        self._left.addWidget(tree)
+        self._left.addWidget(self.navigation)
+        self._left.setChildrenCollapsible(False)
+        self._left.setStretchFactor(0, 1)
+        return self._left
+
+    def _info_pane(self) -> QWidget:
+        """The scan's totals, highlights, summary and capacity, then the selection's details; it scrolls."""
+        body = QWidget()
+        body.setObjectName("details_pane")
+        column = QVBoxLayout(body)
+        column.setContentsMargins(0, 0, 4, 0)
+        column.setSpacing(10)
+        self.summary.setWordWrap(True)
+        for widget in (self.overview, self.highlights, self.summary, self.capacity, self.details):
+            column.addWidget(widget)
+        column.addWidget(self._analysis_hint)
+        column.addStretch(1)
+        pane = QScrollArea()
+        pane.setWidgetResizable(True)
+        pane.setFrameShape(QScrollArea.Shape.NoFrame)
+        pane.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        pane.setWidget(body)
+        pane.setMinimumWidth(text_scaled(_INFO_PANE_MINIMUM))
+        self.info_pane = pane
+        return pane
 
     def _palette_changed(self, _name: str) -> None:
         self.charts.invalidate()
         self._legend.set_items(self._legend_items())
 
-    def fit_height(self, room: int) -> None:
-        """Tighten or relax the page for the height its window leaves it."""
-        self._short_layout.fit(room)
-
     def _responsive_layout(self, _percent: int = 0) -> None:
-        compact = self.width() < text_scaled(_COMPACT_NAVIGATION_WIDTH)
-        self.navigation.set_compact(compact)
-        direction = QBoxLayout.Direction.TopToBottom if compact else QBoxLayout.Direction.LeftToRight
-        self._body_layout.setDirection(direction)
+        """A narrow page trades the list of views for a chooser, leaving the folder tree its height."""
+        self.navigation.set_compact(self.width() < text_scaled(_COMPACT_NAVIGATION_WIDTH))
+        self.info_pane.setMinimumWidth(text_scaled(_INFO_PANE_MINIMUM))
 
     def _update_overview(self) -> None:
         outcome = self._outcome
@@ -1028,17 +1123,6 @@ class ResultsView(QWidget):
         self.tabs.setCurrentIndex(CLEANUP_TAB)
         self.cleanup_pages.setCurrentIndex(SUGGESTIONS_PAGE)
 
-    def _tree_with_details(self) -> QWidget:
-        column = QWidget()
-        layout = QVBoxLayout(column)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.tree_filter.line)
-        layout.addWidget(self.tree, 1)
-        layout.addWidget(self.details)
-        return column
-
-    # --- reactions --------------------------------------------------------
-
     def _build_type_locations(self) -> QWidget:
         self.type_locations_model = TypeLocationsModel(self)
         self.type_locations_table, _ = self._build_table(self.type_locations_model, 1)
@@ -1059,6 +1143,7 @@ class ResultsView(QWidget):
 
     def _tree_current_changed(self, current: QModelIndex, _previous: QModelIndex) -> None:
         node = current.data(NODE_ROLE) if current.isValid() else None
+        self._open_for(node if isinstance(node, Node) else None)
         self.charts.set_selected(node)
         self.selection_changed.emit(node)
         if self._scope_button.isChecked():
@@ -1343,7 +1428,8 @@ class ResultsView(QWidget):
     def _update_texts(self) -> None:
         self._update_scope_button()
         errors = len(self._outcome.result.errors) if self._outcome else 0
-        titles = ("tab_chart", "tab_largest", "tab_search", "tab_cleanup", "tab_types", "tab_age", "tab_changes")
+        titles = ("tab_contents", "tab_chart", "tab_largest", "tab_search", "tab_cleanup", "tab_types", "tab_age",
+                  "tab_changes")
         for position, key in enumerate(titles):
             self.tabs.setTabText(position, tr(key))
         self.cleanup_pages.setTabText(SUGGESTIONS_PAGE, tr("cleanup_suggestions"))
@@ -1419,7 +1505,7 @@ class ResultsView(QWidget):
             return
         self._splitter_initialized = True
         width = self.splitter.width()
-        self.splitter.setSizes([round(width * .45), round(width * .55)])
+        self.splitter.setSizes([round(width * share) for share in _PANE_SHARES])
 
     def _legend_items(self) -> list[tuple[str, str]]:
         if self.charts.mode in (TREEMAP, SUNBURST) and self.charts.treemap.colour_mode == BY_AGE:
@@ -1442,6 +1528,38 @@ class ResultsView(QWidget):
             label = f"{tr(f'category_{category}')} ({format_size(size, self._unit)})"
             parts.append((colour, label))
         return parts
+
+
+def _shape_columns(view: QTreeView) -> None:
+    """The tree's column widths and order (advice beside the size), shared by the open folder's list."""
+    header = view.header()
+    header.setStretchLastSection(False)
+    header.setMinimumSectionSize(40)
+    for column, width in _TREE_COLUMN_WIDTHS.items():
+        view.setColumnWidth(column, text_scaled(width))
+    header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+    view.setColumnWidth(0, text_scaled(250))
+    header.moveSection(header.visualIndex(ADVICE), 2)
+
+
+def _pane_count(state: QByteArray) -> int:
+    """The number of panes a saved ``QSplitter`` state holds sizes for (0 when it is not one)."""
+    stream = QDataStream(state)
+    stream.setVersion(QDataStream.Version.Qt_5_0)
+    marker, version, count = stream.readInt32(), stream.readInt32(), stream.readUInt32()
+    valid = stream.status() == QDataStream.Status.Ok and marker == _SPLITTER_MARKER and version >= 0
+    return count if valid else 0
+
+
+def _show_sort(view_header: QHeaderView, column: int, order: Qt.SortOrder) -> None:
+    """Show the shared model's new order in the other view's header without sorting it a second time."""
+    if (view_header.sortIndicatorSection(), view_header.sortIndicatorOrder()) != (column, order):
+        view_header.blockSignals(True)
+        try:
+            view_header.setSortIndicator(column, order)
+        finally:
+            view_header.blockSignals(False)
+        view_header.viewport().update()
 
 
 def _selected_in(view: QAbstractItemView) -> list[Node]:

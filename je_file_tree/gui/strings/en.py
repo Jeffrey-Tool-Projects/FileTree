@@ -281,7 +281,8 @@ EN: dict[str, str] = {
     'overview_coverage_hint': 'Coverage describes this scan. Exclusions and mount boundaries still apply.',
     'overview_allocation_hint': 'Recorded allocation may be estimated or shared. It is not recoverable space.',
     'overview_live_hint': 'Explore the growing tree and charts. Analysis lists populate when scanning finishes.',
-    'overview_result_hint': 'Choose an analysis view; select an entry to locate it in the tree.',
+    'overview_result_hint': ('Double-click a folder to open it and press Backspace to go up;'
+        ' choose another view on the left.'),
     'overview_path': 'Folder or drive path',
     'overview_scan_path': 'Scan path',
     'overview_scan_path_tip': 'Scan the entered folder or drive (Enter). A running scan is replaced safely.',
@@ -1544,6 +1545,11 @@ EN: dict[str, str] = {
     "summary_partial": "<b>{path}</b> — {size} ({allocated} on disk) in {files} files and {folders} folders · "
                        "<b>incomplete</b>: the scan was stopped after {time}",
     "tab_chart": "Chart",
+    'tab_contents': 'Folder contents',
+    'contents_up': 'Up',
+    'contents_up_tip': 'Open the folder above (Backspace)',
+    'contents_up_to': 'Open {path} (Backspace)',
+    'contents_list': 'Entries of the open folder',
     "chart_treemap": "Treemap",
     "treemap_levels": "Levels",
     "treemap_levels_all": "All",

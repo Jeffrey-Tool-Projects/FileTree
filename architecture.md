@@ -159,10 +159,18 @@ The GUI presentation follows `docs/ui-ux.md`: `result_overview.py` renders root 
 explicit live/finished/incomplete coverage; `result_navigation.py` synchronizes a sidebar or narrow
 dropdown with existing result-page indexes and hides unavailable comparisons. Its `AnalysisTabs`
 minimum geometry follows the active page, so inactive search controls cannot squeeze the tree.
-`results_view.py` retains the shared tree/analysis selection and selected-folder scope above a
-noncollapsible splitter. `ResultsView.restore_splitter` restores valid saved state before first
+`results_view.py` lays the page out like a file manager in a noncollapsible three-pane splitter: the
+folder tree over the list of views (left), the open folder's entries or the chosen view (middle), and a
+scrolling details pane with the totals cards, highlights, summary, capacity and `DetailsPanel` (right).
+`folder_contents.FolderContents` is a second `QTreeView` of the tree's own `FolderTreeModel` with its
+root index set to the open folder: no copy, lazy rows and *show more* pages as in the tree, columns
+shared through `TreeColumns.add_view` and the sort indicator mirrored. Selecting a row there selects
+the entry in the tree (and so in every view); selecting in the tree opens the entry's folder there. A
+removal, branch rescan or refill calls `FolderContents.follow`, which falls back to the nearest folder
+still in the scan. `ResultsView.restore_splitter` restores a valid saved three-pane state before first
 display and marks the initial layout established, preserving saved proportions while disabling legacy
-pane collapse. Invalid saved state leaves first-display defaults available. The welcome content
+pane collapse; a state with another pane count (the former two-pane page) is refused and the first
+display divides the page afresh. The welcome content
 scrolls; an explicit path Scan button and Enter share
 one enabled condition under the existing operation guard. `scan_bar.py` owns only a visible-page
 one-second elapsed timer and a plain-text elided path; cooperative pause/analysis/stop feedback does
@@ -753,8 +761,8 @@ modal help window. `TextSizeController.apply` sets the application font through 
 (always from the captured base font), delivers Qt's posted font change, scales the columns and rows of
 open lists by the ratio, then emits `changed` for geometry derived from text. New pixel sizes chosen for
 text (column widths above all) go through `text_scaled`; `fit_window` grows dialogs within the screen.
-`ScrollingPage` holds the results page, so its minimum size never becomes the window's. Its `room_changed`
-drives `ShortLayout`, which folds the highlights, inlines the totals and hides the hint before anything scrolls.
+`ScrollingPage` holds the results page, so its minimum size never becomes the window's. The totals and
+highlights live in the results page's scrolling details pane, so a short window needs no folded layout.
 `ChangeColours` colours treemap and sunburst from the changes the Changes tab already holds.
 `SettingsDialog` shows the menu actions themselves (no second copy of a setting); `settings_file` holds the
 portable keys with their validators and reads or writes them all or nothing (`file-tree-settings/1`).

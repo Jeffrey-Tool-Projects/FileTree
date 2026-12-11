@@ -10,16 +10,19 @@ type a path in the box at the top and press Enter.</li>
 <li><b>Watch it fill in.</b> The tree appears right away and the biggest folders move to the top while FileTree adds
 up every file. Press <i>{action_stop}</i> (Esc) at any time: what was read so far stays on screen, marked as
 incomplete.</li>
-<li><b>Find what takes the space.</b> The biggest folders are at the top of the tree. Click the arrow next to a folder
-to look inside.</li>
+<li><b>Find what takes the space.</b> The biggest folders are at the top of the tree. Click a folder to open it in
+the middle, the way File Explorer does.</li>
 </ol>
 <h2>Reading the results</h2>
 <ul>
 <li><b>Folder tree</b>: the size of each folder or file, the space it takes on the disk
 (<i>{column_allocated}</i>), its
 share of the folder above (<i>{column_share}</i>), how many files and folders it holds and when something in it last
-changed. Click a column title to sort. <i>{details_title}</i>, under the tree, says more about the selected
+changed. Click a column title to sort. <i>{details_title}</i>, in the pane on the right, says more about the selected
 entry.</li>
+<li><b>{tab_contents}</b>: the open folder's entries in the middle, the way File Explorer lists a folder, with the
+same columns. Double-click or Enter opens a folder, Backspace goes up, Alt+Left and Alt+Right go back and forward.
+The scan's totals and highlights are in the pane on the right.</li>
 <li><b>{highlights_title}</b>: the largest folders and files, and what could be cleaned up.</li>
 <li><b>{tab_chart}</b>: four views of the same folder. <i>{chart_treemap}</i> draws every file as a rectangle,
 the bigger

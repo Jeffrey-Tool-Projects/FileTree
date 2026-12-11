@@ -252,7 +252,8 @@ KO: dict[str, str] = {
     'overview_coverage_hint': '이번 스캔의 범위입니다. 제외 규칙과 마운트 경계는 계속 적용됩니다.',
     'overview_allocation_hint': '기록된 할당량은 추정치나 공유 공간일 수 있으며 회수 가능한 공간을 뜻하지 않습니다.',
     'overview_live_hint': '갱신되는 트리와 차트를 탐색할 수 있습니다. 분석 목록은 스캔이 끝나면 표시됩니다.',
-    'overview_result_hint': '분석 보기를 선택하고 항목을 선택하여 트리에서 위치를 확인하세요.',
+    'overview_result_hint': ('폴더를 두 번 클릭하면 열리고 Backspace를 누르면 상위 폴더로 이동합니다. '
+        '왼쪽에서 다른 보기를 선택하세요.'),
     'overview_path': '폴더 또는 드라이브 경로',
     'overview_scan_path': '경로 스캔',
     'overview_scan_path_tip': '입력한 폴더나 드라이브를 스캔합니다(Enter). 실행 중인 스캔은 안전하게 교체됩니다.',
@@ -1646,6 +1647,11 @@ KO: dict[str, str] = {
         '} 이후 검사가 중지되었습니다.'
     ),
     'tab_chart': '차트',
+    'tab_contents': '폴더 내용',
+    'contents_up': '위로',
+    'contents_up_tip': '상위 폴더 열기(Backspace)',
+    'contents_up_to': '{path} 열기(Backspace)',
+    'contents_list': '열린 폴더의 항목',
     'chart_treemap': '트리맵',
     'treemap_levels': '레벨',
     'treemap_levels_all': '모두',

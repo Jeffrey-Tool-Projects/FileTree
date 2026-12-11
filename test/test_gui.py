@@ -434,7 +434,7 @@ def test_switching_language_and_unit(window: MainWindow, qapp: QApplication, sam
     _scanned(window, qapp, sample_tree)
     window.change_language("zh-TW")
     assert window.menuBar().actions()[0].text() == "檔案(&F)"
-    assert window.results.tabs.tabText(1) == "最大的檔案"
+    assert window.results.tabs.tabText(LARGEST_TAB) == "最大的檔案"
     assert window.results.tree_model.headerData(SIZE, Qt.Orientation.Horizontal) == "大小"
     window.set_unit("KB")
     assert window.results.tree_model.index(0, SIZE).data() == "1.0 KB"
@@ -1245,7 +1245,7 @@ def test_double_clicking_a_type_or_an_age_lists_its_largest_files(window: MainWi
     results.show_largest_of_type(".jpg")
     _wait(qapp, lambda: results._focus_worker is None)
     assert [node.name for node in results.largest_model.rows()] == ["a.jpg"]
-    assert results.tabs.currentIndex() == 1
+    assert results.tabs.currentIndex() == LARGEST_TAB
     assert "Showing only: .jpg" in results._focus_label.text()
     results.show_largest_of_type("")
     _wait(qapp, lambda: results._focus_worker is None)

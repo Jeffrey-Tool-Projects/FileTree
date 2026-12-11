@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261211-01 | 2026-12-11 | 結果頁改為檔案總管式三窗格：資料夾內容清單與掃描卡片整合 | #feature #gui | [2026-12](2026-12.md) |
 | U-20261207-02 | 2026-12-07 | 「應用程式」分頁依磁碟機區分與篩選，左側導覽列新增「AI 工具」與「Git」分頁 | #done #gui #cleanup | [2026-12](2026-12.md) |
 | U-20261207-01 | 2026-12-07 | 掃描久未更新的 Git worktree、各類 AI 工具暫存與背景占用項目並在樹狀清單標示 | #done #cleanup #gui | [2026-12](2026-12.md) |
 | U-20261203-03 | 2026-12-03 | 「應用程式」分頁顯示已安裝的應用程式與大小 | #feature #gui #windows | [2026-12](2026-12.md) |

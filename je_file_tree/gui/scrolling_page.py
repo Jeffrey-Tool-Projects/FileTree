@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, Signal
+from PySide6.QtCore import QEvent, QObject
 from PySide6.QtGui import QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QScrollArea, QWidget
 
@@ -17,8 +17,6 @@ class ScrollingPage(QScrollArea):
     ``setWidgetResizable`` is not used: for a page with wrapping labels it asks for the preferred height,
     not the minimum, and scrolled a 1200 x 800 window the page fits in.
     """
-
-    room_changed = Signal(int)  # the height there is for the page, before its size is settled
 
     def __init__(self, page: QWidget, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -46,6 +44,4 @@ class ScrollingPage(QScrollArea):
 
     def _fit(self) -> None:
         page = self.widget()
-        if self.isVisible():  # before that the size is only a default
-            self.room_changed.emit(self.maximumViewportSize().height())
         page.resize(self.viewport().size().expandedTo(page.minimumSizeHint().expandedTo(page.minimumSize())))

@@ -3,11 +3,11 @@
 **Find out what's filling up your disk.**
 
 FileTree scans a folder or drive and shows which files and folders take the most space.
-Use the folder tree, colourful chart and largest-file list to decide what to keep or clean up.
+Browse the results like File Explorer, with every folder and file sized, and use the chart and largest-file list to decide what to keep or clean up.
 
 [English](README.md) | [繁體中文](README/README_zh-TW.md) | [简体中文](README/README_zh-CN.md) | [日本語](README/README_ja.md) | [한국어](README/README_ko.md)
 
-![FileTree: folder sizes on the left, a space-usage chart on the right](docs/images/main_window_en.png)
+![FileTree: folder tree and views on the left, the open folder's contents with sizes in the middle, scan totals on the right](docs/images/main_window_en.png)
 
 Use arrow keys to select budget rows and Tab to reach the editor. Reopening search brings the name field into view.
 
@@ -73,7 +73,7 @@ For running from source or building a standalone app, see the [detailed guide](d
 ## Get started
 
 1. **Choose a folder or drive**, or drag a folder into the window.
-2. **Wait for the scan**, then browse the largest folders and files. Bigger chart blocks mean more space used.
+2. **Wait for the scan**, then browse it like File Explorer: the folder tree is on the left, the open folder's contents and their sizes are in the middle, and the scan's totals are on the right. Double-click a folder to open it. Pick **Chart** or another view on the left; bigger chart blocks mean more space used.
 3. **Review anything you want to remove**, then right-click → **Move to Recycle Bin**. FileTree asks for confirmation, displaying filenames and paths as written.
 
 You can stop a scan at any time; the results collected so far stay visible and are marked incomplete.
@@ -98,6 +98,8 @@ Starting a new scan cancels pending folder-list calculations and discards their 
 | F5 | Rescan |
 | Esc | Stop the scan |
 | Ctrl+F | Search |
+| Backspace | Open the folder above |
+| Alt+Left / Alt+Right | Back / Forward in the folder contents |
 | Delete | Move selected items to the Recycle Bin |
 | Ctrl++ / Ctrl+- | Larger / smaller text |
 | Ctrl+0 | Text at the system size |

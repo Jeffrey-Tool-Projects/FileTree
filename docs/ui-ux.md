@@ -74,7 +74,8 @@ waiting without inventing a completion percentage or implying that an incomplete
   answer for the tree's selection. The answer is pending until the clean-up analysis of the scan on
   screen is complete, protected and system-managed places win over clean-up rules, and lower risk
   never means safe: the column selects nothing and every move keeps its review and confirmations.
-- **Result highlights:** a keyboard-collapsible section below the metric cards links the three largest
+- **Result highlights:** a keyboard-collapsible section in the details pane, below the metric cards, links the
+  three largest
   direct folders and the three largest files (each with its advice dot) to the tree, candidate cleanup
   data to Clean up, and skipped/unreadable/pending
   coverage to Problems. Row captions replace the general sentence once results are complete. Pending analysis differs from a completed empty result; partial sizes remain
@@ -97,17 +98,28 @@ waiting without inventing a completion percentage or implying that an incomplete
   Live, finished and incomplete states remain explicit. Unreadable-entry counts link to Problems.
   Exclusions/mount boundaries remain applicable; allocation may be estimated/shared and is never
   presented as recoverable space. The existing detailed summary and capacity ledger remain visible.
-- **Analysis navigation:** a vertical list provides all existing result views without a crowded tab
-  strip. Below 1,000 logical pixels of result-page width, a dropdown replaces the sidebar. Hidden
+- **File-manager layout:** the results page has three panes. Left: the folder tree (files included)
+  over the list of views. Middle: *Folder contents* first, the open folder's entries with the tree's
+  columns, sizes, share bars and removal advice, under Back/Forward/Up and the clickable path; or the
+  chosen analysis view. Right: a scrolling details pane with the totals cards, highlights, summary,
+  capacity line and the selection's details. The cards no longer sit above the tree, so the tree and
+  the list keep the page's height on any window.
+- **Folder contents:** double-click or Enter opens a folder, Backspace or Up goes to the folder above,
+  Alt+Left/Alt+Right walk the visits. A link to a folder is listed, never followed. Picking a row
+  selects it in the tree and every view (context menu, details, confirmations are the tree's); picking
+  in the tree opens the entry's folder in the list. Double-clicking a file selects it in the tree.
+  Multi-selection in the list is what list actions act on while the list has the keyboard.
+- **Analysis navigation:** a vertical list under the tree provides all result views without a crowded
+  tab strip. Below 1,000 logical pixels of result-page width, a dropdown replaces the list. Hidden
   comparison pages stay absent from both until available. Keyboard selection, menu shortcuts,
   comparison reveals and cross-view selections synchronize with the original page indexes.
-- **Analysis workspace:** the tree and current analysis share a noncollapsible splitter, initially
-  about 45% / 55% of its actual width unless a valid saved split is restored. Later user resizing is
-  retained within the tab and the saved split survives reopening. Legacy saved states cannot restore
-  collapsible panes; both the tree and analysis remain available. Inactive pages'
-  minimum widths do not squeeze the chart's tree pane; the active page retains its control minimum.
-  Selected-folder list scope stays above the views. A short hint explains when whole-scan analysis
-  lists will become available.
+- **Analysis workspace:** the three panes share a noncollapsible splitter, initially about 30% / 46% /
+  24% of its actual width unless a valid saved split is restored; extra width goes to the middle.
+  Later user resizing is retained within the tab and the saved split survives reopening. A saved
+  two-pane split from earlier versions is ignored. Inactive pages' minimum widths do not squeeze the
+  tree pane; the active page retains its control minimum. Selected-folder list scope stays above the
+  views. A short hint in the details pane explains how to browse and when whole-scan analysis lists
+  will become available.
 - **Result lists:** folder columns in Largest files, Search, type locations, Clean up and Duplicates
   elide from the left so the nearest folders stay visible; names keep middle elision to retain their
   extension, and full paths remain in tooltips. Share bars use a more opaque highlight on dark surfaces.
@@ -125,7 +137,8 @@ waiting without inventing a completion percentage or implying that an incomplete
 - **Elevation identity:** administrator-action tips explain that Python source elevates Python/pythonw,
   so UAC identifies the interpreter. Compiled Windows FileTree embeds its own product/file descriptions;
   changing Qt titles cannot change source-mode UAC identity or establish publisher verification.
-- **Small windows:** overview cards wrap to two columns below 680 logical pixels. The welcome scroll
+- **Small windows:** overview cards stay in two columns in the details pane, which scrolls; highlight
+  buttons end long texts with an ellipsis and keep the whole text in their tooltip. The welcome scroll
   area retains access to tools and recent sources. Existing list horizontal scrolling continues to
   expose extra columns; it does not hide or discard data.
 - **Scanning feedback:** the indeterminate bar avoids a fabricated percentage. A one-second
@@ -148,7 +161,9 @@ confirmations rather than creating a parallel action path.
 ## Execution and verification
 
 `ResultOverview` renders only root scalar counters and captured coverage/error counts, without
-traversal or disk queries. `ResultNavigation` copies at most nine page labels/visibility states.
+traversal or disk queries. `ResultNavigation` copies at most thirteen page labels/visibility states.
+`FolderContents` shows the tree's existing model under another root index: it adds no tree walk, no
+copy and no filesystem query.
 `AnalysisTabs` derives its minimum geometry from the active page. Qt widgets/models and the elapsed
 timer remain on the GUI thread; scanning, discovery, validation and analysis retain their workers.
 No nested event loop, blocking join, new storage query or native filesystem call is added by these

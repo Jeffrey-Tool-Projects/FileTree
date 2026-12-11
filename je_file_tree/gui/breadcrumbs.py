@@ -161,6 +161,7 @@ class Breadcrumbs(QWidget):
         while self._crumbs.count():
             widget = self._crumbs.takeAt(0).widget()
             if widget is not None:
+                widget.hide()  # off screen now; it is deleted only when the event loop comes round
                 widget.deleteLater()
         chain = []
         node = self._node
