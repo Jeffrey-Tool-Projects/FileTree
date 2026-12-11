@@ -33,7 +33,11 @@ def busy_text(action: str, *, scanning: bool) -> str:
 
 def show_busy(window: QMainWindow, action: str, *, scanning: bool) -> str:
     """Show why ``action`` did not start, in the status bar and next to the pointer; returns the text."""
-    text = busy_text(action, scanning=scanning)
+    return show_notice(window, busy_text(action, scanning=scanning))
+
+
+def show_notice(window: QMainWindow, text: str) -> str:
+    """Show ``text`` in the status bar and next to the pointer, without stopping anything; returns it."""
     window.statusBar().showMessage(text, NOTICE_MS)
     pointer = QCursor.pos()
     inside = window.rect().contains(window.mapFromGlobal(pointer))

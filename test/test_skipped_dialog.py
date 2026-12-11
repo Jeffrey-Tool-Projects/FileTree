@@ -36,7 +36,7 @@ def test_large_managed_refusal_is_owned_and_partitions_once(window, monkeypatch)
     monkeypatch.setattr(QMessageBox, "warning", no_warning)
     shown = []
     def inspect(dialog):
-        assert dialog in window._path_dialogs and window.operation_busy
+        assert dialog in window._reports and not window.operation_busy  # a report holds nothing up
         assert callable(dialog.shutdown)
         assert dialog.model.rowCount() == 64
         assert dialog.model.row_at(0)[0] is nodes[1]

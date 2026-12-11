@@ -49,7 +49,7 @@ def test_large_report_uses_owned_lazy_table_and_retains_last_failure(window, mon
     monkeypatch.setattr(QMessageBox, "warning", no_warning)
     shown = []
     def inspect(dialog):
-        assert dialog in window._path_dialogs and window.operation_busy
+        assert dialog in window._reports and not window.operation_busy  # a report holds nothing up
         assert dialog.model.rowCount() == len(nodes)
         last = dialog.model.index(len(nodes) - 1, 0)
         dialog.view.setCurrentIndex(last)

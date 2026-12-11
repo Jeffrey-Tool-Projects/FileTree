@@ -9,6 +9,8 @@ KO: dict[str, str] = {
         "스캔이 끝날 때까지 기다리거나 먼저 스캔을 중지하세요(Esc)."),
     "busy_operation": ("다른 파일 작업이 진행 중이라 '{action}'을(를) 실행할 수 없습니다. "
         "작업이 끝난 후 다시 시도하세요."),
+    "remove_already_running": ('이 중 {count}개 항목은 이미 삭제 중입니다. '
+        '다시 할 필요가 없습니다. 진행 중인 작업이 마치고 결과를 알려 줍니다.'),
     "budget_filter": "예산 표시",
     "budget_filter_all": "모든 예산",
     "budget_filter_over": "한도 초과",

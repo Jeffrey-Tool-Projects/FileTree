@@ -41,6 +41,7 @@ class TrashWorker(QThread):
         super().__init__(parent)
         self._root = root
         self._nodes = nodes
+        self.nodes = nodes  # what this batch moves, for telling the user when they ask for it again
         self._places = places
         self._approvals = approvals
         self._cancel = threading.Event()

@@ -70,6 +70,15 @@ def no_administrator_prompt(guards: pytest.MonkeyPatch, tmp_path: Path):
     guards.setattr(FailedEntriesDialog, "exec", reject_unhandled_report)
     from je_file_tree.gui.permanent_delete import PermanentReportDialog
     guards.setattr(PermanentReportDialog, "exec", reject_unhandled_report)
+    # Notices open beside the window in the program (``gui/notices.py``). Tests read them through the
+    # modal calls they patch, so route them there; ``test_notices.py`` checks the real, non-blocking ones.
+    from je_file_tree.gui import notices
+    from PySide6.QtWidgets import QMessageBox
+    guards.setattr(notices, "present", lambda dialog: (dialog.exec(), False)[1])
+
+    def modal_warning(parent, title, text):
+        return QMessageBox.warning(parent, title, text)  # looked up now: a test may have replaced it
+    guards.setattr(notices, "warn", modal_warning)
 
     emptied: list[str] = []
     original_empty_scope = bin_empty._empty_scope

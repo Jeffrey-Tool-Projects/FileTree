@@ -9,6 +9,8 @@ EN: dict[str, str] = {
         "Let it finish, or stop it first (Esc)."),
     "busy_operation": ("“{action}” has to wait: another operation on the scanned files is still running. "
         "Try again once it has finished."),
+    "remove_already_running": ('{count} of these entries are already being removed. '
+        'Nothing more to do: the running batch finishes them and reports what happened.'),
     "budget_filter": "Show budgets",
     "budget_filter_all": "All budgets",
     "budget_filter_over": "Over limit",

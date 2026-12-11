@@ -9,6 +9,8 @@ ZH_TW: dict[str, str] = {
         "請等掃描結束，或先停止掃描（Esc）。"),
     "busy_operation": ("另一項檔案操作仍在進行，「{action}」須等它完成才能執行。"
         "請在操作結束後再試一次。"),
+    "remove_already_running": ('其中 {count} 個項目正在移除中，不需要再做一次：'
+        '目前的批次會完成它們並回報結果。'),
     "budget_filter": "顯示預算",
     "budget_filter_all": "全部預算",
     "budget_filter_over": "超過上限",

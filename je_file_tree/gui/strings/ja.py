@@ -12,6 +12,8 @@ JA: dict[str, str] = {
         "スキャンの完了を待つか、先にスキャンを停止してください（Esc）。"),
     "busy_operation": ("別のファイル操作が実行中のため「{action}」は実行できません。"
         "操作の完了後にもう一度お試しください。"),
+    "remove_already_running": ('このうち {count} 個の項目はすでに削除中です。'
+        'もう一度行う必要はありません。実行中の処理が完了し、結果を報告します。'),
     "budget_filter": "予算を表示",
     "budget_filter_all": "すべての予算",
     "budget_filter_over": "上限超過",

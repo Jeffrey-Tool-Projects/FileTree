@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 from PySide6.QtCore import QByteArray, QEvent, QPoint, QSettings, QSignalBlocker, QThread, QTimer, Qt, Signal
@@ -24,10 +24,10 @@ from je_file_tree.core.operations import MoveResult, MoveSummary
 from je_file_tree.core.permanent_delete import DeleteResult
 from je_file_tree.core.protected import protected_places, protection_of
 from je_file_tree.core.system_files import system_file
-from je_file_tree.gui import elevation, file_actions, shell_integration
+from je_file_tree.gui import elevation, file_actions, notices, shell_integration
 from je_file_tree.gui.bin_dialog import BinDialog
 from je_file_tree.gui.bin_labels import BinLabels
-from je_file_tree.gui.busy_notice import show_busy
+from je_file_tree.gui.busy_notice import show_busy, show_notice
 from je_file_tree.gui.operation_progress import OperationProgress
 from je_file_tree.gui.change_watch import FollowChanges
 from je_file_tree.gui.cleanup_review import CleanupReview
@@ -133,7 +133,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._journal = OperationJournal(journal_folder())
         self._init_scan_state()
         self._init_operation_workers()
-        self._path_dialogs, self._settings_dialogs = set[QDialog](), set[WorkerDialog]()
+        # Read-only reports (``_reports``) open beside the window and serialize nothing.
+        self._path_dialogs, self._settings_dialogs, self._reports = (set[QDialog](), set[WorkerDialog](),
+                                                                     set[EntryReportDialog]())
         self._closing, self._close_waiting, self._close_ready = False, False, False
         self._analyser: AnalyseWorker | CountWorker | None = None
         self._analysers: set[AnalyseWorker | CountWorker] = set()
@@ -475,20 +477,26 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             lines = "\n".join(f"{node.path}: {tr(f'trash_skip_{reason}')}" for node, reason in skipped)
             text = tr("trash_skipped", names=lines)
             if len(text) <= _MAX_REFUSAL_NOTICE and "<" not in text and ">" not in text:
-                QMessageBox.warning(self, tr("trash_confirm_title"), text)
+                notices.warn(self, tr("trash_confirm_title"), text)
                 return
         self._show_entry_report(SkippedEntriesDialog(skipped, self))
 
     def _show_entry_report(self, dialog: EntryReportDialog) -> None:
-        """Own a complete read-only report until dismissal, serializing source actions."""
-        self._path_dialogs.add(dialog)
-        self._update_actions()
-        try:
-            dialog.exec()
-        finally:
-            self._path_dialogs.discard(dialog)
-            self._update_actions()
-            dialog.deleteLater()
+        """Open a complete read-only report beside the window, owned until the user closes it.
+
+        It asks nothing and approves nothing, so the window and its actions stay usable meanwhile; an
+        open report is only shut down with the window (its clipboard capture is canceled).
+        """
+        self._reports.add(dialog)
+
+        def closed(_result: int = 0) -> None:
+            if dialog in self._reports:
+                self._reports.discard(dialog)
+                dialog.deleteLater()
+
+        dialog.finished.connect(closed)
+        if not notices.present(dialog):  # shown modally: it has been closed already
+            closed()
 
     def move_to_trash(self, nodes: Sequence[Node], *, copies: CopyApproval | None = None,
                       proposal: RecurringReview | None = None) -> None:
@@ -500,6 +508,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         chosen = _movable(nodes)
         root = self.results.tree_model.root
         if (not chosen or root is None or root.path is None
+                or self._already_removing(chosen)  # the same entries again: say so, nothing else
                 or self._explain_busy(tr("action_trash"))  # a scan or operation runs: say so
                 or self._worker is not None or self.operation_busy
                 or copies is not None and not copies.matches(root, chosen)
@@ -545,12 +554,34 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         worker.done.connect(lambda result: after_threads((worker,), lambda: self._trash_finished(result), self))
         worker.progressed.connect(lambda count: worker is self._trash_worker and self._progress.advance(count))
         self._trash_worker = worker
-        self.results.setEnabled(False)
-        self._update_actions()
+        self._update_actions()  # the results stay usable; actions that would change them wait
         self.statusBar().showMessage(tr("trash_running"))
         self._progress.start("operation_trash_progress", len(chosen))
         queue_worker(worker, lambda: not self._closing and self._trash_worker is worker
                      and not worker._cancel.is_set(), self, lambda: self._discard_trash(worker))
+
+    def _close_reports(self, *, wait: bool) -> None:
+        """Closing: cancel the open reports' clipboard capture and close them."""
+        for report in tuple(self._reports):
+            report.shutdown(wait=wait)
+            report.close()
+
+    def _already_removing(self, chosen: Sequence[Node]) -> bool:
+        """Whether some of ``chosen`` are being moved or deleted right now; if so, say so and do nothing.
+
+        Asking to remove entries a running batch is already removing (pressing Delete twice, say) used to
+        look like a hang. Nothing is queued: the running batch removes them, and its report follows.
+        """
+        running = [*(self._trash_worker.nodes if self._trash_worker is not None else ()),
+                   *(self._delete_worker.nodes if self._delete_worker is not None else ())]
+        if not running:
+            return False
+        batch = {id(node) for node in running}
+        again = [node for node in chosen if any(id(step) in batch for step in _ancestry(node))]
+        if not again:
+            return False
+        show_notice(self, tr("remove_already_running", count=format_count(len(again))))
+        return True
 
     def _discard_trash(self, worker: TrashWorker) -> None:
         if worker is self._trash_worker and not self._closing:
@@ -569,6 +600,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         chosen = _movable(nodes)
         root = self.results.tree_model.root
         if (not chosen or root is None or root.path is None
+                or self._already_removing(chosen)  # the same entries again: say so, nothing else
                 or self._explain_busy(tr("permanent_delete"))  # a scan or operation runs: say so
                 or self._worker is not None or self.operation_busy or self._closing):
             return
@@ -599,8 +631,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         worker.done.connect(lambda result: after_threads((worker,), lambda: self._delete_finished(worker, result),
                                                          self))
         self._delete_worker = worker
-        self.results.setEnabled(False)
-        self._update_actions()
+        self._update_actions()  # the results stay usable; actions that would change them wait
         self.statusBar().showMessage(tr("permanent_running", count=format_count(0)))
         self._progress.start("operation_delete_progress", sum(_entries(node) for node in chosen))
         queue_worker(worker, lambda: not self._closing and self._delete_worker is worker and not worker.cancelled,
@@ -629,8 +660,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if rows:
             self._show_entry_report(PermanentReportDialog(rows, report_summary(result, self._unit), self))
         if worker.journal_errors:
-            QMessageBox.warning(self, tr("action_recent_actions"),
-                                tr("journal_write_failed", reason="\n".join(worker.journal_errors)))
+            notices.warn(self, tr("action_recent_actions"),
+                         tr("journal_write_failed", reason="\n".join(worker.journal_errors)))
 
     def _discard_delete(self, worker: PermanentDeleteWorker) -> None:
         """A batch stopped before it started deleted nothing; report every entry as left in place."""
@@ -779,8 +810,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if skipped and result.skipped:
             self._show_skipped(result.skipped)
         if result.journal_errors:
-            QMessageBox.warning(self, tr("action_recent_actions"),
-                                tr("journal_write_failed", reason="\n".join(result.journal_errors)))
+            notices.warn(self, tr("action_recent_actions"),
+                         tr("journal_write_failed", reason="\n".join(result.journal_errors)))
         self._report_copy_errors(result)
 
     def _show_failed(self, result: MoveResult) -> None:
@@ -796,7 +827,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                        tr("trash_failed_many", count=format_count(len(failed)), names=self._name_lines(failed)))
             text = message + self._holder_lines(result)
             if len(text) <= _MAX_REFUSAL_NOTICE and "<" not in text and ">" not in text:
-                QMessageBox.warning(self, tr("trash_confirm_title"), text)
+                notices.warn(self, tr("trash_confirm_title"), text)
                 return
         # 1k failures: the old 431k-character label took 2.10 s and omitted query errors.
         self._show_entry_report(FailedEntriesDialog(failed, result.holders, self))
@@ -811,7 +842,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             set_lazy_details(report, lambda: "\n\n".join(
                 tr("copy_" + phase + "_failed", source=source, destination=destination, reason=reason)
                 for source, destination, phase, reason in errors))
-            report.exec()
+            report.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            notices.present(report)
 
     def _holder_lines(self, result: MoveResult) -> str:
         lines = []
@@ -1083,6 +1115,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._follow.shutdown(wait=wait)
         self._updates.shutdown(wait=wait)
         self._undo.shutdown(wait=wait)
+        self._close_reports(wait=wait)
         for dialog in (*self._path_dialogs, *self._settings_dialogs):
             dialog.shutdown(wait=wait)
             if wait:
@@ -1237,6 +1270,14 @@ def _drop_paths(urls: list) -> tuple[str, ...]:
 def _entries(node: Node) -> int:
     """How many entries deleting ``node`` removes, as the scan recorded them (itself included)."""
     return 1 + node.file_count + node.dir_count if node.is_dir and not node.is_link else 1
+
+
+def _ancestry(node: Node) -> Iterator[Node]:
+    """``node`` and every folder above it, nearest first."""
+    current: Node | None = node
+    while current is not None:
+        yield current
+        current = current.parent
 
 
 def _movable(nodes: Sequence[Node]) -> list[Node]:

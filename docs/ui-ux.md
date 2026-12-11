@@ -150,6 +150,12 @@ waiting without inventing a completion percentage or implying that an incomplete
   label and flow complete entries onto new rows as the pane narrows. Inherit fonts and theme ink;
   expose literal accessible names. Do not add invisible word joiners to labels: they trigger slow
   first-use native Windows font fallback. Empty legends reserve no row height.
+- **Removing without stopping the window:** while a Recycle Bin move or a deletion runs, the results stay
+  usable; only actions that would change the scanned entries wait, and say so. Asking again to remove
+  entries the running batch is already removing only shows a notice (status bar and pointer tooltip):
+  nothing is asked or queued twice. What a batch could not do (skipped, already gone, changed since the
+  scan, failed, unrecorded) opens beside the window (`gui/notices.py`) and stays until closed; an open
+  report holds no action up. Every approving question is still asked, modally, before anything starts.
 - **Last tab:** closing the last tab (its ×, Ctrl+W) leaves FileTree open on an empty start page;
   an empty, idle tab simply stays. *Options → Close FileTree with its last tab* (also under Settings →
   Window, off by default) brings back quitting with the last tab.

@@ -23,6 +23,7 @@ from je_file_tree.core.operation_journal import OperationJournal, OperationOutco
 from je_file_tree.core.permanent_delete import PENDING, DeleteResult, delete_entries
 from je_file_tree.core.protected import Protection
 from je_file_tree.gui.entry_report import EntryReportDialog
+from je_file_tree.gui import notices
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.strings import EN
 from je_file_tree.gui.tables import Column, _TableModel
@@ -70,10 +71,8 @@ def refuse_managed(parent: QWidget, nodes: Sequence[Node]) -> None:
     notice = QMessageBox(QMessageBox.Icon.Warning, tr("permanent_title"), "", QMessageBox.StandardButton.Ok, parent)
     notice.setTextFormat(Qt.TextFormat.PlainText)
     notice.setText(tr("permanent_managed", names="\n".join(lines)))
-    try:
-        notice.exec()
-    finally:
-        notice.deleteLater()
+    notice.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    notices.present(notice)  # it asks nothing: the window stays usable
 
 
 def reason_text(reason: str) -> str:
