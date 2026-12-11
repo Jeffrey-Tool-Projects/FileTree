@@ -150,12 +150,15 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._bin_labels = BinLabels(self)
         self._bin_labels.ready.connect(self._bin_metadata_ready)
         self._bin_labels.busy_changed.connect(lambda _busy: self._update_bin_buttons())
+        # The stack is put in the window first and each page goes in once: every reparenting restyles the
+        # whole moved subtree, and building bottom-up moved the results page three times per window
+        # (2026-12-12: 54 test windows spent 4.3 s in setCentralWidget alone).
         self.pages = QStackedWidget()
-        scrolled = ScrollingPage(self.results)
-        for page in (self.welcome, scrolled):
-            self.pages.addWidget(page)
-        self._live_timer = LiveRefresh(self.results.refresh_live, self)  # spaced by its cost (U-20261118-01)
         self.setCentralWidget(self.pages)
+        self.pages.addWidget(self.welcome)
+        scrolled = ScrollingPage(self.results, self.pages)
+        self.pages.addWidget(scrolled)
+        self._live_timer = LiveRefresh(self.results.refresh_live, self)  # spaced by its cost (U-20261118-01)
         self.path_edit = QLineEdit()
         self._actions: dict[str, QAction] = {}
         self._menus: dict[str, QMenu] = {}

@@ -1002,12 +1002,10 @@ class ResultsView(QWidget):
         self.changes.shown.connect(self._changes_shown)
         self.changes.failed.connect(self._compare_failed)
         self._problems_bar = _row(self._problems_hint, self._elevate_button)
-        self.problems_cards = CardSwitch(self.problems_table, "problems")
+        self.problems_cards = CardSwitch(self.problems_table, "problems", empty_text=self._problems_empty_text)
         self.tabs.addTab(_column(self._problems_bar, self.problems_cards), "")
         self._empty_hints = (EmptyHint(self.problems_table, self._problems_empty_text),
                              EmptyHint(self.largest_table, self._largest_empty_text))
-        self._tile_hints = (EmptyHint(self.problems_cards.tiles, self._problems_empty_text),
-                            EmptyHint(self.largest_cards.tiles, self._largest_empty_text))
         for cards in (self.largest_cards, self.search.cards, self.changes.cards, self.problems_cards,
                       self.ai.cards, self.git.cards):
             cards.menu_requested.connect(self._menu_for)
@@ -1035,7 +1033,12 @@ class ResultsView(QWidget):
             view.customContextMenuRequested.connect(lambda point, widget=view: self._menu_for(widget, point))
 
     def _assemble_navigation(self, layout: QVBoxLayout) -> None:
-        """Three panes, like a file manager: tree and views | contents or a view | totals and details."""
+        """Three panes, like a file manager: tree and views | contents or a view | totals and details.
+
+        The empty panes are attached first and the large parts (every analysis page, the tree, the
+        details) go into them last: each reparenting restyles the whole moved subtree, and building
+        bottom-up moved the analysis pages three times per window.
+        """
         self.tabs.tabBar().hide()
         self.tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS, fill_width=True)
@@ -1043,45 +1046,52 @@ class ResultsView(QWidget):
         self._analysis_hint.setWordWrap(True)
         self._analysis_hint.setTextFormat(Qt.TextFormat.PlainText)
         self._analysis_hint.setProperty("role", "caption")
+        splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        layout.addWidget(splitter, 1)
+        self._left = QSplitter(Qt.Orientation.Vertical)
         center = QWidget()
-        column = QVBoxLayout(center)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(4)
-        column.addWidget(self._scope_button, 0, Qt.AlignmentFlag.AlignRight)
-        column.addWidget(self.tabs, 1)
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.addWidget(self._navigation_pane())
-        splitter.addWidget(center)
-        splitter.addWidget(self._info_pane())
+        self.info_pane = QScrollArea()
+        for pane in (self._left, center, self.info_pane):
+            splitter.addWidget(pane)
         splitter.setChildrenCollapsible(False)
         for pane, stretch in enumerate((0, 1, 0)):  # a wider window widens the open folder's list
             splitter.setStretchFactor(pane, stretch)
         self._splitter_initialized = False
         self.splitter = splitter
-        layout.addWidget(splitter, 1)
+        column = QVBoxLayout(center)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(4)
+        column.addWidget(self._scope_button, 0, Qt.AlignmentFlag.AlignRight)
+        column.addWidget(self.tabs, 1)
+        self._fill_navigation_pane()
+        self._fill_info_pane()
         self.overview.problems_requested.connect(lambda: self.tabs.setCurrentIndex(PROBLEMS_TAB))
         self._responsive_layout()
         text_size_controller().changed.connect(self._responsive_layout)
         palette_controller().changed.connect(self._palette_changed)
 
-    def _navigation_pane(self) -> QWidget:
+    def _fill_navigation_pane(self) -> None:
         """The folder tree (with its filter) over the list of views, like a file manager's left pane."""
         tree = QWidget()
+        self._left.addWidget(tree)
         column = QVBoxLayout(tree)
         column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(self.tree_filter.line)
         column.addWidget(self.tree, 1)
-        self._left = QSplitter(Qt.Orientation.Vertical)
-        self._left.addWidget(tree)
         self._left.addWidget(self.navigation)
         self._left.setChildrenCollapsible(False)
         self._left.setStretchFactor(0, 1)
-        return self._left
 
-    def _info_pane(self) -> QWidget:
+    def _fill_info_pane(self) -> None:
         """The scan's totals, highlights, summary and capacity, then the selection's details; it scrolls."""
+        pane = self.info_pane
+        pane.setWidgetResizable(True)
+        pane.setFrameShape(QScrollArea.Shape.NoFrame)
+        pane.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        pane.setMinimumWidth(text_scaled(_INFO_PANE_MINIMUM))
         body = QWidget()
         body.setObjectName("details_pane")
+        pane.setWidget(body)
         column = QVBoxLayout(body)
         column.setContentsMargins(0, 0, 4, 0)
         column.setSpacing(10)
@@ -1097,14 +1107,6 @@ class ResultsView(QWidget):
             column.addWidget(widget)
         column.addWidget(self._analysis_hint)
         column.addStretch(1)
-        pane = QScrollArea()
-        pane.setWidgetResizable(True)
-        pane.setFrameShape(QScrollArea.Shape.NoFrame)
-        pane.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        pane.setWidget(body)
-        pane.setMinimumWidth(text_scaled(_INFO_PANE_MINIMUM))
-        self.info_pane = pane
-        return pane
 
     def _palette_changed(self, _name: str) -> None:
         self.charts.invalidate()
@@ -1165,7 +1167,7 @@ class ResultsView(QWidget):
         self._type_locations_label = QLabel()
         self._type_locations_pane = _column(self._type_locations_label, self.type_locations_table)
         self._type_locations_pane.hide()
-        self.largest_cards = CardSwitch(self.largest_table, "largest")
+        self.largest_cards = CardSwitch(self.largest_table, "largest", empty_text=self._largest_empty_text)
         splitter = QSplitter(Qt.Orientation.Vertical)
         splitter.addWidget(self.largest_cards)
         splitter.addWidget(self._type_locations_pane)
@@ -1477,8 +1479,10 @@ class ResultsView(QWidget):
         self.summary.setText(self._summary_text())
         self._update_reader_notice()
         self._update_overview()
-        for hint in (*self._empty_hints, *self._tile_hints):
+        for hint in self._empty_hints:
             hint.refresh()
+        for cards in (self.problems_cards, self.largest_cards):
+            cards.refresh_hint()
 
     def _update_reader_notice(self) -> None:
         """Say when a scan read its folders in Python although a faster reader exists, and why.
