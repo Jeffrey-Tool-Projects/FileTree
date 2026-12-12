@@ -150,6 +150,30 @@ waiting without inventing a completion percentage or implying that an incomplete
   label and flow complete entries onto new rows as the pane narrows. Inherit fonts and theme ink;
   expose literal accessible names. Do not add invisible word joiners to labels: they trigger slow
   first-use native Windows font fallback. Empty legends reserve no row height.
+- **Recycle Bin contents:** *Recycle Bins → Show contents* lists the selected drive's bin (name, original
+  folder, size, deletion time) as cards or a table, read on a worker from the bin's own records
+  (`core/trash_items.py`); records without their item are counted, not listed. *Open the Recycle Bin*
+  opens the system window for restoring; nothing is restored or emptied from the list.
+- **Changed entries:** a Recycle Bin move keeps entries that changed after the scan. They are named in
+  a message box beside the window with *Rescan and try again* (`gui/trash_retry.py`), which rescans
+  their folders (or the whole scan) and starts the ordinary move again with its questions.
+- **Operation warnings:** an action that has to wait, a removal already running and a retry that cannot
+  start are told in a `QMessageBox` beside the window (one per window, reworded while open) and the
+  status bar; it never blocks the window.
+- **Read-only entries:** the permanent-delete question offers *Also delete read-only entries* (Windows,
+  for folders and read-only files), never ticked beforehand. Ticked with Yes, exactly the approved
+  read-only entries go with `FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE`, attributes untouched; the
+  journal reason is `permanent_delete_read_only`. Unticked, they are refused and the report says how.
+- **Several removals at once:** a Recycle Bin move or permanent delete may start while others run, in
+  this tab or another, unless its entries are, hold or lie inside entries already being removed (a
+  message box says so). Only a scan here, an Undo or an open review makes it wait; with hard-link
+  counting on, removals run one at a time. The progress bar sums them and Stop stops them all.
+- **Removing without stopping the window:** while a Recycle Bin move or a deletion runs, the results stay
+  usable; only actions that would change the scanned entries wait, and say so. Asking again to remove
+  entries the running batch is already removing only shows a notice (status bar and pointer tooltip):
+  nothing is asked or queued twice. What a batch could not do (skipped, already gone, changed since the
+  scan, failed, unrecorded) opens beside the window (`gui/notices.py`) and stays until closed; an open
+  report holds no action up. Every approving question is still asked, modally, before anything starts.
 - **Last tab:** closing the last tab (its ×, Ctrl+W) leaves FileTree open on an empty start page;
   an empty, idle tab simply stays. *Options → Close FileTree with its last tab* (also under Settings →
   Window, off by default) brings back quitting with the last tab.

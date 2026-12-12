@@ -515,6 +515,7 @@ class _Matcher:
 
     def _compile_guards(self, wild_leaves: dict[str, _TrieNode], global_file_names: list[str]) -> None:
         self._temp_names = frozenset(parts[-1] for parts, _ in (*self._temp_literal, *self._temp_wild))
+        self._temp_glob_leaf = any(_has_glob(parts[-1:]) for parts, _ in self._temp_wild)
         self._wild_leaf_patterns = [(name, re.compile(fnmatch.translate(name)), node)
                                     for name, node in wild_leaves.items()]
         # The literal start/end of patterned leaf names keeps non-matching folders off the regex path.
@@ -598,7 +599,7 @@ class _Matcher:
 
     def is_temp_container(self, parts: tuple[str, ...]) -> bool:
         """Whether ``parts`` is a recognised temporary root whose stale direct children may be suggested."""
-        if self._temp_rule is None or not parts or parts[-1] not in self._temp_names:
+        if not parts or (not self._temp_glob_leaf and parts[-1] not in self._temp_names):
             return False
         length = len(parts)
         for pattern, anchored in self._temp_literal:
@@ -618,8 +619,7 @@ class _Matcher:
     def _wild_match(self, name: str) -> bool:
         if self._wild_names is None:
             return False
-        guarded = (self._wild_any or (self._wild_prefixes and name.startswith(self._wild_prefixes))
-                   or (self._wild_suffixes and name.endswith(self._wild_suffixes)))
+        guarded = self._wild_any or name.startswith(self._wild_prefixes) or name.endswith(self._wild_suffixes)
         return guarded and self._wild_names.match(name) is not None
 
     def file_key(self, node: Node, folder_name: str) -> str | None:

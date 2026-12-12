@@ -72,6 +72,11 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261212-11 | 2026-12-12 | 永久刪除可在詢問中勾選後一併刪除唯讀項目 | #feature #gui #safety | [2026-12](2026-12.md) |
+| U-20261212-10 | 2026-12-12 | 多項移除可同時進行；永久刪除加快（日誌批次寫入、路徑解析與 kernel32 載入各只做一次） | #feature #performance #gui | [2026-12](2026-12.md) |
+| U-20261212-09 | 2026-12-12 | 查看資源回收筒內容；掃描後變動而未移動的項目可重新掃描再試；操作警告改用 QMessageBox | #feature #fix #gui | [2026-12](2026-12.md) |
+| U-20261212-08 | 2026-12-12 | 刪除時不再卡住視窗；重複刪除與失敗項目只提醒、不阻擋 | #feature #gui | [2026-12](2026-12.md) |
+| U-20261212-07 | 2026-12-12 | 主題測試前刪除先前測試已關閉但仍留存的視窗，macOS CI 不再逾時 | #fix #test #ci | [2026-12](2026-12.md) |
 | U-20261212-06 | 2026-12-12 | 整合 Ruff 0.17.6、pycryptodomex、pycparser 與 Nuitka 更新 | #migration #tooling #ci | [2026-12](2026-12.md) |
 | U-20261212-05 | 2026-12-12 | 新增 GitHub Pages 專案網站：五種語言的介紹與使用說明 | #feature #docs | [2026-12](2026-12.md) |
 | U-20261212-04 | 2026-12-12 | 首頁的快速存取與最近資料夾卡片重複使用，不再每次換語言都重建 | #fix #performance #gui | [2026-12](2026-12.md) |

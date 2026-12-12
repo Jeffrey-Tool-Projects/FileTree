@@ -9,6 +9,8 @@ from je_file_tree.gui.fluent_icons import NAMES, icon
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.themes import theme_controller
 
+pytestmark = pytest.mark.usefixtures("closed_windows_gone")
+
 
 def _drawn_in(qicon: QIcon, colour: str, mode: QIcon.Mode = QIcon.Mode.Normal, size: int = 32) -> bool:
     """Whether the icon has ink and every mostly opaque pixel is ``colour`` (within edge rounding)."""

@@ -144,14 +144,15 @@ def test_main_window_keeps_existing_failure_reports_and_shows_captured_totals(wi
     outcome = analyse(scan(sample_tree))
     window.results.show_outcome(outcome)
     nodes = outcome.result.root.children
-    result = MoveResult(moved=[nodes[0]], skipped=[(nodes[1], "changed")], failed=[nodes[2]])
+    result = MoveResult(moved=[nodes[0]], skipped=[(nodes[1], "missing"), (nodes[3], "changed")], failed=[nodes[2]])
     result.summary = summarise_moves(result)
     reports = []
     monkeypatch.setattr(window, "refresh_bin_labels", lambda: None)
     monkeypatch.setattr(window, "_show_failed", lambda _result: reports.append("failed"))
-    monkeypatch.setattr(window, "_show_skipped", lambda _rows: reports.append("skipped"))
+    monkeypatch.setattr(window, "_show_skipped", lambda rows: reports.append(("skipped", len(rows))))
+    monkeypatch.setattr(window.trash_retry, "offer", lambda changed: reports.append(("retry", len(changed))))
     window._trash_finished(result)
-    assert reports == ["failed", "skipped"]
+    assert reports == ["failed", ("skipped", 1), ("retry", 1)]  # changed entries are offered a rescan instead
     assert window.results.completion._summary is result.summary
     assert not window.results.completion.isHidden()
     assert window._worker is None

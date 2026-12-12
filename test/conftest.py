@@ -20,10 +20,20 @@ def closed_windows_gone():
     For tests that restyle the whole program: every widget still alive is repolished at each change (16,842 after the
     workspace tests; one theme test took over a minute on a Windows CI runner, measured 2026-11-26).
     """
-    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtCore import QCoreApplication, QEvent, QThread
+    from PySide6.QtWidgets import QApplication, QDialog, QMainWindow
 
-    if QCoreApplication.instance() is not None:
-        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    if QCoreApplication.instance() is None:
+        return
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    # Windows and dialogs earlier files closed but kept a reference to (22 workspaces and 15 Recycle Bin
+    # dialogs, 26,848 widgets, after the first files on Windows); one theme change on macOS then ran past
+    # the 60 s limit (2026-12-12). Each closed one without a running thread is deleted now.
+    for widget in QApplication.topLevelWidgets():
+        if (isinstance(widget, (QMainWindow, QDialog)) and widget.parent() is None and not widget.isVisible()
+                and not any(thread.isRunning() for thread in widget.findChildren(QThread))):
+            widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 @pytest.fixture(autouse=True)
@@ -35,6 +45,29 @@ def guards():
     """
     with pytest.MonkeyPatch.context() as patch:
         yield patch
+
+
+@pytest.fixture(autouse=True)
+def notices_read_by_tests(guards: pytest.MonkeyPatch):
+    """Notices open beside the window in the program (``gui/notices.py``); tests read them through the modal
+    calls they patch, so route them there. ``test_notices.py`` checks the real, non-blocking ones."""
+    from je_file_tree.gui import notices
+    from PySide6.QtWidgets import QMessageBox
+
+    def modal_present(dialog):
+        if isinstance(dialog, QMessageBox) and inspect.isbuiltin(QMessageBox.exec):
+            dialog.close()  # a message box no test answers: closed (unanswered), never left waiting
+            return False
+        dialog.exec()
+        return False
+    guards.setattr(notices, "present", modal_present)
+
+    def modal_warning(parent, title, text):
+        if inspect.isbuiltin(QMessageBox.warning):
+            return None  # no test is reading warnings: a real modal box would wait for nobody
+        return QMessageBox.warning(parent, title, text)  # looked up now: a test may have replaced it
+    guards.setattr(notices, "warn", modal_warning)
+    guards.setattr(notices, "warn_once", modal_warning)
 
 
 @pytest.fixture(autouse=True)
@@ -60,7 +93,6 @@ def no_administrator_prompt(guards: pytest.MonkeyPatch, tmp_path: Path):
     guards.setattr(FailedEntriesDialog, "exec", reject_unhandled_report)
     from je_file_tree.gui.permanent_delete import PermanentReportDialog
     guards.setattr(PermanentReportDialog, "exec", reject_unhandled_report)
-
     emptied: list[str] = []
     original_empty_scope = bin_empty._empty_scope
     def forbid_live_posix_scope(scope, mount):
@@ -157,11 +189,11 @@ def _permanent_delete_guard(guards: pytest.MonkeyPatch, tmp_path_factory: pytest
     refused: list[str] = []
     original = permanent_delete.remove_entry
 
-    def guarded(path: str, expected: bytes, parent: bytes, *, directory: bool) -> None:
+    def guarded(path: str, expected: bytes, parent: bytes, *, directory: bool, read_only: bool = False) -> None:
         if not _inside_temporary(path, base):
             refused.append(path)
             raise AssertionError(f"Tests may only delete fixtures under {base}; refused {path}")
-        original(path, expected, parent, directory=directory)
+        original(path, expected, parent, directory=directory, read_only=read_only)
 
     guards.setattr(permanent_delete, "remove_entry", guarded)
     yield refused
@@ -232,7 +264,7 @@ def _modeled_entry_move_prompts(request, guards):
             return callback(parent, title, text)
         guards.setattr(main_window, "confirm_entry_move", answer)
 
-        def unanswered_permanent(_parent, title, _text):
+        def unanswered_permanent(_parent, title, _text, _read_only=None):
             unhandled.append(title)  # a test that reaches the question must answer it itself
             return QMessageBox.StandardButton.No
         guards.setattr(main_window, "confirm_permanent_delete", unanswered_permanent)

@@ -12,6 +12,30 @@ JA: dict[str, str] = {
         "スキャンの完了を待つか、先にスキャンを停止してください（Esc）。"),
     "busy_operation": ("別のファイル操作が実行中のため「{action}」は実行できません。"
         "操作の完了後にもう一度お試しください。"),
+    "remove_already_running": ('このうち {count} 個の項目はすでに削除中です。'
+        'もう一度行う必要はありません。実行中の処理が完了し、結果を報告します。'),
+    'trash_original': '元の場所',
+    'trash_deleted': '削除日時',
+    'trash_view_title': 'ごみ箱の中身',
+    'trash_view_filter': '名前またはフォルダーで絞り込み…',
+    'trash_view_drive': 'ドライブ：',
+    'trash_view_refresh': '最新の情報に更新',
+    'trash_view_open_system': 'ごみ箱を開く',
+    'trash_view_open_system_tip': 'システムのごみ箱ウィンドウを開きます。そこで項目を元に戻せます',
+    'trash_view_reading': '{drive} のごみ箱を読み取っています…',
+    'trash_view_count': '{drive}：{count} 個の項目、{size}。',
+    'trash_view_orphans': ('{count} 件の記録は対応する削除項目がもうないため一覧に出していません。'
+        'システムでも表示されません。'),
+    'trash_view_incomplete': '一覧が不完全な可能性があります：{reason}。',
+    'trash_view_show': '中身を表示…',
+    'trash_view_show_tip': '選んだドライブのごみ箱の中身を一覧にします：名前、元の場所、サイズ、削除日時',
+    'trash_changed_retry': ('{count} 個の項目はスキャン後に変更されたため、承認した内容と実際に移動する内容を一致させ'
+        'るために移動しませんでした：\n{names}\n\n再スキャンしてもう一度試しますか？移動の前にもう一'
+        '度確認します。'),
+    'trash_retry': '再スキャンしてもう一度試す',
+    'trash_retry_busy': ('ほかのスキャンや操作が実行中のため、再スキャンを開始できません。'
+        '完了後にもう一度お試しください。'),
+    'trash_retry_gone': '再スキャンの結果、これらの項目はもうないため、移動するものはありません。',
     "budget_filter": "予算を表示",
     "budget_filter_all": "すべての予算",
     "budget_filter_over": "上限超過",
@@ -2078,7 +2102,13 @@ JA: dict[str, str] = {
     'permanent_skip_system_managed': 'Windows が管理する項目のため削除しません',
     'permanent_skip_cancelled': 'この項目の前に停止したため削除しません',
     'permanent_skip_journal': '承認した操作を記録できなかったため、何も削除しませんでした',
-    'permanent_skip_read_only': '読み取り専用です。FileTree は属性を解除しないため削除しません',
+    'permanent_read_only_box': '読み取り専用の項目も削除する',
+    'permanent_read_only_tip': ('Windows は一部のファイルを保護するために読み取り専用にしています。オンにすると、'
+                                '承認した項目のうち読み取り専用のものも削除します。読み取り専用の属性は先に変更し'
+                                'ません。'),
+    'permanent_journal_read_only': '完全に削除（読み取り専用を許可）',
+    'permanent_skip_read_only': ('読み取り専用です。削除するには、確認時に「読み取り専用の項目も削除する」をオン'
+                                 'にしてください'),
     'permanent_skip_mount_point': 'マウントされたボリュームまたはマウントポイントのため削除しません',
     'permanent_skip_other_volume': '別のボリューム上にあるため削除しません',
     'permanent_skip_arrived': 'スキャン後に追加されたため残しました',
@@ -2421,6 +2451,7 @@ JA: dict[str, str] = {
     "duplicates_failed": "検索を完了できませんでした: {reason}",
     "operation_trash_progress": "ごみ箱に移動中: {done} / {total}",
     "operation_delete_progress": "完全に削除中: {done} / {total} 個の項目",
+    "operation_removals_progress": "{count} 件の削除を実行中：{done} / {total} 項目",
     "operation_progress": "実行中の操作の進行状況",
     "operation_stop": "現在の項目の処理後に実行中の操作を停止",
     "operation_stopping": "現在の項目の処理後に停止します…",

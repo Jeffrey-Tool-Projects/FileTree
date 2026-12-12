@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from conftest import make_tree
-from je_file_tree.core.cleanup import EMPTY_FOLDERS, Rule, empty_folders, find_cleanup
+from je_file_tree.core.cleanup import EMPTY_FOLDERS, Rule, RuleDetails, _Matcher, empty_folders, find_cleanup
 from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core import scanner
 from je_file_tree.core.scanner import EXCLUDED, ScanCancelledError, ScanOptions, scan
@@ -83,6 +83,24 @@ def test_an_anchored_rule_matches_at_the_root_only(tmp_path: Path) -> None:
     result = find_cleanup(scan(tmp_path).root, rules=rules)
     assert result is not None
     assert [group.key for group in result] == [], "/inner is not at the file-system root, nor is inner/tmp"
+
+
+def test_temp_pattern_in_last_component_only_suggests_stale_children(tmp_path: Path) -> None:
+    for name in ("cache-local", "documents"):
+        folder = tmp_path / name
+        folder.mkdir()
+        make_tree(folder, {"stale": {"data": b"x"}})
+        age_tree(folder)
+        (folder / "active.txt").write_bytes(b"new")
+    rules = (Rule("temp", folders=("cache-*",), details=RuleDetails(minimum_age=7)),)
+    groups = find_cleanup(scan(tmp_path).root, rules=rules)
+    assert [(group.key, [node.path for node in group.nodes]) for group in groups] == [
+        ("temp", [str(tmp_path / "cache-local" / "stale")])]
+
+
+def test_prefix_only_folder_rule_returns_boolean_for_non_match():
+    matcher = _Matcher((Rule("example", folders=("cache-*",)),), now=OLD)
+    assert matcher.may_name("documents") is False
 
 
 def test_folders_not_known_to_be_empty(tmp_path: Path) -> None:
