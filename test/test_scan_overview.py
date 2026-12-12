@@ -57,7 +57,7 @@ def test_limits_cancellation_and_labels(files):
     assert unique_label("", []) == "scan" and len(unique_label("x" * 500, [])) == MAX_LABEL
 
 
-@pytest.mark.parametrize("text", ["", "{}", '{"format": "other"}', "[" * 100_000,
+@pytest.mark.parametrize("text", ["", "{}", '{"format": "other"}', pytest.param("[" * 100_000, id="deep-array"),
                                   '{"format": "file-tree/1", "root": 5}'])
 def test_other_files_are_refused(tmp_path, text):
     path = tmp_path / "bad.json"
