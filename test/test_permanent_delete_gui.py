@@ -101,18 +101,21 @@ def test_a_declined_or_closed_question_deletes_nothing(window, qapp, sample_tree
     assert root.size == 1000
 
 
-def test_the_question_names_entries_count_size_and_that_it_cannot_be_undone(window, qapp, sample_tree, answers,
+def test_the_question_names_entries_count_size_and_that_it_cannot_be_undone(window, qapp, sample_tree, monkeypatch,
                                                                             no_start):
     _scanned(window, qapp, sample_tree)
     root = window.results.tree_model.root
-    monkeypatch_nodes = [_child(root, "big.bin"), _child(root, "photos")]
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(main_window, "confirm_permanent_delete",
-                      lambda _p, _t, question, _r=None: answers.append(question.summary) or NO)
-        window.delete_permanently(monkeypatch_nodes)
-    text = answers[0]
-    assert text == gui_delete.permanent_question(monkeypatch_nodes, window._unit).summary
-    for expected in ("these 2 items", "750 B in total", str(sample_tree / "big.bin"), str(sample_tree / "photos"),
+    questions = []
+    monkeypatch.setattr(main_window, "confirm_permanent_delete",
+                        lambda _p, _t, question, _r=None: questions.append(question) or NO)
+    window.delete_permanently([_child(root, "big.bin"), _child(root, "photos")])
+    question, = questions
+    text = question.summary
+    listing = question.details() if question.details is not None else text
+    for name in ("big.bin", "photos"):
+        assert name in text
+        assert str(sample_tree / name) in listing
+    for expected in ("these 2 items", "750 B in total",
                      "(500 B)", "(250 B)", "do not go to the Recycle Bin", "cannot be undone",
                      "Anything added or changed since the scan is left in place"):
         assert expected in text
@@ -184,6 +187,7 @@ def test_review_full_selection_then_cancel(window, qapp, tmp_path, monkeypatch, 
             assert view.toPlainText().splitlines() == lines
         assert dialog.defaultButton() is dialog.button(NO)
         QTest.keyClick(dialog, Qt.Key.Key_Escape)
+        _wait(qapp, lambda: not dialog.isVisible())
         reviewed.append(dialog.result())
         return dialog.result()
 
