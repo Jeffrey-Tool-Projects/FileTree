@@ -111,7 +111,7 @@ def _read(data: bytes, suffix: str) -> MediaInfo:
     (opus(75, title="O"), ".opus", MediaInfo(AUDIO, 75, title="O")),
     (vorbis(44), ".ogg", MediaInfo(AUDIO, 44, title="V")),
     (mp3(20, "歌", xing=False), ".mp3", MediaInfo(AUDIO, 20, title="歌")),
-])
+], ids=["mp4", "mov", "m4a", "mkv", "webm", "avi", "wav", "flac", "opus", "ogg", "mp3"])
 def test_headers(data, suffix, expected):
     info = _read(data, suffix)
     assert info.duration == pytest.approx(expected.duration, abs=.05)

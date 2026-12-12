@@ -9,6 +9,32 @@ EN: dict[str, str] = {
         "Let it finish, or stop it first (Esc)."),
     "busy_operation": ("“{action}” has to wait: another operation on the scanned files is still running. "
         "Try again once it has finished."),
+    "remove_already_running": ('{count} of these entries are already being removed. '
+        'Nothing more to do: the running batch finishes them and reports what happened.'),
+    'trash_original': 'Deleted from',
+    'trash_deleted': 'Deleted',
+    'trash_view_title': 'Recycle Bin contents',
+    'trash_view_filter': 'Filter by name or folder…',
+    'trash_view_drive': 'Drive:',
+    'trash_view_refresh': 'Refresh',
+    'trash_view_open_system': 'Open the Recycle Bin',
+    'trash_view_open_system_tip': "Open the system's own Recycle Bin window, where items can be restored",
+    'trash_view_reading': 'Reading the Recycle Bin of {drive}…',
+    'trash_view_count': '{drive}: {count} items, {size}.',
+    'trash_view_orphans': ('{count} leftover records have no deleted item any more and are '
+        'not listed; the system does not show them either.'),
+    'trash_view_incomplete': 'The list may be incomplete: {reason}.',
+    'trash_view_show': 'Show contents…',
+    'trash_view_show_tip': ("List what is in the selected drive's Recycle Bin: name, original "
+        'folder, size and when it was deleted'),
+    'trash_changed_retry': ('{count} entries changed after the scan, so they were not moved, '
+        'to keep what you approved and what is moved the same:\n{names}\n'
+        '\nRescan them and try again? You will be asked again before anything '
+        'moves.'),
+    'trash_retry': 'Rescan and try again',
+    'trash_retry_busy': ('The rescan could not start because another scan or operation '
+        'is running. Try again when it finishes.'),
+    'trash_retry_gone': 'Those entries are no longer there after the rescan, so there is nothing to move.',
     "budget_filter": "Show budgets",
     "budget_filter_all": "All budgets",
     "budget_filter_over": "Over limit",
@@ -1843,7 +1869,11 @@ EN: dict[str, str] = {
     "permanent_skip_system_managed": "Windows manages this entry; not deleted",
     "permanent_skip_cancelled": "stopped before this entry; not deleted",
     "permanent_skip_journal": "the approved action could not be recorded; nothing was deleted",
-    "permanent_skip_read_only": "read-only; FileTree does not clear the attribute, so it was not deleted",
+    "permanent_read_only_box": "Also delete read-only entries",
+    "permanent_read_only_tip": ("Windows marks some files read-only to protect them. Tick this to delete those amo"
+                                "ng the approved entries as well; their read-only mark is not changed first."),
+    "permanent_journal_read_only": "Permanent delete (read-only allowed)",
+    "permanent_skip_read_only": "read-only; to delete it, tick “Also delete read-only entries” when asked",
     "permanent_skip_mount_point": "a mounted volume or mount point; not deleted",
     "permanent_skip_other_volume": "on another volume; not deleted",
     "permanent_skip_arrived": "added after the scan; left in place",
@@ -2165,6 +2195,7 @@ EN: dict[str, str] = {
     "duplicates_failed": "The search could not be finished: {reason}",
     "operation_trash_progress": "Moving to the Recycle Bin: {done} of {total}",
     "operation_delete_progress": "Deleting permanently: {done} of {total} entries",
+    "operation_removals_progress": "{count} removals running: {done} of {total} entries",
     "operation_progress": "Progress of the running operation",
     "operation_stop": "Stop the running operation after the current entry",
     "operation_stopping": "Stopping after the current entry…",

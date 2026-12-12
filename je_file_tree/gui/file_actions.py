@@ -77,6 +77,20 @@ def reveal_in_file_manager(path: str) -> bool:
     return show_items(path) or open_path(os.path.dirname(path) or path)
 
 
+def open_system_trash() -> bool:
+    """Open the system's own Recycle Bin or Trash window, where items can be restored."""
+    try:
+        if sys.platform == "win32":
+            subprocess.Popen([_explorer_path(), "shell:RecycleBinFolder"])  # noqa: S603 # nosec B603 - fixed command
+            return True
+        if sys.platform == "darwin":
+            subprocess.Popen(["/usr/bin/open", os.path.expanduser("~/.Trash")])  # noqa: S603 # nosec B603 - fixed
+            return True
+    except (OSError, ValueError):
+        return False
+    return QDesktopServices.openUrl(QUrl("trash:///"))
+
+
 def show_items(path: str) -> bool:
     """Ask the desktop's file manager over D-Bus to show ``path`` selected; False when nothing answered."""
     if QDBusConnection is None:

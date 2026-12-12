@@ -94,17 +94,20 @@ def test_every_install_in_the_release_takes_wheels_only() -> None:
     assert all("--no-binary nuitka" in line for line in exempt), exempt
 
 
-def test_optional_native_release_requires_verification_and_does_not_publish_after_a_failed_build() -> None:
+def test_release_requires_tagged_linux_and_macos_builds_before_publication() -> None:
     text = _WORKFLOW.read_text(encoding="utf-8")
     native = text.split("  build-posix:\n", 1)[1].split("  publish-release:\n", 1)[0]
     publish = text.split("  publish-release:\n", 1)[1]
-    assert "if: vars.FILETREE_POSIX_RELEASE_VERIFIED == 'true'" in native
+    assert "needs: release" in native and "if:" not in native
     assert "ref: v${{ needs.release.outputs.new }}" in native
     assert "uses: ./.github/workflows/posix-build.yml" in native
     assert "needs: [release, build-exe, build-posix]" in publish
-    assert "needs.release.result == 'success'" in publish and "needs.build-exe.result == 'success'" in publish
-    assert "needs.build-posix.result == 'success' || needs.build-posix.result == 'skipped'" in publish
-    assert publish.count("if: needs.build-posix.result == 'success'") == 2
+    assert "if:" not in publish and "continue-on-error" not in publish
+    builds = (_WORKFLOW.parent / "posix-build.yml").read_text(encoding="utf-8")
+    for platform in ("linux", "macos"):
+        upload = f"name: {platform}-compiled\n          path: desktop-package/\n          if-no-files-found: error"
+        assert upload in builds
+        assert f"name: {platform}-compiled\n          path: ./release-assets/{platform}" in publish
     assert 'python3 tools/publish_release.py --version "$NEW"' in publish
     assert "publish-pypi" not in publish
 

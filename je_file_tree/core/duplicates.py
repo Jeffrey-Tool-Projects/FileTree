@@ -193,7 +193,7 @@ class _Reader:
             for future in futures:
                 future.cancel()
             raise
-        return _regroup(groups, iter(hashes))
+        return _regroup(groups, hashes)
 
     def _hash(self, node: Node, whole: bool) -> tuple[tuple[int, int], bytes] | None:
         """``(file identity, hash)`` of ``node``'s head or whole content; None when it cannot be read."""
@@ -270,11 +270,12 @@ def hash_unchanged(node: Node, *, cancel: threading.Event | None = None) -> byte
 def _regroup(groups: list[list[Node]], hashes: Iterable[tuple[tuple[int, int], bytes] | None]) -> list[list[Node]]:
     """The groups split by hash (in the order the files were handed out), each hard-linked file counted once."""
     result: list[list[Node]] = []
+    pending = iter(hashes)
     for group in groups:
         by_hash: dict[bytes, list[Node]] = defaultdict(list)
         identities: set[tuple[int, int]] = set()
         for node in group:
-            found = next(hashes)
+            found = next(pending)
             if found is None:
                 continue
             identity, digest = found

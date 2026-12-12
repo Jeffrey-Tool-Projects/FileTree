@@ -12,6 +12,8 @@ from je_file_tree.gui import locale_font
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.themes import theme_controller
 
+pytestmark = pytest.mark.usefixtures("closed_windows_gone")
+
 
 @pytest.mark.parametrize("language, platform, family", [
     ("ja", "win32", "Yu Gothic UI"), ("ko", "win32", "Malgun Gothic"),

@@ -49,18 +49,22 @@ def retire_worker(worker: QThread, parent: QObject) -> None:
 
 
 def queue_worker(worker: QThread, current: Callable[[], bool], parent: QObject,
-                 discarded: Callable[[], None] | None = None, *, readers: Iterable[QThread] | None = None) -> None:
+                 discarded: Callable[[], None] | None = None, *, readers: Iterable[QThread] | None = None,
+                 alongside: Iterable[QThread] = ()) -> None:
     """Coalesce replacements behind retained workers; canceled/stale requests never start.
 
     ``readers`` stands in for the parent's source readers (``pending_source_workers``, which stops them):
     a scan that changes nothing on disk passes the ones it stopped itself and leaves the others running.
+    ``alongside`` are workers this one may run beside (other removals of entries that do not overlap).
     """
     if readers is None:
         provider = getattr(parent, "pending_source_workers", None)
         sources = () if provider is None else provider()
     else:
         sources = tuple(readers)
-    previous = (pending for pending in (*parent.findChildren(QThread), *sources) if pending is not worker)
+    beside = {id(other) for other in alongside}
+    previous = (pending for pending in (*parent.findChildren(QThread), *sources)
+                if pending is not worker and id(pending) not in beside)
     def dispatch() -> None:
         if current():
             worker.start()

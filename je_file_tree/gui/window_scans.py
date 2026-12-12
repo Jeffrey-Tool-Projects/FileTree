@@ -205,10 +205,9 @@ class ScanControls:
         if worker is None:
             if self._undo.busy:
                 self._undo.worker.cancel()
-            elif self._trash_worker is not None:
-                self._trash_worker.cancel()
-            elif self._delete_worker is not None:
-                self._delete_worker.cancel()
+            else:
+                for removal in (*self._trash_workers, *self._delete_workers):
+                    removal.cancel()
             return
         worker.cancel()
         self.results.scan_bar.stopping()
@@ -260,14 +259,17 @@ class ScanControls:
             self.statusBar().showMessage(tr("scan_priority_warning", reason="; ".join(
                 problem_text(reason) for reason in outcome.result.warnings)))
         self._follow.adopt(root)
+        self._retry_rescanned(succeeded=True)
 
     def _scan_failed(self, reason: str, path: str | None = None) -> None:
+        self._retry_rescanned(succeeded=False)
         self._scan_ended()
         self._back_from_scan()
         path = path or (tr("multi_roots") if self._last_roots else self._last_path)
         QMessageBox.warning(self, tr("scan_failed_title"), tr("scan_failed", path=path, reason=reason))
 
     def _scan_cancelled(self, outcome: ScanOutcome | None) -> None:
+        self._retry_rescanned(succeeded=False)
         self._scan_ended()
         if outcome is None:
             self._back_from_scan()
@@ -368,6 +370,7 @@ class ScanControls:
         if outcome.result.warnings:
             self.statusBar().showMessage(tr("scan_priority_warning", reason="; ".join(
                 problem_text(reason) for reason in outcome.result.warnings)))
+        self._retry_rescanned(succeeded=True)
 
     def _start_analysis(self, root: Node, *, with_capacity: bool, count: bool = False) -> None:
         """Summarise the changed tree on a worker; with ``count``, plan its counted hard-link totals first.
@@ -405,7 +408,14 @@ class ScanControls:
     def _summary_ready(self, summary: Summary) -> None:
         self.results.apply_summary(summary)
 
+    def _retry_rescanned(self, *, succeeded: bool) -> None:
+        """Tell a pending *Rescan and try again* (``gui/trash_retry.py``) that its folder rescan ended."""
+        retry = getattr(self, "_retry", None)
+        if retry is not None:
+            retry.rescanned(succeeded)
+
     def _branch_cancelled(self) -> None:
+        self._retry_rescanned(succeeded=False)
         self._refreshing = False  # stopping one folder stops the rest of a requested refresh: they stay on offer
         self._scan_ended()
         self._put_back()
@@ -415,6 +425,7 @@ class ScanControls:
         self._follow.resume()  # the results did not change: follow them on
 
     def _branch_failed(self, reason: str, node: Node) -> None:
+        self._retry_rescanned(succeeded=False)
         self._refreshing = False
         refreshed, self._rescanning = self._rescanning, None
         self._scan_failed(reason, node.path)

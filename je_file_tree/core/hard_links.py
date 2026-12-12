@@ -64,6 +64,7 @@ def plan_hard_links(root: Node, *, cancel: threading.Event | None = None,
     applies the plan (counted totals) instead of scanning the root again: a name left alone of its
     group is counted in full again. None when canceled.
     """
+    without = tuple(without)  # Both the survey and ancestor totals need the same entries.
     removed = {id(node) for node in without}
     survey = _survey(root, cancel, removed)
     if survey is None:

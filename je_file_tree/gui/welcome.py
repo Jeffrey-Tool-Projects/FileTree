@@ -330,11 +330,14 @@ class WelcomePage(QWidget):
         _clear(self._drives)
         self._bin_labels = {}
         self.drive_cards = []
+        previous = self.scan_all
         for index, volume in enumerate(self.drive_rows):
             card = DriveCard(*self._drive_widgets(volume))
             card.bin_label.setToolTip(tr("bin_labels_hint"))
             self._bin_labels[bin_key(volume.root)] = (volume.root, card.bin_label)
             self._drives.addWidget(card, index // _DRIVE_COLUMNS, index % _DRIVE_COLUMNS)
+            QWidget.setTabOrder(previous, card.button)
+            previous = card.button
             self.drive_cards.append(card)
         for column in range(_DRIVE_COLUMNS):
             self._drives.setColumnStretch(column, 1)
@@ -424,6 +427,7 @@ class DriveCard(QFrame):
         button.setFlat(True)
         emphasise(button)
         free.setProperty("role", "caption")
+        free.setWordWrap(True)
         self.bin_label = QLabel()
         self.bin_label.setWordWrap(True)
         self.bin_label.setTextFormat(Qt.TextFormat.PlainText)
@@ -433,11 +437,11 @@ class DriveCard(QFrame):
         layout.setContentsMargins(12, 8, 12, 10)
         layout.setHorizontalSpacing(8)
         layout.setVerticalSpacing(6)
-        layout.addWidget(self.badge, 0, 0, 3, 1, Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self.badge, 0, 0, 4, 1, Qt.AlignmentFlag.AlignVCenter)
         layout.addWidget(button, 0, 1)
-        layout.addWidget(free, 0, 2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        layout.addWidget(bar, 1, 1, 1, 2)
-        layout.addWidget(self.bin_label, 2, 1, 1, 2)
+        layout.addWidget(free, 1, 1)
+        layout.addWidget(bar, 2, 1)
+        layout.addWidget(self.bin_label, 3, 1)
         layout.setColumnStretch(1, 1)
 
 
