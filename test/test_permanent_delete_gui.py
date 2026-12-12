@@ -16,7 +16,7 @@ import pytest
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QTextEdit
 
 from conftest import make_tree
 from test_gui import _child, _scanned, _wait
@@ -44,7 +44,7 @@ def answers(monkeypatch) -> list[str]:
     """Answer the main question Yes and record its text."""
     asked: list[str] = []
     monkeypatch.setattr(main_window, "confirm_permanent_delete",
-                        lambda _parent, _title, text, _read_only=None: asked.append(text) or YES)
+                        lambda _parent, _title, question, _read_only=None: asked.append(question.summary) or YES)
     return asked
 
 
@@ -107,10 +107,11 @@ def test_the_question_names_entries_count_size_and_that_it_cannot_be_undone(wind
     root = window.results.tree_model.root
     monkeypatch_nodes = [_child(root, "big.bin"), _child(root, "photos")]
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(main_window, "confirm_permanent_delete", lambda _p, _t, text, _r=None: answers.append(text) or NO)
+        patch.setattr(main_window, "confirm_permanent_delete",
+                      lambda _p, _t, question, _r=None: answers.append(question.summary) or NO)
         window.delete_permanently(monkeypatch_nodes)
     text = answers[0]
-    assert text == gui_delete.permanent_question(monkeypatch_nodes, window._unit)
+    assert text == gui_delete.permanent_question(monkeypatch_nodes, window._unit).summary
     for expected in ("these 2 items", "750 B in total", str(sample_tree / "big.bin"), str(sample_tree / "photos"),
                      "(500 B)", "(250 B)", "do not go to the Recycle Bin", "cannot be undone",
                      "Anything added or changed since the scan is left in place"):
@@ -120,11 +121,76 @@ def test_the_question_names_entries_count_size_and_that_it_cannot_be_undone(wind
 def test_a_long_selection_names_the_largest_and_counts_the_rest():
     parent = Node(os.path.abspath("made-up-root"), True)
     nodes = [Node(f"f{index}.bin", False, size=index + 1, parent=parent) for index in range(LISTED + 3)]
-    text = gui_delete.permanent_question(nodes, "B")
+    text = gui_delete.permanent_question(nodes, "B").summary
+    assert gui_delete.permanent_question(nodes[:LISTED], "B").details is None
     assert "…and 3 more" in text and "f10.bin" in text and "f0.bin" not in text
     assert "11 items" in text and "Anything added" not in text  # no folder among them
-    single = gui_delete.permanent_question(nodes[:1], "B")
+    single = gui_delete.permanent_question(nodes[:1], "B").summary
     assert "“f0.bin” (1 B)" in single and nodes[0].path in single and "cannot be undone" in single
+
+
+def test_enlarged_text_keeps_hidden_entries_in_details(monkeypatch):
+    monkeypatch.setattr(gui_delete, "text_scale", lambda: 2)
+    parent = Node("demo", True)
+    nodes = [Node(f"data-{i}.bin", False, size=i, parent=parent) for i in range(LISTED)]
+    question = gui_delete.permanent_question(nodes, "B")
+    assert nodes[-1].name in question.summary and nodes[0].name not in question.summary
+    assert all(node.path in question.details() for node in nodes)
+
+
+@pytest.mark.parametrize("count", [1, LISTED, LISTED + 1])
+def test_long_paths_keep_the_warning_short_and_the_original_selection_in_details(count):
+    parent = Node(os.path.abspath(os.path.join(*(["long-folder"] * 40))), True)
+    nodes = [Node(f"data-{i}.bin", False, size=i, parent=parent) for i in range(count)]
+    question = gui_delete.permanent_question(nodes, "B")
+    paths = [node.path for node in reversed(nodes)]
+    assert paths[0] not in question.summary and nodes[-1].name in question.summary
+    assert "cannot be undone" in question.summary
+    parent.name = "changed"
+    nodes[0].size = 999
+    lines = question.details().splitlines()
+    assert len(lines) == count and all(path in line for path, line in zip(paths, lines, strict=True))
+    assert "(0 B)" in lines[-1]
+
+
+@pytest.mark.parametrize("count", [LISTED, LISTED + 1])
+def test_review_full_selection_then_cancel(window, qapp, tmp_path, monkeypatch, no_start, count):
+    folder = tmp_path / "scan"
+    make_tree(tmp_path, {"scan": {f"item&{i}.txt": b"x" * i for i in range(1, count + 1)}})
+    _scanned(window, qapp, folder)
+    root = window.results.tree_model.root
+    nodes = [_child(root, f"item&{i}.txt") for i in range(1, count + 1)]
+    before = _contents(folder)
+    reviewed = []
+
+    def review(dialog):
+        dialog.show()
+        qapp.processEvents()
+        view = dialog.findChild(QTextEdit)
+        if view is None:
+            assert count == LISTED and all(node.path in dialog.text() for node in nodes)
+        else:
+            assert not view.isVisible()
+            toggle = next(b for b in dialog.buttons() if dialog.buttonRole(b) == QMessageBox.ButtonRole.ActionRole)
+            toggle.click()
+            assert view.isVisible() and view.isReadOnly()
+            lines = view.toPlainText().splitlines()
+            assert len(lines) == count
+            for line, node in zip(lines, reversed(nodes), strict=True):
+                assert node.path in line and f"({node.size} B)" in line
+            toggle.click()
+            assert not view.isVisible()
+            toggle.click()
+            assert view.toPlainText().splitlines() == lines
+        assert dialog.defaultButton() is dialog.button(NO)
+        QTest.keyClick(dialog, Qt.Key.Key_Escape)
+        reviewed.append(dialog.result())
+        return dialog.result()
+
+    monkeypatch.setattr(main_window, "confirm_permanent_delete", gui_delete.confirm_permanent_delete)
+    monkeypatch.setattr(QMessageBox, "exec", review)
+    window.delete_permanently(nodes)
+    assert reviewed == [NO] and _contents(folder) == before
 
 
 def test_protected_folders_get_their_own_question_first(window, qapp, sample_tree, monkeypatch, no_start):
@@ -428,7 +494,7 @@ def test_read_only_entries_are_allowed_only_by_ticking_the_box_and_answering_yes
         return answer
     monkeypatch.setattr(QMessageBox, "exec", answering)
     choice = gui_delete.ReadOnlyChoice(offered=True)
-    assert gui_delete.confirm_permanent_delete(None, "t", "q", choice) == answer
+    assert gui_delete.confirm_permanent_delete(None, "t", gui_delete.PermanentQuestion("q"), choice) == answer
     assert seen == [False] and choice.allowed is allowed
 
 
