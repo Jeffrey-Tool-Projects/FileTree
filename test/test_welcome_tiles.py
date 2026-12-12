@@ -1,6 +1,7 @@
 """The start page shows drives and common places as icon cards, and recent folders as tiles."""
 
-from PySide6.QtCore import QStandardPaths
+from PySide6.QtCore import QStandardPaths, Qt
+from PySide6.QtTest import QTest
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - shared pytest fixture
 from je_file_tree.gui import i18n, welcome
@@ -47,3 +48,27 @@ def test_drive_cards_carry_a_drive_badge(window, qapp, monkeypatch):
     page.retranslate()
     card = page.drive_cards[0]
     assert isinstance(card.badge, Badge) and card.badge.icon_name == "drive"
+
+
+def test_tab_follows_drive_order_after_refresh(window, qapp, monkeypatch):
+    rows = [DriveSnapshot("Q:/", "Data", 1000, 400), DriveSnapshot("R:/", "Backup", 2000, 500)]
+    monkeypatch.setattr(welcome.DriveWorker, "run", lambda worker: worker.ready.emit(tuple(rows)))
+    page = window.welcome
+    window.show()
+    for count in (2, 1, 0):
+        _wait(qapp, lambda: not page._drive_timer.isActive() and page._drive_worker is None)
+        assert len(page.drive_cards) == count
+        order = [page._choose]
+        if count:
+            order.extend([page.scan_all, *(card.button for card in page.drive_cards)])
+        order.append(page._overview)
+        page._choose.setFocus()
+        for target in order[1:]:
+            QTest.keyClick(window.focusWidget(), Qt.Key.Key_Tab)
+            assert window.focusWidget() is target
+        for target in reversed(order[:-1]):
+            QTest.keyClick(window.focusWidget(), Qt.Key.Key_Tab, Qt.KeyboardModifier.ShiftModifier)
+            assert window.focusWidget() is target
+        if rows:
+            rows.pop()
+            page.refresh_drives()

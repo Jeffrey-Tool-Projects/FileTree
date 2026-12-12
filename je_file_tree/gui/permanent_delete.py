@@ -11,7 +11,7 @@ import os
 import threading
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, Qt, QThread, Signal
@@ -28,10 +28,13 @@ from je_file_tree.core.snapshot import unpack_snapshot
 from je_file_tree.gui.entry_report import EntryReportDialog
 from je_file_tree.gui import notices
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.lazy_details import set_lazy_details
 from je_file_tree.gui.strings import EN
 from je_file_tree.gui.tables import Column, _TableModel
+from je_file_tree.gui.text_scale import text_scale
 
-LISTED = 8  # entries named in the question; the rest are counted
+LISTED = 8  # entries named in the collapsed question
+_PREVIEW_CHARS = 120  # Long paths otherwise push the confirmation buttons below the screen.
 JOURNAL_REASON = "permanent_delete"
 READ_ONLY_REASON = "permanent_delete_read_only"  # the user also allowed read-only entries
 _READ_ONLY = 0x1  # FILE_ATTRIBUTE_READONLY
@@ -56,7 +59,15 @@ def offers_read_only(nodes: Sequence[Node]) -> bool:
                and unpack_snapshot(node.snapshot).attributes & _READ_ONLY) for node in nodes)
 
 
-def confirm_permanent_delete(parent: QWidget, title: str, text: str,
+@dataclass(frozen=True, slots=True)
+class PermanentQuestion:
+    """The warning and, for long selections, the full list built on first expansion or copy."""
+
+    summary: str
+    details: Callable[[], str] | None = None
+
+
+def confirm_permanent_delete(parent: QWidget, title: str, question: PermanentQuestion,
                              read_only: ReadOnlyChoice | None = None) -> QMessageBox.StandardButton:
     """Ask Yes/No in plain text; No is the default, and Escape or closing the box answer No.
 
@@ -66,7 +77,9 @@ def confirm_permanent_delete(parent: QWidget, title: str, text: str,
     dialog = QMessageBox(QMessageBox.Icon.Warning, title, "",
                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, parent)
     dialog.setTextFormat(Qt.TextFormat.PlainText)
-    dialog.setText(text)
+    dialog.setText(question.summary)
+    if question.details is not None:
+        set_lazy_details(dialog, question.details)
     dialog.setDefaultButton(QMessageBox.StandardButton.No)
     dialog.setEscapeButton(QMessageBox.StandardButton.No)
     box = None
@@ -83,20 +96,39 @@ def confirm_permanent_delete(parent: QWidget, title: str, text: str,
         dialog.deleteLater()
 
 
-def permanent_question(nodes: Sequence[Node], unit: str) -> str:
-    """The question: the entries (largest first, at most ``LISTED`` named), count, total size, no undo."""
+def _preview(value: str) -> str:
+    width = _PREVIEW_CHARS if value.isascii() else _PREVIEW_CHARS // 2
+    limit = round(width / max(1, text_scale()))
+    if len(value) <= limit:
+        return value
+    head = limit // 3
+    return value[:head] + "…" + value[-(limit - head - 1):]
+
+
+def permanent_question(nodes: Sequence[Node], unit: str) -> PermanentQuestion:
+    """Keep paths and sizes fixed even if a background operation updates nodes before expansion."""
     size = format_size(sum(node.size for node in nodes), unit)
+    ordered = [(node.path or node.name, node.size) for node in sorted(nodes, key=lambda node: node.size, reverse=True)]
+    # Larger text takes both more width and more height in the fixed-size message box.
+    listed = min(LISTED, int(LISTED / text_scale() ** 2))
+    preview = [(_preview(path), amount) for path, amount in ordered[:listed]]
+
+    def line(path: str, amount: int) -> str:
+        return f"• {path} ({format_size(amount, unit)})"
+
+    def full_list() -> str:
+        return "\n".join(line(path, amount) for path, amount in ordered)
+
     if len(nodes) == 1:
-        text = tr("permanent_confirm", name=nodes[0].name, size=size, path=nodes[0].path)
+        text = tr("permanent_confirm", name=_preview(nodes[0].name), size=size, path=preview[0][0])
     else:
-        ordered = sorted(nodes, key=lambda node: node.size, reverse=True)
-        lines = [f"• {node.path} ({format_size(node.size, unit)})" for node in ordered[:LISTED]]
-        if len(ordered) > LISTED:
-            lines.append(tr("trash_more", count=format_count(len(ordered) - LISTED)))
+        lines = [line(path, amount) for path, amount in preview]
+        if len(ordered) > listed:
+            lines.append(tr("trash_more", count=format_count(len(ordered) - listed)))
         text = tr("permanent_confirm_many", count=format_count(len(nodes)), size=size, names="\n".join(lines))
     if any(node.is_dir and not node.is_link for node in nodes):
         text += "\n\n" + tr("permanent_confirm_folders")
-    return text
+    return PermanentQuestion(text, full_list if preview != ordered else None)
 
 
 def refuse_managed(parent: QWidget, nodes: Sequence[Node]) -> None:

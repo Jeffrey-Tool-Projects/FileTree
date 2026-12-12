@@ -29,6 +29,8 @@ def payload(tmp_path: Path) -> Path:
         "dist": ["je_file_tree-1.2.3-py3-none-any.whl", "je_file_tree-1.2.3.tar.gz"],
         "release-assets": ["FileTree-1.2.3-windows-standalone.zip",
                            "FileTree-1.2.3-windows-x64.msi", "FileTree-1.2.3-package-drafts.zip"],
+        "release-assets/linux": ["FileTree-1.2.3-linux-x86_64.AppImage"],
+        "release-assets/macos": ["FileTree-1.2.3-macos-arm64.zip"],
     }.items():
         (tmp_path / directory).mkdir()
         for name in names:
@@ -58,19 +60,22 @@ def test_version_is_reconstructed_from_bounded_integers() -> None:
 
 
 @pytest.mark.parametrize("damage", ["missing", "empty", "different-version"])
-def test_missing_or_empty_folder_archive_never_creates_release(
-    payload: Path, monkeypatch: pytest.MonkeyPatch, damage: str,
+@pytest.mark.parametrize("filename", ["FileTree-1.2.3-windows-standalone.zip",
+                                      "linux/FileTree-1.2.3-linux-x86_64.AppImage",
+                                      "macos/FileTree-1.2.3-macos-arm64.zip"])
+def test_invalid_desktop_archive_never_creates_release(
+    payload: Path, monkeypatch: pytest.MonkeyPatch, damage: str, filename: str,
 ) -> None:
-    archive = payload / "release-assets/FileTree-1.2.3-windows-standalone.zip"
+    archive = payload / "release-assets" / filename
     if damage == "empty":
         archive.write_bytes(b"")
     elif damage == "different-version":
-        archive.rename(archive.with_name("FileTree-1.2.2-windows-standalone.zip"))
+        archive.rename(archive.with_name(archive.name.replace("1.2.3", "1.2.2")))
     else:
         archive.unlink()
     run = Mock()
     monkeypatch.setattr(publisher.subprocess, "run", run)
-    with pytest.raises(publisher.PublicationError, match="FileTree-1.2.3-windows-standalone.zip"):
+    with pytest.raises(publisher.PublicationError, match=archive.name):
         publisher.publish("1.2.3", payload)
     run.assert_not_called()
 
@@ -94,7 +99,10 @@ def test_uploads_to_draft_and_publishes_only_after_verification(
     if not resume:
         assert '--draft' in commands[1]
         assert '--verify-tag' in commands[1]
-    assert "--clobber" in next(command for command in commands if command[2] == "upload")
+    upload = next(command for command in commands if command[2] == "upload")
+    assert "--clobber" in upload
+    assert str(payload / "release-assets/linux/FileTree-1.2.3-linux-x86_64.AppImage") in upload
+    assert str(payload / "release-assets/macos/FileTree-1.2.3-macos-arm64.zip") in upload
     assert commands[-1] == ["/runner/gh", "release", "edit", "v1.2.3", "--draft=false"]
 
 
@@ -129,17 +137,11 @@ def test_upload_failure_stays_a_draft(payload: Path, monkeypatch: pytest.MonkeyP
     assert run.call_count == 2
 
 
-def test_includes_optional_native_assets(payload: Path) -> None:
-    for directory, name in [("linux", "FileTree.AppImage"), ("macos", "FileTree-macos.zip")]:
-        parent = payload / "release-assets" / directory
-        parent.mkdir()
-        (parent / name).write_bytes(b"native")
-    assert len(publisher.release_assets("1.2.3", payload)) == 7
-
-
-def test_folder_release_does_not_require_or_upload_a_single_executable(payload: Path) -> None:
+def test_release_excludes_unrelated_archives_and_obsolete_executables(payload: Path) -> None:
     assets = publisher.release_assets("1.2.3", payload)
-    assert len(assets) == 5
+    assert len(assets) == 7
+    (payload / "release-assets/linux/FileTree-1.2.2-linux-x86_64.AppImage").write_bytes(b"old")
+    (payload / "release-assets/macos/FileTree-1.2.3-macos-x86_64.zip").write_bytes(b"other")
     assert not any(asset.suffix == ".exe" for asset in assets)
     (payload / "release-assets/FileTree-1.2.3.exe").write_bytes(b"obsolete one-file artifact")
     assert publisher.release_assets("1.2.3", payload) == assets

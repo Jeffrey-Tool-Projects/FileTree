@@ -16,6 +16,7 @@
 #   build-windows-wheel  Builds and checks the Windows wheel that carries the native folder reader.
 #   publish-pypi     Uploads those exact distributions independently; its failure never blocks EXE release.
 #   build-exe        Compiles one complete standalone folder for its ZIP and MSI on Windows.
+#   build-posix      Builds and verifies the Linux AppImage and macOS app ZIP from the same tag.
 #   publish-release  Requires successful builds, uploads all required assets to a draft, checks
 #                    uploaded names/sizes/state and only then makes the GitHub release public.
 
@@ -328,14 +329,12 @@ jobs:
 
   build-posix:
     needs: release
-    if: vars.FILETREE_POSIX_RELEASE_VERIFIED == 'true'
     uses: ./.github/workflows/posix-build.yml
     with:
       ref: v${{ needs.release.outputs.new }}
 
   publish-release:
     needs: [release, build-exe, build-posix]
-    if: ${{ !cancelled() && needs.release.result == 'success' && needs.build-exe.result == 'success' && (needs.build-posix.result == 'success' || needs.build-posix.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -372,14 +371,12 @@ jobs:
           path: ./release-assets
 
       - name: Fetch the verified native AppImage
-        if: needs.build-posix.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: linux-compiled
           path: ./release-assets/linux
 
       - name: Fetch the verified native app bundle
-        if: needs.build-posix.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: macos-compiled

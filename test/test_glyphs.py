@@ -10,6 +10,8 @@ from je_file_tree.gui.fluent_style import EDGE_CONTRAST, style_sheet, tokens_for
 from je_file_tree.gui.glyphs import INKS, glyph_url, pack, register_glyphs
 from je_file_tree.gui.themes import theme_controller
 
+pytestmark = pytest.mark.usefixtures("closed_windows_gone")
+
 
 @pytest.mark.parametrize("name", ["check", "dash", "dot", "up", "down"])
 @pytest.mark.parametrize("ink", INKS)

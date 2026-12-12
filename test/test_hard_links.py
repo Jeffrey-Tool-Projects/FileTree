@@ -105,8 +105,9 @@ def _values(root):
     return {node.path: (node.size, node.allocated, node.accounting) for node in root.iter_nodes()}
 
 
+@pytest.mark.parametrize("selection", [list, iter])
 @pytest.mark.parametrize("removed", [["a/second.log"], ["z"], ["a/second.log", "a/third.log"], ["a", "solo.bin"]])
-def test_a_plan_without_entries_matches_counting_again_after_detaching_them(tmp_path, removed):
+def test_a_plan_without_entries_matches_counting_again_after_detaching_them(tmp_path, removed, selection):
     planned_root, counted_root = _counted(tmp_path / "planned"), _counted(tmp_path / "counted")
 
     def pick(root):
@@ -114,7 +115,7 @@ def test_a_plan_without_entries_matches_counting_again_after_detaching_them(tmp_
                 for name in removed]
 
     before = _values(planned_root)
-    plan = plan_hard_links(planned_root, without=pick(planned_root))
+    plan = plan_hard_links(planned_root, without=selection(pick(planned_root)))
     assert _values(planned_root) == before  # planning reads the tree only
     plan.apply()
     detach_many(pick(planned_root))

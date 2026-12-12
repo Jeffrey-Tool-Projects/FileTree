@@ -29,6 +29,8 @@ from je_file_tree.gui.themes import theme_controller
 from je_file_tree.gui.tree_model import SIZE
 from je_file_tree.gui.welcome import DriveSnapshot
 
+pytestmark = pytest.mark.usefixtures("closed_windows_gone")
+
 
 def test_result_legends_do_not_insert_invisible_font_fallback_controls(window, sample_tree):
     results = window.results

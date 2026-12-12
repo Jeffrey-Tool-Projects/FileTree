@@ -11,7 +11,14 @@ Website: [https://jeffrey-tool-projects.github.io/FileTree/](https://jeffrey-too
 
 ![FileTree: folder tree and views on the left, the open folder's contents with sizes in the middle, scan totals on the right](docs/images/main_window_en.png)
 
-Use arrow keys to select budget rows and Tab to reach the editor. Reopening search brings the name field into view.
+## How FileTree compares
+
+| Tool | What you can do |
+|---|---|
+| FileTree | Compare scans to see which folders grew. Set a target such as 30 GB and review cleanup suggestions by risk. On Windows, filter Steam and Epic games by drive. |
+| WizTree | Read the NTFS master file table directly to locate large files and folders. |
+| TreeSize Free | Browse folders by size and export a PDF report. Comparing usage over time requires Personal or higher. |
+| WinDirStat | Explore treemaps, sunbursts and flame graphs. Compare file contents to find duplicates. |
 
 ## What you can do
 
@@ -23,7 +30,7 @@ Use arrow keys to select budget rows and Tab to reach the editor. Reopening sear
 - **See when a drive will fill up**: Drive overview shows a free-space forecast per drive, such as about 2 GB per day and the estimated date it is full, from used-space samples FileTree records when the overview opens. Recording can be turned off there.
 - **See installed programs and their size**: the **Programs** tab lists the programs and Steam/Epic games installed on Windows with their drive, per-drive filter, and the space each takes, from the scan when it holds the folder, otherwise measured in the background or as the installer reported it. Uninstalling stays with Windows.
 - **Inspect AI and Git space usage**: dedicated **AI** and **Git** tabs in the left sidebar list AI tool temp/caches, model stores and AI worktrees as well as Git repositories, stale/active linked worktrees and submodules, with direct links to review stale items, inspect Git history and adjust clean-up days.
-- **Delete permanently, only when you say so**: Shift+Del deletes the selected entries without the Recycle Bin. FileTree asks every time, deletes only what you approved, and leaves anything that changed since the scan; read-only entries go only if you tick that box in the question. A progress bar with a Stop button at the bottom of the window shows how far a deletion or a Recycle Bin move has got, and the window keeps responding meanwhile; you can start another removal of other entries while one runs.
+- **Delete permanently, only when you say so**: Shift+Del deletes the selected entries without the Recycle Bin. If the confirmation shows a shorter list or path, expand the details to review every selected path and size. FileTree asks every time, deletes only what you approved, and leaves anything that changed since the scan; read-only entries go only if you tick that box in the question. A progress bar with a Stop button at the bottom of the window shows how far a deletion or a Recycle Bin move has got, and the window keeps responding meanwhile; you can start another removal of other entries while one runs.
 - **See what's in the Recycle Bin**: **Recycle Bins…** → **Show contents…** lists each drive's deleted items with their original folder, size and deletion time; **Open the Recycle Bin** opens the system window to restore them. When a move skips entries that changed after the scan, FileTree says so and offers **Rescan and try again**.
 - Save named scan presets from the welcome page or Options, then load a path and its scan choices for reuse. Opening the editor keeps other tabs scanning.
 - Keep the last cleanup counts visible, with operation records, available Undo and an explicit rescan of the original folder.
@@ -51,6 +58,8 @@ Use arrow keys to select budget rows and Tab to reach the editor. Reopening sear
 
 Applied search conditions stay above the results. Remove one condition or clear them all, and choose dates from a calendar.
 
+Use arrow keys to select budget rows and Tab to reach the editor. Reopening search brings the name field into view.
+
 ## Install
 
 ### Windows: no Python needed
@@ -60,6 +69,10 @@ Applied search conditions stay above the results. Remove one condition or clear 
 3. Run `FileTree.exe` inside the extracted folder. Keep the other files beside it.
 
 An MSI installer is also available for installation through Windows.
+
+### Linux and macOS without Python
+
+Download the Linux x86_64 AppImage or the macOS Apple silicon ZIP from [Releases](https://github.com/Jeffrey-Tool-Projects/FileTree/releases). Make the AppImage executable on Linux. On macOS, extract the ZIP to get `FileTree.app`. The app lacks Developer ID signing and notarization.
 
 ### Windows, macOS or Linux: with Python
 
