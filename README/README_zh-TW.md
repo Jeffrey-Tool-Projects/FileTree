@@ -61,6 +61,10 @@ FileTree 會掃描資料夾或磁碟，列出最占空間的檔案與資料夾�
 
 也提供 MSI 安裝程式，可透過 Windows 安裝。
 
+### Linux 與 macOS 免安裝 Python
+
+從 [Releases](https://github.com/Jeffrey-Tool-Projects/FileTree/releases) 下載 Linux x86_64 的 AppImage 或 macOS Apple 晶片版 ZIP。Linux 請先賦予 AppImage 執行權限。macOS 解壓縮後即可取得 `FileTree.app`，尚未經 Developer ID 簽章及 Apple 公證。
+
 ### Windows、macOS、Linux：使用 Python
 
 需要 **Python 3.11 以上**：

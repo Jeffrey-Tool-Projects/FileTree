@@ -152,10 +152,9 @@ extraction must reproduce the complete runtime, and source hashes/identities mus
 The AppImage and proof publish together into a fresh `desktop-package`; existing arrivals are refused.
 
 Desktop builds CI uses Ubuntu 22.04 x86_64 and macOS 15 arm64 and retains these development artifacts
-for seven days without a release token or application launch. Release reuse is gated by repository
-variable `FILETREE_POSIX_RELEASE_VERIFIED=true`, to be set only after progress item #4 is verified.
-This change does not set that variable, provide Developer ID signing/notarization or prove Finder/OS
-consent. AppImage login registration uses its original executable outside the mount.
+for seven days without a release token or application launch. Release builds both packages from the version
+tag and requires them alongside the Windows build. Packaging does not include Developer ID signing,
+notarization or verification of Finder permissions. AppImage login registration uses its original executable outside the mount.
 
 ## 3. What the script runs
 

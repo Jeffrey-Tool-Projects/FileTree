@@ -61,6 +61,10 @@ FileTree はフォルダーやドライブをスキャンし、容量の大き�
 
 Windows でインストールできる MSI インストーラーも用意されています。
 
+### Linux と macOS で Python を使わずに実行する
+
+[Releases](https://github.com/Jeffrey-Tool-Projects/FileTree/releases) から Linux x86_64 用の AppImage または Apple シリコン搭載 Mac 用の ZIP をダウンロードします。Linux では AppImage に実行権限を付けます。macOS では ZIP を展開すると `FileTree.app` が得られます。Developer ID による署名と Apple の公証はありません。
+
 ### Windows・macOS・Linux：Python を使う
 
 **Python 3.11 以降**が必要です。
