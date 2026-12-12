@@ -228,7 +228,7 @@ def test_copying_a_selection_leaves_out_the_last_row(window, qapp, tmp_path):
     _scanned(window, qapp, _big_folder(tmp_path, 7))
     results = window.results
     # Publishing removal advice changes the tree data, which intentionally cancels an active capture.
-    _wait(qapp, lambda: results.adviser.ready)
+    _wait(qapp, lambda: results.cleanup.proposal_summary is not None and results.adviser.ready)
     many = _child(results.tree_model.root, "many")
     _more_row(results, many)
     results.tree.selectAll()
@@ -237,7 +237,7 @@ def test_copying_a_selection_leaves_out_the_last_row(window, qapp, tmp_path):
     capture.failed.connect(errors.append)
     capture.start()
     _wait(qapp, lambda: bool(ready or errors))
-    assert not errors
+    assert not errors, f"the copy was aborted: {errors}"
     names = [row[NAME] for row in ready[0]]
     assert [child.name for child in many.children[:PAGE]] == names[-PAGE:]
     assert not any("more" in name for name in names)
