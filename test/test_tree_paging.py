@@ -227,13 +227,18 @@ def test_a_filter_match_past_the_page_is_one_click_away(window, qapp, tmp_path):
 def test_copying_a_selection_leaves_out_the_last_row(window, qapp, tmp_path):
     _scanned(window, qapp, _big_folder(tmp_path, 7))
     results = window.results
+    # The clean-up search ends after the scan and repaints the advice column, which aborts a running
+    # capture; on a slow Windows runner it landed mid-copy and the test waited out its deadline.
+    _wait(qapp, lambda: results.cleanup.proposal_summary is not None and results.adviser.ready)
     many = _child(results.tree_model.root, "many")
     _more_row(results, many)
     results.tree.selectAll()
-    capture, ready = ListCapture(results.tree, results.tree, selected=True), []
+    capture, ready, failed = ListCapture(results.tree, results.tree, selected=True), [], []
     capture.ready.connect(lambda _header, rows: ready.append(rows))
+    capture.failed.connect(failed.append)
     capture.start()
-    _wait(qapp, lambda: bool(ready))
+    _wait(qapp, lambda: bool(ready or failed))
+    assert not failed, f"the copy was aborted: {failed}"
     names = [row[NAME] for row in ready[0]]
     assert [child.name for child in many.children[:PAGE]] == names[-PAGE:]
     assert not any("more" in name for name in names)
