@@ -119,7 +119,7 @@ python tools/package_posix.py --platform linux --source build/standalone/start_f
 
 若資料夾名稱不同，請改用實際唯一的 `.dist`。原生 x86_64 Linux 打包保留完整 Qt 執行階段與翻譯，並加入固定參數的 AppRun 與產生的圖示。封裝工具 1.9.1 與 runtime 20251108 釘選 SHA-256；明確指定 runtime，不下載最新版本。封裝不需要 FUSE 掛載。原生解壓必須符合完整執行階段，來源雜湊／識別碼也須保持不變。AppImage 與證據一起發布至全新 `desktop-package`，拒絕覆寫既有或新到達項目。
 
-Desktop builds CI 使用 Ubuntu 22.04 x86_64 與 macOS 15 arm64，保留開發產物七天，不使用發版權杖或啟動程式。發版重用受儲存庫變數 `FILETREE_POSIX_RELEASE_VERIFIED=true` 控制，只能在進度項目 #4 驗證後設定。本次變更不設定變數，也不提供 Developer ID 簽章／公證或證明 Finder／系統授權。AppImage 登入登錄使用掛載外的原始執行檔。
+Desktop builds CI 使用 Ubuntu 22.04 x86_64 與 macOS 15 arm64，保留開發產物七天，不使用發版權杖或啟動程式。發版流程會從同一版本標籤建置 Linux、macOS 與 Windows 套件。三個平台都建置成功且附件齊全後才會公開發版。打包流程未提供 Developer ID 簽章或公證，也未驗證 Finder 與系統授權。AppImage 登入登錄使用掛載外的原始執行檔。
 
 ## 3. 腳本執行的選項
 

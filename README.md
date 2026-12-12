@@ -61,6 +61,10 @@ Applied search conditions stay above the results. Remove one condition or clear 
 
 An MSI installer is also available for installation through Windows.
 
+### Linux and macOS without Python
+
+Download the Linux x86_64 AppImage or the macOS Apple silicon ZIP from [Releases](https://github.com/Jeffrey-Tool-Projects/FileTree/releases). Make the AppImage executable on Linux. On macOS, extract the ZIP to get `FileTree.app`. The app lacks Developer ID signing and notarization.
+
 ### Windows, macOS or Linux: with Python
 
 Requires **Python 3.11 or newer**:

@@ -1883,9 +1883,10 @@ links remain links and external/special entries are refused. Every source hash/m
 and anchored ancestor is rechecked. Artifact/proof publish as one exclusive fresh directory; arrivals
 and source changes refuse publication. Proof distinguishes extraction/source checks from app launch,
 signing/notarization, Finder consent and publishing. `.github/workflows/posix-build.yml` is a read-only
-reusable native build for a checked-out ref. Desktop builds retains development artifacts; Release
-calls it only with `FILETREE_POSIX_RELEASE_VERIFIED=true` after #4, attaching both native archives only
-on success. The variable is not set by these tools. Compiled Linux autostart uses the runtime's
+reusable native build for a checked-out ref. Release builds all platforms from the version tag.
+Publication requires successful Windows, Linux and macOS jobs. The publisher checks the versioned
+Linux x86_64 AppImage and macOS arm64 ZIP alongside the Windows and Python files before upload.
+Compiled Linux autostart uses the runtime's
 absolute ordinary executable `APPIMAGE` origin instead of an ephemeral mount; source and other
 platform registrations ignore that environment variable.
 

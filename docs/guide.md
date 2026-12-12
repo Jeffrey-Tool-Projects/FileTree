@@ -361,8 +361,8 @@ published artifacts. Signing and store submission still require the owner's cert
 Desktop builds CI also prepares a complete x86_64 Linux AppImage on Ubuntu 22.04 and an arm64 macOS
 `.app` ZIP on macOS 15. Native extraction compares the complete runtime/bundle and preserves source
 hashes/identities; the app is not launched. CI retains development artifacts and proof for seven days.
-Formal release attachment is gated by `FILETREE_POSIX_RELEASE_VERIFIED=true` after the macOS checks
-in progress item #4. Developer ID signing/notarization and Finder/OS consent remain unverified.
+GitHub Releases include both packages alongside the Windows downloads. All three desktop builds
+must succeed before publication. Developer ID signing/notarization and Finder/OS consent remain unverified.
 Compiler runtime wheel locks cover native Windows/Linux/macOS while retaining exact versions and
 hash verification. The macOS build draws a native multi-size ICNS without external PNG conversion. Packaging copies the compiler's `start_file_tree.app` to a separate verified `FileTree.app` in the ZIP.
 See the [Nuitka guide](../nuitka.md) for native packaging commands. AppImage login registration uses the

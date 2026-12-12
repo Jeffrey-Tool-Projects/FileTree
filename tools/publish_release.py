@@ -25,16 +25,16 @@ def release_version(value: str) -> str:
 
 
 def release_assets(version: str, root: Path) -> list[Path]:
-    """Require the exact version's Python and Windows payloads, including the complete folder ZIP."""
+    """Require the tagged Python distributions and all three desktop builds."""
     version = release_version(version)
-    windows = root / "release-assets"
+    desktop = root / "release-assets"
     assets = [root / "dist" / f"je_file_tree-{version}-py3-none-any.whl",
               root / "dist" / f"je_file_tree-{version}.tar.gz",
-              windows / f"FileTree-{version}-windows-standalone.zip",
-              windows / f"FileTree-{version}-windows-x64.msi",
-              windows / f"FileTree-{version}-package-drafts.zip"]
-    assets.extend(sorted((windows / "linux").glob("*.AppImage")))
-    assets.extend(sorted((windows / "macos").glob("*.zip")))
+              desktop / f"FileTree-{version}-windows-standalone.zip",
+              desktop / f"FileTree-{version}-windows-x64.msi",
+              desktop / f"FileTree-{version}-package-drafts.zip",
+              desktop / "linux" / f"FileTree-{version}-linux-x86_64.AppImage",
+              desktop / "macos" / f"FileTree-{version}-macos-arm64.zip"]
     for asset in assets:
         if asset.is_symlink() or not asset.is_file() or asset.stat().st_size == 0:
             raise PublicationError(f"Missing, empty or linked release asset: {asset.name}")
