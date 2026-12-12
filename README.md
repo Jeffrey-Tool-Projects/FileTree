@@ -11,7 +11,14 @@ Website: [https://jeffrey-tool-projects.github.io/FileTree/](https://jeffrey-too
 
 ![FileTree: folder tree and views on the left, the open folder's contents with sizes in the middle, scan totals on the right](docs/images/main_window_en.png)
 
-Use arrow keys to select budget rows and Tab to reach the editor. Reopening search brings the name field into view.
+## How FileTree compares
+
+| Tool | What you can do |
+|---|---|
+| FileTree | Compare scans to see which folders grew. Set a target such as 30 GB and review cleanup suggestions by risk. On Windows, filter Steam and Epic games by drive. |
+| WizTree | Read the NTFS master file table directly to locate large files and folders. |
+| TreeSize Free | Browse folders by size and export a PDF report. Comparing usage over time requires Personal or higher. |
+| WinDirStat | Explore treemaps, sunbursts and flame graphs. Compare file contents to find duplicates. |
 
 ## What you can do
 
@@ -50,6 +57,8 @@ Use arrow keys to select budget rows and Tab to reach the editor. Reopening sear
 - **Explorer folder menu (Windows)**: add Scan with FileTree from Options. Settings stay responsive; an active Save finishes before closing.
 
 Applied search conditions stay above the results. Remove one condition or clear them all, and choose dates from a calendar.
+
+Use arrow keys to select budget rows and Tab to reach the editor. Reopening search brings the name field into view.
 
 ## Install
 
