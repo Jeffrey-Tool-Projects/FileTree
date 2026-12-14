@@ -45,6 +45,7 @@ Website: [https://jeffrey-tool-projects.github.io/FileTree/](https://jeffrey-too
 - **Save reports**: export results to CSV, JSON or Excel. Large selected-list copies prepare rows and text in batches; a newer copy in any list replaces the pending one.
 - **Use your language**: switch between English, Traditional Chinese, Simplified Chinese, Japanese and Korean.
 - After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above the results.
+- In **Picture and video sizes**, select a group and choose **View files** to review individual files or move selected items to the Trash.
 - **View → Text size** follows the window by default. Choose a fixed size from 90% to 200% to keep text the same as you resize. FileTree remembers your choice.
 - **Measure another computer**: scan a folder over SSH with your own keys, read-only, and compare the result.
 - **Archive old folders**: pack one into a ZIP that is read back and compared before you decide about the original.

@@ -8,7 +8,9 @@ import struct
 import threading
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QItemSelectionModel, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QMessageBox
 from PIL import Image
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
@@ -16,7 +18,7 @@ from test_similar_media import avi, mkv, mp4
 from je_file_tree.core import media_distribution as media
 from je_file_tree.core.media_info import read_media
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui import media_distribution as gui
+from je_file_tree.gui import main_window, media_distribution as gui
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import analyse
 
@@ -198,3 +200,68 @@ def test_hard_link_retries_a_failed_alias_once(tmp_path):
     replies = iter([(-1, -1), (20, 10)])
     result = media.media_distribution(scan(tmp_path).root, lambda _: next(replies), threading.Event())
     assert result.read == 1 and result.skipped == 2
+
+
+def _check_resolution_files(dialog, pictures):
+    cards = dialog.tabs.currentWidget()
+    row = next(i for i, group in enumerate(dialog.resolutions.rows()) if group.kind == "images")
+    cards.tiles.setCurrentIndex(dialog.resolutions.index(row, 0))
+    assert dialog.details.isEnabled()
+    dialog.details.click()
+    assert dialog.file_table.isVisible() and not dialog.trash.isEnabled()
+    assert {dialog.files.index(i, 4).data() for i in range(2)} == {
+        str(pictures / "one.png"), str(pictures / "two.JPG")}
+    dialog.file_table.selectRow(0)
+    dialog.back.click()
+
+
+@pytest.mark.parametrize("approve", [True, False])
+def test_group_members_sort_selection_and_trash_confirmation(window, qapp, pictures, monkeypatch, approve):
+    window.results.show_outcome(analyse(scan(pictures)))
+    window._update_actions()
+    started, prompts = [], []
+
+    def confirm(_parent, _title, message):
+        assert not window.operation_busy
+        prompts.append(message)
+        return QMessageBox.StandardButton.Yes if approve else QMessageBox.StandardButton.No
+
+    def inspect(dialog):
+        if qapp.platformName() != "offscreen":
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.show()
+        dialog.read.click()
+        _wait(qapp, lambda: dialog.worker is None)
+        _check_resolution_files(dialog, pictures)
+        dialog.tabs.setCurrentIndex(1)
+        assert not dialog.details.isEnabled()
+        table = dialog.tabs.currentWidget().table
+        row = next(i for i, group in enumerate(dialog.sizes.rows()) if group.kind == "images")
+        table.selectRow(row)
+        table.activated.emit(dialog.sizes.index(row, 0))
+        assert not dialog.trash.isEnabled()
+        dialog.file_table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+        dialog.file_table.selectRow(0)
+        dialog.file_table.sortByColumn(0, Qt.SortOrder.DescendingOrder)
+        assert dialog.path.full_text() == str(pictures / "one.png")
+        assert "48 × 24" in dialog.selection.text()
+        if approve:
+            flags = QItemSelectionModel.SelectionFlag
+            dialog.file_table.selectionModel().select(dialog.files.index(0, 0), flags.Select | flags.Rows)
+            assert dialog.path.isHidden()
+            dialog.trash.click()
+        else:
+            dialog.file_table.setFocus()
+            qapp.processEvents()
+            assert dialog.file_table.hasFocus()
+            QTest.keyClick(dialog.file_table, Qt.Key.Key_Delete)
+        assert not started and not prompts
+        return dialog.result()
+
+    monkeypatch.setattr(gui.MediaDialog, "exec", inspect)
+    monkeypatch.setattr(main_window, "confirm_entry_move", confirm)
+    monkeypatch.setattr(window, "_start_trash", lambda _root, nodes, *_args: started.extend(nodes))
+    window.show_media_distribution()
+    assert len(prompts) == 1
+    assert {node.name for node in started} == ({"one.png", "two.JPG"} if approve else set())
+    assert (pictures / "one.png").exists() and (pictures / "two.JPG").exists()

@@ -184,6 +184,10 @@ The coordinator counts results in scan order and retries a hard link only when t
 Readers check the source before and after access. Pictures start with 64 KiB and fall back to the remaining
 bytes within the existing 32 MiB limit. AVI and Matroska readers also start with 64 KiB and extend to their
 original 4 MiB budget when the header boundary is missing. MP4 readers seek directly to movie metadata.
+Both groupings share one `MediaFile` per successful read, retaining the scanned node and resolution.
+The details table resolves selected rows against its current sort order. The dialog returns those nodes
+only on an explicit Trash request. After releasing the reader guard, the window checks the scan root and
+passes the selection through the usual `move_to_trash` review and confirmation.
 The command palette stores pinned action identifiers and checks current availability at dispatch.
 
 `ScanResult.reader` records how a scan read its folders (`table`, `native`, `python`) and, for a

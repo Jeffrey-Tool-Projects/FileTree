@@ -2,6 +2,8 @@
 
 STRINGS = {
     "en": {
+        "distribution_files": "View files",
+        "distribution_back": "Back to groups",
         "action_media_distribution": "Picture and video sizes…",
         "action_media_distribution_tip": "Compare picture and video files by resolution and file size.",
         "distribution_hint": ("Read supported pictures up to 32 MiB and video headers in this scan. "
@@ -30,6 +32,8 @@ STRINGS = {
         "dash_space_unknown": "Available space unknown",
     },
     "zh-TW": {
+        "distribution_files": "查看檔案",
+        "distribution_back": "返回統計",
         "action_media_distribution": "圖片與影片大小…",
         "action_media_distribution_tip": "依解析度與檔案大小比較圖片和影片。",
         "distribution_hint": ("讀取本次掃描中支援的圖片（上限 32 MiB）及影片標頭。"
@@ -58,6 +62,8 @@ STRINGS = {
         "dash_space_unknown": "剩餘空間不明",
     },
     "zh-CN": {
+        "distribution_files": "查看文件",
+        "distribution_back": "返回统计",
         "action_media_distribution": "图片和视频大小…",
         "action_media_distribution_tip": "按分辨率和文件大小比较图片和视频。",
         "distribution_hint": ("读取本次扫描中支持的图片（上限 32 MiB）和视频标头。"
@@ -86,6 +92,8 @@ STRINGS = {
         "dash_space_unknown": "剩余空间未知",
     },
     "ja": {
+        "distribution_files": "ファイルを表示",
+        "distribution_back": "集計に戻る",
         "action_media_distribution": "画像と動画のサイズ…",
         "action_media_distribution_tip": "解像度とファイルサイズで画像と動画を比較します。",
         "distribution_hint": ("このスキャンの対応画像（最大 32 MiB）と動画ヘッダーを読み取ります。"
@@ -114,6 +122,8 @@ STRINGS = {
         "dash_space_unknown": "空き領域が不明です",
     },
     "ko": {
+        "distribution_files": "파일 보기",
+        "distribution_back": "통계로 돌아가기",
         "action_media_distribution": "사진 및 동영상 크기…",
         "action_media_distribution_tip": "해상도와 파일 크기별로 사진과 동영상을 비교합니다.",
         "distribution_hint": ("스캔한 파일 중 지원되는 사진(최대 32MiB)과 동영상 헤더를 읽습니다. "

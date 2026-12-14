@@ -6,7 +6,7 @@ from bisect import bisect_right
 from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import heapq
 import threading
 
@@ -29,18 +29,30 @@ Dimensions = Callable[[bytes], tuple[int, int]]
 Progress = Callable[[int, int], None]
 
 
+@dataclass(frozen=True, slots=True)
+class MediaFile:
+    """One successful read shared by the resolution and size groups."""
+
+    node: Node
+    resolution: tuple[int, int]
+
+
 @dataclass(slots=True)
 class MediaBucket:
     """One media kind in an exact resolution or a half-open size band."""
 
     kind: str
     value: tuple[int, int] | int
-    count: int = 0
     size: int = 0
+    files: list[MediaFile] = field(default_factory=list)
 
-    def add(self, size: int) -> None:
-        self.count += 1
-        self.size += size
+    @property
+    def count(self) -> int:
+        return len(self.files)
+
+    def add(self, entry: MediaFile) -> None:
+        self.files.append(entry)
+        self.size += entry.node.size
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,8 +124,9 @@ def media_distribution(root: Node, picture: Dimensions, cancel: threading.Event,
         read += 1
         kind = "images" if suffix in _PICTURES else VIDEO
         band = bisect_right(SIZE_LIMITS, node.size)
-        resolutions.setdefault((kind, resolution), MediaBucket(kind, resolution)).add(node.size)
-        sizes.setdefault((kind, band), MediaBucket(kind, band)).add(node.size)
+        entry = MediaFile(node, resolution)
+        resolutions.setdefault((kind, resolution), MediaBucket(kind, resolution)).add(entry)
+        sizes.setdefault((kind, band), MediaBucket(kind, band)).add(entry)
 
     try:
         with ThreadPoolExecutor(max_workers=_READERS, thread_name_prefix="media-header") as pool:

@@ -116,12 +116,16 @@ class DialogActions:
         self._path_dialogs.add(dialog)
         self._update_actions()
         try:
-            dialog.exec()
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
         finally:
             dialog.shutdown()
             self._path_dialogs.discard(dialog)
             dialog.deleteLater()
             self._update_actions()
+
+        # Release the source reader before the normal protection review and confirmation.
+        if accepted and dialog.requested_trash and not self._closing and self.results.tree_model.root is dialog.root:
+            self.move_to_trash(dialog.requested_trash)
 
     def show_file_times(self) -> None:
         """Query optional recorded file dates on an owned worker, without opening scanned payloads."""

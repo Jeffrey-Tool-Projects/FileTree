@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261214-06 | 2026-12-14 | 媒體分組可查看明細並移到資源回收筒 | #done #ui #media | [2026-12](2026-12.md) |
 | U-20261214-05 | 2026-12-14 | 加速圖片與影片標頭統計 | #done #performance #media | [2026-12](2026-12.md) |
 | U-20261214-04 | 2026-12-14 | 掃描結果新增智慧清理與分析工具列 | #done #ui #cleanup | [2026-12](2026-12.md) |
 | U-20261214-03 | 2026-12-14 | 視窗、控制項與文字依可用空間自動調整 | #done #ui #accessibility | [2026-12](2026-12.md) |
