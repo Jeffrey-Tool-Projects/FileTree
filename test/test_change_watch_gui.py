@@ -474,3 +474,23 @@ def test_a_feed_replaced_without_a_held_position_is_read_on_from(window, qapp, t
     controller._handoff = (9, 100)
     controller._arm(scope)
     assert controller.worker.since == (9, 100) and controller._handoff is None
+
+
+def test_continuous_changes_leave_time_to_review_then_flush_once(window, qapp, tmp_path, monkeypatch):
+    source, root = _source(window, tmp_path)
+    controller = _enable(window, qapp, monkeypatch)
+    panel = window.results.cleanup
+    _wait(qapp, lambda: not panel.busy)
+    branch = next(child for child in root.children if child.name == "資料")
+    window.results.refill_folders([(branch, scan(branch.path))])
+    _wait(qapp, lambda: not panel.busy)
+    calls = []
+    monkeypatch.setattr(window, "refresh_folders", calls.append)
+    for name in ("資料", "另一個", "資料"):
+        _dirty(controller, source / name)
+        controller.tick()
+    assert not calls
+    controller._review_until = time.monotonic() - 1
+    controller.tick()
+    assert len(calls) == 1 and {node.name for node, _ in calls[0]} == {"資料", "另一個"}
+    assert not controller._pending.folders

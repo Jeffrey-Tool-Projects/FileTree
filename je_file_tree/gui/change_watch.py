@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 
 ENABLED_KEY = "follow_changes"
 RETRY_SECONDS = 30.0  # before a refresh that was stopped or failed is made again
+REVIEW_SECONDS = 5.0  # Keep completed results usable even when writes continue during analysis.
 COALESCE_SECONDS = 0.5  # changes this close together are read in one go; analysing after each also spaces them
 TICK_MS = 250
 
@@ -147,6 +148,8 @@ class FollowChanges(QObject):
         self._stale = False  # the scope was not captured again since an operation: capture it when idle
         self._handoff: Position | None = None  # where the next journal feed reads on from
         self._since = 0.0
+        self._review_until = 0.0
+        window.results.cleanup.live_refresh_finished.connect(self._allow_review)
         self._status, self._detail = "follow_waiting", ""
         self._retiring: set[QThread] = set()
         self.label = StatusLabel(window)
@@ -278,6 +281,7 @@ class FollowChanges(QObject):
         if clear:
             self.root = None
             self._pending, self._since = ChangeBatch(), 0.0
+            self._review_until = 0.0
             self._operation_gap = self._operating = self._stale = False
             self._handoff = None
         retiring = tuple(self._retiring)
@@ -407,12 +411,18 @@ class FollowChanges(QObject):
 
         self._retire(previous, rearm)
 
+    def _allow_review(self) -> None:
+        """Space automatic refreshes from publication, even after a long cleanup analysis."""
+        if self.enabled:
+            self._review_until = time.monotonic() + REVIEW_SECONDS
+
     def _flush(self) -> None:
         window = self.window
+        now = time.monotonic()
         if (window._worker is not None or window.operation_busy or window._analysers
                 or window.results.cleanup.busy or QApplication.activePopupWidget() is not None
                 or window._undo.available or window._trash_rescans or QApplication.activeModalWidget() is not None
-                or time.monotonic() - self._since < COALESCE_SECONDS):
+                or now < self._review_until or now - self._since < COALESCE_SECONDS):
             return
         outcome = window.results.outcome
         if (self.root is None or self.root.path is None or outcome is None

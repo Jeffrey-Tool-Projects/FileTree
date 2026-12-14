@@ -35,6 +35,7 @@ class CleanupPanel(QWidget):
     bins_requested = Signal()
     bin_refresh_requested = Signal()
     summary_changed = Signal()
+    live_refresh_finished = Signal()
     reclaim_requested = Signal()
     policy_requested = Signal()
     exclusions_requested = Signal(object)
@@ -119,14 +120,19 @@ class CleanupPanel(QWidget):
     @property
     def proposal_summary(self) -> tuple[int, int] | None:
         """Captured proposal count/bytes, or None until this root has a completed analysis."""
-        if self._root is None or self.busy or self._coverage is None:
+        return None if self.busy else self.display_summary
+
+    @property
+    def display_summary(self) -> tuple[int, int] | None:
+        """Last completed totals for display only, including during live updates."""
+        if self._root is None or self._coverage is None:
             return None
         return sum(len(group.nodes) for group in self._groups), sum(group.size for group in self._groups)
 
     def hold_results(self) -> bool:
         """Keep visible rows inert until fresh suggestions replace them."""
         self.stop()
-        if self._live is None and (self._groups or self._deferred):
+        if self._live is None and self._coverage is not None:
             self._live = CleanupRefresh(self.view, self._groups, self._deferred)
             self.model.nodes_available = False
             self._update_status()
@@ -332,11 +338,13 @@ class CleanupPanel(QWidget):
             if self._groups == groups and state.selection_matches(self.view):
                 self.view.viewport().update()
                 self._update_status()
+                self.live_refresh_finished.emit()
                 return
         self._groups = groups
         self._rebuild()
         if state is not None:
             state.restore(self.view, groups)
+            self.live_refresh_finished.emit()
 
     def _rebuild(self) -> None:
         labels = self._group_labels()
@@ -378,7 +386,7 @@ class CleanupPanel(QWidget):
         self.actions.fit()
 
     def _status_text(self) -> str:
-        if self.busy:
+        if self.busy and self._live is None:
             return tr("cleanup_running")
         if self._root is None:
             return tr("cleanup_hint")

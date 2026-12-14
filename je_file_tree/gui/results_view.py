@@ -737,7 +737,7 @@ class ResultsView(QWidget):
         self.highlights = ResultHighlights()
         self.duplicates = DuplicatesPanel()
         self.cleanup = CleanupPanel()
-        self.cleanup.summary_changed.connect(lambda: self.highlights.show_cleanup(self.cleanup.proposal_summary))
+        self.cleanup.summary_changed.connect(lambda: self.highlights.show_cleanup(self.cleanup.display_summary))
         self.cleanup.summary_changed.connect(self._refresh_advice)
         self.highlights.folder_requested.connect(self.select_node)
         self.highlights.file_requested.connect(self.select_node)

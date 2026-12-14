@@ -607,7 +607,7 @@ On macOS use ⌘ instead of Ctrl (⌘R rescans).
   replies. Closing keeps any active native capacity query owned until it finishes.
 - Hidden files are counted. Turn off *View → Include hidden files* to leave them out of the next scan.
 - Clean-up shows known bytes and counts of skipped, inaccessible and unread folders; omitted bytes are
-  unknown. An incomplete branch is never suggested as a whole or as empty. On incomplete scans, review starts with every item unchecked. Rescan the relevant branch before cleaning it. Live updates keep the list visible but suspend file actions until new results arrive.
+  unknown. An incomplete branch is never suggested as a whole or as empty. On incomplete scans, review starts with every item unchecked. Rescan the relevant branch before cleaning it. Live updates keep the list visible but suspend file actions until new results arrive. After each live update, the previous summary stays visible and changes are grouped for at least five seconds before the next automatic refresh.
 - To leave folders out of every scan, list them in *View → Skip while scanning*: a name such as
   `node_modules` or `*.cache` skips every folder of that name, a path skips one folder. Skipped folders are
   listed greyed out, with size 0.

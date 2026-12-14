@@ -1703,7 +1703,9 @@ and failed entry stats leave the parent incomplete. A matching incomplete folder
 empty-folder detection also requires successful reads. The worker returns coverage with its groups;
 the panel displays a coverage banner and disables prechecks on partial scans. During a live refresh,
 CleanupRefresh retains rows for display only and restores selection and deferrals by path and snapshot.
-Unchanged groups avoid a model reset. Replaced workers are ignored and acting on incomplete branches requires their rescan.
+Unchanged groups avoid a model reset. Display totals survive live updates, including empty results.
+Actionable proposals remain unavailable until publication. FollowChanges then batches events for at least
+five seconds so a busy source cannot immediately interrupt review. Replaced workers are ignored and acting on incomplete branches requires their rescan.
 
 Group selection emits `CleanupPanel.review_requested`; `MainWindow.move_to_trash` also intercepts manual
 selections containing a current suggestion. `gui/cleanup_review.py` shows a lazy checkbox table of all

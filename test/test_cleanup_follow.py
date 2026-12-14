@@ -41,6 +41,8 @@ def test_follow_keeps_rows_and_restores_only_unchanged_selection(window, qapp, t
     panel.view.set_cards(True)
     panel.view.show()
     badge = panel.model.entry_badge(_row(panel, "one.dmp"))
+    summary = panel.status.text()
+    highlight = window.results.highlights.cleanup.text()
     before = panel.model.rowCount()
     counts = []
     panel.model.modelReset.connect(lambda: counts.append(panel.model.rowCount()))
@@ -48,6 +50,8 @@ def test_follow_keeps_rows_and_restores_only_unchanged_selection(window, qapp, t
     os.utime(tmp_path / "new.dmp", (OLD, OLD))
     _refill(window, tmp_path)
     assert panel.busy and panel.model.rowCount() == before and not counts
+    assert panel.status.text() == summary
+    assert window.results.highlights.cleanup.text() == highlight
     assert panel.model.entry_badge(panel.view.currentIndex()) == badge
     assert not panel.view.grab().isNull()
     assert not panel.select_all.isEnabled() and not panel.review.isEnabled()
@@ -95,3 +99,16 @@ def test_follow_full_refresh_cannot_leave_stale_rows_on_abort(window, qapp, tmp_
     window.results.begin_scan(keep_cleanup=True)
     window.results.end_scan()
     assert not panel.busy and panel.model.rowCount() == 0
+
+
+def test_follow_keeps_completed_empty_summary_until_new_results(window, qapp, tmp_path):
+    window.results.show_outcome(analyse(scan(tmp_path)))
+    panel = window.results.cleanup
+    _wait(qapp, lambda: not panel.busy)
+    previous = panel.status.text()
+    (tmp_path / "new.dmp").write_bytes(b"file")
+    age_tree(tmp_path)
+    _refill(window, tmp_path)
+    assert panel.busy and panel.status.text() == previous
+    _wait(qapp, lambda: not panel.busy)
+    assert panel.status.text() != previous and panel.select_all.isEnabled()
