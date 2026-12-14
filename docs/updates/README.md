@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261214-10 | 2026-12-14 | 圖片與影片大小預設使用 MB | #done #ui #media | [2026-12](2026-12.md) |
 | U-20261214-09 | 2026-12-14 | 修正媒體誤判與 FFprobe 探測，依原因和副檔名篩選 | #done #ui #media | [2026-12](2026-12.md) |
 | U-20261214-08 | 2026-12-14 | 媒體讀取診斷、重試與未知解析度分組 | #done #ui #media | [2026-12](2026-12.md) |
 | U-20261214-07 | 2026-12-14 | 子視窗支援最大化、最小化、還原與拖曳縮放 | #done #ui | [2026-12](2026-12.md) |

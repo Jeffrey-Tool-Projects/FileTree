@@ -448,3 +448,31 @@ def test_long_movie_skips_large_tables_before_the_track_header():
     stream = Meter(movie)
     assert video_dimensions(stream, len(movie), ".mp4") == (1920, 1080)
     assert stream.bytes_read < 1024
+
+
+@pytest.mark.parametrize(("unit", "expected"), [("auto", "1.0 MB"), ("KB", "1,024.0 KB")])
+def test_media_default_megabytes_and_explicit_override(window, qapp, tmp_path, unit, expected):
+    path = tmp_path / "photo.png"
+    Image.new("RGB", (50, 40)).save(path)
+    large = tmp_path / "large.png"
+    Image.new("RGB", (80, 60)).save(large)
+    with large.open("ab") as file:
+        file.truncate(1 << 20)
+    dialog = gui.MediaDialog(scan(tmp_path).root, unit, partial=False, parent=window)
+    try:
+        dialog.read.click()
+        _wait(qapp, lambda: dialog.worker is None)
+        if unit == "auto":
+            assert dialog.sizes.index(1, 1).data() == "0.0 MB – < 1.0 MB"
+            assert dialog.resolutions.index(1, 3).data() == "< 0.1 MB"
+            assert "1.0 MB" in dialog.status.text()
+            assert dialog.sizes.label(media.MediaBucket("video", 4)) == "≥ 1,024.0 MB"
+        assert dialog.resolutions.index(0, 3).data() == expected
+        dialog.tabs.currentWidget().table.selectRow(0)
+        dialog.details.click()
+        dialog.file_table.selectRow(0)
+        assert dialog.files.index(0, 1).data() == expected
+        assert expected in dialog.selection.text()
+    finally:
+        dialog.reject()
+        dialog.deleteLater()

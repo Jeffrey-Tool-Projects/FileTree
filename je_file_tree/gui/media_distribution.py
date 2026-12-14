@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.analysis import extension_of
-from je_file_tree.core.formatting import format_count, format_share, format_size, format_time
+from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size, format_time
 from je_file_tree.core.media_distribution import (
     MAX_FILES, MAX_RESOLUTIONS, SIZE_LIMITS, MediaBucket, MediaDistribution, MediaFile, MediaReaders,
     media_distribution,
@@ -31,6 +31,13 @@ from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.worker_lifecycle import WorkerDialog, after_threads, queue_worker
 from je_file_tree.picture_probe import probe_picture
 from je_file_tree.video_probe import probe_video, refresh_video_probe
+
+
+def _media_size(size: int, unit: str) -> str:
+    """Keep small nonempty images distinguishable from empty files at one decimal place."""
+    if unit == "MB" and 0 < size * 10 < 1 << 20:
+        return "< 0.1 MB"
+    return format_size(size, unit)
 
 
 def picture_dimensions(data: bytes) -> tuple[int, int]:
@@ -73,26 +80,27 @@ class DistributionModel(_TableModel[MediaBucket]):
         super().__init__(parent)
         self.unit = unit
 
-    @staticmethod
-    def _label(row: MediaBucket) -> str:
+    def label(self, row: MediaBucket) -> str:
         value = row.value
         if value is None:
             return tr("distribution_unknown")
         if isinstance(value, tuple):
             return f"{value[0]} × {value[1]}"
         low = 0 if not value else SIZE_LIMITS[value - 1]
+        # Small boundaries would round to zero with fixed GB or TB units.
+        unit = "MB" if self.unit == "MB" else AUTO_UNIT
         if value == len(SIZE_LIMITS):
-            return f"≥ {format_size(low)}"
-        return f"{format_size(low)} – < {format_size(SIZE_LIMITS[value])}"
+            return f"≥ {format_size(low, unit)}"
+        return f"{format_size(low, unit)} – < {format_size(SIZE_LIMITS[value], unit)}"
 
     def _share(self, row: MediaBucket) -> float:
         return row.size / self.total if self.total else 0.0
 
     def build_columns(self) -> tuple[Column[MediaBucket], ...]:
         return (Column("column_type", lambda row: tr("category_" + row.kind), lambda row: row.kind),
-                Column(self.title, self._label, lambda row: row.value if row.value is not None else (0, 0)),
+                Column(self.title, self.label, lambda row: row.value if row.value is not None else (0, 0)),
                 Column("column_files", lambda row: format_count(row.count), lambda row: row.count, numeric=True),
-                Column("column_size", lambda row: format_size(row.size, self.unit), lambda row: row.size, numeric=True),
+                Column("column_size", lambda row: _media_size(row.size, self.unit), lambda row: row.size, numeric=True),
                 Column("column_share_total", lambda row: format_share(self._share(row)), self._share, numeric=True))
 
 
@@ -126,7 +134,7 @@ class MediaFilesModel(_TableModel[MediaFile]):
     def build_columns(self) -> tuple[Column[MediaFile], ...]:
         return (
             Column("column_name", lambda f: f.node.name, lambda f: f.node.name.casefold()),
-            Column("column_size", lambda f: format_size(f.node.size, self.unit), lambda f: f.node.size, numeric=True),
+            Column("column_size", lambda f: _media_size(f.node.size, self.unit), lambda f: f.node.size, numeric=True),
             Column("distribution_resolution", _resolution, lambda f: f.resolution or (0, 0)),
             Column("column_modified", lambda f: format_time(f.node.modified), lambda f: f.node.modified),
             Column("column_path", lambda f: f.node.path or "", lambda f: f.node.path or "", tip=lambda f: f.node.path),
@@ -142,7 +150,8 @@ class MediaDialog(WorkerDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("action_media_distribution"))
         fit_window(self, 880, 560)
-        self.root, self.unit, self.partial = root, unit, partial
+        self.root, self.partial = root, partial
+        self.unit = "MB" if unit == AUTO_UNIT else unit
         self._closed = False
         self.worker: MediaWorker | None = None
         self.tabs = QTabWidget()
@@ -288,9 +297,9 @@ class MediaDialog(WorkerDialog):
         if self.worker is not None or not indexes:
             return
         bucket = table.model().row_at(indexes[0].row())
-        label = f"{tr('category_' + bucket.kind)} · {DistributionModel._label(bucket)}"
+        label = f"{tr('category_' + bucket.kind)} · {table.model().label(bucket)}"
         self.hint.setText(tr("details_bucket", label=label,
-                             count=format_count(bucket.count), size=format_size(bucket.size, self.unit)))
+                             count=format_count(bucket.count), size=_media_size(bucket.size, self.unit)))
         self.files.set_rows(bucket.files)
         self._show_details(True)
         self._selection_changed()
@@ -314,12 +323,12 @@ class MediaDialog(WorkerDialog):
         if len(entries) == 1:
             entry = entries[0]
             self.path.setText(entry.node.path or entry.node.name)
-            self.selection.setText(f"{_resolution(entry)} · {format_size(entry.node.size, self.unit)}"
+            self.selection.setText(f"{_resolution(entry)} · {_media_size(entry.node.size, self.unit)}"
                                    f" · {format_time(entry.node.modified)}")
         else:
             total = sum(entry.node.size for entry in entries)
             self.selection.setText(tr("status_selected_many", count=format_count(len(entries)),
-                                      size=format_size(total, self.unit)))
+                                      size=_media_size(total, self.unit)))
 
     def _request_trash(self) -> None:
         if self._closed or self.worker is not None or self.file_table.isHidden() or self.root.path is None:
@@ -401,7 +410,7 @@ class MediaDialog(WorkerDialog):
         self.resolutions.total = self.sizes.total = total
         self.resolutions.set_rows(result.resolutions)
         self.sizes.set_rows(result.sizes)
-        text = [tr("distribution_summary", read=format_count(result.read), size=format_size(total, self.unit),
+        text = [tr("distribution_summary", read=format_count(result.read), size=_media_size(total, self.unit),
                    failed=format_count(result.failed),
                    skipped=format_count(result.skipped))]
         if result.limited:
