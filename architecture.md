@@ -667,6 +667,12 @@ The Volumes worker records and forecasts off the GUI thread; `gui.forecast` owns
 (`forecast_enabled`), wording and the sparkline delegate. `BinDialog` reuses the survey without
 recording. Nothing outside the store file is written or removed, and no clear action exists.
 
+`gui.dialog_windows` installs one application event filter at interface setup. It adds title-bar
+controls as Qt polishes each dialog, keeping the owner, modality and close handlers intact. File and
+colour pickers use Qt widgets. Input and colour dialogs keep their layout minimums, and message boxes
+release Qt's fixed dimensions after text and detail changes. OS print and elevation prompts remain
+system-managed.
+
 `gui.window_fit.fit_window(window, width, height)` is how every top-level window and dialog takes its
 opening size: the preferred size for a 1920 x 1040 available area, bounded to 92 % of the parent
 screen's available geometry and grown by at most 1.5x on larger screens. `test_window_fit.py` rejects

@@ -193,6 +193,8 @@ The four charts expose accessible names, keyboard instructions and the current f
 
 After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above the results. Smart cleanup opens suggestions for review. Opening it leaves your files untouched. Use the arrow at the right of the toolbar for tools that do not fit.
 
+Drag a dialog’s edge to resize it, or use its title bar to minimize, maximize or restore it. FileTree uses Qt file and color pickers so they have the same window controls. Expanding message details lets the text area grow with the window. Minimizing a confirmation leaves the decision pending. System print and permission prompts follow your operating system.
+
 **View → Text size → Auto (window size)** adjusts all tabs together. It uses the width and height available after system display scaling. With no previous choice, an 800 × 600 window uses 90%, 1200 × 800 uses 100%, and 1600 × 900 uses 125%. A fixed choice is preserved across restarts. **Ctrl++** and **Ctrl+-** select a fixed step. **Ctrl+0** fixes the size at 100%. Choose Auto to resume resizing.
 
 When space is tight, the toolbar uses icons and the results page folds the details pane, then the folder tree. Widen the window to restore them or use the pane buttons to override automatic folding. Cards, rows and controls adjust to the font. Wide content scrolls within its pane. Scan results, selection and the tree diagram’s own zoom stay in place.

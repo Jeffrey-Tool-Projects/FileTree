@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from je_file_tree import __version__
 from je_file_tree.gui.chart_palette import palette_controller, saved_palette
+from je_file_tree.gui.dialog_windows import install_dialog_windows
 from je_file_tree.gui.i18n import LANGUAGES, match_language, set_language, tr
 from je_file_tree.gui.icon import app_icon, claim_taskbar_button
 from je_file_tree.gui import elevation
@@ -28,6 +29,7 @@ APPLICATION = "FileTree"
 
 
 def _configure_interface(settings: QSettings) -> None:
+    install_dialog_windows(QApplication.instance())
     language = str(settings.value("language", ""))
     if language not in LANGUAGES:
         language = match_language(QLocale.system().name())
