@@ -179,7 +179,11 @@ flow. Neither stored totals nor notices confer permission to modify files.
 `group_cards.py` paints visible rows of `GroupedListModel`. Checks follow Qt row selection, while
 a keeper is excluded from that selection. `copy_comparison.py` owns its preview lifecycle.
 `dialog_cards.py` supplies the shared model-backed card and detail presentation for dialogs.
-Explicit media analysis runs as a cancellable reader with limits in `core/media_distribution.py`.
+Explicit media analysis uses four readers with up to eight outstanding jobs in `core/media_distribution.py`.
+The coordinator counts results in scan order and retries a hard link only when the earlier path failed.
+Readers check the source before and after access. Pictures start with 64 KiB and fall back to the remaining
+bytes within the existing 32 MiB limit. AVI and Matroska readers also start with 64 KiB and extend to their
+original 4 MiB budget when the header boundary is missing. MP4 readers seek directly to movie metadata.
 The command palette stores pinned action identifiers and checks current availability at dispatch.
 
 `ScanResult.reader` records how a scan read its folders (`table`, `native`, `python`) and, for a

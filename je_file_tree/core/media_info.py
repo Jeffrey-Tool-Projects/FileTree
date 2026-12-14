@@ -166,8 +166,28 @@ def _elements(data: bytes) -> Iterator[tuple[int, bytes]]:
         offset = end
 
 
+def _video_header(stream: BinaryIO, size: int, complete: Callable[[bytes], bool]) -> bytes:
+    """Keep the original read budget when a container needs more than the first 64 KiB."""
+    limit = min(size, _HEAD)
+    prefix = _at(stream, 0, min(limit, 64 << 10))
+    if len(prefix) == limit or complete(prefix):
+        return prefix
+    return prefix + stream.read(limit - len(prefix))
+
+
+def _has_cluster(data: bytes) -> bool:
+    # A size field may straddle the prefix. Only a parsed Cluster marks the end of the headers.
+    try:
+        for kind, segment in _elements(data):
+            if kind == 0x18538067:  # noqa: PLR2004
+                return any(part == 0x1F43B675 for part, _ in _elements(segment))  # noqa: PLR2004
+    except (MediaError, IndexError):
+        return False
+    return False
+
+
 def _matroska(stream: BinaryIO, size: int) -> MediaInfo:
-    data = _at(stream, 0, min(size, _HEAD))
+    data = _video_header(stream, size, _has_cluster)
     scale, length, width, height, title = 1_000_000, 0.0, 0, 0, ""
     for kind, segment in _elements(data):
         if kind != 0x18538067:  # noqa: PLR2004 - element numbers are the format's own
@@ -218,8 +238,16 @@ def _riff(data: bytes, kind: bytes) -> bytes:
     return data[12:]
 
 
+def _has_avi_header(data: bytes) -> bool:
+    for kind, length, body in _chunks(_riff(data, b"AVI ")):
+        if kind == b"LIST" and body[:4] == b"hdrl":
+            return len(body) == length
+    return False
+
+
 def _avi(stream: BinaryIO, size: int) -> MediaInfo:
-    for kind, _size, body in _chunks(_riff(_at(stream, 0, min(size, _HEAD)), b"AVI ")):
+    data = _video_header(stream, size, _has_avi_header)
+    for kind, _size, body in _chunks(_riff(data, b"AVI ")):
         if kind == b"LIST" and body[:4] == b"hdrl":
             for inner, _length, header in _chunks(body[4:]):
                 if inner == b"avih":

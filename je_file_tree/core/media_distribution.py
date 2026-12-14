@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Callable
+from collections import OrderedDict
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 import heapq
 import threading
@@ -13,9 +15,11 @@ from je_file_tree.core.archives import ArchiveCancelledError, MetadataReader, op
 from je_file_tree.core.media_info import SUFFIXES, VIDEO, read_media
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
-from je_file_tree.core.preview import IMAGE_SUFFIXES, MAX_IMAGE_BYTES, read_preview
+from je_file_tree.core.preview import IMAGE_SUFFIXES, MAX_IMAGE_BYTES
 from je_file_tree.core.snapshot import unpack_snapshot
 
+_HEADER_BYTES = 64 << 10
+_READERS = 4
 MAX_FILES = 100_000
 MAX_RESOLUTIONS = 1000
 SIZE_LIMITS = (1 << 20, 10 << 20, 100 << 20, 1 << 30)
@@ -50,17 +54,38 @@ class MediaDistribution:
 
 
 def _dimensions(node: Node, suffix: str, picture: Dimensions, cancel: threading.Event) -> tuple[int, int]:
+    if cancel.is_set():
+        raise ArchiveCancelledError
     if suffix in IMAGE_SUFFIXES and node.size <= MAX_IMAGE_BYTES:
-        preview = read_preview(node, {}, cancel)
-        if cancel.is_set():
-            raise ArchiveCancelledError
-        return picture(preview.data)
+        with opened(node) as stream:
+            header = stream.read(min(_HEADER_BYTES, node.size))
+            if len(header) < node.size:
+                size = picture(header)
+                if min(size) > 0:
+                    return size
+                # Large metadata blocks can put the dimensions beyond the first read.
+                if cancel.is_set():
+                    raise ArchiveCancelledError
+                header += stream.read(node.size - len(header))
+            return picture(header)
     if suffix in _VIDEOS and suffix in SUFFIXES:
         with opened(node) as stream:
             info = read_media(MetadataReader(stream, cancel), node.size, suffix)
         if info.kind == VIDEO:
             return info.width, info.height
     raise ValueError("Unsupported media")
+
+
+def _candidates(root: Node, cancel: threading.Event) -> Iterator[tuple[Node, str]]:
+    for node in root.iter_nodes():
+        if cancel.is_set():
+            return
+        if node.is_dir:
+            give_way()
+        elif not node.is_link:
+            suffix = extension_of(node.name)
+            if suffix in _PICTURES or suffix in _VIDEOS:
+                yield node, suffix
 
 
 def media_distribution(root: Node, picture: Dimensions, cancel: threading.Event,
@@ -71,39 +96,47 @@ def media_distribution(root: Node, picture: Dimensions, cancel: threading.Event,
     identities = set()
     read = skipped = 0
     limited = False
-    for node in root.iter_nodes():
-        if cancel.is_set():
-            return None
-        if node.is_dir:
-            give_way()
-            continue
-        suffix = extension_of(node.name)
-        if node.is_link or suffix not in _PICTURES and suffix not in _VIDEOS:
-            continue
-        if read + skipped >= MAX_FILES:
-            limited = True
-            break
-        if progress is not None:
-            progress(read, skipped)
-        identity = unpack_snapshot(node.snapshot).identity if node.snapshot else None
-        if not identity or not identity[1] or identity in identities:
-            skipped += 1
-            continue
+    pending: OrderedDict[tuple[int, int], tuple[Node, str, Future[tuple[int, int]]]] = OrderedDict()
+
+    def collect() -> None:
+        nonlocal read, skipped
+        identity, (node, suffix, future) = pending.popitem(last=False)
         try:
-            resolution = _dimensions(node, suffix, picture, cancel)
+            resolution = future.result()
             if min(resolution) <= 0:
                 raise ValueError("Unknown resolution")
-        except ArchiveCancelledError:
-            return None
         except (OSError, ValueError, OverflowError):
             skipped += 1
-            continue
+            return
         identities.add(identity)
         read += 1
         kind = "images" if suffix in _PICTURES else VIDEO
         band = bisect_right(SIZE_LIMITS, node.size)
         resolutions.setdefault((kind, resolution), MediaBucket(kind, resolution)).add(node.size)
         sizes.setdefault((kind, band), MediaBucket(kind, band)).add(node.size)
+
+    try:
+        with ThreadPoolExecutor(max_workers=_READERS, thread_name_prefix="media-header") as pool:
+            for node, suffix in _candidates(root, cancel):
+                if read + skipped + len(pending) >= MAX_FILES:
+                    limited = True
+                    break
+                # Keep scan order for ties. Retry a hard link only if its earlier path failed.
+                identity = unpack_snapshot(node.snapshot).identity if node.snapshot else None
+                while len(pending) >= 2 * _READERS or identity in pending:
+                    collect()
+                if progress is not None:
+                    progress(read, skipped)
+                if not identity or not identity[1] or identity in identities:
+                    skipped += 1
+                    continue
+                pending[identity] = node, suffix, pool.submit(_dimensions, node, suffix, picture, cancel)
+            while pending and not cancel.is_set():
+                collect()
+                if progress is not None:
+                    progress(read, skipped)
+    except ArchiveCancelledError:
+        return None
     if cancel.is_set():
         return None
     largest = heapq.nlargest(MAX_RESOLUTIONS, resolutions.values(), key=lambda row: row.size)

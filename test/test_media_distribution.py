@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import os
+import struct
 import threading
 
 import pytest
@@ -10,8 +12,9 @@ from PySide6.QtCore import Qt
 from PIL import Image
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
-from test_similar_media import mp4
+from test_similar_media import avi, mkv, mp4
 from je_file_tree.core import media_distribution as media
+from je_file_tree.core.media_info import read_media
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui import media_distribution as gui
 from je_file_tree.gui.i18n import tr
@@ -58,7 +61,13 @@ def test_bounded_reads_cancellation_and_omitted_groups(qapp, pictures, monkeypat
     limited = media.media_distribution(root, gui.picture_dimensions, cancel)
     assert limited.limited and limited.read + limited.skipped == 2
     monkeypatch.setattr(media, "MAX_IMAGE_BYTES", 1)
-    monkeypatch.setattr(media, "read_preview", lambda *_: pytest.fail("oversize source opened"))
+    original = media.opened
+
+    def videos_only(node):
+        assert node.name.endswith(".mp4")
+        return original(node)
+
+    monkeypatch.setattr(media, "opened", videos_only)
     monkeypatch.setattr(media, "MAX_FILES", 100)
     result = media.media_distribution(root, gui.picture_dimensions, cancel)
     assert result.read == 1 and result.resolutions[0].kind == "video"
@@ -120,3 +129,72 @@ def test_stop_rejects_late_results_and_releases_reader(window, qapp, pictures, m
     _wait(qapp, lambda: not dialog._finish_waiting)
     assert not dialog.resolutions.rowCount()
     dialog.deleteLater()
+
+
+def test_image_reads_only_the_prefix_and_retries_large_metadata(qapp, tmp_path):
+    image = io.BytesIO()
+    Image.new("RGB", (640, 320)).save(image, "JPEG")
+    jpeg = image.getvalue()
+    path = tmp_path / "photo.jpg"
+    sizes = []
+
+    def record(data):
+        sizes.append(len(data))
+        return gui.picture_dimensions(data)
+
+    path.write_bytes(jpeg + bytes(1 << 20))
+    found = media.media_distribution(scan(tmp_path).root, record, threading.Event())
+    assert found.resolutions[0].value == (640, 320)
+    assert sizes == [64 << 10]
+    # Two APP2 blocks precede the JPEG frame header.
+    path.write_bytes(jpeg[:2] + (bytes.fromhex("ff e2 80 02") + bytes(32768)) * 2 + jpeg[2:])
+    sizes.clear()
+    found = media.media_distribution(scan(tmp_path).root, record, threading.Event())
+    assert found.resolutions[0].value == (640, 320)
+    assert sizes == [64 << 10, path.stat().st_size]
+
+
+@pytest.mark.parametrize("suffix", [".mkv", ".webm", ".avi"])
+def test_video_payload_is_not_read_after_a_complete_header(suffix):
+    payload = bytes(1 << 20)
+    if suffix == ".avi":
+        body = avi(90, 1280, 720)[8:] + b"JUNK" + struct.pack("<I", len(payload)) + payload
+        data = b"RIFF" + struct.pack("<I", len(body)) + body
+    else:
+        data = mkv(90, 1280, 720, unknown=suffix == ".webm", payload=payload)
+    stream = io.BytesIO(data)
+    info = read_media(stream, len(stream.getbuffer()), suffix)
+    assert (info.width, info.height, info.duration) == (1280, 720, 90)
+    assert stream.tell() == 64 << 10
+
+
+def test_video_tracks_after_large_tags_are_still_found():
+    data = mkv(90, 1280, 720, "film" * 24000)
+    info = read_media(io.BytesIO(data), len(data), ".mkv")
+    assert (info.width, info.height, info.duration) == (1280, 720, 90)
+
+
+def test_concurrent_readers_stop_before_queued_files_are_opened(tmp_path):
+    for n in range(20):
+        (tmp_path / f"{n}.png").write_bytes(b"image")
+    cancel = threading.Event()
+    ready = threading.Barrier(4, action=cancel.set, timeout=5)
+    threads = []
+
+    def picture(_data):
+        threads.append(threading.get_ident())
+        ready.wait()
+        return 20, 10
+
+    assert media.media_distribution(scan(tmp_path).root, picture, cancel) is None
+    assert len(threads) == len(set(threads)) == 4
+
+
+def test_hard_link_retries_a_failed_alias_once(tmp_path):
+    path = tmp_path / "one.png"
+    path.write_bytes(b"image")
+    os.link(path, tmp_path / "two.png")
+    os.link(path, tmp_path / "three.png")
+    replies = iter([(-1, -1), (20, 10)])
+    result = media.media_distribution(scan(tmp_path).root, lambda _: next(replies), threading.Event())
+    assert result.read == 1 and result.skipped == 2
