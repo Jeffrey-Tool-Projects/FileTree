@@ -14,13 +14,14 @@ from je_file_tree.core.scanner import ScanProgress, scan
 from je_file_tree.gui.bin_labels import bin_key
 from je_file_tree.gui import i18n
 from je_file_tree.gui.app import create_window
+from je_file_tree.gui.cards import DETAILS
 from je_file_tree.gui.colours import contrast
 from je_file_tree.gui.delegates import PathTailDelegate, bar_colour
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.fluent_style import tokens_for
 from je_file_tree.gui.window_settings import RESULTS_PAGE
 from je_file_tree.gui.results_view import (
-    CHANGES_TAB, CHART_TAB, CONTENTS_TAB, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB,
+    CHANGES_TAB, CHART_TAB, CLEANUP_TAB, CONTENTS_TAB, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB,
 )
 from je_file_tree.gui.result_overview import ResultOverview
 from je_file_tree.gui.scan_bar import ScanBar
@@ -371,3 +372,50 @@ def test_scan_state_chip_takes_a_tone_per_state(window, qapp, sample_tree):
     for state, tone in (("complete", "success"), ("partial", "caution"), ("live", "accent"), ("empty", "")):
         overview.show_totals(None, state)
         assert overview.state.property("tone") == tone, state
+
+def test_independent_navigation_panes_keep_the_active_page(window, sample_tree, qapp):
+    window.resize(1320, 780)
+    window.pages.setCurrentIndex(RESULTS_PAGE)
+    results = window.results
+    results.show_outcome(analyse(scan(sample_tree)))
+    window.show()
+    nav = results.navigation
+    _wait(qapp, lambda: not nav.compact)
+    results.tabs.setCurrentIndex(LARGEST_TAB)
+    width = nav.width()
+    nav.fold.click()
+    _wait(qapp, lambda: nav.width() == nav._motion.endValue())
+    assert nav.width() < width and window.settings.value("navigation_folded", type=bool)
+    assert nav.list.item(LARGEST_TAB).data(Qt.ItemDataRole.AccessibleTextRole)
+    for button, pane in ((nav.tree, results.tree), (nav.details, results.info_pane)):
+        button.click()
+        assert not pane.isVisibleTo(results)
+        button.click()
+        assert pane.isVisibleTo(results)
+    window.resize(830, 700)
+    _wait(qapp, lambda: nav.compact)
+    assert not nav.combo.isHidden()
+    window.resize(1320, 780)
+    _wait(qapp, lambda: not nav.compact)
+    assert nav.fold.isChecked() and nav.list.currentRow() == LARGEST_TAB
+    window.settings.setValue("navigation_motion", False)
+    nav.fold.click()
+    assert nav.width() == width
+    assert nav.list.item(LARGEST_TAB).text() == results.tabs.tabText(LARGEST_TAB)
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_cleanup_toolbar_never_targets_the_folder_tree(window, sample_tree, qapp, index, monkeypatch):
+    window.pages.setCurrentIndex(RESULTS_PAGE)
+    results = window.results
+    results.show_outcome(analyse(scan(sample_tree)))
+    results.tabs.setCurrentIndex(CLEANUP_TAB)
+    results.cleanup_pages.setCurrentIndex(index)
+    window.show()
+    button = results.cleanup_pages.currentWidget().actions.buttons[DETAILS]
+    button.setFocus(Qt.FocusReason.TabFocusReason)
+    _wait(qapp, button.hasFocus)
+    button.click()
+    monkeypatch.setattr(results.tree_filter, "selected_nodes", lambda: [object()])
+    assert not results.focused_selection()
+    assert results.in_suggestions()

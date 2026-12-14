@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTreeView
 from je_file_tree.core.formatting import format_size, format_time
 from je_file_tree.core.node import Node
 from je_file_tree.gui.delegates import PathTailDelegate
+from je_file_tree.gui.group_cards import GroupTree
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.tree_model import NODE_ROLE
@@ -33,6 +34,7 @@ _BATCHED_EXPANSION_MINIMUM = 500
 _RIGHT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
 _GROUP_FLAGS = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
 _ENTRY_FLAGS = _GROUP_FLAGS | Qt.ItemFlag.ItemNeverHasChildren
+_KEPT_FLAGS = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemNeverHasChildren
 ModelIndex = QModelIndex | QPersistentModelIndex
 
 
@@ -124,7 +126,7 @@ class GroupedListModel(QAbstractItemModel):
                 index = self.index(row, 0)
                 self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole])
 
-    def set_group_keeper(self, row: int, kept: Node) -> None:
+    def set_group_keeper(self, row: int, kept: Node, selection: QItemSelectionModel | None = None) -> None:
         """Mark a captured member as keeper, updating only old/new keeper name and font roles."""
         if not 0 <= row < len(self._groups):
             raise IndexError("Keeper group is outside the captured list")
@@ -132,15 +134,29 @@ class GroupedListModel(QAbstractItemModel):
         positions = [position for position, node in enumerate(group.nodes) if node is kept or node is group.kept]
         if not any(group.nodes[position] is kept for position in positions):
             raise ValueError("Keeper must belong to the captured group")
+        parent = self.index(row, 0)
+        if selection is not None:
+            # A range like Ctrl+A can span an unselectable keeper. Clear both endpoints
+            # so releasing the old keeper never silently selects it for removal.
+            affected = QItemSelection()
+            for position in positions:
+                affected.select(self.index(position, 0, parent), self.index(position, len(COLUMNS) - 1, parent))
+            selection.select(affected, QItemSelectionModel.SelectionFlag.Deselect)
         if group.kept is kept:
             return
         updated = list(self._groups)
         updated[row] = replace(group, kept=kept)
         self._groups = tuple(updated)
-        parent = self.index(row, 0)
         for position in positions:
             index = self.index(position, 0, parent)
             self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.FontRole])
+
+    def is_keeper(self, index: ModelIndex) -> bool:
+        """Whether the entry is the explicitly retained member of its group."""
+        if not index.isValid() or not index.internalId():
+            return False
+        group = self._groups[index.internalId() - 1]
+        return group.kept is group.nodes[index.row()]
 
     def set_unit(self, unit: str) -> None:
         """Refresh only captured size cells, preserving members, indexes and view state."""
@@ -201,7 +217,9 @@ class GroupedListModel(QAbstractItemModel):
         """Read-only selectable groups and entry cells."""
         if not index.isValid():
             return Qt.ItemFlag.NoItemFlags
-        return _ENTRY_FLAGS if index.internalId() else _GROUP_FLAGS
+        if not index.internalId():
+            return _GROUP_FLAGS
+        return _KEPT_FLAGS if self.is_keeper(index) else _ENTRY_FLAGS
 
     def headerData(self, section: int, orientation: Qt.Orientation,
                    role: int = Qt.ItemDataRole.DisplayRole) -> Any:
@@ -285,7 +303,7 @@ class GroupedListModel(QAbstractItemModel):
         return selection
 
 
-class _LegacyGroupedView(QTreeView):
+class _LegacyGroupedView(GroupTree):
     """Coalesce Qt 6.8's costly range visibility checks into its ordinary delayed layout."""
 
     def dataChanged(self, first: QModelIndex, last: QModelIndex, roles: list[int] | None = None) -> None:
@@ -298,9 +316,9 @@ class _LegacyGroupedView(QTreeView):
         super().dataChanged(first, last, changed_roles)
 
 
-def build_view(model: GroupedListModel) -> QTreeView:
+def build_view(model: GroupedListModel) -> GroupTree:
     """A tree view over ``model`` in which several entry lines can be selected."""
-    view = QTreeView() if hasattr(QTreeView, "setUpdateThreshold") else _LegacyGroupedView()
+    view = GroupTree() if hasattr(QTreeView, "setUpdateThreshold") else _LegacyGroupedView()
     view.setModel(model)
     view.header().setModel(model.titles)  # title changes repaint the header without a full tree layout
     view.setUniformRowHeights(True)

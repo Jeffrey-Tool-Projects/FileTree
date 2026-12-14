@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.fluent_icons import icon, palette_icon
+from je_file_tree.gui.fluent_style import CARD_RADIUS
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
@@ -30,7 +31,7 @@ from je_file_tree.gui.text_size import text_size_controller
 TILE_ROLE = Qt.ItemDataRole.UserRole + 40
 TILE_WIDTH, TILE_HEIGHT, TILE_GAP = 236, 76, 8
 TILES, DETAILS = "tiles", "details"
-_BADGE, _GLYPH, _RADIUS = 44, 28, 8
+_BADGE, _GLYPH, _RADIUS = 44, 28, CARD_RADIUS
 _CAPTION_COLUMNS = 3  # a model without tiles: its first column titles the card, the next ones caption it
 
 ModelIndex = QModelIndex | QPersistentModelIndex
@@ -40,6 +41,11 @@ _MODES: list[QSettings] = []  # where each list keeps its Tiles/Details choice (
 def remember_card_modes(settings: QSettings) -> None:
     """Keep every list's Tiles/Details choice in ``settings`` (the window's own)."""
     _MODES[:] = [settings]
+
+
+def card_settings() -> QSettings | None:
+    """The window's preference store, also used by grouped card views."""
+    return _MODES[0] if _MODES else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,7 +226,7 @@ class CardSwitch(QWidget):
                  corner: QWidget | None = None, empty_text: Callable[[], str] | None = None) -> None:
         super().__init__(parent)
         self.table, self._key = table, f"card_view/{key}"
-        self._settings = settings if settings is not None else (_MODES[0] if _MODES else None)
+        self._settings = settings if settings is not None else card_settings()
         self._delegate = delegate
         self._empty_text = empty_text
         self._tiles: QListView | None = None

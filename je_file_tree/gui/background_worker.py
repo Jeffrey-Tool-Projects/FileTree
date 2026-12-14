@@ -67,6 +67,7 @@ class ScheduledWorker(QThread):
         self.cancel = threading.Event()
         self.result: ScanResult | None = None
         self.entry: HistoryEntry | None = None
+        self.previous: HistoryEntry | None = None
         self.state, self.error = "claimed", ""
         self.proposal_context, self.policy = proposal_context, policy or CleanupPolicy()
         self.proposal: RecurringProposal | None = None
@@ -109,6 +110,7 @@ class ScheduledWorker(QThread):
             previous, saved = None, None
             if read.entries:
                 entry = read.entries[-1]
+                self.previous = entry
                 previous = load_recurring(entry)
                 if (previous is not None and previous.inventory_complete and not entry.incomplete
                         and previous.policy == policy_version(self.policy)):

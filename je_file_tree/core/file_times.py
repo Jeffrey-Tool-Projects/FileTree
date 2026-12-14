@@ -100,3 +100,64 @@ def files_older_than(root: Node, days: int, *, clock: str = "accessed", now: flo
             heapq.heapreplace(heap, item)
     return TimeInventory([item[2] for item in sorted(heap, reverse=True)],
                          count, size, unknown, total, policy, incomplete)
+
+
+def folders_older_than(root: Node, days: int, *, now: float | None = None, policy: AccessPolicy | None = None,
+                       cancel: threading.Event | None = None) -> TimeInventory | None:
+    """Largest disjoint subtrees where every file has a usable, old recorded access date."""
+    now = time.time() if now is None else now
+    if type(days) is not int or not 0 <= days <= _MAX_DAYS or not math.isfinite(now):
+        raise ValueError("Invalid recorded-time query")
+    policy = access_policy() if policy is None else policy
+    usable = policy.state not in ("disabled", "unknown")
+    cutoff = now - days * _DAY
+    folders: list[Node] = []
+    excluded: set[Node] = set()
+    populated: set[Node] = set()
+    unknown = total = 0
+    incomplete = False
+    for node in root.iter_nodes():
+        if cancel is not None and cancel.is_set():
+            return None
+        incomplete |= node.error is not None
+        if node.is_link or node.error is not None:
+            excluded.add(node if node.is_dir else node.parent)
+        if node.is_dir:
+            give_way()
+            folders.append(node)
+        elif not node.is_link:
+            total += 1
+            populated.add(node.parent)
+            stamp = node.accessed if usable else None
+            if stamp is None or not math.isfinite(stamp) or stamp > now:
+                unknown += 1
+                excluded.add(node.parent)
+            elif stamp > cutoff:
+                excluded.add(node.parent)
+    matches = _outer_folders(folders, excluded, populated, cancel)
+    if matches is None:
+        return None
+    rows = heapq.nlargest(_LIMIT, matches, key=lambda folder: folder.size)
+    return TimeInventory(rows, len(matches), sum(node.size for node in matches), unknown, total, policy, incomplete)
+
+
+def _outer_folders(folders: list[Node], excluded: set[Node], populated: set[Node],
+                   cancel: threading.Event | None) -> list[Node] | None:
+    root = folders[0]
+    for folder in reversed(folders):
+        if cancel is not None and cancel.is_set():
+            return None
+        if folder.parent is not None:
+            if folder in excluded:
+                excluded.add(folder.parent)
+            if folder in populated:
+                populated.add(folder.parent)
+    matches = []
+    for folder in folders:
+        if cancel is not None and cancel.is_set():
+            return None
+        if folder is root or folder.parent is root and root.path is None:
+            excluded.add(folder)
+        elif folder in populated and folder not in excluded and folder.parent in excluded:
+            matches.append(folder)
+    return matches

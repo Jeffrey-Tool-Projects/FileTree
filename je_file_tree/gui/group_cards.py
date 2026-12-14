@@ -1,0 +1,249 @@
+"""Full-width cards on the grouped tree, sharing its current row, selection and expansion state."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from PySide6.QtCore import QEvent, QItemSelectionModel, QModelIndex, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QIcon, QKeyEvent, QMouseEvent, QPainter, QPalette, QResizeEvent
+from PySide6.QtWidgets import (
+    QButtonGroup, QHBoxLayout, QMenu, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
+    QStyleOptionButton, QStyleOptionViewItem, QToolButton, QToolTip, QTreeView, QWidget,
+)
+
+from je_file_tree.gui.cards import DETAILS, TILES, card_settings, paint_badge, paint_card
+from je_file_tree.gui.entry_tiles import entry_kind
+from je_file_tree.gui.fluent_icons import palette_icon
+from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.tree_model import NODE_ROLE
+
+
+class _RowHeight(QStyledItemDelegate):
+    def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:
+        return QSize(text_scaled(240), max(text_scaled(80), 3 * option.fontMetrics.height() + 16))
+
+
+class GroupTree(QTreeView):
+    """Draw only visible cards. The native view still owns keyboard, menus and row selection."""
+
+    cards = False
+    risks: tuple[str, ...] = ()
+    keeper_controls = False
+    keeper_requested = Signal()
+
+    def set_cards(self, enabled: bool) -> None:
+        if self.cards == enabled:
+            return
+        top = self.indexAt(self.viewport().rect().topLeft())
+        self.cards = enabled
+        self.setHeaderHidden(enabled)
+        self.setAlternatingRowColors(not enabled)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff if enabled else Qt.ScrollBarAsNeeded)
+        if enabled and not hasattr(self, "_height"):
+            self._height = _RowHeight(self)
+        self.setItemDelegateForColumn(0, self._height if enabled else None)
+        self.doItemsLayout()
+        if top.isValid():
+            self.scrollTo(top, QTreeView.ScrollHint.PositionAtTop)
+        self.viewport().update()
+
+    def _check_box(self, rect: QRect) -> QRect:
+        side = text_scaled(22)
+        return QRect(12, rect.center().y() - side // 2, side, side)
+
+    def _keeper_box(self, rect: QRect) -> QRect:
+        box = self._check_box(rect)
+        box.moveRight(self.viewport().width() - 16)
+        return box
+
+    def viewportEvent(self, event: QEvent) -> bool:
+        if self.cards and event.type() == QEvent.ToolTip:
+            index = self.indexAt(event.pos())
+            if index.parent().isValid():
+                rect = self.visualRect(index)
+                if self.keeper_controls and self._keeper_box(rect).contains(event.pos()):
+                    QToolTip.showText(event.globalPos(), tr("duplicates_keep_selected"), self)
+                    return True
+                if self._check_box(rect).contains(event.pos()):
+                    hint = "group_kept_hint" if self.model().is_keeper(index) else "group_select_hint"
+                    QToolTip.showText(event.globalPos(), tr(hint), self)
+                    return True
+            elif index.isValid():
+                QToolTip.showText(event.globalPos(), index.data(Qt.ToolTipRole) or index.data(), self)
+                return True
+        return super().viewportEvent(event)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        position = event.position().toPoint()
+        if self.cards and event.button() == Qt.LeftButton and not event.modifiers():
+            index = self.indexAt(position)
+            rect = self.visualRect(index)
+            first = index.siblingAtColumn(0)
+            flags = QItemSelectionModel.SelectionFlag
+            if index.isValid() and self._check_box(rect).contains(position):
+                if index.parent().isValid():
+                    if not self.model().is_keeper(first):
+                        self.selectionModel().setCurrentIndex(first, flags.Toggle | flags.Rows)
+                else:
+                    self.setExpanded(first, not self.isExpanded(first))
+                return
+            if self.keeper_controls and index.parent().isValid() and self._keeper_box(rect).contains(position):
+                self.selectionModel().setCurrentIndex(first, flags.NoUpdate)
+                self.keeper_requested.emit()
+                return
+        super().mousePressEvent(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        current = self.currentIndex()
+        if self.cards and event.key() == Qt.Key_Space and not event.modifiers() and current.parent().isValid():
+            if not self.model().is_keeper(current):
+                self.selectionModel().select(current, QItemSelectionModel.Toggle | QItemSelectionModel.Rows)
+            return
+        super().keyPressEvent(event)
+
+    def drawRow(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
+        if not self.cards:
+            super().drawRow(painter, option, index)
+            return
+        rect = QRect(4, option.rect.top() + 3, self.viewport().width() - 8, option.rect.height() - 6)
+        state = option.state
+        if self.selectionModel().isSelected(index):
+            state |= QStyle.State_Selected
+        if self.hasFocus() and index.siblingAtColumn(self.currentIndex().column()) == self.currentIndex():
+            state |= QStyle.State_HasFocus
+        painter.save()
+        paint_card(painter, rect, option.palette, state)
+        painter.setPen(option.palette.color(QPalette.Text))
+        if index.parent().isValid():
+            self._entry(painter, option, index, rect)
+        else:
+            self._group(painter, option, index, rect)
+        painter.restore()
+
+    def _group(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex, rect: QRect) -> None:
+        arrow = QStyleOptionButton()
+        arrow.initFrom(self)
+        arrow.rect = self._check_box(rect)
+        symbol = QStyle.PE_IndicatorArrowDown if self.isExpanded(index) else QStyle.PE_IndicatorArrowRight
+        self.style().drawPrimitive(symbol, arrow, painter, self)
+        text = rect.adjusted(arrow.rect.right() + 4, 4, -10, -4)
+        painter.setFont(option.font)
+        caption = str(index.data())
+        if index.row() < len(self.risks):
+            caption += "\n" + tr(f"cleanup_risk_{self.risks[index.row()]}")
+        painter.drawText(text, Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, caption)
+
+    def _entry(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex, rect: QRect) -> None:
+        check = QStyleOptionButton()
+        check.initFrom(self)
+        check.rect = self._check_box(rect)
+        kept = self.model().is_keeper(index)
+        if kept:
+            check.state &= ~QStyle.State_Enabled
+        check.state |= QStyle.State_On if self.selectionModel().isSelected(index) else QStyle.State_Off
+        self.style().drawPrimitive(QStyle.PE_IndicatorCheckBox, check, painter, self)
+        if self.keeper_controls:
+            radio = QStyleOptionButton()
+            radio.initFrom(self)
+            radio.rect = self._keeper_box(rect)
+            radio.state |= QStyle.State_On if kept else QStyle.State_Off
+            self.style().drawPrimitive(QStyle.PE_IndicatorRadioButton, radio, painter, self)
+            rect.setRight(radio.rect.left())
+        side = text_scaled(44)
+        badge = QRect(check.rect.right() + 10, rect.center().y() - side // 2, side, side)
+        thumbnail = index.data(Qt.DecorationRole)
+        if isinstance(thumbnail, QIcon) and not thumbnail.isNull():
+            thumbnail.paint(painter, badge)
+        else:
+            name, tint = entry_kind(index.data(NODE_ROLE))
+            paint_badge(painter, badge, name, tint or option.palette.color(QPalette.Text))
+        left = badge.right() + 10
+        height = option.fontMetrics.height()
+        line = QRect(left, rect.top() + (rect.height() - height * 3) // 2, max(0, rect.right() - left - 8), height)
+        size, modified = index.siblingAtColumn(1).data(), index.siblingAtColumn(3).data()
+        for row, value in enumerate((index.data(), f"{size}   ·   {modified}", index.data(Qt.ToolTipRole))):
+            font = painter.font()
+            font.setBold(row == 0)
+            painter.setFont(font)
+            text = painter.fontMetrics().elidedText(str(value), Qt.ElideMiddle, line.width())
+            painter.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, text)
+            line.translate(0, height)
+
+
+class GroupActions(QWidget):
+    """Keep the first actions on narrow panels and move the rest to a keyboard-accessible menu."""
+
+    def __init__(self, view: GroupTree, key: str, buttons: Sequence[QPushButton]) -> None:
+        super().__init__()
+        self.view, self.key, self.actions = view, f"card_view/{key}", buttons
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        bar = QHBoxLayout(self)
+        bar.setContentsMargins(0, 0, 0, 0)
+        bar.setSpacing(4)
+        for button in buttons:
+            bar.addWidget(button)
+        self.more = QToolButton()
+        self.more.setText("…")
+        menu = QMenu(self.more)
+        menu.aboutToShow.connect(self._fill_menu)
+        self.more.setMenu(menu)
+        self.more.setPopupMode(QToolButton.InstantPopup)
+        bar.addWidget(self.more)
+        bar.addStretch()
+        self.buttons = {TILES: QToolButton(), DETAILS: QToolButton()}
+        group = QButtonGroup(self)
+        for mode, button in self.buttons.items():
+            button.setAutoRaise(True)
+            button.setCheckable(True)
+            button.setIconSize(QSize(20, 20))
+            group.addButton(button)
+            button.clicked.connect(lambda _checked=False, choice=mode: self.set_mode(choice))
+            bar.addWidget(button)
+        self.settings = card_settings()
+        saved = self.settings.value(self.key, TILES) if self.settings is not None else TILES
+        self.set_mode(DETAILS if saved == DETAILS else TILES, persist=False)
+        self.retranslate()
+
+    def set_mode(self, mode: str, *, persist: bool = True) -> None:
+        self.view.set_cards(mode == TILES)
+        self.buttons[mode].setChecked(True)
+        if persist and self.settings is not None:
+            self.settings.setValue(self.key, mode)
+
+    def _fill_menu(self) -> None:
+        menu = self.more.menu()
+        menu.clear()
+        for button in self.actions:
+            if button.isHidden():
+                action = menu.addAction(button.text())
+                action.setEnabled(button.isEnabled())
+                action.setToolTip(button.toolTip())
+                action.triggered.connect(button.click)
+
+    def fit(self) -> None:
+        room = self.width() - sum(button.sizeHint().width() + 4 for button in self.buttons.values())
+        room -= self.more.sizeHint().width() + 4
+        for button in self.actions:
+            room -= button.sizeHint().width() + 4
+            button.setVisible(room >= 0)
+        self.more.setVisible(room < 0)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self.fit()
+
+    def retranslate(self) -> None:
+        self.more.setToolTip(tr("group_more"))
+        self.more.setAccessibleName(tr("group_more"))
+        self.view.setAccessibleDescription(tr("group_select_hint"))
+        for mode, button in self.buttons.items():
+            button.setToolTip(tr(f"contents_{mode}"))
+            button.setAccessibleName(button.toolTip())
+            button.setIcon(palette_icon(mode, self.palette()))
+        self.fit()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.PaletteChange, QEvent.FontChange) and hasattr(self, "buttons"):
+            self.retranslate()

@@ -66,6 +66,22 @@ def test_arrow_selection_then_tab_reaches_editor_without_changing_rule(tmp_path,
     dialog.reject()
 
 
+def test_filtered_cards_keep_the_hidden_budget_draft(tmp_path, qapp):
+    dialog, store = _dialog(tmp_path, qapp)
+    rule = store.put('first', str(tmp_path / 'first'), 10)
+    dialog.cards.set_mode('tiles')
+    dialog.cards.active.setCurrentIndex(dialog.table.model().index(0, 0))
+    dialog.name.setText('draft')
+    dialog.set_filter('over')
+    assert dialog.cards.tiles.isRowHidden(0) and dialog.table.isRowHidden(0)
+    dialog.cards.set_mode('details')
+    dialog.set_filter('all')
+    assert not dialog.cards.tiles.isRowHidden(0) and not dialog.table.isRowHidden(0)
+    assert dialog.selected_identity == rule.identity and dialog.name.text() == 'draft'
+    dialog.cards.set_mode('tiles')
+    dialog.reject()
+
+
 def test_observation_units_exact_values_and_old_limit_are_distinct(tmp_path, qapp):
     dialog, store = _dialog(tmp_path, qapp, unit='KB')
     rule = store.put('data', str(tmp_path / 'data'), 1536)

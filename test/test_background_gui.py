@@ -490,3 +490,56 @@ def test_a_read_only_volume_is_not_short_of_space(monitored, qapp, monkeypatch, 
     worker = workers.CapacityWorker(monitored)
     _CAPACITY_RUN(worker)
     assert not worker.error and [row.root for row in worker.rows] == [disk, system]  # a sealed system volume
+
+
+def test_activity_compares_saved_roots_and_exports_without_scanning(monitored, qapp, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+    from je_file_tree.gui.activity import ActivityDialog
+    from je_file_tree.core.scanner import ScanOptions
+
+    source = tmp_path / "source"
+    source.mkdir()
+    store = ScanHistory(tmp_path / "history")
+    for size in (4, 17):
+        (source / "sample").write_bytes(b"x" * size)
+        store.save(scan(source).root, options=ScanOptions())
+    monitor = monitored.background
+    monitor._set_status("background_warning", "fixture")
+    assert monitor.activity_action in monitored.current._menus["menu_file"].actions()
+    dialog = ActivityDialog(tuple(monitor.notices), (str(source), "missing"), store, "auto", monitored)
+    try:
+        assert dialog.events.item(0, 1).text() == "fixture"
+        dialog.tabs.setCurrentIndex(1)
+        _wait(qapp, lambda: dialog.worker is None)
+        assert dialog.compare.rowCount() == 2
+        assert dialog.compare.item(0, 2).text() == "+13 B"
+        assert dialog.compare.item(1, 1).text() == "Unknown"
+        path = tmp_path / "report.csv"
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(path), ""))
+        dialog.export.click()
+        assert str(source) in path.read_text(encoding="utf-8-sig")
+    finally:
+        dialog.reject()
+        dialog.deleteLater()
+
+
+def test_growth_alert_needs_a_threshold_and_comparable_complete_scans(monitored, tmp_path):
+    from je_file_tree.core.scanner import ScanOptions
+
+    source = tmp_path / "source"
+    source.mkdir()
+    store = ScanHistory(tmp_path / "history")
+    first = store.save(scan(source).root, options=ScanOptions())
+    (source / "data").write_bytes(b"x" * (1 << 20))
+    last = store.save(scan(source).root, options=ScanOptions())
+    worker = SimpleNamespace(root=str(source), previous=first, entry=last)
+    monitor = monitored.background
+    monitor._record_capacity(worker)
+    assert not monitor.tray.messages
+    monitored.settings.setValue("background_growth_mib", 1)
+    monitor._record_capacity(worker)
+    assert len(monitor.tray.messages) == 1
+    assert monitor.notices[-1].change == 1 << 20
+    worker.previous = replace(first, incomplete=True)
+    monitor._record_capacity(worker)
+    assert monitor.notices[-1].change is None and len(monitor.tray.messages) == 1

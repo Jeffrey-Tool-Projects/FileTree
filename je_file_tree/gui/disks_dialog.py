@@ -8,12 +8,13 @@ import threading
 
 from PySide6.QtCore import QModelIndex, QRect, QThread, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPalette
-from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox, QPushButton,
-                               QTableView, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QGridLayout, QLabel, QMessageBox, QPushButton,
+                               QTableView, QWidget)
 
 from je_file_tree.core.disks import (COUNTERS_REPORTED, DiskSurvey, Partition, PhysicalDisk, Segment,
                                      layout_segments, physical_disks)
 from je_file_tree.core.formatting import format_count, format_size
+from je_file_tree.gui.dialog_cards import DialogCards, dialog_body
 from je_file_tree.gui.colours import blend, readable_ink
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
@@ -205,6 +206,8 @@ class DisksDialog(WorkerDialog):
         self.partition_view = _table(self.partitions, (40, 130, 130, 240, 90, 100, 100))
         self.partition_view.selectionModel().currentRowChanged.connect(
             lambda current, _previous: self.bar.set_selected(current.row() if current.isValid() else None))
+        self.disk_cards = DialogCards(self.disk_view, "disks", "drive", (0, 1), (5, 6), (2, 3, 4))
+        self.partition_cards = DialogCards(self.partition_view, "partitions", "types", (0, 2, 3), (6, 4), (1, 5))
         self.bar = PartitionBar()
         self.bar.partition_clicked.connect(self.partition_view.selectRow)
         self.hint, self.health, self.counters, self.note, self.status = (QLabel() for _ in range(5))
@@ -215,20 +218,19 @@ class DisksDialog(WorkerDialog):
         self.refresh_button = QPushButton()
         self.refresh_button.clicked.connect(lambda _checked=False: self.refresh())
         self.tool_buttons = {tool: QPushButton() for tool, _key in TOOLS}
-        buttons = QHBoxLayout()
-        buttons.addWidget(self.refresh_button)
-        for tool, button in self.tool_buttons.items():
+        buttons = QGridLayout()
+        buttons.addWidget(self.refresh_button, 0, 0)
+        for position, (tool, button) in enumerate(self.tool_buttons.items(), start=1):
             if sys.platform != "win32":
                 button.hide()  # the fixed tools exist only on Windows
             button.clicked.connect(lambda _checked=False, chosen=tool: self.open_tool(chosen))
-            buttons.addWidget(button)
-        buttons.addStretch(1)
+            buttons.addWidget(button, *divmod(position, 3))
         self.close_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.close_box.rejected.connect(self.reject)
-        buttons.addWidget(self.close_box)
-        layout = QVBoxLayout(self)
-        for widget, stretch in ((self.hint, 0), (self.disk_view, 2), (self.health, 0), (self.counters, 0),
-                                (self.note, 0), (self.bar, 0), (self.partition_view, 2), (self.status, 0)):
+        buttons.addWidget(self.close_box, 1 if sys.platform == "win32" else 0, 2)
+        layout = dialog_body(self)
+        for widget, stretch in ((self.hint, 0), (self.disk_cards, 2), (self.health, 0), (self.counters, 0),
+                                (self.note, 0), (self.bar, 0), (self.partition_cards, 2), (self.status, 0)):
             layout.addWidget(widget, stretch)
         layout.addLayout(buttons)
         self.retranslate()
@@ -238,6 +240,9 @@ class DisksDialog(WorkerDialog):
         """Re-read every text in the current language."""
         self.setWindowTitle(tr("disks_title"))
         self.hint.setText(tr("disks_hint"))
+        for cards, key in ((self.disk_cards, "disks_col_disk"), (self.partition_cards, "disks_bar_name")):
+            cards.retranslate()
+            cards.tiles.setAccessibleName(tr(key))
         self.bar.setAccessibleName(tr("disks_bar_name"))
         self.refresh_button.setText(tr("disks_refresh"))
         for tool, key in TOOLS:

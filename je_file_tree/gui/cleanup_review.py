@@ -7,7 +7,7 @@ import threading
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QThread, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPlainTextEdit,
-    QPushButton, QTableView, QVBoxLayout, QWidget,
+    QPushButton, QTableView, QWidget,
 )
 
 from je_file_tree.core.formatting import format_count, format_size, format_time
@@ -16,6 +16,7 @@ from je_file_tree.core.node import Node, outermost
 from je_file_tree.core.protected import REASONS, Protection, protection_of
 from je_file_tree.core.savings import Savings, estimate_savings
 from je_file_tree.gui import file_actions
+from je_file_tree.gui.dialog_cards import DialogCards, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.cleanup_text import explanation, title
 from je_file_tree.gui.scan_worker import wait_for
@@ -64,6 +65,8 @@ class ReviewModel(QAbstractTableModel):
         if not index.isValid() or not 0 <= index.row() < len(self.nodes):
             return None
         node = self.nodes[index.row()]
+        if role == Qt.ItemDataRole.AccessibleTextRole and index.column() == 0:
+            return self.details_text(index.row())
         if role == Qt.ItemDataRole.CheckStateRole and index.column() == 0:
             return Qt.CheckState.Checked if node in self.checked else Qt.CheckState.Unchecked
         if role not in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
@@ -143,6 +146,8 @@ class CleanupReview(WorkerDialog):
         fit_window(self, 980, 640)
         self.model = ReviewModel(nodes, reasons, places, unit, self)
         self._build_table()
+        self.cards = DialogCards(self.view, "cleanup_review", "cleanup", (1,), (3,), (2,))
+        self.cards.tiles.setAccessibleName(tr("review_title"))
         self.summary = QLabel()
         self.summary.setWordWrap(True)
         self.details = QPlainTextEdit()
@@ -160,9 +165,6 @@ class CleanupReview(WorkerDialog):
         self.view.selectionModel().currentChanged.connect(lambda _current, _previous: self._show_details())
         self.open_folder = QPushButton(tr("review_open_folder"))
         self.open_folder.clicked.connect(self._open_folder)
-        self.setTabOrder(self.scope, self.view)
-        self.setTabOrder(self.view, self.details)
-        self.setTabOrder(self.details, self.open_folder)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("review_continue"))
         self.buttons.accepted.connect(self.accept)
@@ -171,16 +173,19 @@ class CleanupReview(WorkerDialog):
         bar.addWidget(self.open_folder)
         bar.addStretch(1)
         bar.addWidget(self.buttons)
-        layout = QVBoxLayout(self)
+        layout = dialog_body(self)
         hint = QLabel(tr("review_hint"))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addWidget(QLabel(tr("review_scope")))
         layout.addWidget(self.scope)
-        layout.addWidget(self.view, 1)
+        layout.addWidget(self.cards, 1)
         layout.addWidget(self.details)
         layout.addWidget(self.summary)
         layout.addLayout(bar)
+        fields = (self.scope, *self.cards.buttons.values(), self.view, self.cards.tiles, self.details, self.open_folder)
+        for before, after in zip(fields, fields[1:], strict=False):
+            self.setTabOrder(before, after)
         self._root, self._unit = root, unit
         self._current: _EstimateWorker | None = None
         self._running: set[_EstimateWorker] = set()
@@ -238,6 +243,7 @@ class CleanupReview(WorkerDialog):
         self.details.setPlainText(self.model.details_text(row))
 
     def _estimate(self) -> None:
+        self.estimate: Savings | None = None
         if self._current is not None:
             self._current.stop()
         chosen = self.selected_nodes()
@@ -254,6 +260,7 @@ class CleanupReview(WorkerDialog):
     def _show_estimate(self, worker: _EstimateWorker, value: Savings) -> None:
         if worker is not self._current:
             return
+        self.estimate = value
         self._current = None
         recovery = (tr("size_unknown") if value.recoverable_max is None else
                     f"0–{format_size(value.recoverable_max, self._unit)}")

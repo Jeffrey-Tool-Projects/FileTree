@@ -24,6 +24,7 @@ from je_file_tree.gui.help_dialog import HelpDialog
 from je_file_tree.gui.history import HistoryDialog, HistorySettings, history_folder, history_limit
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.live_compare import LiveCompareDialog
+from je_file_tree.gui.media_distribution import MediaDialog
 from je_file_tree.gui.problem_files import ProblemFilesDialog
 from je_file_tree.gui.projects import ProjectsDialog
 from je_file_tree.gui.recent_actions import RecentActions
@@ -105,6 +106,23 @@ class DialogActions:
             self._update_actions()
             dialog.deleteLater()
 
+    def show_media_distribution(self) -> None:
+        """Keep the scanned tree stable until the opt-in header reader has stopped."""
+        outcome = self.results.outcome
+        if self._closing or self._worker is not None or self.operation_busy or outcome is None:
+            return
+        partial = outcome.partial or outcome.capacity is None or not outcome.capacity.coverage.complete
+        dialog = MediaDialog(outcome.result.root, self._unit, partial=partial, parent=self)
+        self._path_dialogs.add(dialog)
+        self._update_actions()
+        try:
+            dialog.exec()
+        finally:
+            dialog.shutdown()
+            self._path_dialogs.discard(dialog)
+            dialog.deleteLater()
+            self._update_actions()
+
     def show_file_times(self) -> None:
         """Query optional recorded file dates on an owned worker, without opening scanned payloads."""
         if self._worker is not None or self.operation_busy or self.results.outcome is None:
@@ -117,6 +135,13 @@ class DialogActions:
         finally:
             dialog.shutdown()
             dialog.deleteLater()
+
+    def _program_history(self, node: Node) -> None:
+        outcome = self.results.outcome
+        if outcome is not None and node.is_in(outcome.result.root):
+            self.results.select_node(node)
+            if self.results.selected_node() is node:
+                self.show_history()
 
     def show_history(self) -> None:
         """Review local history for the full current root and reuse the Changes worker for comparison."""
@@ -211,7 +236,7 @@ class DialogActions:
 
     def show_palette(self) -> None:
         """Find a menu command by typing and run it exactly as its menu entry would."""
-        dialog = CommandPalette(self.menuBar(), self)
+        dialog = CommandPalette(self.menuBar(), self, settings=self.settings, actions=self._actions)
         try:
             chosen = dialog.chosen if dialog.exec() == QDialog.DialogCode.Accepted else None
         finally:

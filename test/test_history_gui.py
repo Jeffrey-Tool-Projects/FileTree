@@ -35,7 +35,7 @@ def test_full_scan_history_chart_and_modal_comparison_use_earlier_saved_tree(
         dialog.show()
         qapp.processEvents()
         assert not dialog.chart.grab().isNull()
-        dialog.tabs.setCurrentWidget(dialog.view)
+        dialog.tabs.setCurrentWidget(dialog.compare_cards)
         dialog.view.setCurrentIndex(dialog.model.index(0, 0))
         assert dialog.compare_button.isEnabled()
         dialog.compare_selected()
@@ -64,8 +64,8 @@ def test_trend_apply_before_header_read_restores_comparison_and_invalid_retry(
         assert dialog.trend_view.rowCount() == 2
         assert dialog.model.rowCount() == 2
         assert dialog.chart.points[-1].change == 17
-        assert dialog.tabs.count() == 3 and dialog.tabs.currentWidget() is dialog.trend_view
-        dialog.tabs.setCurrentWidget(dialog.view)
+        assert dialog.tabs.count() == 3 and dialog.tabs.currentWidget() is dialog.trend_cards
+        dialog.tabs.setCurrentWidget(dialog.compare_cards)
         dialog.view.setCurrentIndex(dialog.model.index(0, 0))
         assert dialog.compare_button.isEnabled()
         dialog.start_input.setText("bad-date")
@@ -190,7 +190,7 @@ def test_history_ready_waits_asynchronously_for_join_before_enabling_comparison(
         QTimer.singleShot(20, release.set)
         _wait(qapp, lambda: not dialog._running)
         assert release.is_set() and dialog.worker.wait(0) and dialog.model.rowCount() == 1
-        dialog.tabs.setCurrentWidget(dialog.view)
+        dialog.tabs.setCurrentWidget(dialog.compare_cards)
         dialog.view.setCurrentIndex(dialog.model.index(0, 0))
         dialog.compare_selected()
         _wait(qapp, lambda: bool(compared))
@@ -289,7 +289,7 @@ def test_comparing_works_again_after_a_stop(window, qapp, sample_tree, tmp_path,
     store.save(scan(sample_tree).root, options=ScanOptions())
     dialog = HistoryDialog(store, str(sample_tree), "auto", window)
     _wait(qapp, lambda: not dialog._running)
-    dialog.tabs.setCurrentWidget(dialog.view)
+    dialog.tabs.setCurrentWidget(dialog.compare_cards)
     dialog.view.setCurrentIndex(dialog.model.index(0, 0))
     assert dialog.compare_button.isEnabled()
     monkeypatch.setattr(dialog, "_start_read", lambda: None)  # a read that has not answered yet

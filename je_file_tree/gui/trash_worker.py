@@ -24,6 +24,7 @@ from je_file_tree.core.operation_journal import JournalApproval, JournalBatch, O
 from je_file_tree.core.duplicates import DuplicateGroup
 from je_file_tree.core.duplicate_decisions import check_group
 from je_file_tree.core.protected import Protection
+from je_file_tree.core.savings import Savings
 from je_file_tree.core.trash_restore import TrashOrigin, capture_origin
 from je_file_tree.gui import file_actions
 from je_file_tree.gui.undo_worker import UndoEntry, prepare_undo
@@ -56,6 +57,7 @@ class TrashWorker(QThread):
         self.proposal_check: Callable[[], str | None] | None = None
         self._copy_errors: list[tuple[str, str, str, str]] = []
         self.result: MoveResult | None = None
+        self.reviewed_estimate: Savings | None = None
         self.allow_undo = False
         self.undo_entries: list[UndoEntry] = []
         self._handled = 0

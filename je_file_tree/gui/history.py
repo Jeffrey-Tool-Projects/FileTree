@@ -12,7 +12,7 @@ from PySide6.QtGui import QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
     QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QTableView, QTableWidget,
-    QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QTableWidgetItem, QTabWidget, QWidget,
 )
 
 from je_file_tree.core.compare import SavedScan
@@ -20,6 +20,7 @@ from je_file_tree.core.formatting import format_change, format_count, format_siz
 from je_file_tree.core.history import HistoryCancelledError, HistoryEntry, HistoryRead, ScanHistory, load_history
 from je_file_tree.core.trends import HistoryTrend, TrendPoint, TrendQuery, query_trend
 from je_file_tree.core.node import Node
+from je_file_tree.gui.dialog_cards import DialogCards, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.loaded_folder import LoadedFolderDialog
 from je_file_tree.gui.list_transfer import install_copy
@@ -296,9 +297,13 @@ class HistoryDialog(WorkerDialog):
         self.view.doubleClicked.connect(lambda _index: self.compare_selected())
         self.view.selectionModel().selectionChanged.connect(self._selection)
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.trend_view, tr("trend_tab_sizes"))
-        self.tabs.addTab(self.children_view, tr("trend_tab_sources"))
-        self.tabs.addTab(self.view, tr("trend_tab_compare"))
+        self.trend_cards = DialogCards(self.trend_view, "trend_sizes", "age", (0,), (1, 2), (3,))
+        self.children_cards = DialogCards(self.children_view, "trend_children", "folder", (0,), (1, 2, 3))
+        self.compare_cards = DialogCards(self.view, "history", "changes", (0,), (1, 2), (3,))
+        for cards, key in ((self.trend_cards, "trend_tab_sizes"), (self.children_cards, "trend_tab_sources"),
+                           (self.compare_cards, "trend_tab_compare")):
+            cards.tiles.setAccessibleName(tr(key))
+            self.tabs.addTab(cards, tr(key))
         self.tabs.currentChanged.connect(lambda _index: self._selection())
         self.compare_button = QPushButton(tr("history_compare"))
         self.compare_button.clicked.connect(self.compare_selected)
@@ -318,22 +323,20 @@ class HistoryDialog(WorkerDialog):
         hint.setWordWrap(True)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
-        layout = QVBoxLayout(self)
+        layout = dialog_body(self)
         filters = QFormLayout()
+        filters.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         folder_row = QHBoxLayout()
         for widget in (self.folder_input, self.choose_folder_button, self.root_button):
             folder_row.addWidget(widget)
         filters.addRow(tr("trend_folder"), folder_row)
         filters.addRow(tr('trend_full_path'), self.full_path)
         filters.addRow(tr('trend_period'), self.period)
-        dates = QHBoxLayout()
         for key, widget in (('trend_start', self.start_input), ('trend_end', self.end_input)):
             label = QLabel(tr(key))
             label.setBuddy(widget)
-            dates.addWidget(label)
-            dates.addWidget(widget, 1)
-        dates.addWidget(self.apply_button)
-        filters.addRow(dates)
+            filters.addRow(label, widget)
+        filters.addRow(self.apply_button)
         layout.addLayout(filters)
         for widget in (hint, self.chart, self.point_details, self.net_label, self.tabs, self.status):
             layout.addWidget(widget, 1 if widget is self.tabs else 0)
@@ -476,7 +479,7 @@ class HistoryDialog(WorkerDialog):
             self._show_trend(result)
             return
         self.model.set_rows(result.entries)
-        self.tabs.setCurrentWidget(self.view)
+        self.tabs.setCurrentWidget(self.compare_cards)
         self.chart.set_entries(result.entries, self.model.unit)
         self.status.setText(tr("history_summary", shown=format_count(len(result.entries)),
                                count=format_count(result.count), invalid=format_count(result.invalid)))
@@ -485,7 +488,7 @@ class HistoryDialog(WorkerDialog):
     def _show_trend(self, result: HistoryTrend) -> None:
         self.trend = result
         self.model.set_rows([point.entry for point in result.points])
-        self.tabs.setCurrentWidget(self.trend_view)
+        self.tabs.setCurrentWidget(self.trend_cards)
         self.trend_view.blockSignals(True)
         self.trend_view.clearSelection()
         self.trend_view.setCurrentCell(-1, -1)
@@ -620,7 +623,7 @@ class HistoryDialog(WorkerDialog):
         return datetime.combine(day, time.min).astimezone()
 
     def _selection(self) -> None:
-        self.compare_button.setEnabled(not self._running and self.tabs.currentWidget() is self.view
+        self.compare_button.setEnabled(not self._running and self.tabs.currentWidget() is self.compare_cards
                                        and self.view.currentIndex().isValid())
 
     def compare_selected(self) -> None:

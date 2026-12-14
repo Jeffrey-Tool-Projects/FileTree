@@ -1,0 +1,20 @@
+"""Labels for the navigation rail and command favourites."""
+
+STRINGS = {
+    "en": {"rail_expand": "Expand navigation", "rail_fold": "Collapse navigation", "rail_tree": "Folder tree",
+           "pin_action": "Pin command", "unpin_action": "Unpin command"},
+    "zh-TW": {"rail_expand": "展開導覽列", "rail_fold": "收合導覽列", "rail_tree": "資料夾樹",
+              "pin_action": "釘選指令", "unpin_action": "取消釘選指令"},
+    "zh-CN": {"rail_expand": "展开导航栏", "rail_fold": "收起导航栏", "rail_tree": "文件夹树",
+              "pin_action": "固定命令", "unpin_action": "取消固定命令"},
+    "ja": {"rail_expand": "ナビゲーションを展開", "rail_fold": "ナビゲーションを折りたたむ",
+           "rail_tree": "フォルダーツリー",
+           "pin_action": "コマンドを固定", "unpin_action": "固定を解除"},
+    "ko": {"rail_expand": "탐색 메뉴 펼치기", "rail_fold": "탐색 메뉴 접기", "rail_tree": "폴더 트리",
+           "pin_action": "명령 고정", "unpin_action": "명령 고정 해제"},
+}
+
+for language, label in zip(("en", "zh-TW", "zh-CN", "ja", "ko"), (
+        "Animate sidebar transitions", "導覽列展開與收合動畫", "导航栏展开和收起动画",
+        "ナビゲーションの開閉をアニメーション表示", "탐색 메뉴 전환 애니메이션"), strict=True):
+    STRINGS[language]["rail_motion"] = label

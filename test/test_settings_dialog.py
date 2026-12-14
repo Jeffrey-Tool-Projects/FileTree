@@ -64,6 +64,31 @@ def test_search_shows_only_matching_rows_and_says_when_none_match(dialog):
     assert all(not row.isHidden() for row, _box, _words in dialog.rows)
 
 
+def test_settings_category_and_search_filter_the_same_actions(dialog):
+    dialog.category.setCurrentIndex(dialog.category.findData("settings_scanning"))
+    assert [group.title() for group in dialog.groups if not group.isHidden()] == ["Scanning"]
+    dialog.search.setText("gentle")
+    assert not dialog.boxes["gentle"].parentWidget().isHidden()
+    dialog.category.setCurrentIndex(dialog.category.findData("settings_appearance"))
+    assert dialog.empty.isVisibleTo(dialog)
+    dialog.search.clear()
+    assert not dialog.preview.isHidden() and not dialog.empty.isVisibleTo(dialog)
+    dialog.category.setCurrentIndex(0)
+    assert all(not group.isHidden() for group in dialog.groups)
+
+
+def test_preview_uses_live_theme_unit_and_language(dialog):
+    dialog.category.setCurrentIndex(dialog.category.findData("settings_appearance"))
+    for combo, value in ((dialog.theme, "dark"), (dialog.unit, "MB"), (dialog.language, "zh-TW")):
+        combo.setCurrentIndex(combo.findData(value))
+        combo.activated.emit(combo.currentIndex())
+    assert i18n.tr("theme_dark") in dialog.preview.tile.caption
+    assert "MB" in dialog.preview.tile.caption
+    assert i18n.tr("settings_preview") in dialog.preview.accessibleName()
+    assert dialog.category.currentText() == i18n.tr("settings_appearance")
+    assert dialog.windowTitle() == i18n.tr("settings_title")
+
+
 def test_buttons_open_the_existing_windows(window, dialog, monkeypatch):
     opened = []
     monkeypatch.setattr(window, "edit_exclusions", lambda: opened.append("exclusions"))

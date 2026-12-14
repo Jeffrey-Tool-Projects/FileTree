@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction
+from PySide6.QtCore import QEvent, QSize, Qt
+from PySide6.QtGui import QAction, QColor, QPainter
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -20,14 +20,19 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QStyle,
     QVBoxLayout,
     QWidget,
 )
 
+from je_file_tree.core.formatting import format_size
 from je_file_tree.gui import settings_file
-from je_file_tree.gui.chart_palette import COLOUR_BLIND, palette_controller
+from je_file_tree.gui.cards import Tile, paint_tile, tile_size
+from je_file_tree.gui.chart_palette import CATEGORY_COLOURS, COLOUR_BLIND, palette_controller
+from je_file_tree.gui.dialog_cards import dialog_body
+from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import LANGUAGES, current_language, tr
-from je_file_tree.gui.text_scale import DEFAULT_TEXT_SIZE, TEXT_SIZES, text_percent
+from je_file_tree.gui.text_scale import DEFAULT_TEXT_SIZE, TEXT_SIZES, text_percent, text_scaled
 from je_file_tree.gui.themes import THEMES, theme_controller
 from je_file_tree.gui.window_fit import fit_window
 
@@ -48,6 +53,35 @@ _FLAGS = {"include_hidden": "hidden", "gentle_scan": "gentle", "auto_cpu": "auto
           "exact_allocation": "exact_allocation", "count_hard_links": "count_hard_links",
           "follow_changes": "follow_changes", "check_updates": "check_updates", "ask_admin_at_start": "ask_admin",
           "close_with_last_tab": "close_with_last_tab"}
+_ICONS = {"settings_all": "tiles", "settings_appearance": "image", "settings_scanning": "search",
+          "settings_recording": "details", "settings_following": "changes", "settings_cleaning": "cleanup",
+          "settings_system": "drive", "settings_window": "desktop"}
+
+
+class _Preview(QWidget):
+    """A sample result using the same rendering and colours as the file lists."""
+
+    def __init__(self, parent: SettingsDialog) -> None:
+        super().__init__(parent)
+        self.unit = parent.unit
+        for combo in (parent.language, parent.theme, parent.unit, parent.text_size):
+            combo.activated.connect(self.refresh)
+        palette_controller().changed.connect(self.refresh)
+        self.refresh()
+
+    def refresh(self) -> None:
+        colour = QColor(CATEGORY_COLOURS["images"])
+        size = format_size(1536 * 1024**2, self.unit.currentData())
+        caption = f"{tr('theme_' + theme_controller().choice)} · {text_percent()}% · {size}"
+        self.tile = Tile("image", colour, tr("settings_preview"), caption, .6, "60%")
+        self.setAccessibleName(f"{self.tile.title}  {caption}")
+        self.setFixedHeight(max(tile_size().height(), self.fontMetrics().height() * 3 + text_scaled(16)))
+        self.update()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt
+        painter = QPainter(self)
+        paint_tile(painter, self.rect(), self.palette(), QStyle.StateFlag.State_Enabled, self.tile)
+        painter.end()
 
 
 class SettingsDialog(QDialog):
@@ -56,8 +90,15 @@ class SettingsDialog(QDialog):
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
         self.window_ = window
+        fit_window(self, 720, 700)
+        self._body = dialog_body(self)
+        self._build_controls()
+
+    def _build_controls(self) -> None:
         self.setWindowTitle(tr("settings_title"))
-        fit_window(self, 640, 640)
+        self.category = QComboBox()
+        self.category.addItem(tr("settings_all"), "settings_all")
+        self.category.setAccessibleName(tr("settings_category"))
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
         self.search.setPlaceholderText(tr("settings_search"))
@@ -75,22 +116,43 @@ class SettingsDialog(QDialog):
         for title, flags, dialogs in _GROUPS:
             self._add_group(title, flags, dialogs)
         self._column.addStretch(1)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setWidget(content)
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.search)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.scroll.setWidget(content)
+        navigation = QHBoxLayout()
+        navigation.addWidget(self.category)
+        navigation.addWidget(self.search, 1)
+        self.category.currentIndexChanged.connect(lambda: self._filter(self.search.text()))
+        self._refresh_icons()
+        self.controls = QWidget()
+        self._body.addWidget(self.controls)
+        layout = QVBoxLayout(self.controls)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addLayout(navigation)
         layout.addWidget(self.empty)
-        layout.addWidget(scroll, 1)
+        layout.addWidget(self.scroll, 1)
         layout.addLayout(self._add_buttons())
         self._filter("")
+
+    def _change_language(self, code: str) -> None:
+        if code == current_language():
+            return
+        category, search = self.category.currentData(), self.search.text()
+        self.window_.change_language(code)
+        self.controls.hide()
+        self._body.removeWidget(self.controls)
+        self.controls.deleteLater()
+        self._build_controls()
+        self.category.setCurrentIndex(max(0, self.category.findData(category)))
+        self.search.setText(search)
+        self.language.setFocus()
 
     # --- rows ---------------------------------------------------------------
 
     def _group(self, title: str) -> tuple[QGroupBox, QVBoxLayout]:
         box = QGroupBox(tr(title))
+        self.category.addItem(box.title(), title)
         self._column.addWidget(box)
         self.groups.append(box)
         return box, QVBoxLayout(box)
@@ -102,7 +164,7 @@ class SettingsDialog(QDialog):
     def _add_appearance(self) -> None:
         window = self.window_
         box, _layout = self._group("settings_appearance")
-        self.language = self._combo(list(LANGUAGES.items()), current_language(), window.change_language)
+        self.language = self._combo(list(LANGUAGES.items()), current_language(), self._change_language)
         self.theme = self._combo([(theme, tr(f"theme_{theme}")) for theme in THEMES], theme_controller().choice,
                                  window.theme_menu.choose)
         sizes = [(percent, tr("text_size_default" if percent == DEFAULT_TEXT_SIZE else "text_size_percent",
@@ -110,6 +172,8 @@ class SettingsDialog(QDialog):
         self.text_size = self._combo(sizes, text_percent(), window.text_size_menu.choose)
         units = [(unit, tr("unit_auto") if unit == settings_file.UNITS[0] else unit) for unit in settings_file.UNITS]
         self.unit = self._combo(units, window.size_unit, window.set_unit)
+        self.preview = _Preview(self)
+        self._add_row(box, self.preview, tr("settings_preview"))
         for key, combo in (("menu_language", self.language), ("menu_theme", self.theme),
                            ("menu_text_size", self.text_size), ("menu_unit", self.unit)):
             self._add_combo(box, key, combo)
@@ -117,6 +181,10 @@ class SettingsDialog(QDialog):
         self.colour_blind.setChecked(palette_controller().choice == COLOUR_BLIND)
         self.colour_blind.clicked.connect(window.theme_menu.colour_blind.trigger)
         self._add_row(box, self.colour_blind, tr("theme_colour_blind"))
+        self.motion = QCheckBox(tr("rail_motion"))
+        self.motion.setChecked(window.settings.value("navigation_motion", True, type=bool))
+        self.motion.toggled.connect(lambda enabled: window.settings.setValue("navigation_motion", enabled))
+        self._add_row(box, self.motion, self.motion.text())
         for action in (window.theme_menu.accent, window.theme_menu.platform_accent):
             button = QPushButton(action.text())
             button.setProperty("role", "list")
@@ -188,16 +256,30 @@ class SettingsDialog(QDialog):
         for key, box in self.boxes.items():
             box.setChecked(self.window_._actions[key].isChecked())
 
+    def _refresh_icons(self) -> None:
+        self.category.setIconSize(QSize(24, 24))
+        for index in range(self.category.count()):
+            name = _ICONS[self.category.itemData(index)]
+            self.category.setItemIcon(index, palette_icon(name, self.palette()))
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and hasattr(self, "category"):
+            self._refresh_icons()
+
     def _filter(self, text: str) -> None:
         words = text.casefold().split()
+        index = self.category.currentIndex()
+        selected = self.groups[index - 1] if index > 0 else None
         shown = {box: 0 for box in self.groups}
         for row, box, searched in self.rows:
-            fits = all(word in searched for word in words)
+            fits = (not selected or box is selected) and all(word in searched for word in words)
             row.setVisible(fits)
             shown[box] += fits
         for box, count in shown.items():
             box.setVisible(bool(count))
         self.empty.setVisible(not any(shown.values()))
+        self.scroll.verticalScrollBar().setValue(0)
 
     # --- the settings file ----------------------------------------------------
 

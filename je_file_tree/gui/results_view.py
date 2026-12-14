@@ -25,6 +25,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QFont, QFontMetrics, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QButtonGroup,
     QPushButton,
     QScrollArea,
@@ -209,6 +210,7 @@ class ResultsView(QWidget):
         self.summary = _summary_label()
         self.overview = ResultOverview()
         self.capacity = CapacityPanel()
+        self._navigation_settings = settings
         self.tree = self._build_tree(settings)
         self.contents = self._build_contents(settings)
         self._build_chart_controls()
@@ -537,6 +539,8 @@ class ResultsView(QWidget):
                      self.cleanup.view, self.ai.view, self.git.view):
             if view.hasFocus():
                 return _selected_in(view)
+        if self.cleanup_pages.isAncestorOf(QApplication.focusWidget()):
+            return []
         return self.tree_filter.selected_nodes()
 
     def set_chart_mode(self, mode: str) -> None:
@@ -1033,7 +1037,7 @@ class ResultsView(QWidget):
             view.customContextMenuRequested.connect(lambda point, widget=view: self._menu_for(widget, point))
 
     def _assemble_navigation(self, layout: QVBoxLayout) -> None:
-        """Three panes, like a file manager: tree and views | contents or a view | totals and details.
+        """Navigation rail beside three resizable panes for folders, analysis and details.
 
         The empty panes are attached first and the large parts (every analysis page, the tree, the
         details) go into them last: each reparenting restyles the whole moved subtree, and building
@@ -1041,14 +1045,17 @@ class ResultsView(QWidget):
         """
         self.tabs.tabBar().hide()
         self.tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS, fill_width=True)
+        self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS, settings=self._navigation_settings)
         self._analysis_hint = QLabel()
         self._analysis_hint.setWordWrap(True)
         self._analysis_hint.setTextFormat(Qt.TextFormat.PlainText)
         self._analysis_hint.setProperty("role", "caption")
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        layout.addWidget(splitter, 1)
-        self._left = QSplitter(Qt.Orientation.Vertical)
+        self._panes = QHBoxLayout()
+        layout.addLayout(self._panes, 1)
+        self._panes.addWidget(self.navigation)
+        self._panes.addWidget(splitter, 1)
+        self._left = QWidget()
         center = QWidget()
         self.info_pane = QScrollArea()
         for pane in (self._left, center, self.info_pane):
@@ -1071,16 +1078,13 @@ class ResultsView(QWidget):
         palette_controller().changed.connect(self._palette_changed)
 
     def _fill_navigation_pane(self) -> None:
-        """The folder tree (with its filter) over the list of views, like a file manager's left pane."""
-        tree = QWidget()
-        self._left.addWidget(tree)
-        column = QVBoxLayout(tree)
+        """Keep the tree and details independently available from the navigation rail."""
+        column = QVBoxLayout(self._left)
         column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(self.tree_filter.line)
         column.addWidget(self.tree, 1)
-        self._left.addWidget(self.navigation)
-        self._left.setChildrenCollapsible(False)
-        self._left.setStretchFactor(0, 1)
+        self.navigation.tree.toggled.connect(self._left.setVisible)
+        self.navigation.details.toggled.connect(self.info_pane.setVisible)
 
     def _fill_info_pane(self) -> None:
         """The scan's totals, highlights, summary and capacity, then the selection's details; it scrolls."""
@@ -1114,7 +1118,11 @@ class ResultsView(QWidget):
 
     def _responsive_layout(self, _percent: int = 0) -> None:
         """A narrow page trades the list of views for a chooser, leaving the folder tree its height."""
-        self.navigation.set_compact(self.width() < text_scaled(_COMPACT_NAVIGATION_WIDTH))
+        compact = self.width() < text_scaled(_COMPACT_NAVIGATION_WIDTH)
+        if compact != self.navigation.compact or _percent:
+            direction = QHBoxLayout.Direction
+            self._panes.setDirection(direction.TopToBottom if compact else direction.LeftToRight)
+            self.navigation.set_compact(compact)
         self.info_pane.setMinimumWidth(text_scaled(_INFO_PANE_MINIMUM))
 
     def _update_overview(self) -> None:
@@ -1263,7 +1271,7 @@ class ResultsView(QWidget):
         Those lists hold FileTree's suggestions; permanent deletion is never offered from them.
         """
         lists = (self.cleanup.view, self.duplicates.view)
-        return self.menu_source in lists or any(view.hasFocus() for view in lists)
+        return self.menu_source in lists or self.cleanup_pages.isAncestorOf(QApplication.focusWidget())
 
     def _emit_menu(self, node: Node | None, point: QPoint) -> None:
         if node is not None:
@@ -1558,7 +1566,7 @@ class ResultsView(QWidget):
         width = self.splitter.width()
         # The tree keeps its names and sizes readable; the open folder's tiles take what is left.
         readable = self.tree.columnWidth(0) + self.tree.columnWidth(SIZE) + text_scaled(_TREE_PANE_SLACK)
-        left = max(round(width * _PANE_SHARES[0]), min(readable, width // 3))
+        left = max(round(width * _PANE_SHARES[0]), min(readable, width * 2 // 5))
         right = round(width * _PANE_SHARES[2])
         self.splitter.setSizes([left, max(width - left - right, 0), right])
 

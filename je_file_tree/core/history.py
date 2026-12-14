@@ -311,14 +311,15 @@ class ScanHistory:
             self._retain(target, None)
             return _read_entry(target)
 
-    def _entries(self, cancel: threading.Event | None) -> tuple[list[HistoryEntry], int]:
+    def _entries(self, cancel: threading.Event | None, *,
+                 buckets: set[str] | None = None) -> tuple[list[HistoryEntry], int]:
         entries, invalid, examined = [], 0, 0
         if not _directory(self.directory):
             return entries, invalid
         for bucket in self.directory.iterdir():
             _check(cancel)
             give_way()
-            if not _KEY.fullmatch(bucket.name):
+            if not _KEY.fullmatch(bucket.name) or buckets is not None and bucket.name not in buckets:
                 continue
             if not _directory(bucket):
                 continue
@@ -342,6 +343,26 @@ class ScanHistory:
         matching = sorted((entry for entry in entries if entry.path.parent.name == key),
                           key=HistoryEntry.sort_key)
         return HistoryRead(matching[-max(1, limit):], len(matching), invalid)
+
+    def endpoints(self, roots: tuple[str, ...], *, start: datetime, end: datetime,
+                  cancel: threading.Event | None = None) -> dict[str, tuple[HistoryEntry, HistoryEntry]]:
+        """Read the first and last headers of each selected root in [start, end) in one inventory pass."""
+        if start.tzinfo is None or end.tzinfo is None or start >= end:
+            raise ValueError("Invalid observation period")
+        selected = {root_key(root): root for root in roots}
+        limits: dict[str, tuple[HistoryEntry, HistoryEntry]] = {}
+        _check(cancel)
+        entries, invalid = self._entries(cancel, buckets=set(selected))
+        if invalid:
+            raise ValueError("History includes unreadable observations")
+        for entry in entries:
+            _check(cancel)
+            root = selected.get(entry.path.parent.name)
+            if root is None or not start <= datetime.fromisoformat(entry.saved) < end:
+                continue
+            first, last = limits.get(root, (entry, entry))
+            limits[root] = min(first, entry, key=HistoryEntry.sort_key), max(last, entry, key=HistoryEntry.sort_key)
+        return limits
 
     def period(self, root: str, *, start: datetime | None = None, end: datetime | None = None,
                limit: int = 1000, cancel: threading.Event | None = None) -> HistoryPeriod:

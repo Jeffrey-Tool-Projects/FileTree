@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from je_file_tree.core.folder_budgets import budget_path
 from je_file_tree.core.formatting import SIZE_UNITS, format_size
+from je_file_tree.gui.dialog_cards import DialogCards, dialog_body
 from je_file_tree.gui.folder_budget_store import (
     MAX_NAME, MAX_PATH, BudgetRow, FolderBudgetStore, display_error,
 )
@@ -103,7 +104,7 @@ class FolderBudgetDialog(QDialog):
         self.close_buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.close_buttons.rejected.connect(self.reject)
         buttons.addWidget(self.close_buttons)
-        layout = QVBoxLayout(self)
+        layout = dialog_body(self)
         self.filter_label = QLabel()
         self.filter_label.setBuddy(self.status_filter)
         filters = QHBoxLayout()
@@ -111,10 +112,12 @@ class FolderBudgetDialog(QDialog):
         filters.addWidget(self.status_filter, 1)
         layout.addLayout(filters)
         layout.addWidget(self.empty_hint)
-        layout.addWidget(self.table, 3)
+        self.cards = DialogCards(self.table, "budgets", "folder", (0,), (6, 3, 2, 5), (1, 4))
+        layout.addWidget(self.cards, 3)
         layout.addWidget(self.editor_scroll, 2)
         layout.addLayout(buttons)
-        fields = (self.status_filter, self.table, self.name, self.path, self.choose_button, self.limit, self.unit,
+        fields = (self.status_filter, *self.cards.buttons.values(), self.table, self.cards.tiles,
+                  self.name, self.path, self.choose_button, self.limit, self.unit,
                   self.new_button, self.add_button, self.update_button, self.delete_button,
                   self.close_buttons.button(QDialogButtonBox.StandardButton.Close))
         for before, after in zip(fields, fields[1:], strict=False):
@@ -137,6 +140,8 @@ class FolderBudgetDialog(QDialog):
         self.table.setHorizontalHeaderLabels([tr(key) for key in (
             "budget_name", "budget_path", "budget_limit", "budget_usage", "budget_observed",
             "budget_excess", "budget_status")])
+        self.cards.retranslate()
+        self.cards.tiles.setAccessibleName(tr("budget_title"))
         self.table.setAccessibleName(tr("budget_title"))
         self.unit.setAccessibleName(tr("budget_input_unit"))
         self.close_buttons.button(QDialogButtonBox.StandardButton.Close).setText(tr("budget_close"))
@@ -168,7 +173,7 @@ class FolderBudgetDialog(QDialog):
             if budget_path(row.rule.path) == normalized:
                 self.table.selectRow(index)
                 self._selection()
-                self.table.scrollToItem(self.table.item(index, 0))
+                self.cards.active.scrollTo(self.table.model().index(index, 0))
                 self.name.setFocus()
                 return
         self._new()
@@ -193,6 +198,7 @@ class FolderBudgetDialog(QDialog):
                 matches = (chosen in ("all", row.status)
                            or chosen == "unknown" and row.status == "waiting")
                 self.table.setRowHidden(index, not matches)
+                self.cards.tiles.setRowHidden(index, not matches)
                 visible += matches
                 if row.rule.identity == self.selected_identity:
                     selected = (row, matches)

@@ -4,16 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QEvent, QSize, QSignalBlocker, Qt
+from PySide6.QtCore import QEasingCurve, QEvent, QSettings, QSize, QSignalBlocker, Qt, QVariantAnimation
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QComboBox, QListWidget, QStyle, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QBoxLayout, QComboBox, QListWidget, QStyle, QTabWidget, QToolButton,
+                               QVBoxLayout, QWidget)
 
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
 
-_ICON_SIZE = 18
+_ICON_SIZE = 24
 _ITEM_PADDING = 34  # the style sheet's 10 px item padding on both sides, 3 px accent bar and slack
 
 
@@ -37,10 +38,20 @@ class ResultNavigation(QWidget):
     """Use a sidebar on wide windows and a compact chooser on narrow windows."""
 
     def __init__(self, tabs: QTabWidget, parent: QWidget | None = None, icons: Sequence[str] = (), *,
-                 fill_width: bool = False) -> None:
+                 settings: QSettings | None = None) -> None:
         super().__init__(parent)
         self.tabs = tabs
-        self._fill_width = fill_width  # under the folder tree: as wide as its pane, not as its longest label
+        self._settings = settings
+        self._motion = QVariantAnimation(self)
+        self._motion.setDuration(150)
+        self._motion.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._motion.valueChanged.connect(self.setFixedWidth)
+        self.fold = QToolButton()
+        self.fold.setCheckable(True)
+        self.fold.setChecked(settings is not None and settings.value("navigation_folded", False, type=bool))
+        self.fold.clicked.connect(self._fold)
+        self.tree = self._pane_button()
+        self.details = self._pane_button()
         self._icon_names = tuple(icons)  # one fluent_icons name per page index, in page order
         self.list = QListWidget()
         self.list.setIconSize(QSize(_ICON_SIZE, _ICON_SIZE))
@@ -50,10 +61,13 @@ class ResultNavigation(QWidget):
         self.list.currentRowChanged.connect(tabs.setCurrentIndex)
         self.combo.currentIndexChanged.connect(self._choose)
         tabs.currentChanged.connect(self._select)
-        layout = QVBoxLayout(self)
+        self.column = layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.fold)
         layout.addWidget(self.list, 1)
-        layout.addWidget(self.combo)
+        layout.addWidget(self.combo, 1)
+        layout.addWidget(self.tree)
+        layout.addWidget(self.details)
         self.compact = False
         self.set_compact(False)
         text_size_controller().changed.connect(self._fit_text)
@@ -80,23 +94,74 @@ class ResultNavigation(QWidget):
     def _fit_text(self, _percent: int) -> None:
         self.set_compact(self.compact)
 
+    @staticmethod
+    def _pane_button() -> QToolButton:
+        button = QToolButton()
+        button.setCheckable(True)
+        button.setChecked(True)
+        button.setMinimumSize(36, 36)
+        return button
+
+    def _fold(self, checked: bool) -> None:
+        previous = self.width()
+        if self._settings is not None:
+            self._settings.setValue("navigation_folded", checked)
+        self.set_compact(self.compact)
+        if (not self.compact and self.isVisible() and self._settings is not None
+                and self._settings.value("navigation_motion", True, type=bool)):
+            target = self.minimumWidth()
+            self._motion.setStartValue(previous)
+            self._motion.setEndValue(target)
+            self.setFixedWidth(previous)
+            self._motion.start()
+
+    def _buttons(self) -> None:
+        self.fold.setArrowType(Qt.ArrowType.RightArrow if self.fold.isChecked() else Qt.ArrowType.LeftArrow)
+        self.fold.setMinimumSize(36, 36)
+        self.fold.setText(tr("overview_navigation") if not self.fold.isChecked() else "")
+        self.fold.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        for button, name, icon in (
+            (self.fold, "rail_expand" if self.fold.isChecked() else "rail_fold", ""),
+            (self.tree, "rail_tree", "folder"), (self.details, "details_title", "document"),
+        ):
+            button.setToolTip(tr(name))
+            button.setAccessibleName(tr(name))
+            if icon:
+                button.setIcon(palette_icon(icon, self.palette()))
+                button.setText(tr(name))
+                style = Qt.ToolButtonStyle
+                button.setToolButtonStyle(style.ToolButtonIconOnly if self.compact or self.fold.isChecked()
+                                          else style.ToolButtonTextBesideIcon)
+
     def set_compact(self, compact: bool) -> None:
-        """Switch presentation without changing page selection or triggering analysis work."""
+        """Use a horizontal chooser on narrow windows without losing the user's sidebar preference."""
+        self._motion.stop()
         self.compact = compact
+        self.column.setDirection(QBoxLayout.Direction.LeftToRight if compact else QBoxLayout.Direction.TopToBottom)
         self.list.setVisible(not compact)
         self.combo.setVisible(compact)
-        if self._fill_width:
-            return
-        width = max(text_scaled(170), max((self.list.fontMetrics().horizontalAdvance(self.list.item(index).text())
-                             for index in range(self.list.count())), default=110) + _ITEM_PADDING
-                + (_ICON_SIZE + 8 if self._icon_names else 0))
-        self.setMinimumWidth(0 if compact else min(width, text_scaled(240)))
-        self.setMaximumWidth(16_777_215 if compact else min(width, text_scaled(240)))
+        self.fold.setVisible(not compact)
+        self._buttons()
+        folded = self.fold.isChecked()
+        width = text_scaled(200)
+        with QSignalBlocker(self.list):
+            for index in range(self.list.count()):
+                item = self.list.item(index)
+                label = self.tabs.tabText(index)
+                item.setData(Qt.ItemDataRole.AccessibleTextRole, label)
+                item.setText("" if folded else label)
+                width = max(width, self.list.fontMetrics().horizontalAdvance(label) + _ITEM_PADDING + _ICON_SIZE + 8)
+        if compact:
+            self.setMinimumWidth(0)
+            self.setMaximumWidth(16_777_215)
+        else:
+            self.setFixedWidth(text_scaled(64) if folded else min(width, text_scaled(240)))
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt's name
         """Qt: repaint the page icons in the new palette's text colour (themes, high contrast)."""
         super().changeEvent(event)
         if event.type() == QEvent.Type.PaletteChange and self._icon_names:
+            self._buttons()
             for index in range(self.list.count()):
                 self.list.item(index).setIcon(self._icon(index))
             for row in range(self.combo.count()):

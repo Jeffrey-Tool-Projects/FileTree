@@ -71,6 +71,7 @@ def test_approved_native_operation_blocks_close_until_completion(qapp, monkeypat
     _wait(qapp, entered.is_set)
     assert not dialog.stop_button.isEnabled() and not dialog.close_box.isEnabled()
     assert not dialog.view.isEnabled() and not dialog.empty_button.isEnabled()
+    assert not dialog.cards.tiles.isEnabled() and not any(b.isEnabled() for b in dialog.cards.buttons.values())
     dialog.reject()
     assert not dialog._closed
     dialog.stop()

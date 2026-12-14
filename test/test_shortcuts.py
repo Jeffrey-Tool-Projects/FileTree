@@ -159,3 +159,16 @@ def test_every_language_names_the_finder(window):
         window.change_language(language)
         assert i18n.tr("action_palette") in {action.text() for _path, action in commands(window.menuBar())}
     window.change_language("en")
+
+def test_pinned_command_is_first_without_triggering_it(window):
+    action = window._actions["gentle"]
+    before = action.isChecked()
+    for expected in (False, True):
+        palette = CommandPalette(window.menuBar(), settings=window.settings, actions=window._actions)
+        if expected:
+            assert palette.list.item(0).data(Qt.ItemDataRole.UserRole) is action
+        palette.box.setText(plain(action.text()))
+        palette.pin.click()
+        assert palette.chosen is None and action.isChecked() == before
+        assert palette.list.currentItem().text().startswith("★") != expected
+        palette.deleteLater()

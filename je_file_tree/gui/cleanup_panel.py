@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
@@ -12,10 +14,12 @@ from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.trash_size import TrashUsage
 from je_file_tree.gui import grouped_list
+from je_file_tree.gui.group_cards import GroupActions
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.cleanup_text import explanation, title
 from je_file_tree.gui.bin_labels import bin_caption
 from je_file_tree.gui.scan_worker import CleanupWorker, wait_for
+from je_file_tree.gui.tree_model import NODE_ROLE
 
 
 class CleanupPanel(QWidget):
@@ -49,6 +53,10 @@ class CleanupPanel(QWidget):
         self._partial = False
         self._policy = CleanupPolicy()
         self.select_all, self.select_group = QPushButton(), QPushButton()
+        self.review, self.defer, self.restore = QPushButton(), QPushButton(), QPushButton()
+        self.review.clicked.connect(self.review_selection)
+        self.defer.clicked.connect(self.defer_selection)
+        self.restore.clicked.connect(self.restore_deferred)
         self.bins, self.reclaim, self.policy_button = QPushButton(), QPushButton(), QPushButton()
         self.bins.clicked.connect(self.bins_requested)
         self.reclaim.clicked.connect(self.reclaim_requested)
@@ -65,24 +73,28 @@ class CleanupPanel(QWidget):
         self.view.selectionModel().currentChanged.connect(lambda _current, _previous: self._group_button())
         self._root: Node | None = None
         self._groups: list[CleanupGroup] = []
+        self._original: list[CleanupGroup] | None = None
+        self._deferred: set[Node] = set()
         self._current: CleanupWorker | None = None
         self._running: set[CleanupWorker] = set()
-        bar = QHBoxLayout()
-        bar.setContentsMargins(0, 0, 0, 0)
-        bar.addWidget(self.status, 1)
-        for button in (self.select_group, self.select_all, self.reclaim, self.policy_button, self.bins):
-            bar.addWidget(button)
+        self._assemble()
+        self.retranslate()
+        self._rebuild()
+
+    def _assemble(self) -> None:
+        self.actions = GroupActions(self.view, "cleanup", (self.review, self.select_group, self.select_all,
+                                    self.defer, self.restore, self.reclaim, self.policy_button, self.bins))
+        self.view.selectionModel().selectionChanged.connect(self._selection_actions)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
-        layout.addLayout(bar)
+        layout.addWidget(self.actions)
+        layout.addWidget(self.status)
         layout.addWidget(self.coverage_banner)
         bin_bar = QHBoxLayout()
         bin_bar.addWidget(self.bin_totals, 1)
         bin_bar.addWidget(self.bin_refresh)
         layout.addLayout(bin_bar)
         layout.addWidget(self.view, 1)
-        self.retranslate()
-        self._rebuild()
 
     @property
     def groups(self) -> list[CleanupGroup]:
@@ -105,6 +117,8 @@ class CleanupPanel(QWidget):
         """Suggest from ``root`` (None while a scan runs: the list waits)."""
         self.stop()
         self._root = root
+        self._original = None
+        self._deferred.clear()
         self.set_bin_metadata("", None)
         self._coverage = None
         self._partial = partial
@@ -117,6 +131,8 @@ class CleanupPanel(QWidget):
         self.stop()
         if self._root is None:
             return
+        self._original = None
+        self._deferred.clear()
         self._groups = []
         self._coverage = None
         self._rebuild()
@@ -147,6 +163,44 @@ class CleanupPanel(QWidget):
             if wait:
                 wait_for(worker)
 
+    def _selection_actions(self) -> None:
+        selected = self.view.selectionModel().hasSelection()
+        self.review.setEnabled(selected and self._root is not None and self._root.path is not None and not self.busy)
+        self.defer.setEnabled(selected and not self.busy)
+        self.restore.setEnabled(bool(self._deferred))
+        self.restore.setText(tr("group_restore", count=format_count(len(self._deferred))))
+
+    def _selected(self) -> list[Node]:
+        return [node for index in self.view.selectionModel().selectedRows()
+                if (node := index.data(NODE_ROLE)) is not None]
+
+    def review_selection(self) -> None:
+        """Submit only selected files to the existing review and confirmation flow."""
+        if self.review.isEnabled() and (nodes := self._selected()):
+            self.review_requested.emit(nodes)
+
+    def defer_selection(self) -> None:
+        """Hide suggestions for this analysis only. Preserve their reasons for manual operations."""
+        if not self.defer.isEnabled() or not (nodes := self._selected()):
+            return
+        if self._original is None:
+            self._original = self._groups
+        self._deferred.update(nodes)
+        visible = []
+        for group in self._groups:
+            remaining = [node for node in group.nodes if node not in self._deferred]
+            if remaining:
+                visible.append(replace(group, nodes=remaining, size=sum(node.size for node in remaining)))
+        self._groups = visible
+        self._rebuild()
+
+    def restore_deferred(self) -> None:
+        """Restore the captured groups, without selecting or approving any files."""
+        if self._original is not None:
+            self._groups, self._original = self._original, None
+            self._deferred.clear()
+            self._rebuild()
+
     def select_all_entries(self) -> None:
         """Select every suggested entry, ready for Delete."""
         if self.select_all.isEnabled():
@@ -171,7 +225,7 @@ class CleanupPanel(QWidget):
     def reasons_for(self, nodes: list[Node]) -> dict[Node, CleanupGroup]:
         """Rule keys of current suggestions in a proposed batch, including mixed manual selections."""
         wanted = set(nodes)
-        return {node: group for group in self._groups for node in group.nodes if node in wanted}
+        return {node: group for group in self._original or self._groups for node in group.nodes if node in wanted}
 
     def set_unit(self, unit: str) -> None:
         """Show sizes in ``unit``."""
@@ -185,6 +239,9 @@ class CleanupPanel(QWidget):
     def retranslate(self) -> None:
         """Re-read every translated text."""
         self.select_all.setText(tr("cleanup_select_all"))
+        self.review.setText(tr("group_review_selection"))
+        self.defer.setText(tr("group_later"))
+        self.defer.setToolTip(tr("group_later_tip"))
         self.select_group.setText(tr("cleanup_select_group"))
         self.bins.setText(tr("action_bins"))
         self.reclaim.setText(tr("reclaim_action"))
@@ -198,6 +255,7 @@ class CleanupPanel(QWidget):
         self.model.retranslate()
         self.model.set_group_labels(self._group_labels())
         self._update_status()
+        self.actions.retranslate()
 
     def _show(self, worker: CleanupWorker, groups: list[CleanupGroup], coverage: Coverage) -> None:
         if worker is not self._current:
@@ -214,6 +272,7 @@ class CleanupPanel(QWidget):
         self._update_status()
 
     def _group_labels(self) -> list[tuple[str, str]]:
+        self.view.risks = tuple(group.details.risk for group in self._groups)
         return [(tr("cleanup_group", title=title(group.key), count=format_count(len(group.nodes)),
                     size=format_size(group.size, self.unit)), explanation(group.key, group.details))
                 for group in self._groups]
@@ -225,6 +284,7 @@ class CleanupPanel(QWidget):
                                    and not self._partial and self._coverage is not None
                                    and self._coverage.complete)
         self.select_group.setEnabled(has_entries)
+        self._selection_actions()
         self.reclaim.setEnabled(self._root is not None and self._root.path is not None)
         self._group_button()
         self.status.setText(self._status_text())
@@ -244,6 +304,7 @@ class CleanupPanel(QWidget):
         row = index.parent().row() if index.parent().isValid() else index.row()
         manual = 0 <= row < len(self._groups) and self._groups[row].details.risk == "manual"
         self.select_group.setText(tr("cleanup_review_manual" if manual else "cleanup_select_group"))
+        self.actions.fit()
 
     def _status_text(self) -> str:
         if self._current is not None:

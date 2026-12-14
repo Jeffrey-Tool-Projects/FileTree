@@ -23,6 +23,7 @@ from je_file_tree.core.operation_journal import JournalApproval, OperationJourna
 from je_file_tree.core.operations import MoveResult, MoveSummary
 from je_file_tree.core.permanent_delete import DeleteResult
 from je_file_tree.core.protected import Protection, protected_places, protection_of
+from je_file_tree.core.savings import Savings
 from je_file_tree.core.system_files import system_file
 from je_file_tree.gui import elevation, file_actions, notices, shell_integration
 from je_file_tree.gui.bin_dialog import BinDialog
@@ -101,7 +102,7 @@ _WAIT_FOR_SCAN = frozenset({
     "permanent_delete", "find", "compare", "special_files", "problem_files", "dev_tools", "live_compare",
     "git_history", "history",
     "recurring", "scan_presets", "projects", "programs", "virtual_disks", "file_times", "volumes", "disks",
-    "bins", "cleanup_policy",
+    "bins", "cleanup_policy", "media_distribution",
 })
 # These start a scan or a restart themselves, so only a running source operation makes them wait.
 _WAIT_FOR_OPERATION = frozenset({"open", "multi_scan", "elevate"})
@@ -150,7 +151,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._unit = str(self.settings.value("unit", AUTO_UNIT))
         if self._unit not in UNITS:
             self._unit = AUTO_UNIT
-        self.welcome = WelcomePage()
+        self.welcome = WelcomePage(settings=self.settings)
         self.results = ResultsView(settings=self.settings)
         self._follow = FollowChanges(self)
         self._undo = TrashUndo(self)
@@ -570,8 +571,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if self._closing:
             return
         reasons = self.results.cleanup.reasons_for(chosen) if proposal is None else proposal.reasons
+        reviewed: list[Savings] = []
         if reasons and chosen:
-            chosen = self._review_cleanup(chosen, reasons, root)
+            chosen = self._review_cleanup(chosen, reasons, root, reviewed)
         if not chosen or proposal is not None and not self._proposal_current(proposal):
             return
         approvals = {node: protection_of(node.path, self._protected) for node in chosen}
@@ -585,11 +587,11 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self._show_skipped([(node, "outside") for node in chosen])
             return
         if not self._already_removing(chosen):  # another removal of these may have started meanwhile
-            self._start_trash(root, chosen, approvals, reasons, copies, proposal)
+            self._start_trash(root, chosen, approvals, reasons, copies, proposal, reviewed[0] if reviewed else None)
 
     def _start_trash(self, root: Node, chosen: list[Node], approvals: dict[Node, Protection | None],
                      reasons: dict[Node, CleanupGroup], copies: CopyApproval | None,
-                     proposal: RecurringReview | None) -> None:
+                     proposal: RecurringReview | None, estimate: Savings | None) -> None:
         """Start the approved Recycle Bin move of ``chosen``, beside any other removal running."""
         if self.results.duplicates.running:
             self.results.duplicates.stop()
@@ -600,6 +602,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         explanations.update((node, "duplicates") for group in decisions for node in group.files if node in selected)
         audit = JournalApproval(self._journal, explanations)
         worker = TrashWorker(root, chosen, self._protected, approvals, self, decisions=decisions, audit=audit)
+        worker.reviewed_estimate = estimate
         if self.results.outcome is not None:
             worker.summary_now = self.results.outcome.now
         worker.proposal_context = proposal.report.context if proposal is not None else None
@@ -824,12 +827,17 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         question.setDefaultButton(QMessageBox.StandardButton.No)
         return question.exec()
 
-    def _review_cleanup(self, nodes: list[Node], reasons: dict[Node, CleanupGroup], root: Node) -> list[Node]:
+    def _review_cleanup(self, nodes: list[Node], reasons: dict[Node, CleanupGroup], root: Node,
+                        reviewed: list[Savings]) -> list[Node]:
         dialog = CleanupReview(nodes, reasons, self._protected, self._unit, root, self)
         self._path_dialogs.add(dialog)
         self._update_actions()
         try:
-            return dialog.selected_nodes() if dialog.exec() == QDialog.DialogCode.Accepted else []
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return []
+            if dialog.estimate is not None:
+                reviewed.append(dialog.estimate)
+            return dialog.selected_nodes()
         finally:
             dialog.shutdown()
             self._path_dialogs.discard(dialog)
@@ -859,7 +867,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         moved_size = format_size(summary.moved_bytes, self._unit)
         outcome = self.results.outcome
         self.results.completion.show_summary(summary, outcome.result.root if outcome is not None else None,
-                                             outcome.capacity if outcome is not None else None)
+                                             outcome.capacity if outcome is not None else None,
+                                             estimate=worker.reviewed_estimate if worker is not None else None,
+                                             failed=failed)
         changed = [*(node.parent for node in moved if node.parent is not None), *result.parents]
         shown = False  # whether the results already show everything this batch did
         if moved and self._drop_removed(moved, worker.removed_summary if worker is not None else None,
@@ -1270,6 +1280,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
     def _connect(self) -> None:
         self.results.details.history_requested.connect(self.show_history)
+        self.results.programs.history_requested.connect(self._program_history)
         self.results.details.budget_requested.connect(self._show_context_budget)
         self.results.completion.records_requested.connect(self.show_recent_actions)
         self.results.completion.undo_requested.connect(self._undo.undo)

@@ -12,6 +12,7 @@ from je_file_tree.core.scanner import scan
 from je_file_tree.core.node import Node
 from je_file_tree.core.savings import Savings
 from je_file_tree.gui.cleanup_review import CleanupReview, ReviewModel
+from je_file_tree.gui.cards import DETAILS, TILES
 from je_file_tree.gui.cleanup_text import explanation
 from je_file_tree.gui import file_actions
 from test_gui import _wait
@@ -70,6 +71,36 @@ def test_unchecking_every_entry_disables_continue(qapp, tmp_path: Path) -> None:
         QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Space)
         assert dialog.model.data(index, Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Unchecked
         _wait(qapp, lambda: "free now" in dialog.summary.text())
+        assert dialog.selected_nodes() == []
+        assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+def test_card_inspection_does_not_toggle_and_only_the_checkbox_changes_the_batch(qapp, tmp_path):
+    (tmp_path / "example").write_bytes(b"data")
+    root = scan(tmp_path).root
+    node = root.children[0]
+    dialog = CleanupReview([node], {node: "build_output"}, [], "B", root)
+    try:
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.cards.set_mode(TILES)
+        dialog.show()
+        qapp.processEvents()
+        tiles = dialog.cards.active
+        rect = tiles.visualRect(dialog.model.index(0, 0))
+        assert rect.width() > tiles.viewport().width() // 2
+        QTest.mouseClick(tiles.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+        assert dialog.selected_nodes() == [] and node.path in dialog.details.toPlainText()
+        check = tiles.itemDelegate().check_rect(rect)
+        QTest.mouseClick(tiles.viewport(), Qt.MouseButton.LeftButton, pos=check.center())
+        assert dialog.selected_nodes() == [node]
+        dialog.cards.set_mode(DETAILS)
+        assert dialog.cards.active is dialog.view and dialog.selected_nodes() == [node]
+        dialog.view.setCurrentIndex(dialog.model.index(0, 2))
+        dialog.cards.set_mode(TILES)
+        QTest.keyClick(tiles, Qt.Key.Key_Space)
         assert dialog.selected_nodes() == []
         assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
     finally:

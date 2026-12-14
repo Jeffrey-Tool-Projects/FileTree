@@ -159,9 +159,23 @@ The GUI presentation follows `docs/ui-ux.md`: `result_overview.py` renders root 
 explicit live/finished/incomplete coverage; `result_navigation.py` synchronizes a sidebar or narrow
 dropdown with existing result-page indexes and hides unavailable comparisons. Its `AnalysisTabs`
 minimum geometry follows the active page, so inactive search controls cannot squeeze the tree.
-`results_view.py` lays the page out like a file manager in a noncollapsible three-pane splitter: the
-folder tree over the list of views (left), the open folder's entries or the chosen view (middle), and a
-scrolling details pane with the totals cards, highlights, summary, capacity and `DetailsPanel` (right).
+The navigation column sits outside the splitter. Its fold preference and optional 150 ms animation
+are independent of tree and details visibility. The center keeps the same result pages. The right
+pane scrolls totals, highlights, capacity and `DetailsPanel`. Toolbar focus in either cleanup page
+cannot direct a removal shortcut to a selection in the tree.
+
+`welcome.py` arranges saved sections. `home_dashboard.py` and `activity.py` share local calendar
+bounds and a cancellable reader of `ScanHistory.endpoints`. Only complete, comparable endpoints
+produce rates. `background_monitor.py` keeps the last 200 notices in memory and forwards growth
+alerts from scheduled results. A dashboard review opens an existing tab or the scheduled review
+flow. Neither stored totals nor notices confer permission to modify files.
+
+`group_cards.py` paints visible rows of `GroupedListModel`. Checks follow Qt row selection, while
+a keeper is excluded from that selection. `copy_comparison.py` owns its preview lifecycle.
+`dialog_cards.py` supplies the shared model-backed card and detail presentation for dialogs.
+Explicit media analysis runs as a cancellable reader with limits in `core/media_distribution.py`.
+The command palette stores pinned action identifiers and checks current availability at dispatch.
+
 `ScanResult.reader` records how a scan read its folders (`table`, `native`, `python`) and, for a
 Windows scan that fell back to Python, `slow_reason`/`slow_detail`: a scanner code (`options`,
 `layout`, `volume`) or `native_scan.status()` (`missing`, `incompatible` with the interpreter and its

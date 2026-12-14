@@ -50,6 +50,7 @@ Website: [https://jeffrey-tool-projects.github.io/FileTree/](https://jeffrey-too
 - **Compare computers**: put the folder trees exported on several computers side by side.
 - **See what development tools keep**: Docker, pip, npm, Cargo and more, with their own commands to copy.
 - **Find any command**: press Ctrl+K and type; choose your own shortcuts in Options.
+- **Customize your workspace.** Reorder home sections, compare folder growth and open pending reviews. Collapse the sidebar, tree or details independently. Pin frequent commands in Ctrl+K and search settings by keyword.
 - **Look before you remove**: Details can preview pictures, the beginning of texts and what an archive holds.
 - **Find problem files**: empty files, dead links and shortcuts, paths too long and names Windows does not allow.
 - **Write your own clean-up rules**: name folders or files to look for; what they find is always yours to review.

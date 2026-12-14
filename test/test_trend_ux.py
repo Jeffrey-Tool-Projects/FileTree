@@ -84,9 +84,26 @@ def test_same_timestamp_unknown_points_are_keyboard_reachable_and_table_synchron
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Up)
     assert dialog.chart.selected_point == 1
     assert not dialog.compare_button.isEnabled()
-    dialog.tabs.setCurrentWidget(dialog.view)
+    dialog.tabs.setCurrentWidget(dialog.compare_cards)
     dialog.view.setCurrentIndex(dialog.model.index(0, 0))
     assert dialog.compare_button.isEnabled()
+
+
+def test_narrow_trend_filters_remain_separate_and_cards_follow_the_chart(trend_dialog, qapp):
+    dialog = trend_dialog
+    dialog.resize(480, 420)
+    dialog._show_trend(result_for(dialog))
+    dialog.trend_cards.set_mode('tiles')
+    qapp.processEvents()
+    fields = [dialog.folder_input, dialog.full_path, dialog.period, dialog.start_input, dialog.end_input,
+              dialog.apply_button]
+    assert dialog.width() == 480 and dialog.height() == 420
+    assert all(a.geometry().bottom() < b.geometry().top() for a, b in zip(fields, fields[1:], strict=False))
+    dialog.select_point(3)
+    assert dialog.trend_cards.active.currentIndex().row() == 3
+    assert '−1.0 KB' in dialog.trend_cards.active.accessibleDescription()
+    dialog.trend_cards.active.setCurrentIndex(dialog.trend_view.model().index(1, 0))
+    assert dialog.chart.selected_point == 1
 
 
 @pytest.mark.parametrize('key, days', [('30', 29), ('90', 89)])
@@ -289,7 +306,7 @@ def test_initial_child_query_matches_full_path_and_retains_full_root_comparison(
         assert dialog.chart.points is dialog.trend.points
         assert dialog.chart.points[0].size == 1024
         assert dialog.model.rows()[0].size == 2048
-        dialog.tabs.setCurrentWidget(dialog.view)
+        dialog.tabs.setCurrentWidget(dialog.compare_cards)
         dialog.view.setCurrentIndex(dialog.model.index(0, 0))
         dialog.compare_selected()
         _wait(qapp, lambda: bool(compared))

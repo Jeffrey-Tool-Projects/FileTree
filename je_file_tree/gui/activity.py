@@ -1,0 +1,174 @@
+"""Session notifications and period comparisons from saved scan headers."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+
+from PySide6.QtCore import QDate
+from PySide6.QtWidgets import (
+    QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+    QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+)
+
+from je_file_tree.core.export import export_table_csv
+from je_file_tree.core.formatting import format_change, format_size
+from je_file_tree.core.history import ScanHistory
+from je_file_tree.gui.home_dashboard import Growth, GrowthWorker, local_period
+from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.list_transfer import install_copy
+from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.gui.window_fit import fit_window
+from je_file_tree.gui.worker_lifecycle import WorkerDialog, after_threads
+
+
+@dataclass(frozen=True, slots=True)
+class Notice:
+    when: datetime
+    key: str
+    detail: str
+    size: int | None = None
+    change: int | None = None
+
+    def cells(self, unit: str) -> tuple[str, ...]:
+        return (self.when.strftime("%Y-%m-%d %H:%M:%S"), tr(self.key, detail=self.detail),
+                format_size(self.size, unit) if self.size is not None else "—",
+                format_change(self.change, unit) if self.change is not None else "—")
+
+
+def _table(*keys: str) -> QTableWidget:
+    table = QTableWidget(0, len(keys))
+    table.setHorizontalHeaderLabels([tr(key) for key in keys])
+    table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    table.setAlternatingRowColors(True)
+    table.verticalHeader().hide()
+    table.horizontalHeader().setStretchLastSection(True)
+    table.setWordWrap(False)
+    install_copy(table)
+    return table
+
+
+def _populate(table: QTableWidget, rows: list[tuple[str, ...]]) -> None:
+    table.setRowCount(len(rows))
+    for row, cells in enumerate(rows):
+        for column, text in enumerate(cells):
+            item = QTableWidgetItem(text)
+            item.setToolTip(text)
+            table.setItem(row, column, item)
+    table.resizeColumnsToContents()
+    for column in range(table.columnCount()):
+        table.setColumnWidth(column, min(440, max(100, table.columnWidth(column))))
+
+
+class ActivityDialog(WorkerDialog):
+    """Read-only reports for this session and recent or scheduled roots, without rescanning."""
+
+    def __init__(self, notices: tuple[Notice, ...], roots: tuple[str, ...], store: ScanHistory | None,
+                 unit: str, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(tr("activity_title"))
+        self.store, self.roots, self.unit = store, roots, unit
+        self.worker: GrowthWorker | None = None
+        self.tabs = QTabWidget()
+        self.events = _table("history_time", "activity_event", "history_logical", "trend_change")
+        _populate(self.events, [notice.cells(unit) for notice in reversed(notices)])
+        self.tabs.addTab(self.events, tr("activity_event"))
+        self.compare = _table("column_path", "history_logical", "trend_change", "activity_daily",
+                              "activity_weekly", "activity_monthly", "trend_start", "trend_end")
+        self.tabs.addTab(self.compare, tr("activity_compare"))
+        self.period = QComboBox()
+        for days, key in ((7, "dash_week"), (30, "trend_period_30"), (90, "trend_period_90")):
+            self.period.addItem(tr(key), days)
+        self.period.setAccessibleName(tr("trend_period"))
+        self.period.currentIndexChanged.connect(self._load)
+        self.export = QPushButton(tr("activity_export"))
+        self.export.clicked.connect(self._export)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        controls = QHBoxLayout()
+        controls.addWidget(self.period)
+        controls.addWidget(self.export)
+        controls.addStretch()
+        controls.addWidget(buttons)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.tabs)
+        layout.addWidget(self.status)
+        layout.addLayout(controls)
+        self.tabs.currentChanged.connect(self._page)
+        self._message = "dash_empty"
+        self._page()
+        fit_window(self, 1060, 560)
+
+    def _page(self) -> None:
+        comparing = self.tabs.currentWidget() is self.compare
+        self.period.setVisible(comparing)
+        if comparing and self.worker is None and not self.compare.rowCount():
+            self._load()
+        self._status()
+
+    def _status(self) -> None:
+        page = self.tabs.currentWidget()
+        self.export.setEnabled(bool(page.rowCount()))
+        self.status.setText(tr(self._message) if page is self.compare else
+                            "" if self.events.rowCount() else tr("activity_none"))
+
+    def _load(self) -> None:
+        self.compare.setRowCount(0)
+        if self.store is None or not self.roots:
+            self._message = "dash_disabled" if self.store is None else "dash_empty"
+            self._status()
+            return
+        self.period.setEnabled(False)
+        self._message = "dash_loading"
+        self._status()
+        start, end = local_period(QDate.currentDate(), self.period.currentData())
+        worker = GrowthWorker(self.store, self.roots, start, end, self)
+        self.worker = worker
+        worker.ready.connect(lambda rows: self._display(worker, rows))
+        worker.failed.connect(lambda: self._display(worker, None))
+        worker.finished.connect(lambda: after_threads((worker,), lambda: self._finished(worker), self))
+        worker.start()
+
+    def _display(self, worker: GrowthWorker, rows: tuple[Growth, ...] | None) -> None:
+        if self.worker is not worker or worker.cancel.is_set():
+            return
+        self._message = "dash_unavailable" if rows is None else "activity_note" if rows else "dash_empty"
+        data = [(row.root, format_size(row.size, self.unit), format_change(row.change, self.unit),
+                 *(format_change(round(row.daily * days), self.unit) for days in (1, 7, 30)),
+                 row.first.astimezone().strftime("%Y-%m-%d %H:%M"), row.last.astimezone().strftime("%Y-%m-%d %H:%M"))
+                for row in rows or ()]
+        known = {row.root for row in rows or ()}
+        data.extend((root, tr("trend_unknown"), *("—",) * 6) for root in self.roots if root not in known)
+        _populate(self.compare, data)
+        self._status()
+
+    def _finished(self, worker: GrowthWorker) -> None:
+        if self.worker is worker:
+            self.worker = None
+            self.period.setEnabled(True)
+        worker.deleteLater()
+
+    def _export(self) -> None:
+        table = self.tabs.currentWidget()
+        target, _ = QFileDialog.getSaveFileName(self, tr("activity_export"), "FileTree.csv", tr("csv_filter"))
+        if target:
+            columns = range(table.columnCount())
+            header = [table.horizontalHeaderItem(column).text() for column in columns]
+            rows = [[table.item(row, column).text() for column in columns] for row in range(table.rowCount())]
+            try:
+                export_table_csv(header, rows, target)
+            except OSError as error:
+                QMessageBox.warning(self, self.windowTitle(), tr("export_failed", reason=str(error)))
+
+    def shutdown(self, *, wait: bool = True) -> None:
+        if self.worker is not None:
+            self.worker.cancel.set()
+            if wait:
+                wait_for(self.worker)
+
+    def done(self, result: int) -> None:
+        if not self.defer_done(result):
+            super().done(result)

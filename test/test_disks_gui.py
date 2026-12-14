@@ -52,6 +52,8 @@ def test_disk_list_details_bar_and_table_follow_the_selection(qapp, dialog) -> N
     shown = dialog(_provider(_SSD, _HDD))
     _wait(qapp, lambda: shown.disks.rowCount() == 2)
     assert shown.status.text() == "Physical disks found: 2."
+    assert shown.disk_cards.tiles.selectionModel() is shown.disk_view.selectionModel()
+    assert shown.partition_cards.tiles.selectionModel() is shown.partition_view.selectionModel()
     assert shown.disks.index(0, 2).data() == "SSD" and shown.disks.index(0, 6).data() == "Healthy"
     assert shown.disks.index(1, 1).data() == "Unknown" and shown.disks.index(1, 5).data() == "Unknown"
     assert shown.selected_disk() is _SSD and shown.partitions.rowCount() == 3

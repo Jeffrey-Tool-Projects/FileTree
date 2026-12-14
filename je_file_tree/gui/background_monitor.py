@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 import time
 from typing import TYPE_CHECKING
@@ -12,12 +14,15 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMenu, QSystemTrayIcon
 
 from je_file_tree.core.background import (
-    MonitorConfig, ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts, load_attempts, load_config,
+    MonitorConfig, ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts, load_attempts,
 )
 from je_file_tree.core.formatting import format_size
 from je_file_tree.core.cleanup_policy import CleanupPolicy, load_policy
 from je_file_tree.core.recurring import RecurringProposal, binding_status
 from je_file_tree.gui import autostart
+from je_file_tree.gui.activity import ActivityDialog, Notice
+from je_file_tree.gui.home_dashboard import growth_rows
+from je_file_tree.gui.background_settings import CONFIG_KEY, configuration
 from je_file_tree.gui.background_dialog import BackgroundDialog
 from je_file_tree.gui.background_worker import CapacityWorker, ScheduledWorker
 from je_file_tree.gui.history import configured_history
@@ -31,15 +36,9 @@ from je_file_tree.gui.worker_lifecycle import after_threads
 if TYPE_CHECKING:
     from je_file_tree.gui.workspace import ScanWorkspace
 
-CONFIG_KEY = "background_config"
 ATTEMPTS_KEY = "background_attempts"
 _TICK_MS = 60000
-
-
-def configuration(settings: QSettings) -> MonitorConfig:
-    """Default off; corrupt stored options fail visibly rather than enabling monitoring."""
-    text = settings.value(CONFIG_KEY, None)
-    return MonitorConfig() if text is None else load_config(text)
+_GROWTH_KEY = "background_growth_mib"
 
 
 def _lock(settings: QSettings) -> QLockFile:
@@ -68,6 +67,9 @@ class BackgroundMonitor(QObject):
         self.attempt: ScanAttempt | None = None
         self._retiring: dict[ScheduledWorker, ScanAttempt | None] = {}
         self.reports: dict[str, RecurringProposal] = {}
+        self.notices: deque[Notice] = deque(maxlen=200)
+        self.activity_action = QAction(self)
+        self.activity_action.triggered.connect(self.show_activity)
         self.warnings = SpaceWarnings()
         self.active, self.closing = False, False
         self.error, self._status, self._detail = "", "background_off", ""
@@ -77,7 +79,7 @@ class BackgroundMonitor(QObject):
         self.show_action.triggered.connect(self.show_window)
         self.settings_action.triggered.connect(self.configure_dialog)
         self.quit_action.triggered.connect(workspace.quit_application)
-        for action in (self.show_action, self.settings_action, self.quit_action):
+        for action in (self.show_action, self.activity_action, self.settings_action, self.quit_action):
             self.menu.addAction(action)
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self._activated)
@@ -106,6 +108,25 @@ class BackgroundMonitor(QObject):
         except (OSError, ValueError) as error:
             self._failed(str(error))
 
+    def show_activity(self) -> None:
+        """Show a bounded session log and compare saved totals without starting a scan."""
+        if self.closing or self.workspace._replacement is not None:
+            return
+        current = self.workspace.current
+        roots = tuple(dict.fromkeys((*self.config.roots, *current._recent()[:10])))
+        dialog = ActivityDialog(tuple(self.notices), roots, configured_history(self.settings),
+                                current.size_unit, self.workspace)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
+
+    def _growth_limit(self) -> int:
+        try:
+            return max(0, min(int(self.settings.value(_GROWTH_KEY, 0)), 2_000_000_000))
+        except (TypeError, ValueError, OverflowError):
+            return 0
+
     def configure_dialog(self) -> None:
         """Review explicit preferences; cancel leaves both saved options and native state unchanged."""
         try:
@@ -119,8 +140,10 @@ class BackgroundMonitor(QObject):
         except (OSError, ValueError) as error:
             startup_error = tr("background_startup_error", detail=str(error))
         dialog = BackgroundDialog(config, self.workspace, startup=startup, startup_error=startup_error)
+        dialog.growth.setValue(self._growth_limit())
         try:
             if dialog.exec() == QDialog.DialogCode.Accepted:
+                self.settings.setValue(_GROWTH_KEY, dialog.growth.value())
                 self.configure(dialog.configuration())
                 if (startup is not None and dialog.startup.isChecked() != startup.installed
                         and self.settings.status() == QSettings.Status.NoError):
@@ -359,6 +382,8 @@ class BackgroundMonitor(QObject):
             worker.deleteLater()
             return
         if not self.closing:
+            if worker.state == "complete" and worker.entry is not None:
+                self._record_capacity(worker)
             if worker.state == "complete" and worker.proposal is not None:
                 self.reports[attempt.key] = worker.proposal
             if worker.error:
@@ -371,6 +396,19 @@ class BackgroundMonitor(QObject):
                 self._set_status("background_saved_partial" if worker.entry.incomplete else "background_saved",
                                  worker.root)
         worker.deleteLater()
+
+    def _record_capacity(self, worker: ScheduledWorker) -> None:
+        entry = worker.entry
+        rows = growth_rows({worker.root: (worker.previous, entry)}) if worker.previous is not None else ()
+        change = rows[0].change if rows else None
+        threshold = self._growth_limit()
+        key = "background_saved_partial" if entry.incomplete else "background_saved"
+        if threshold and change is not None and change >= threshold * (1 << 20):
+            key = "activity_growth"
+            if QSystemTrayIcon.supportsMessages():
+                self.tray.showMessage(tr("app_title"), tr(key, detail=f"{worker.root} (+{format_size(change)})"),
+                                      QSystemTrayIcon.MessageIcon.Warning)
+        self.notices.append(Notice(datetime.now(), key, worker.root, entry.size, change))
 
     def _stop_workers(self, *, wait: bool = True) -> None:
         capacity, self.capacity = self.capacity, None
@@ -427,11 +465,14 @@ class BackgroundMonitor(QObject):
         self._set_status("background_error", detail)
 
     def _set_status(self, key: str, detail: str = "") -> None:
+        if key in ("background_error", "background_warning", "background_canceled"):
+            self.notices.append(Notice(datetime.now(), key, detail))
         self._status, self._detail = key, detail
         self.retranslate()
 
     def retranslate(self) -> None:
         """Translate owned tray actions and plain-text status without changing schedule timestamps."""
+        self.activity_action.setText(tr("activity_title"))
         for action, key in ((self.show_action, "background_show"), (self.settings_action, "action_background_monitor"),
                             (self.quit_action, "action_quit")):
             action.setText(tr(key))

@@ -10,13 +10,14 @@ from typing import Any
 
 from PySide6.QtCore import QSettings, QSortFilterProxyModel, QStorageInfo, QThread, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDialogButtonBox, QLabel, QPushButton,
-                              QStyledItemDelegate, QStyle, QStyleOptionProgressBar, QTableView, QVBoxLayout, QWidget)
+                              QStyledItemDelegate, QStyle, QStyleOptionProgressBar, QTableView, QWidget)
 
 from je_file_tree.core.allocation import allocation_unit
 from je_file_tree.core.forecast import Forecast, ForecastStore, Sample, forecast, recent_series
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.trash_size import TrashUsage, trash_usage
 from je_file_tree.gui import forecast as forecast_view
+from je_file_tree.gui.dialog_cards import DialogCards, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -227,6 +228,11 @@ class VolumesDialog(WorkerDialog):
         self.view.setItemDelegateForColumn(_FORECAST_COLUMN, forecast_view.SparklineDelegate(self.view))
         self.view.doubleClicked.connect(self._scan)
         install_copy(self.view)
+        if self.records_forecast:
+            self.cards = DialogCards(self.view, "volumes", "drive", (0, 1, 2), (4, 3, 5), (7, 8), (9,))
+        else:
+            self.cards = DialogCards(self.view, "bins", "archive", (0, 1), (7, 8), (5, 3))
+        self.cards.tiles.setAccessibleName(tr("action_volumes" if self.records_forecast else "action_bins"))
         self.hint = QLabel(tr("volume_hint"))
         self.hint.setWordWrap(True)
         self.status = QLabel(tr("volume_reading"))
@@ -239,9 +245,9 @@ class VolumesDialog(WorkerDialog):
         self.stop_button.clicked.connect(self.stop)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
-        layout = QVBoxLayout(self)
-        for widget in (self.hint, self.view, self.status, self.record, self.stop_button, close):
-            layout.addWidget(widget, 1 if widget is self.view else 0)
+        self.body = dialog_body(self)
+        for widget in (self.hint, self.cards, self.status, self.record, self.stop_button, close):
+            self.body.addWidget(widget, 1 if widget is self.cards else 0)
         self.record.setVisible(self.records_forecast)
         self.view.setColumnHidden(_FORECAST_COLUMN, not self.records_forecast)
         self.close_box = close

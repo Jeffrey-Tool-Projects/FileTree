@@ -32,6 +32,7 @@ from je_file_tree.core.scanner import ScanOptions
 from je_file_tree.gui.workspace_templates import ReplacementImpact, TabImpact, WorkspaceTemplate
 from je_file_tree.gui.workspace_templates_dialog import WorkspaceTemplatesDialog
 from je_file_tree.gui.window_fit import fit_window
+from je_file_tree.gui.welcome import OpenReview
 from je_file_tree.gui.window_settings import CLOSE_WITH_LAST_TAB_KEY, WELCOME_PAGE, read_flag
 
 
@@ -111,6 +112,7 @@ class ScanWorkspace(QMainWindow):
 
     def _insert(self, window: MainWindow) -> None:
         window._menus["menu_file"].addAction(self.templates_action)
+        window._menus["menu_file"].addAction(self.background.activity_action)
         window._budget_store = self.budgets
         window._budget_show = self.show_budgets
         window._actions["folder_budgets"].setEnabled(True)
@@ -121,6 +123,9 @@ class ScanWorkspace(QMainWindow):
         window._background_settings = self.background.configure_dialog
         window._background_pause = self.background.quiesce
         window._recurring_show = self.background.show_proposals
+        window.welcome.bind_proposals(lambda: tuple(self.background.reports.values()), self.background.show_proposals)
+        window.welcome.review_requested.connect(self._show_tab_review)
+        window.results.cleanup.summary_changed.connect(self._refresh_home_reviews)
         window._actions["background_monitor"].setEnabled(True)
         window._language_changed = self.retranslate
         window.setWindowFlags(Qt.WindowType.Widget)
@@ -177,7 +182,33 @@ class ScanWorkspace(QMainWindow):
         if self.tabs.count() and not self._closing and self._replacement is None:
             self.current._update_actions()
             self._budget_unit()
+            self._refresh_home_reviews()
         self._refresh_template_impact()
+
+    def _refresh_home_reviews(self) -> None:
+        if (self._closing or self._replacement is not None or self.tabs.currentIndex() < 0
+                or self.current.pages.currentIndex() != WELCOME_PAGE):
+            return
+        rows = []
+        for window in self.operations.windows:
+            if window._closing or window._worker is not None or window.results.outcome is None:
+                continue
+            summary = window.results.cleanup.proposal_summary
+            root = window.results.outcome.result.root.path
+            if root and summary and summary[0]:
+                rows.append(OpenReview(id(window), root, *summary))
+        self.current.welcome.set_open_reviews(tuple(rows))
+
+    def _show_tab_review(self, row: OpenReview) -> None:
+        if self._closing or self._replacement is not None or self.operations.busy:
+            return
+        for window in self.operations.windows:
+            if (id(window) == row.tab and not window._closing and window._worker is None
+                    and window.results.outcome is not None and window.results.outcome.result.root.path == row.path):
+                self.tabs.setCurrentWidget(window)
+                window.results.highlights.cleanup_requested.emit()
+                return
+        self._refresh_home_reviews()
 
     def _budget_unit(self) -> None:
         if self._budget_dialog is not None and self.current is not None:
@@ -208,6 +239,7 @@ class ScanWorkspace(QMainWindow):
             return
         self.tabs.removeTab(index)
         self.operations.windows.remove(window)
+        self._refresh_home_reviews()
         self._refresh_template_impact()
         window.deleteLater()
         if self._replacement is not None:

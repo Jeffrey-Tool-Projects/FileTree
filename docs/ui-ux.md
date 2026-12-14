@@ -8,6 +8,15 @@ waiting without inventing a completion percentage or implying that an incomplete
 
 ## Layout and interaction
 
+- **Home and review:** reorder sections without initiating scans. Show observed dates for growth
+  and keep missing comparisons unknown. Defer hides suggestions until the next analysis. In
+  both card and table modes a keeper is excluded from removal selection. Toolbar focus cannot
+  redirect Delete to the folder tree. Compare copies stops pending previews on close.
+- **Verification:** run `python -m tools.verify_navigation --scale 1.25` with the matching
+  `QT_SCALE_FACTOR` in a fresh process at each scale. It checks actual Qt device scale, five
+  locales, four themes, navigation state, pane controls and their accessible labels in hidden
+  windows. The test uses synthetic scan results and temporary settings.
+
 - **History trends:** a copyable full path, loaded-folder chooser and root action make scope explicit.
   The chooser pages through captured direct folders on its own cancellable workers and retains the
   query on Cancel. Recent 30/90-day and all-history choices share custom local date boundaries and
@@ -89,7 +98,7 @@ waiting without inventing a completion percentage or implying that an incomplete
   recent entries exceed the window height. Recent-path buttons preserve literal ampersands and expose
   their entire path through tooltips and accessible names. Drive rows show the root in native form
   (`C:\`), free and total space on one line in the selected size unit, and the used share in the bar's
-  tooltip and accessible name; the bar turns red from 90 % used. Each drive's Recycle Bin caption sits
+  tooltip and accessible name; the bar turns red below the configured free-space threshold (default 10%). Each drive's Recycle Bin caption sits
   muted under its bar. Choose a folder and Scan all drives share one height.
 - **Path toolbar:** an explicit Scan path action next to the input, alongside existing chooser, rescan,
   stop and help actions. Enter activates that button. Blank input and the shared source-operation
@@ -115,11 +124,11 @@ waiting without inventing a completion percentage or implying that an incomplete
   selects it in the tree and every view (context menu, details, confirmations are the tree's); picking
   in the tree opens the entry's folder in the list. Double-clicking a file selects it in the tree.
   Multi-selection in the list is what list actions act on while the list has the keyboard.
-- **Analysis navigation:** a vertical list under the tree provides all result views without a crowded
-  tab strip. Below 1,000 logical pixels of result-page width, a dropdown replaces the list. Hidden
+- **Analysis navigation:** a separate collapsible column lets users toggle the tree and details independently.
+  Settings can disable the fold animation. Below 1,000 logical pixels of result-page width, a dropdown replaces the list. Hidden
   comparison pages stay absent from both until available. Keyboard selection, menu shortcuts,
   comparison reveals and cross-view selections synchronize with the original page indexes.
-- **Analysis workspace:** the three panes share a noncollapsible splitter, initially about 24% / 54% /
+- **Analysis workspace:** the three panes share a splitter with explicit visibility controls, initially about 24% / 54% /
   22% of its actual width unless a valid saved split is restored, the tree pane at least wide enough
   for its name and size columns; extra width goes to the middle.
   Later user resizing is retained within the tab and the saved split survives reopening. A saved
@@ -138,8 +147,8 @@ waiting without inventing a completion percentage or implying that an incomplete
   and advice dot. Two buttons at the list's top right switch to the full table and back; each list keeps
   its choice in the window's settings. Tiles share the table's model and selection model, forward clicks,
   double-clicks and Enter to the table and act as its focus proxy, so menus, Delete, Ctrl+C, exports and
-  confirmations are the table's own. Empty-list hints appear on both. Clean up and Duplicates keep their
-  checkable grouped lists (`progress.md` #166).
+  confirmations are the table's own. Empty-list hints appear on both. Clean up and Duplicates use a shared
+  grouped view that switches rendering while retaining row identity and expansion.
 - **Result lists:** folder columns in Largest files, Search, type locations, Clean up and Duplicates
   elide from the left so the nearest folders stay visible; names keep middle elision to retain their
   extension, and full paths remain in tooltips. Share bars use a more opaque highlight on dark surfaces.

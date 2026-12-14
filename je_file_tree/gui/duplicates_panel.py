@@ -6,9 +6,9 @@ import os
 
 from dataclasses import replace
 
-from PySide6.QtCore import QItemSelectionModel, QSize, Signal
+from PySide6.QtCore import QItemSelectionModel, QModelIndex, QSize, Signal
 
-from PySide6.QtGui import QIcon, QImage, QPixmap
+from PySide6.QtGui import QIcon, QImage, QPixmap, QResizeEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -31,6 +31,8 @@ from je_file_tree.core.similar_photos import SimilarPhotoResult
 from je_file_tree.core.savings import Savings
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui import grouped_list
+from je_file_tree.gui.copy_comparison import CopyComparison
+from je_file_tree.gui.group_cards import GroupActions
 from je_file_tree.gui.scan_worker import DuplicatesWorker, wait_for
 from je_file_tree.gui.duplicate_savings_worker import DuplicateSavingsWorker
 from je_file_tree.gui.tree_model import NODE_ROLE
@@ -97,6 +99,7 @@ class DuplicatesPanel(QWidget):
         self.stop_button = QPushButton()
         self.select_extra = QPushButton()
         self.keep_selected = QPushButton()
+        self.compare = QPushButton()
         self.link_extra = QPushButton()
         self.status = QLabel()
         self.status.setWordWrap(True)
@@ -113,6 +116,7 @@ class DuplicatesPanel(QWidget):
         self._worker: DuplicatesWorker | None = None
         self._search_workers: set[DuplicatesWorker] = set()
         self._estimator: DuplicateSavingsWorker | None = None
+        self._comparison: CopyComparison | None = None
         self._estimate_workers: set[DuplicateSavingsWorker] = set()
         self._savings: DuplicateSavings | None = None
         self._groups: list[DuplicateGroup] = []
@@ -188,6 +192,8 @@ class DuplicatesPanel(QWidget):
 
     def stop(self, *, wait: bool = False) -> None:
         """Stop a running search (``wait``: until its thread has ended); what was found so far is dropped."""
+        if self._comparison is not None:
+            self._comparison.cancel(wait=wait)
         worker = self._worker
         self._cancel_estimate()
         if worker is not None:
@@ -244,14 +250,29 @@ class DuplicatesPanel(QWidget):
         index = self.view.currentIndex()
         node = index.data(NODE_ROLE)
         row = index.parent().row()
-        if self.running or node is None or not 0 <= row < len(self._groups):
+        if self.running or self._heuristic or node is None or not 0 <= row < len(self._groups):
             return
         self._groups[row] = replace(self._groups[row], kept=node)
         self._savings = None
         # Native 100k-member choice: 811 ms rebuilding versus 15 ms in place (U-20261017-22).
-        self.model.set_group_keeper(row, node)
+        self.model.set_group_keeper(row, node, self.view.selectionModel())
         self._refresh_group_labels()
         self._start_estimate()
+
+    def compare_copies(self) -> None:
+        """Use the same keeper validation as the list, with no implicit choice from the preview."""
+        if self._comparison is not None or not self.compare.isEnabled():
+            return
+        dialog = CopyComparison(self.view.currentIndex(), self.unit, self, exact=not self._heuristic)
+        self._comparison = dialog
+        try:
+            if dialog.exec() and dialog.choice.isValid() and not self._heuristic and not self.running:
+                self.view.selectionModel().setCurrentIndex(QModelIndex(dialog.choice), QItemSelectionModel.NoUpdate)
+                self.choose_kept_copy()
+        finally:
+            self._comparison = None
+            dialog.shutdown()
+            dialog.deleteLater()
 
     def decisions_for(self, nodes: list[Node]) -> list[DuplicateGroup]:
         """All current duplicate groups touched by an approved file selection, including keeper mistakes."""
@@ -282,6 +303,8 @@ class DuplicatesPanel(QWidget):
     def retranslate(self) -> None:
         """Re-read every translated text."""
         self._size_label.setText(tr("duplicates_min_size"))
+        self.min_size.setAccessibleName(self._size_label.text())
+        self.min_size.setToolTip(self._size_label.text())
         current_kind = self.kind.currentData()
         self.kind.blockSignals(True)
         self.kind.clear()
@@ -306,8 +329,10 @@ class DuplicatesPanel(QWidget):
         self.select_extra.setText(tr("duplicates_select_extra"))
         self.select_extra.setToolTip(tr("duplicates_select_extra_tip"))
         self.keep_selected.setText(tr("duplicates_keep_selected"))
+        self.compare.setText(tr("group_compare"))
         self.link_extra.setText(tr("link_title"))
         self.link_extra.setToolTip(tr("link_hint"))
+        self.actions.retranslate()
         self.model.retranslate()
         self._refresh_group_labels()
         self._folder_lines()
@@ -320,17 +345,24 @@ class DuplicatesPanel(QWidget):
         self.stop_button.clicked.connect(lambda: self.stop())  # noqa: PLW0108 - clicked(bool) must not reach stop()
         self.select_extra.clicked.connect(self.select_extra_copies)
         self.keep_selected.clicked.connect(self.choose_kept_copy)
+        self.view.keeper_requested.connect(self.choose_kept_copy)
+        self.compare.clicked.connect(self.compare_copies)
         self.link_extra.clicked.connect(self.link_extra_copies)
-        bar = QHBoxLayout()
+        self._bar = bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
-        for widget in (self.kind, self._size_label, self.min_size, self.start_button, self.stop_button, self._busy):
-            bar.addWidget(widget)
-        bar.addStretch(1)
-        decisions = QHBoxLayout()
-        decisions.addStretch(1)
-        decisions.addWidget(self.keep_selected)
-        decisions.addWidget(self.select_extra)
-        decisions.addWidget(self.link_extra)
+        options = QHBoxLayout()
+        controls = QHBoxLayout()
+        for combo in (self.kind, self.min_size):
+            combo.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        options.addWidget(self.kind, 2)
+        options.addWidget(self._size_label)
+        options.addWidget(self.min_size, 1)
+        for widget in (self.start_button, self.stop_button, self._busy):
+            controls.addWidget(widget)
+        bar.addLayout(options, 1)
+        bar.addLayout(controls)
+        self.actions = GroupActions(self.view, "duplicates", (self.compare, self.keep_selected,
+                                                              self.select_extra, self.link_extra))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
         layout.addLayout(bar)
@@ -339,11 +371,25 @@ class DuplicatesPanel(QWidget):
         threshold.addWidget(self.distance)
         threshold.addStretch(1)
         layout.addLayout(threshold)
-        layout.addLayout(decisions)
+        layout.addWidget(self.actions)
         layout.addWidget(self.status)
         layout.addWidget(self.estimate)
         layout.addWidget(self.folder_matches)
         layout.addWidget(self.view, 1)
+
+    def _fit_controls(self) -> None:
+        fields = (self.kind, self._size_label, self.min_size, self.start_button, self.stop_button)
+        needed = sum(field.sizeHint().width() for field in fields) + 6 * self._bar.spacing()
+        if self.running:
+            needed += self._busy.maximumWidth()
+        compact = self.width() < needed
+        direction = QHBoxLayout.Direction
+        self._bar.setDirection(direction.TopToBottom if compact else direction.LeftToRight)
+        self._size_label.setVisible(self.width() >= sum(field.sizeHint().width() for field in fields[:3]) + 16)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit_controls()
 
     def _rebuild(self) -> None:
         """Fill the list from ``_groups`` (the most extra space first, up to ``LISTED_GROUPS``), oldest copy first."""
@@ -433,6 +479,8 @@ class DuplicatesPanel(QWidget):
         self.min_size.setEnabled(self._root is not None and not self.running)
         self.kind.setEnabled(not self.running)
         photos = bool(self._heuristic)
+        self.view.keeper_controls = not photos and not self.running
+        self.view.viewport().update()
         self.distance.setEnabled(not self.running)
         self.distance.setVisible(photos)
         self._distance_label.setVisible(photos)
@@ -440,6 +488,7 @@ class DuplicatesPanel(QWidget):
         self.start_button.setEnabled(self._root is not None and not self.running)
         self.stop_button.setEnabled(self.running)
         self._busy.setVisible(self.running)
+        self._fit_controls()
         eligible = self._savings is not None and any(issue is None for issue in self._savings.issues)
         self.select_extra.setEnabled(bool(self._groups) and eligible and not self.running)
         self.link_extra.setEnabled(not self.running and not photos and self._found is not None
@@ -451,8 +500,10 @@ class DuplicatesPanel(QWidget):
         self.estimate.setText(self._estimate_text())
 
     def _keeper_button(self) -> None:
-        self.keep_selected.setEnabled(not self._heuristic and not self.running
-                                      and self.view.currentIndex().data(NODE_ROLE) is not None)
+        index = self.view.currentIndex()
+        entry = not self.running and index.data(NODE_ROLE) is not None
+        self.keep_selected.setEnabled(entry and not self._heuristic)
+        self.compare.setEnabled(entry and self.model.rowCount(index.parent()) > 1)
 
     def _cancel_estimate(self) -> None:
         if self._estimator is not None:
