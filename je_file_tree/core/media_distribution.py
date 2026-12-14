@@ -9,15 +9,17 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from enum import StrEnum
 import heapq
+import re
 import threading
 from typing import BinaryIO
 
 from je_file_tree.core.analysis import CATEGORY_EXTENSIONS, extension_of
 from je_file_tree.core.archives import ArchiveCancelledError, ArchiveError, MetadataReader, SourceChangedError, opened
 from je_file_tree.core.duplicates import SnapshotChangedError, UnsafeSourceError
-from je_file_tree.core.media_info import SUFFIXES, VIDEO, read_media
+from je_file_tree.core.media_info import SUFFIXES, VIDEO, video_dimensions
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
+from je_file_tree.core.preview import decode
 from je_file_tree.core.snapshot import unpack_snapshot
 
 _READERS = 4
@@ -36,22 +38,30 @@ class MediaReaders:
     video: Callable[[BinaryIO, int, threading.Event], Resolution | None]
 
 
+class PictureHeaderLimitError(ValueError):
+    """A picture needs more header data than the current read budget permits."""
+
+
 class Issue(StrEnum):
     DUPLICATE = "duplicate"
     IDENTITY = "identity"
     CHANGED = "changed"
     OFFLINE = "offline"
     UNSUPPORTED = "unsupported"
+    TEXT = "text"
+    VECTOR = "vector"
     FFPROBE = "ffprobe"
     DENIED = "denied"
     MISSING = "missing"
     IO = "io"
+    EMPTY = "empty"
+    LIMIT = "limit"
     HEADER = "header"
     TIMEOUT = "timeout"
 
 
-_SKIPS = {Issue.DUPLICATE, Issue.IDENTITY, Issue.CHANGED, Issue.OFFLINE, Issue.UNSUPPORTED}
-_UNKNOWN = {Issue.UNSUPPORTED, Issue.HEADER, Issue.FFPROBE, Issue.TIMEOUT}
+_SKIPS = {Issue.DUPLICATE, Issue.IDENTITY, Issue.CHANGED, Issue.OFFLINE, Issue.UNSUPPORTED, Issue.TEXT, Issue.VECTOR}
+_UNKNOWN = {Issue.UNSUPPORTED, Issue.VECTOR, Issue.HEADER, Issue.FFPROBE, Issue.TIMEOUT, Issue.EMPTY, Issue.LIMIT}
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,13 +111,27 @@ class MediaDistribution:
     truncated: bool
 
 
+def _text_source(stream: BinaryIO, size: int) -> bool:
+    """TypeScript source and Qt translations share the MPEG transport stream suffix."""
+    prefix = stream.read(min(size, 8192))
+    stream.seek(0)
+    text = decode(prefix, whole=len(prefix) == size)
+    if not text:
+        return False
+    return bool(re.search(
+        r"(?m)^[ \t]*(?:(?:export|import|declare|const|let|var|class|interface|type|function|enum|namespace)\s+"
+        r"|//|/\*|<TS\b|<!DOCTYPE TS\b|(?:describe|test|it|require)\s*\()",
+        text.removeprefix("\ufeff"),
+    ))
+
+
 def _video(stream: BinaryIO, size: int, suffix: str, readers: MediaReaders,
            cancel: threading.Event) -> Resolution | None:
     if suffix in SUFFIXES:
         try:
-            info = read_media(MetadataReader(stream, cancel), size, suffix, require_duration=False)
-            if info.kind == VIDEO and min(info.width, info.height) > 0:
-                return info.width, info.height
+            dimensions = video_dimensions(MetadataReader(stream, cancel), size, suffix)
+            if min(dimensions) > 0:
+                return dimensions
         except (ValueError, OverflowError, ArchiveError):
             pass
         stream.seek(0)
@@ -117,21 +141,26 @@ def _video(stream: BinaryIO, size: int, suffix: str, readers: MediaReaders,
 def _probe(stream: BinaryIO, node: Node, readers: MediaReaders, cancel: threading.Event) -> MediaFile:
     # Parser errors still need the post-read snapshot check, even for an unknown resolution.
     suffix = extension_of(node.name)
+    if node.size == 0:
+        return MediaFile(node, issue=Issue.EMPTY)
+    if suffix == ".ts" and _text_source(stream, node.size):
+        return MediaFile(node, issue=Issue.TEXT)
     try:
         if suffix in _PICTURES:
             size = readers.picture(stream, node.size, suffix, cancel)
-            missing = Issue.UNSUPPORTED
+            missing = Issue.VECTOR if suffix == ".svg" else Issue.UNSUPPORTED
         else:
             size = _video(stream, node.size, suffix, readers, cancel)
             missing = Issue.FFPROBE
-        if size is None:
-            return MediaFile(node, issue=missing)
-        if min(size) > 0:
-            return MediaFile(node, size)
+        if size is not None and min(size) <= 0:
+            raise ValueError("Invalid dimensions")
+        return MediaFile(node, issue=missing) if size is None else MediaFile(node, size)
     except TimeoutError:
         if suffix in _PICTURES:
             raise
         return MediaFile(node, issue=Issue.TIMEOUT)
+    except PictureHeaderLimitError:
+        return MediaFile(node, issue=Issue.LIMIT)
     except (ValueError, OverflowError):
         pass
     return MediaFile(node, issue=Issue.HEADER)

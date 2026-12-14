@@ -15,9 +15,9 @@ from PySide6.QtWidgets import QMessageBox
 from PIL import Image
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
-from test_similar_media import avi, mkv, mp4
+from test_similar_media import avi, box, mkv, mp4
 from je_file_tree.core import media_distribution as media
-from je_file_tree.core.media_info import read_media
+from je_file_tree.core.media_info import read_media, video_dimensions
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui import main_window, media_distribution as gui
 from je_file_tree.gui.i18n import tr
@@ -385,3 +385,66 @@ def test_dialog_reports_issues_and_retry_preserves_previous_results_on_cancel(wi
     finally:
         dialog.reject()
         dialog.deleteLater()
+
+
+def test_text_ts_and_scalable_svg_are_distinguished_from_failures(window, qapp, tmp_path, monkeypatch):
+    (tmp_path / "app.ts").write_bytes(b"export const version: number = 42;")
+    (tmp_path / "locale.ts").write_bytes(b'<?xml version="1.0"?>\n<TS version="2.1"></TS>')
+    (tmp_path / "movie.ts").write_bytes(bytes(188) + b"video")
+    (tmp_path / "icon.svg").write_text('<svg viewBox="0 0 36 24"/>')
+    (tmp_path / "pixel.svg").write_text('<svg width="36.0px" height="24"/>')
+    (tmp_path / "empty.png").touch()
+    (tmp_path / "bad.svg").write_bytes(b"<svg")
+    calls = []
+
+    def probe(stream, *_args):
+        calls.append(stream.read())
+        return 1920, 1080
+
+    monkeypatch.setattr(gui, "probe_video", probe)
+    dialog = gui.MediaDialog(scan(tmp_path).root, "auto", partial=False, parent=window)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    dialog.show()
+    try:
+        dialog.read.click()
+        _wait(qapp, lambda: dialog.worker is None)
+        result = dialog.distribution
+        assert calls == [bytes(188) + b"video"]
+        assert (result.read, result.skipped, result.failed) == (2, 3, 2)
+        assert {e.node.name: e.issue for e in result.entries if e.issue} == {
+            "app.ts": media.Issue.TEXT, "locale.ts": media.Issue.TEXT, "icon.svg": media.Issue.VECTOR,
+            "empty.png": media.Issue.EMPTY, "bad.svg": media.Issue.HEADER}
+        assert {e.node.name for row in result.sizes for e in row.files} == {
+            "movie.ts", "icon.svg", "pixel.svg", "empty.png", "bad.svg"}
+        dialog.tabs.setCurrentWidget(dialog.issue_table)
+        assert dialog.issue_filter.isVisible() and dialog.issue_filter.count() == 5
+        dialog.issue_filter.setCurrentIndex(1)
+        assert "2 · .ts" in dialog.issue_filter.currentText()
+        assert dialog.issues.rowCount() == 2
+        dialog.issue_table.selectRow(0)
+        assert dialog.hint.text() == tr("distribution_reason_text")
+        dialog.issue_filter.setCurrentIndex(0)
+        assert dialog.issues.rowCount() == 5 and dialog.path.isHidden()
+        dialog.tabs.setCurrentIndex(0)
+        assert dialog.issue_filter.isHidden()
+    finally:
+        dialog.reject()
+        dialog.deleteLater()
+
+
+def test_long_movie_skips_large_tables_before_the_track_header():
+    class Meter(io.BytesIO):
+        bytes_read = 0
+
+        def read(self, size=-1):
+            data = super().read(size)
+            self.bytes_read += len(data)
+            return data
+
+    data = mp4(1200, 1920, 1080, late=True)
+    offset = data.index(b"moov")
+    payload = box(b"free", bytes(5 << 20)) + data[offset + 4:]
+    movie = data[:offset - 4] + box(b"moov", payload)
+    stream = Meter(movie)
+    assert video_dimensions(stream, len(movie), ".mp4") == (1920, 1080)
+    assert stream.bytes_read < 1024

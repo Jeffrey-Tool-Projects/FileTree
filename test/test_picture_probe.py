@@ -75,6 +75,10 @@ def test_primary_heif_image_uses_its_own_spatial_extent(qapp, wide):
 def test_svg_only_reads_the_root_and_rejects_entities():
     data = b'<svg xmlns="http://www.w3.org/2000/svg" width="345px" height="91"><image href="missing.png"/></svg>'
     assert _probe(data, ".svg", lambda _: pytest.fail("SVG handed to renderer")) == (345, 91)
+    assert _probe(b'<svg width="100%" viewBox="0 0 20 40"/>', ".svg") is None
+    assert _probe(b'<svg width="20.00px" height="35.0"/>', ".svg") == (20, 35)
+    with pytest.raises(ValueError):
+        _probe(b"<svg", ".svg")
     with pytest.raises(ValueError):
         _probe(b'<!DOCTYPE svg [<!ENTITY a "345">]><svg width="&a;" height="91"/>', ".svg")
 

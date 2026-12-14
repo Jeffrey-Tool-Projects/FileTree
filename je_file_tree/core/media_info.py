@@ -81,25 +81,70 @@ def _boxes(data: bytes) -> Iterator[tuple[bytes, bytes]]:
         offset += size
 
 
-def _movie(stream: BinaryIO, size: int) -> bytes:
-    offset = count = 0
-    while offset + 8 <= size and count < _MAX_BOXES:
-        count += 1
-        head = _at(stream, offset, 16)
+def _stream_boxes(stream: BinaryIO, offset: int, end: int,
+                  budget: Iterator[int]) -> Iterator[tuple[bytes, int, int]]:
+    """Yield payload bounds without reading sample tables, artwork or compressed frames."""
+    while offset + 8 <= end:
+        if next(budget, None) is None:
+            raise MediaError("too many boxes")
+        head = _at(stream, offset, min(16, end - offset))
         length, kind = struct.unpack_from(">I4s", head)
         header = 8
         if length == 1:
             length, header = struct.unpack_from(">Q", head, 8)[0], 16
         elif length == 0:
-            length = size - offset
-        if length < header:
+            length = end - offset
+        if length < header or offset + length > end:
             raise MediaError("damaged box")
-        if kind == b"moov":
-            if length > _HEAD:
-                raise MediaError("the header is too large")
-            return _at(stream, offset + header, length - header)
+        yield kind, offset + header, offset + length
         offset += length
+
+
+def _movie_bounds(stream: BinaryIO, size: int, budget: Iterator[int]) -> tuple[int, int]:
+    for kind, start, end in _stream_boxes(stream, 0, size, budget):
+        if kind == b"moov":
+            return start, end
     raise MediaError("no movie header")
+
+
+def _movie(stream: BinaryIO, size: int) -> bytes:
+    start, end = _movie_bounds(stream, size, iter(range(_MAX_BOXES)))
+    if end - start > _HEAD:
+        raise MediaError("the header is too large")
+    return _at(stream, start, end - start)
+
+
+def _track_size(track: bytes) -> tuple[int, int]:
+    position = 88 if track[0] == 1 else 76
+    width, height = struct.unpack_from(">II", track, position)
+    return width >> 16, height >> 16
+
+
+def _movie_dimensions(stream: BinaryIO, size: int) -> tuple[int, int]:
+    budget = iter(range(_MAX_BOXES))
+    start, end = _movie_bounds(stream, size, budget)
+    width = height = 0
+    for kind, left, right in _stream_boxes(stream, start, end, budget):
+        if kind != b"trak":
+            continue
+        for child, pos, stop in _stream_boxes(stream, left, right, budget):
+            if child == b"tkhd":
+                w, h = _track_size(_at(stream, pos, min(stop - pos, 96)))
+                if w * h > width * height:
+                    width, height = w, h
+                break
+    return width, height
+
+
+def video_dimensions(stream: BinaryIO, size: int, suffix: str) -> tuple[int, int]:
+    """The size survey needs neither duration nor metadata tags from a movie."""
+    if _READERS.get(suffix) is _mp4:
+        try:
+            return _movie_dimensions(stream, size)
+        except (IndexError, struct.error) as exc:
+            raise MediaError("damaged track header") from exc
+    info = read_media(stream, size, suffix, require_duration=False)
+    return info.width, info.height
 
 
 def _mp4(stream: BinaryIO, size: int) -> MediaInfo:
@@ -110,10 +155,9 @@ def _mp4(stream: BinaryIO, size: int) -> MediaInfo:
         elif kind == b"trak":
             for inner, track in _boxes(body):
                 if inner == b"tkhd":
-                    place = 88 if track[0] == 1 else 76
-                    wide, high = struct.unpack_from(">II", track, place)
-                    if (wide >> 16) * (high >> 16) > width * height:
-                        width, height = wide >> 16, high >> 16
+                    wide, high = _track_size(track)
+                    if wide * high > width * height:
+                        width, height = wide, high
         elif kind == b"udta":
             tags |= _mp4_tags(body)
     return MediaInfo(VIDEO if width and height else AUDIO, duration, width, height, tags.get(b"\xa9nam", ""),

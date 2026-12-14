@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from functools import partial
 import threading
 import time
 
-from PySide6.QtCore import QBuffer, QIODevice, Qt, Signal, QThread
+from PySide6.QtCore import QBuffer, QIODevice, QSignalBlocker, Qt, Signal, QThread
 from PySide6.QtGui import QImageReader, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDialogButtonBox, QLabel, QPushButton, QTableView, QTabWidget, QWidget,
+    QAbstractItemView, QComboBox, QDialogButtonBox, QLabel, QPushButton, QTableView, QTabWidget, QWidget,
 )
 
+from je_file_tree.core.analysis import extension_of
 from je_file_tree.core.formatting import format_count, format_share, format_size, format_time
 from je_file_tree.core.media_distribution import (
     MAX_FILES, MAX_RESOLUTIONS, SIZE_LIMITS, MediaBucket, MediaDistribution, MediaFile, MediaReaders,
@@ -176,10 +178,15 @@ class MediaDialog(WorkerDialog):
         self.stop = QPushButton(tr("action_stop"))
         self.stop.setEnabled(False)
         self.stop.clicked.connect(self._stop)
+        self._layout_dialog()
+        self._show_details(False)
+
+    def _layout_dialog(self) -> None:
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
         layout = dialog_body(self)
         layout.addWidget(self.hint)
+        layout.addWidget(self.issue_filter)
         layout.addWidget(self.tabs, 1)
         layout.addWidget(self.file_table, 1)
         layout.addWidget(self.status)
@@ -187,9 +194,14 @@ class MediaDialog(WorkerDialog):
         layout.addWidget(self.selection)
         layout.addWidget(DialogRow(self.read, self.retry, self.stop, self.details, self.back, self.trash, close,
                                    stretch=6))
-        self._show_details(False)
 
     def _build_issues(self) -> None:
+        self.issue_groups: list[list[MediaFile]] = []
+        self.issue_filter = QComboBox()
+        self.issue_filter.setAccessibleName(tr("distribution_filter"))
+        self.issue_filter.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.issue_filter.currentIndexChanged.connect(self._filter_issues)
+        self.issue_filter.hide()
         self.issues = IssueModel(self)
         self.issue_table = QTableView()
         self.issue_table.setAccessibleName(tr("distribution_issues"))
@@ -255,6 +267,7 @@ class MediaDialog(WorkerDialog):
     def _update_details(self) -> None:
         current = self.tabs.currentWidget()
         diagnostics = current is self.issue_table
+        self.issue_filter.setVisible(diagnostics and self.issue_filter.count() > 1)
         self.details.setVisible(not diagnostics)
         selected_group = not diagnostics and current.table.selectionModel().hasSelection()
         self.details.setEnabled(self.worker is None and selected_group)
@@ -360,9 +373,29 @@ class MediaDialog(WorkerDialog):
         self.retry.setVisible(retry)
         self._update_details()
 
+    def _set_issues(self, entries: tuple[MediaFile, ...]) -> None:
+        issues = [entry for entry in entries if entry.issue]
+        groups = defaultdict(list)
+        for entry in issues:
+            groups[entry.issue, extension_of(entry.node.name)].append(entry)
+        self.issue_groups = [issues]
+        with QSignalBlocker(self.issue_filter):
+            self.issue_filter.clear()
+            self.issue_filter.addItem(f"{tr('largest_show_all')} ({format_count(len(issues))})")
+            for (_, suffix), rows in sorted(groups.items(), key=lambda item: -len(item[1])):
+                self.issue_groups.append(rows)
+                state = tr("distribution_failure" if rows[0].failed else "distribution_skip")
+                self.issue_filter.addItem(f"{format_count(len(rows))} · {suffix} · {state} · {_reason(rows[0])}")
+        self._filter_issues(0)
+
+    def _filter_issues(self, index: int) -> None:
+        self.issue_filter.setToolTip(self.issue_filter.currentText())
+        self.issues.set_rows(self.issue_groups[index])
+        self._update_details()
+
     def _display(self, result: MediaDistribution) -> None:
         self.distribution = result
-        self.issues.set_rows([entry for entry in result.entries if entry.issue])
+        self._set_issues(result.entries)
         self.tabs.setTabText(2, f"{tr('distribution_issues')} ({format_count(self.issues.rowCount())})")
         total = sum(row.size for row in result.sizes)
         self.resolutions.total = self.sizes.total = total

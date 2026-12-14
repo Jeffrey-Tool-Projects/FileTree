@@ -186,6 +186,12 @@ Readers check sources before and after access, even when parsers cannot determin
 HEIF header handling. The 32 MiB preview limit does not apply to this survey. Native video metadata
 parsers can return dimensions independently of duration. Optional FFprobe receives up to 4 MiB on
 stdin, never a path. At most two child processes run at once, each with a five-second deadline.
+The fallback resolves absolute PATH entries first, then the source checkout's virtual environment
+or the compiled executable directory. It never searches the working directory implicitly.
+For MP4 sizes, bounded seeks to track headers skip large sample tables. Recognized TypeScript and
+Qt translation text stays out of video groups. Scalable SVGs without fixed pixel dimensions keep their
+recorded file size without inventing a raster resolution. The diagnostic filter groups issues by reason
+and extension, largest first.
 Every candidate keeps a `MediaFile` with a node, optional resolution and diagnostic reason.
 Unknown resolutions with validated sources appear in both groupings. Unverified paths and additional
 hard links stay out of the totals. Retrying replaces only failed records in a new result, then

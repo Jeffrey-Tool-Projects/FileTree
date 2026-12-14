@@ -5,8 +5,10 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, wait
 from functools import lru_cache
 import os
+from pathlib import Path
 import re
 import subprocess
+import sys
 import threading
 import time
 from typing import BinaryIO
@@ -30,11 +32,26 @@ def refresh_video_probe() -> None:
     _program.cache_clear()
 
 
+def _local_directory() -> Path | None:
+    """Resolve relative to the running program, never the scanned folder or working directory."""
+    if "__compiled__" in globals():
+        return Path(sys.executable).resolve().parent
+    checkout = Path(__file__).resolve().parents[1]
+    env = checkout / ".venv"
+    if (checkout / "start_file_tree.py").is_file() and (env / "pyvenv.cfg").is_file():
+        return env / ("Scripts" if os.name == "nt" else "bin")
+    return None
+
+
 @lru_cache(maxsize=1)
 def _program(path: str) -> str | None:
     # Avoid implicit Windows current-directory lookup and shell scripts selected via PATHEXT.
     name = "ffprobe.exe" if os.name == "nt" else "ffprobe"
-    for folder in path.split(os.pathsep):
+    directories = path.split(os.pathsep)
+    local = _local_directory()
+    if local is not None:
+        directories.append(str(local))
+    for folder in directories:
         if os.path.isabs(folder):
             program = os.path.join(folder, name)
             if os.path.isfile(program) and os.access(program, os.X_OK):

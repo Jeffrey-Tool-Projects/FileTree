@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import io
+import re
 import struct
 import threading
 from typing import BinaryIO
@@ -12,6 +13,7 @@ from xml.parsers import expat
 from PIL import Image
 
 from je_file_tree.core.archives import ArchiveCancelledError
+from je_file_tree.core.media_distribution import PictureHeaderLimitError
 from je_file_tree.core.media_info import _boxes
 from je_file_tree.core.preview import IMAGE_SUFFIXES
 
@@ -21,10 +23,6 @@ _SUPPORTED = IMAGE_SUFFIXES | {".tif", ".tiff", ".psd", ".avif", ".svg", ".heic"
 _LARGEST_SIDE = 1 << 20
 _MAX_HEIF_ITEMS = 20_000
 Dimensions = tuple[int, int]
-
-
-class PictureHeaderLimitError(ValueError):
-    """The dimensions could not be identified within the read budget."""
 
 
 def _valid(width: int, height: int) -> bool:
@@ -65,12 +63,12 @@ def _svg(data: bytes) -> Dimensions | None:
         # A viewBox alone defines coordinates, not a pixel resolution.
         width = attrs.get("width", "").strip().removesuffix("px")
         height = attrs.get("height", "").strip().removesuffix("px")
-        if width.isdecimal() and height.isdecimal():
-            return int(width), int(height)
-        raise ValueError("No intrinsic SVG pixel dimensions") from None
+        if all(re.fullmatch(r"[0-9]+(?:\.0+)?", value) for value in (width, height)):
+            return int(width.split(".")[0]), int(height.split(".")[0])
+        return None
     except expat.ExpatError as exc:
         raise ValueError("Invalid SVG header") from exc
-    return None
+    raise EOFError("Incomplete SVG root")
 
 
 def _associations(data: bytes, primary: int) -> list[int]:
@@ -136,7 +134,14 @@ def probe_picture(stream: BinaryIO, size: int, suffix: str, cancel: threading.Ev
         data += stream.read(min(size, target) - len(data))
         if cancel.is_set():
             raise ArchiveCancelledError
-        result = _probe(data, suffix, picture)
+        try:
+            result = _probe(data, suffix, picture)
+        except EOFError:
+            if len(data) >= size:
+                raise ValueError("Incomplete SVG root") from None
+            continue
+        if suffix == ".svg" and result is None:
+            return None
         if cancel.is_set():
             raise ArchiveCancelledError
         if result is not None and _valid(*result):

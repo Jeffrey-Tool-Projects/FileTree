@@ -441,6 +441,8 @@ Open Picture and video sizes and start reading metadata to group files by resolu
 
 Images can exceed 32 MiB. The reader checks headers progressively up to 4 MiB, using Pillow as a fallback. Some HEIC, HEIF and SVG files lack usable pixel dimensions. Video analysis tries built-in readers first. To extend support to WMV, FLV, MPEG and TS, put FFprobe on PATH before launching FileTree. The optional tool receives only the first 4 MiB of each candidate, so it may miss late metadata.
 
+The filter lists the largest groups first. A text-based TypeScript or Qt translation file with the .ts extension is excluded from video totals. SVG files without fixed pixel dimensions appear under Unknown resolution. The MP4 size reader seeks to track headers, skipping large sample tables. If FFprobe is absent from PATH, a source checkout also checks its own .venv (Scripts on Windows, bin elsewhere). A compiled app also checks its executable directory.
+
 The archive tooltip shows declared expanded size. Folder age uses recorded access times, which some systems update infrequently.
 
 Double-click a group or choose **View files**. Sort by name, size, resolution, modification time or full path. Use Ctrl or Shift to select files, then press **Delete** or use the Trash button. The media window closes before confirmation. Cancel to leave the files in place.

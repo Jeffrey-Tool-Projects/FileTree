@@ -43,6 +43,8 @@ def program(monkeypatch):
 
 
 def test_missing_tool_does_not_touch_stream_or_use_current_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(probe, "_local_directory", lambda: None)
+    probe.refresh_video_probe()
     monkeypatch.chdir(tmp_path)
     name = "ffprobe.exe" if os.name == "nt" else "ffprobe"
     (tmp_path / name).touch(mode=0o700)
@@ -52,7 +54,8 @@ def test_missing_tool_does_not_touch_stream_or_use_current_directory(tmp_path, m
     assert stream.tell() == 0
 
 
-def test_refresh_sees_an_install_in_an_existing_path_directory(tmp_path):
+def test_refresh_sees_an_install_in_an_existing_path_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(probe, "_local_directory", lambda: None)
     path = str(tmp_path)
     assert probe._program(path) is None
     executable = tmp_path / ("ffprobe.exe" if os.name == "nt" else "ffprobe")
@@ -122,3 +125,19 @@ def test_only_two_probes_and_waiting_readers_can_stop(monkeypatch):
         finally:
             release.set()
         assert all(reader.result() == (4, 8) for reader in readers)
+
+
+def test_source_launch_finds_project_probe_without_activation(tmp_path, monkeypatch):
+    monkeypatch.setattr(probe, "__file__", str(tmp_path / "je_file_tree" / "video_probe.py"))
+    (tmp_path / "start_file_tree.py").touch()
+    env = tmp_path / ".venv"
+    folder = env / ("Scripts" if os.name == "nt" else "bin")
+    folder.mkdir(parents=True)
+    (env / "pyvenv.cfg").touch()
+    executable = folder / ("ffprobe.exe" if os.name == "nt" else "ffprobe")
+    executable.touch(mode=0o700)
+    probe.refresh_video_probe()
+    try:
+        assert probe._program("") == str(executable)
+    finally:
+        probe.refresh_video_probe()
