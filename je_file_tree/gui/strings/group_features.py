@@ -1,6 +1,7 @@
 """Actions and explanations for the grouped clean-up and duplicates views."""
 
 _LABELS = {
+    "review_deselect_all": ("Deselect all", "取消全選", "取消全选", "すべて解除", "모두 해제"),
     "cleanup_select_all_tip": (
         "Review all listed suggestions. Only low-risk items from complete scans start checked.",
         "審查清單中的所有建議。只有掃描完整時，才會預先勾選低風險項目。",

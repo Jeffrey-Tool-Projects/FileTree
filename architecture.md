@@ -992,6 +992,7 @@ The newest descendant disqualifies active folders. Exact cache namespaces and pr
 evidence replace bare-name guesses; package stores are excluded. Manual-risk groups start unchecked
 in `CleanupReview` even when selected in bulk; `cleanup_text` translates metadata in all
 five languages. `CleanupGroup` carries the effective details through to the review.
+An explicit Select all or Deselect all in CleanupReview changes the whole checkbox column and requests one estimate.
 CleanupReview recomputes the wrapped recovery summary's minimum height on estimate/width changes
 and activates layout before enabling Continue. Native review evidence refuses clipped summary geometry.
 

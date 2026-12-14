@@ -275,3 +275,37 @@ def test_close_joins_estimate_and_ignores_its_late_reply(qapp, tmp_path, monkeyp
         release.set()
         dialog.shutdown()
         dialog.deleteLater()
+
+
+def test_manual_review_bulk_toggle_updates_both_views_once(qapp, tmp_path):
+    for name in ("one.dmp", "two.dmp"):
+        (tmp_path / name).write_bytes(b"dump")
+    root = scan(tmp_path).root
+    nodes = list(root.children)
+    dialog = CleanupReview(nodes, dict.fromkeys(nodes, "crash_dumps"), [], "B", root, precheck=False)
+    updates = []
+    dialog.model.selection_changed.connect(lambda: updates.append(dialog.selected_nodes()))
+    try:
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.show()
+        qapp.processEvents()
+        assert dialog.select_all.isVisible()
+        assert not dialog.selected_nodes()
+        dialog.cards.set_mode(TILES)
+        dialog.select_all.click()
+        assert updates == [nodes]
+        assert dialog.select_all.text() == "Deselect all"
+        _wait(qapp, lambda: dialog.estimate is not None)
+        assert dialog.estimate.logical == 8
+        dialog.cards.set_mode(DETAILS)
+        dialog.model.setData(dialog.model.index(0, 0), Qt.Unchecked, Qt.CheckStateRole)
+        assert dialog.select_all.text() == "Select all"
+        dialog.select_all.click()
+        dialog.select_all.click()
+        assert updates == [nodes, nodes[1:], nodes, []]
+        _wait(qapp, lambda: dialog.estimate is not None)
+        assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
+        assert all((tmp_path / n.name).exists() for n in nodes)
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()

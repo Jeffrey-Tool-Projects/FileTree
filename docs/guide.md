@@ -509,7 +509,7 @@ files/empty folders, 30 for package downloads/development tool caches/crash dump
 package stores (`.m2/repository`, `.nuget/packages`, `.gradle/caches`) and bare cache/build names are
 excluded: an application cache is recognised by the cache folders Chromium itself names (`Cache_Data`, `Code Cache`, `GPUCache`) or by its program's own path, never by a folder merely called `Cache`. Windows Update and Delivery Optimization downloads stay with Windows' own clean-up, since Windows manages them. Project outputs require manifest evidence; Python caches require generated-file evidence.
 Temporary files, crash evidence, downloads, build output and empty folders use *Review manually*, start
-unchecked even when included via *Select all*. Even a lower-risk cache requires review and confirmation.
+unchecked even when included via *Select all*. Even a lower-risk cache requires review and confirmation. In the review window, use Select all or Deselect all to change every checkbox before continuing.
 
 **Options → Clean-up policy** enables/disables each rule, sets its minimum age and excludes absolute
 paths or name patterns (one per line). Excluded descendants also prevent suggesting their ancestors

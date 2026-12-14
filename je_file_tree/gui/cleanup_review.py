@@ -114,6 +114,14 @@ class ReviewModel(QAbstractTableModel):
         self.selection_changed.emit()
         return True
 
+    def toggle_all(self) -> None:
+        """Change the entire checkbox column with a single estimate request."""
+        if not self.nodes:
+            return
+        self.checked = set() if len(self.checked) == len(self.nodes) else set(self.nodes)
+        self.dataChanged.emit(self.index(0, 0), self.index(len(self.nodes) - 1, 0), [Qt.ItemDataRole.CheckStateRole])
+        self.selection_changed.emit()
+
     def selected_nodes(self) -> list[Node]:
         """Checked entries in the displayed order."""
         return [node for node in self.nodes if node in self.checked]
@@ -173,13 +181,18 @@ class CleanupReview(WorkerDialog):
         hint = QLabel(tr("review_hint") if precheck else tr("cleanup_review_incomplete"))
         hint.setWordWrap(True)
         layout.addWidget(hint)
-        layout.addWidget(QLabel(tr("review_scope")))
+        self.select_all = QPushButton()
+        self.select_all.setAutoDefault(False)
+        self.select_all.setEnabled(bool(self.model.rowCount()))
+        self.select_all.clicked.connect(self.model.toggle_all)
+        layout.addWidget(DialogRow(QLabel(tr("review_scope")), self.select_all, stretch=0))
         layout.addWidget(self.scope)
         layout.addWidget(self.cards, 1)
         layout.addWidget(self.details)
         layout.addWidget(self.summary)
         layout.addWidget(DialogRow(self.open_folder, self.buttons, stretch=1))
-        fields = (self.scope, *self.cards.buttons.values(), self.view, self.cards.tiles, self.details, self.open_folder)
+        fields = (self.select_all, self.scope, *self.cards.buttons.values(), self.view, self.cards.tiles,
+                  self.details, self.open_folder)
         for before, after in zip(fields, fields[1:], strict=False):
             self.setTabOrder(before, after)
         self._root, self._unit = root, unit
@@ -243,6 +256,8 @@ class CleanupReview(WorkerDialog):
         if self._current is not None:
             self._current.stop()
         chosen = self.selected_nodes()
+        all_checked = bool(chosen) and len(chosen) == self.model.rowCount()
+        self.select_all.setText(tr("review_deselect_all" if all_checked else "cleanup_select_all"))
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
         self.summary.setText(tr("review_estimating", count=format_count(len(chosen))))
         worker = _EstimateWorker(chosen, self._root, self)
