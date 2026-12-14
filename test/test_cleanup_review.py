@@ -108,7 +108,7 @@ def test_card_inspection_does_not_toggle_and_only_the_checkbox_changes_the_batch
         dialog.deleteLater()
 
 
-def test_bulk_selection_contains_only_lower_risk_groups_and_keeps_manual_unchecked(qapp, tmp_path) -> None:
+def test_select_all_reviews_every_group_and_keeps_manual_unchecked(qapp, tmp_path) -> None:
     from conftest import make_tree
     from je_file_tree.gui.cleanup_panel import CleanupPanel
     from je_file_tree.gui.tree_model import NODE_ROLE
@@ -125,11 +125,17 @@ def test_bulk_selection_contains_only_lower_risk_groups_and_keeps_manual_uncheck
     try:
         panel.set_root(root)
         _wait(qapp, lambda: not panel.busy)
-        panel.select_all_entries()
-        assert {node.name for node in requests[0]} == {"Cache"} and len(requests[0]) == 2
+        panel.select_all.click()
+        assert sorted(node.name for node in requests[0]) == ["Cache", "Cache", "Temp"]
         selected = [index.data(NODE_ROLE) for index in panel.view.selectionModel().selectedRows()
                     if index.data(NODE_ROLE) is not None]
-        assert set(selected) == set(requests[0]), "all lower-risk groups remain selected"
+        assert set(selected) == set(requests[0])
+        all_dialog = CleanupReview(requests[0], panel.reasons_for(requests[0]), [], "B", root)
+        try:
+            assert [node.name for node in all_dialog.selected_nodes()] == ["Cache", "Cache"]
+        finally:
+            all_dialog.shutdown()
+            all_dialog.deleteLater()
         row = next(index for index, group in enumerate(panel.groups) if group.key == "temp")
         panel.view.setCurrentIndex(panel.model.index(row, 0))
         assert panel.select_group.text() == "Review manually"

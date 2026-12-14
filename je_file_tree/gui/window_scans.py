@@ -165,7 +165,9 @@ class ScanControls:
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._release_scan(worker), self))
         self._worker = worker
         self._pending_scan = worker
-        self.results.begin_scan()
+        current = self.results.outcome
+        same_scope = self._follow.enabled and current is not None and current.result.root.path == path
+        self.results.begin_scan(keep_cleanup=same_scope)
         self.scan_activity_changed.emit()
         self.pages.setCurrentIndex(RESULTS_PAGE)
         self._leave_path_box()

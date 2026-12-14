@@ -32,12 +32,12 @@ class ReviewModel(QAbstractTableModel):
     selection_changed = Signal()
 
     def __init__(self, nodes: list[Node], reasons: dict[Node, str | CleanupGroup], places: list[Protection],
-                 unit: str, parent: QWidget | None = None) -> None:
+                 unit: str, parent: QWidget | None = None, *, precheck: bool = True) -> None:
         super().__init__(parent)
         self.nodes = outermost(nodes)
         self._reasons = reasons
         self.checked = {node for node in self.nodes if self._rule(node)[1] is None
-                        or self._rule(node)[1].risk == "low"}
+                        or self._rule(node)[1].risk == "low"} if precheck else set()
         self._places = places
         self._unit = unit
 
@@ -140,11 +140,11 @@ class CleanupReview(WorkerDialog):
     """Review every proposal and its consequences; accepting only returns a selection, never moves it."""
 
     def __init__(self, nodes: list[Node], reasons: dict[Node, str | CleanupGroup], places: list[Protection],
-                 unit: str, root: Node, parent: QWidget | None = None) -> None:
+                 unit: str, root: Node, parent: QWidget | None = None, *, precheck: bool = True) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("review_title"))
         fit_window(self, 980, 640)
-        self.model = ReviewModel(nodes, reasons, places, unit, self)
+        self.model = ReviewModel(nodes, reasons, places, unit, self, precheck=precheck)
         self._build_table()
         self.cards = DialogCards(self.view, "cleanup_review", "cleanup", (1,), (3,), (2,))
         self.cards.tiles.setAccessibleName(tr("review_title"))
@@ -170,7 +170,7 @@ class CleanupReview(WorkerDialog):
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         layout = dialog_body(self)
-        hint = QLabel(tr("review_hint"))
+        hint = QLabel(tr("review_hint") if precheck else tr("cleanup_review_incomplete"))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addWidget(QLabel(tr("review_scope")))

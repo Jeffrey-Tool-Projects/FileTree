@@ -61,6 +61,22 @@ def test_default_off_and_opt_out_retires_worker_asynchronously(window, qapp, tmp
     assert not controller.timer.isActive() and not controller.label.isVisible()
 
 
+def test_follow_queues_changes_until_cleanup_is_ready(window, qapp, tmp_path, monkeypatch):
+    source, _ = _source(window, tmp_path)
+    controller = _enable(window, qapp, monkeypatch)
+    panel = window.results.cleanup
+    _wait(qapp, lambda: not panel.busy)
+    calls = []
+    monkeypatch.setattr(window, "refresh_folders", calls.append)
+    panel.refresh()
+    _dirty(controller, source / "資料")
+    controller.tick()
+    assert not calls and controller._pending.folders
+    _wait(qapp, lambda: not panel.busy)
+    controller.tick()
+    assert len(calls) == 1 and not controller._pending.folders
+
+
 def test_changed_folders_are_read_again_together_each_keeping_its_subfolders(window, qapp, tmp_path, monkeypatch):
     source, _root = _source(window, tmp_path)
     controller = _enable(window, qapp, monkeypatch)

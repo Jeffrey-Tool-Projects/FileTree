@@ -213,7 +213,9 @@ class CleanupWorker(QThread):
 
     def run(self) -> None:
         """Thread body."""
-        coverage = coverage_of(self._root)
+        coverage = coverage_of(self._root, cancel=self._cancel)
+        if coverage is None:
+            return
         groups = find_cleanup(self._root, cancel=self._cancel, coverage=coverage, policy=self._policy)
         if groups is not None:
             self.done.emit(groups, coverage)

@@ -12,11 +12,9 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.gui.cards import DETAILS, TILES, card_settings, paint_badge, paint_card
-from je_file_tree.gui.entry_tiles import entry_kind
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import text_scaled
-from je_file_tree.gui.tree_model import NODE_ROLE
 
 
 class _RowHeight(QStyledItemDelegate):
@@ -156,7 +154,7 @@ class GroupTree(QTreeView):
         if isinstance(thumbnail, QIcon) and not thumbnail.isNull():
             thumbnail.paint(painter, badge)
         else:
-            name, tint = entry_kind(index.data(NODE_ROLE))
+            name, tint = self.model().entry_badge(index)
             paint_badge(painter, badge, name, tint or option.palette.color(QPalette.Text))
         left = badge.right() + 10
         height = option.fontMetrics.height()

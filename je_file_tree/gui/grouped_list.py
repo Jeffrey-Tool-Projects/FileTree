@@ -24,6 +24,7 @@ from je_file_tree.gui.delegates import PathTailDelegate
 from je_file_tree.gui.group_cards import GroupTree
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.entry_tiles import entry_kind
 from je_file_tree.gui.tree_model import NODE_ROLE
 
 COLUMNS = ("column_name", "column_size", "column_folder", "column_modified")
@@ -88,6 +89,7 @@ class GroupedListModel(QAbstractItemModel):
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
+        self.nodes_available = True
         self.titles = HeaderTitles(self)
         self._groups: tuple[_Group, ...] = ()
         self._icons: dict[Node, QIcon] = {}
@@ -150,6 +152,10 @@ class GroupedListModel(QAbstractItemModel):
         for position in positions:
             index = self.index(position, 0, parent)
             self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.FontRole])
+
+    def entry_badge(self, index: ModelIndex):
+        """Keep the card icon visible even while file operations are suspended."""
+        return entry_kind(self._groups[index.internalId() - 1].nodes[index.row()])
 
     def is_keeper(self, index: ModelIndex) -> bool:
         """Whether the entry is the explicitly retained member of its group."""
@@ -241,7 +247,7 @@ class GroupedListModel(QAbstractItemModel):
 
     def _entry_data(self, node: Node, column: int, role: int, kept: Node | None) -> Any:
         if role == NODE_ROLE:
-            return node
+            return node if self.nodes_available else None
         if role == Qt.ItemDataRole.ToolTipRole:
             return node.path
         if role == Qt.ItemDataRole.DisplayRole:

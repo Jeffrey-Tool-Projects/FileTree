@@ -990,7 +990,7 @@ their ancestors unsafe to remove as a whole. Unseen bytes remain unknown.
 `cleanup.Rule.details` records category, minimum age, risk and stable explanation/rebuild keys.
 The newest descendant disqualifies active folders. Exact cache namespaces and project/generated-file
 evidence replace bare-name guesses; package stores are excluded. Manual-risk groups start unchecked
-in `CleanupReview` and are excluded from bulk selection; `cleanup_text` translates metadata in all
+in `CleanupReview` even when selected in bulk; `cleanup_text` translates metadata in all
 five languages. `CleanupGroup` carries the effective details through to the review.
 CleanupReview recomputes the wrapped recovery summary's minimum height on estimate/width changes
 and activates layout before enabling Continue. Native review evidence refuses clipped summary geometry.
@@ -1701,8 +1701,9 @@ Before matching, `coverage_of` checks excluded, unread and inaccessible folders 
 coverage to ancestors. Folder nodes start with `NOT_SCANNED`; successful reads clear it, hidden omissions
 and failed entry stats leave the parent incomplete. A matching incomplete folder is never proposed whole;
 empty-folder detection also requires successful reads. The worker returns coverage with its groups;
-the panel displays a coverage banner and disables bulk selection on partial scans. Refresh discards old
-rows immediately and ignores replaced workers; acting on incomplete branches requires their rescan.
+the panel displays a coverage banner and disables prechecks on partial scans. During a live refresh,
+CleanupRefresh retains rows for display only and restores selection and deferrals by path and snapshot.
+Unchanged groups avoid a model reset. Replaced workers are ignored and acting on incomplete branches requires their rescan.
 
 Group selection emits `CleanupPanel.review_requested`; `MainWindow.move_to_trash` also intercepts manual
 selections containing a current suggestion. `gui/cleanup_review.py` shows a lazy checkbox table of all

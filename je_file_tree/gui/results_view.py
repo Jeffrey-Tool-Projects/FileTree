@@ -271,7 +271,7 @@ class ResultsView(QWidget):
         self.splitter.setChildrenCollapsible(False)
         return restored
 
-    def begin_scan(self) -> None:
+    def begin_scan(self, *, keep_cleanup: bool = False) -> None:
         """Clear the page for a new scan and show the progress bar."""
         self._stop_scope()
         self._scope = None
@@ -286,7 +286,8 @@ class ResultsView(QWidget):
         self.capacity.set_ledger(None)
         self.search.set_root(None)
         self.duplicates.set_root(None)
-        self.cleanup.set_root(None)
+        if not keep_cleanup or not self.cleanup.hold_results():
+            self.cleanup.set_root(None)
         for panel in (self.users, self.programs, self.ai, self.git):
             panel.set_root(None)
         self.changes.set_root(None)
@@ -335,6 +336,7 @@ class ResultsView(QWidget):
         """Hide the progress bar (the scan ended without a result to show)."""
         self.scan_bar.hide()
         if self._outcome is None:
+            self.cleanup.set_root(None)
             self.tree_model.set_root(None)
             self.contents.set_root(None)
             self.charts.set_view_root(None)
@@ -421,6 +423,7 @@ class ResultsView(QWidget):
         view_root = self.charts.view_root
         holder = next((node for node, _ in reversed(listings)
                        if view_root is not None and _is_within(view_root, node)), None)
+        self.cleanup.hold_results()
         done = self.tree_model.refill(listings)
         if self._outcome is not None:
             errors = self._outcome.result.errors

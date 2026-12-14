@@ -1,6 +1,18 @@
 """Actions and explanations for the grouped clean-up and duplicates views."""
 
 _LABELS = {
+    "cleanup_select_all_tip": (
+        "Review all listed suggestions. Only low-risk items from complete scans start checked.",
+        "審查清單中的所有建議。只有掃描完整時，才會預先勾選低風險項目。",
+        "审核列表中的所有建议。只有扫描完整时，才会预先勾选低风险项。",
+        "一覧の候補をすべて確認します。スキャン完了時のみ、低リスクの項目にチェックが入ります。",
+        "목록의 모든 제안을 검토합니다. 전체 스캔이 완료된 경우에만 위험도가 낮은 항목이 미리 선택됩니다."),
+    "cleanup_review_incomplete": (
+        "Scan coverage is incomplete. Review each path and check the items you want to move.",
+        "掃描範圍不完整。請逐一確認路徑，再勾選要移動的項目。",
+        "扫描范围不完整。请逐一确认路径，再勾选要移动的项目。",
+        "スキャン範囲が不完全です。各パスを確認し、移動する項目にチェックを入れてください。",
+        "스캔 범위가 불완전합니다. 각 경로를 확인하고 이동할 항목을 선택하세요."),
     "group_review_selection": (
         "Review selection…", "審查所選項目…", "审查所选项目…", "選択項目を確認…", "선택 항목 검토…"),
     "group_later": (

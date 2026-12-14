@@ -509,7 +509,7 @@ files/empty folders, 30 for package downloads/development tool caches/crash dump
 package stores (`.m2/repository`, `.nuget/packages`, `.gradle/caches`) and bare cache/build names are
 excluded: an application cache is recognised by the cache folders Chromium itself names (`Cache_Data`, `Code Cache`, `GPUCache`) or by its program's own path, never by a folder merely called `Cache`. Windows Update and Delivery Optimization downloads stay with Windows' own clean-up, since Windows manages them. Project outputs require manifest evidence; Python caches require generated-file evidence.
 Temporary files, crash evidence, downloads, build output and empty folders use *Review manually*, start
-unchecked and are excluded from *Select all*. Even a lower-risk cache requires review and confirmation.
+unchecked even when included via *Select all*. Even a lower-risk cache requires review and confirmation.
 
 **Options → Clean-up policy** enables/disables each rule, sets its minimum age and excludes absolute
 paths or name patterns (one per line). Excluded descendants also prevent suggesting their ancestors
@@ -607,8 +607,7 @@ On macOS use ⌘ instead of Ctrl (⌘R rescans).
   replies. Closing keeps any active native capacity query owned until it finishes.
 - Hidden files are counted. Turn off *View → Include hidden files* to leave them out of the next scan.
 - Clean-up shows known bytes and counts of skipped, inaccessible and unread folders; omitted bytes are
-  unknown. An incomplete branch is never suggested as a whole or as empty. *Select all* is disabled for
-  incomplete scans; rescan the relevant branch before cleaning it. Refreshing clears stale suggestions.
+  unknown. An incomplete branch is never suggested as a whole or as empty. On incomplete scans, review starts with every item unchecked. Rescan the relevant branch before cleaning it. Live updates keep the list visible but suspend file actions until new results arrive.
 - To leave folders out of every scan, list them in *View → Skip while scanning*: a name such as
   `node_modules` or `*.cache` skips every folder of that name, a path skips one folder. Skipped folders are
   listed greyed out, with size 0.

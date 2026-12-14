@@ -410,6 +410,7 @@ class FollowChanges(QObject):
     def _flush(self) -> None:
         window = self.window
         if (window._worker is not None or window.operation_busy or window._analysers
+                or window.results.cleanup.busy or QApplication.activePopupWidget() is not None
                 or window._undo.available or window._trash_rescans or QApplication.activeModalWidget() is not None
                 or time.monotonic() - self._since < COALESCE_SECONDS):
             return

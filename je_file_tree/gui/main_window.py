@@ -829,7 +829,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
     def _review_cleanup(self, nodes: list[Node], reasons: dict[Node, CleanupGroup], root: Node,
                         reviewed: list[Savings]) -> list[Node]:
-        dialog = CleanupReview(nodes, reasons, self._protected, self._unit, root, self)
+        dialog = CleanupReview(nodes, reasons, self._protected, self._unit, root, self,
+                               precheck=self.results.cleanup.allow_precheck)
         self._path_dialogs.add(dialog)
         self._update_actions()
         try:
