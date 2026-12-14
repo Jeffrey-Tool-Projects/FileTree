@@ -11,6 +11,7 @@ import pytest
 from conftest import make_tree
 from je_file_tree.core.cleanup import EMPTY_FOLDERS, Rule, RuleDetails, _Matcher, empty_folders, find_cleanup
 from je_file_tree.core.coverage import coverage_of
+from je_file_tree.core.multi_scan import scan_roots
 from je_file_tree.core import scanner
 from je_file_tree.core.scanner import EXCLUDED, ScanCancelledError, ScanOptions, scan
 
@@ -110,6 +111,23 @@ def test_folders_not_known_to_be_empty(tmp_path: Path) -> None:
     assert skipped.error == EXCLUDED
     assert [node.name for node in empty_folders(root)] == ["plain"], "a skipped folder was never read"
     assert empty_folders(scan(tmp_path / "plain").root) == [], "the scanned folder itself is not suggested"
+
+
+@pytest.mark.parametrize("path", [
+    "Apple/MobileSync/Backup", "Library/Application Support/MobileSync/Backup",
+    "AppData/Roaming/Apple Computer/MobileSync/Backup", "Library/Containers/com.apple.mail/Data/Library/Mail Downloads",
+])
+def test_empty_personal_storage_protects_parents_and_descendants(tmp_path, path):
+    protected = tmp_path / path
+    (protected / "device" / "leaf").mkdir(parents=True)
+    (protected.parent / "safe").mkdir()
+    (tmp_path / "other" / "empty").mkdir(parents=True)
+    age_tree(tmp_path)
+    assert _groups(tmp_path) == {EMPTY_FOLDERS: ["other", "safe"]}
+    assert not _groups(protected)
+    assert not _groups(protected / "device")
+    multi = scan_roots([protected, tmp_path / "other"]).root
+    assert [n.name for group in find_cleanup(multi) for n in group.nodes] == ["empty"]
 
 
 def test_a_matching_folder_with_an_excluded_branch_is_not_suggested(tmp_path: Path) -> None:

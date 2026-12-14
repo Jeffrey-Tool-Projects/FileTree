@@ -195,6 +195,8 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 
 Choose **App storage** in Smart cleanup or its overflow menu. Filter by app, project, path, minimum MB or days since modification. Click a column to sort and select rows to total their sizes. Premiere media cache files, Apple device backups and Mail downloads are informational. Manage these in their original apps. Checking Docker is optional and reports the local engine’s total build cache separately from the scan. Set a limit in MB to see how far the filtered total exceeds it. The report does not move files.
 
+When hard-link counting is on, the first scanned name in path order carries the size. The other names show zero in the counted column and retain their original file size. The minimum size filter, totals, selection and limit use counted bytes. Filtering does not reassign them. Excluding a backup or Mail subfolder leaves its unexcluded siblings visible.
+
 Unity registry data requires manual review after 30 days by default. Keep it for offline work. If file access times were recorded, access in the last 24 hours protects the whole candidate. Otherwise modification rules still apply. To keep a path or browser profile, select a suggestion, preview the exclusion and save. Remove it in cleanup settings to undo it. Exclusions preserve scan totals.
 
 Drag a dialog’s edge to resize it, or use its title bar to minimize, maximize or restore it. FileTree uses Qt file and color pickers so they have the same window controls. Expanding message details lets the text area grow with the window. Minimizing a confirmation leaves the decision pending. System print and permission prompts follow your operating system.

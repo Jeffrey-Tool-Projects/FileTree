@@ -317,9 +317,9 @@ def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | No
     empty_setting = policy.setting(EMPTY_FOLDERS) if policy is not None else None
     empty_age = empty_setting.minimum_age if empty_setting else DETAILS[EMPTY_FOLDERS].minimum_age
     empty = [] if empty_setting is not None and not empty_setting.enabled else [
-        folder for folder in empty_folders(root) if folder not in blocked and folder not in omitted
-        and id(folder) not in claimed and not _inside(folder, claimed) and matcher.old_enough(folder, empty_age)
-        and not personal_storage(folder.path)]
+        folder for folder in empty_folders(root, protect_personal=True)
+        if folder not in blocked and folder not in omitted
+        and id(folder) not in claimed and not _inside(folder, claimed) and matcher.old_enough(folder, empty_age)]
     if cancel is not None and cancel.is_set():
         return None
     if empty:
@@ -347,6 +347,14 @@ def personal_storage(path: str) -> str | None:
     return next((key for pattern, key in _PERSONAL.items() if "/" + pattern + "/" in normalized), None)
 
 
+def personal_storage_root(folder: Node) -> str | None:
+    """Recognize personal folders and scans rooted inside one without building every path."""
+    if folder.parent is not None and folder.parent.name and folder.name.casefold() not in ("backup", "mail downloads"):
+        return None
+    path = folder.path
+    return personal_storage(path) if path is not None else None
+
+
 def _inactive_candidates(found: dict[str, list[Node]], cutoff: float,
                          cancel: threading.Event | None) -> dict[str, list[Node]] | None:
     """Matched trees are disjoint. Visit each file at most once, using only the scanned metadata."""
@@ -362,8 +370,7 @@ def _inactive_candidates(found: dict[str, list[Node]], cutoff: float,
                     if cancel is not None and cancel.is_set():
                         return None
                 visited += 1
-                if (entry.is_dir and entry.name.casefold() in ("backup", "mail downloads")
-                        and personal_storage(entry.path)):
+                if entry.is_dir and personal_storage_root(entry):
                     break
                 if not entry.is_dir and (accessed := entry.accessed) is not None and accessed > cutoff:
                     break
@@ -506,16 +513,19 @@ def _policy_boundaries(root: Node, policy: CleanupPolicy | None,
     return blocked, omitted
 
 
-def empty_folders(root: Node) -> list[Node]:
+def empty_folders(root: Node, *, protect_personal: bool = False) -> list[Node]:
     """Folders beneath ``root`` with nothing in them but empty folders, the outermost of each only.
 
     A folder that could not be read, was skipped or holds a link is not known to be empty.
+    During cleanup, pruning personal subtrees also prevents their parents from collapsing.
     """
     order: list[Node] = []
     stack = [root]
     while stack:
         give_way()
         folder = stack.pop()
+        if protect_personal and personal_storage_root(folder):
+            continue
         order.append(folder)
         stack.extend(child for child in folder.children if child.is_dir and not child.is_link)
     # Both passes below give way too: unpaced, they held the interpreter for 0.3 s after a scan of

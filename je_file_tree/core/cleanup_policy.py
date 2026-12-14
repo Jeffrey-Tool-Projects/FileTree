@@ -78,12 +78,12 @@ class CleanupPolicy:
         """Whether this name or exact path must never be proposed, including its descendants."""
         if self._excluded is None or not (path := node.path):
             return False
-        if self._excluded(node.name, path):
-            return True
         if node.parent is not None and node.parent.name:
-            return False
-        # A later scan may start inside an excluded profile or other excluded folder.
-        return any(self._excluded("", str(parent)) for parent in PurePath(path).parents)
+            return self._excluded(node.name, path)
+        # Source roots store the absolute path in node.name, even under a virtual root.
+        source = PurePath(path)
+        return self._excluded(source.name, path) or any(
+            self._excluded(parent.name, str(parent)) for parent in source.parents)
 
     def dumps(self) -> str:
         """Validated JSON suitable for QSettings or an exported policy file."""

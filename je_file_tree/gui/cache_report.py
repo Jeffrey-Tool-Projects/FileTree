@@ -40,9 +40,16 @@ def _app(row: StorageRow) -> str:
 
 
 class StorageModel(_TableModel[StorageRow]):
+    def __init__(self, parent: QWidget, *, counted: bool):
+        self.counted = counted
+        super().__init__(parent)
+
     def build_columns(self) -> tuple[Column[StorageRow], ...]:
+        counted = Column("column_accounted_size", lambda r: format_size(r.node.accounted_size, self.unit),
+                         lambda r: r.node.accounted_size, numeric=True, tip=lambda _: tr("hard_links_hint"))
         return (
             Column("cache_app", _app, _app, tip=_app),
+            *((counted,) if self.counted else ()),
             Column("column_size", lambda r: format_size(r.node.size, self.unit), lambda r: r.node.size, numeric=True),
             Column("review_rule", _rule, _rule, tip=_rule),
             Column("column_modified", lambda r: format_time(r.node.modified), lambda r: r.node.modified),
@@ -87,7 +94,7 @@ class CacheReportDialog(WorkerDialog):
         self._rows: list[StorageRow] = []
         self.worker = StorageWorker(root, groups, policy, self)
         self.docker = DockerWorker(self)
-        self.model = StorageModel(self)
+        self.model = StorageModel(self, counted=root.accounting is not None)
         self.model.unit = unit
         self.apps = QComboBox()
         self.apps.setAccessibleName(tr("cache_app"))
@@ -171,7 +178,11 @@ class CacheReportDialog(WorkerDialog):
         table.sortByColumn(1, Qt.SortOrder.DescendingOrder)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        for index, width in enumerate((180, 110, 245, 160, 160, 480)):
+        widths = [180, 110, 245, 160, 160, 480]
+        if self.model.counted:
+            widths.insert(1, 150)
+            self.status.setToolTip(tr("hard_links_hint"))
+        for index, width in enumerate(widths):
             table.setColumnWidth(index, text_scaled(width))
         table.selectionModel().selectionChanged.connect(self._summary)
         table.activated.connect(lambda index: self.selected.emit(self.model.row_at(index.row()).node))
@@ -184,7 +195,7 @@ class CacheReportDialog(WorkerDialog):
         self._rows = self.worker.rows
         totals = Counter()
         for row in self._rows:
-            totals[_app(row)] += row.node.size
+            totals[_app(row)] += row.node.accounted_size
         self.apps.addItem(tr("largest_show_all"))
         for app, size in totals.most_common():
             self.apps.addItem(f"{app} · {format_size(size, self._unit)}", app)
@@ -201,10 +212,10 @@ class CacheReportDialog(WorkerDialog):
         minimum = self.minimum.value() << 20
         days = self.days.value()
         cutoff = time.time() - days * 86400
-        rows = [r for r in self._rows if r.node.size >= minimum and (not app or _app(r) == app)
+        rows = [r for r in self._rows if r.node.accounted_size >= minimum and (not app or _app(r) == app)
                 and (not query or query in r.node.path.casefold())
                 and (not days or 0 < r.node.modified <= cutoff)]
-        self._total = sum(r.node.size for r in rows)
+        self._total = sum(r.node.accounted_size for r in rows)
         self._budget()
         self.model.set_rows(rows)
         self._summary()
@@ -217,7 +228,7 @@ class CacheReportDialog(WorkerDialog):
 
     def _summary(self) -> None:
         items = [self.model.row_at(index.row()) for index in self.table.selectionModel().selectedRows()]
-        size = sum(item.node.size for item in items)
+        size = sum(item.node.accounted_size for item in items)
         self.status.setText(tr("cache_totals", count=format_count(self.model.rowCount()),
                                size=format_size(self._total, self._unit),
                                selected=format_size(size, self._unit)))

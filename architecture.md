@@ -192,7 +192,9 @@ For MP4 sizes, bounded seeks to track headers skip large sample tables. Recogniz
 Qt translation text stays out of video groups. SVGs form a vector group with declared dimensions and an optional viewBox.
 PNG and ICO header fallbacks validate embedded metadata. Media details group all paths by outcome,
 with reason and extension filters. Each extra hard link references the node counted toward the total.
-Only verified sources enter size groups, including those missing dimensions. Retrying revisits
+Only verified sources enter size groups, including those missing dimensions. A parsed hard link
+takes precedence over an unresolved one, then retryable aliases take precedence over unsupported
+extensions so traversal order cannot disable a retry. Retrying revisits
 read failures and eligible unknowns, including their aliases, then
 regroups without reading the other files. Cancellation leaves the previous result available.
 The details table resolves selected rows against its current sort order. The dialog returns those nodes
@@ -1618,9 +1620,12 @@ outermost); it runs again after a move to the Recycle Bin or a folder rescan. Th
 (`cleanup.RULES`). *Duplicates* is the page below; both list their groups with `grouped_list`.
 
 Path and browser profile exclusions reuse policy preview and persistence, including subsequent scans
-started inside an excluded path. The preview samples the largest additions and removals.
+started inside an excluded path. Every physical root and its ancestors are checked by basename
+and absolute path. Cleanup skips protected personal trees before collapsing empty parents.
+The preview samples the largest additions and removals.
 `core.app_storage` combines visible suggestions with read-only Premiere metadata and personal storage
-roots from the captured tree. It respects policy exclusions and counts a matched subtree once.
+roots from the captured tree. It splits partially excluded personal folders into visible subtrees without changing their classification.
+The report uses scan-time accounted sizes for totals, filters and budgets alongside named lengths.
 `CacheReportDialog` filters these rows without adding them to cleanup proposals. Only a button press
 starts `docker_usage` on a separate worker. The local engine's global build-cache size remains outside
 scan totals. Closing cancels both workers and retains the window guard until they join.

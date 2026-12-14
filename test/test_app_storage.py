@@ -1,14 +1,18 @@
 """Controlled fixtures for personal storage, manual candidates and application totals."""
 
+import os
 import threading
+
+import pytest
 
 from test_cleanup import age_tree
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
 from je_file_tree.core.app_storage import app_storage
 from je_file_tree.core.cleanup import find_cleanup
 from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting
-from je_file_tree.core.scanner import scan
+from je_file_tree.core.scanner import ScanOptions, scan
 from je_file_tree.gui import cache_report
+from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import analyse
 
 
@@ -114,3 +118,58 @@ def test_inventory_filters_and_optional_docker(tmp_path, window, qapp, monkeypat
     monkeypatch.setattr(cache_report.CacheReportDialog, "exec", inspect)
     window.show_cache_report()
     assert calls == [True]
+
+
+@pytest.mark.parametrize("scope, rule", [
+    ("Apple/MobileSync/Backup", "cache_backup"),
+    ("Library/Containers/com.apple.mail/Data/Library/Mail Downloads", "cache_mail"),
+])
+def test_partial_personal_storage_keeps_only_visible_siblings(tmp_path, scope, rule):
+    folder = tmp_path / scope
+    _file(folder / "exclude/data", b"private")
+    _file(folder / "other/data", b"other")
+    _file(folder / "nested/keep.pek", b"keep")
+    _file(folder / "nested/exclude.txt", b"secret")
+    root = scan(tmp_path).root
+    policy = CleanupPolicy(exclusions=(str(folder / "exclude"), "exclude.txt"))
+    rows = app_storage(root, [], policy, threading.Event())
+    assert {r.node.path for r in rows} == {str(folder / "other"), str(folder / "nested/keep.pek")}
+    assert sum(r.node.size for r in rows) == 9
+    assert all(r.rule == rule and r.informational for r in rows)
+    assert root.size == 22
+
+
+@pytest.mark.parametrize("count_links", [True, False])
+def test_report_uses_scan_accounting_in_filters_selection_and_budget(tmp_path, window, qapp, count_links):
+    folder = tmp_path / "AppData/Roaming/Adobe/Common/Peak"
+    size = 1 << 20
+    _file(folder / "a.pek", b"x" * size)
+    os.link(folder / "a.pek", folder / "b.pek")
+    root = scan(tmp_path, options=ScanOptions(count_hard_links=count_links)).root
+    dialog = cache_report.CacheReportDialog(root, [], CleanupPolicy(), "auto", False, window)
+    try:
+        dialog.show()
+        _wait(qapp, lambda: dialog.model.rowCount() == 2)
+        total = "1.0 MB" if count_links else "2.0 MB"
+        assert dialog._total == root.accounted_size
+        assert total in dialog.apps.itemText(dialog.apps.findData("Adobe Premiere"))
+        dialog.limit.setValue(1)
+        assert (dialog.excess.text() == tr("budget_within")) == count_links
+        dialog.table.selectAll()
+        assert dialog.status.text() == tr("cache_totals", count="2", size=total, selected=total)
+        dialog.search.setText("b.pek")
+        assert dialog.model.rowCount() == 1
+        assert dialog.model.row_at(0).node.size == size
+        assert dialog._total == (0 if count_links else size)
+        assert dialog.model.index(0, 1).data() == ("0 B" if count_links else "1.0 MB")
+        if count_links:
+            assert dialog.model.index(0, 2).data() == "1.0 MB"
+            dialog.table.selectRow(0)
+            assert dialog.status.text() == tr("cache_totals", count="1", size="0 B", selected="0 B")
+        dialog.search.clear()
+        dialog.minimum.setValue(1)
+        assert dialog.model.rowCount() == (1 if count_links else 2)
+    finally:
+        dialog.reject()
+        dialog.shutdown()
+        dialog.deleteLater()

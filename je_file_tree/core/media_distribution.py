@@ -274,7 +274,13 @@ def _group(entries: list[MediaFile], known: dict[tuple[int, int], Node], limited
            cancel: threading.Event) -> MediaDistribution | None:
     resolutions: dict[tuple[str, Resolution | Category | None], MediaBucket] = {}
     sizes: dict[tuple[str, int], MediaBucket] = {}
-    # A later hard link may have succeeded after the first path failed. Count its bytes only once.
+    # Successful paths already own their identities. Prefer a retryable alias over an unsupported
+    # suffix before deduplication removes the other paths' diagnostic reasons.
+    for entry in entries:
+        if cancel.is_set():
+            return None
+        if entry.included and entry.retryable:
+            known.setdefault(_identity(entry.node), entry.node)
     for i, entry in enumerate(entries):
         if cancel.is_set():
             return None

@@ -509,6 +509,30 @@ def test_link_filter_shows_each_scanned_path_and_counted_source(window, tmp_path
         dialog.deleteLater()
 
 
+@pytest.mark.parametrize("raw_first", [True, False])
+def test_retry_missing_video_reader_survives_unsupported_link_in_either_order(tmp_path, raw_first):
+    raw = tmp_path / "a.raw"
+    raw.write_bytes(b"movie")
+    os.link(raw, tmp_path / "b.ts")
+    root = scan(tmp_path).root
+    root.children.sort(key=lambda node: node.name, reverse=not raw_first)
+    cancel = threading.Event()
+    unavailable = media.MediaReaders(lambda *_: None, lambda *_: None)
+    first = media.media_distribution(root, unavailable, cancel)
+    assert first.can_retry and first.unknown == first.links == 1
+    assert {e.node.name: e.issue for e in first.entries} == {
+        "a.raw": media.Issue.DUPLICATE, "b.ts": media.Issue.FFPROBE}
+    assert sum(row.size for row in first.sizes) == raw.stat().st_size
+
+    attempts = iter([(320, 240)])
+    available = media.MediaReaders(unavailable.picture, lambda *_: next(attempts))
+    result = media.media_distribution(root, available, cancel, previous=first)
+    assert result.read == result.links == 1 and not result.can_retry
+    assert result.resolutions[0].value == (320, 240)
+    assert sum(row.size for row in result.sizes) == raw.stat().st_size
+    assert media.media_distribution(root, available, cancel, previous=result) == result
+
+
 @pytest.mark.parametrize("changed", [False, True])
 def test_retry_unknown_rechecks_each_link_and_respects_snapshot(tmp_path, changed):
     path = tmp_path / "source.png"

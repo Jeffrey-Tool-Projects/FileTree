@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-import os
+from dataclasses import dataclass, replace
 from pathlib import PurePath
 import threading
 
-from je_file_tree.core.cleanup import CleanupGroup, _policy_boundaries, personal_storage
+from je_file_tree.core.cleanup import CleanupGroup, _policy_boundaries, personal_storage_root
 from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.node import Node, PACE_EVERY
 from je_file_tree.core.pacing import give_way
@@ -46,10 +45,7 @@ def _app(node: Node, key: str) -> str:
 
 def _special(node: Node) -> StorageRow | None:
     if node.is_dir:
-        if (node.parent is not None and node.parent.name
-                and os.path.basename(node.name).casefold() not in ("backup", "mail downloads")):
-            return None
-        if reason := personal_storage(node.path):
+        if reason := personal_storage_root(node):
             return StorageRow(node, "Apple" if reason == "cache_backup" else "Apple Mail", reason, True)
     elif node.name.casefold().endswith(_ADOBE_SUFFIXES):
         parent = PurePath(node.path).parent
@@ -65,6 +61,7 @@ def app_storage(root: Node, groups: list[CleanupGroup], policy: CleanupPolicy,
     """Stop at each accounted subtree. Never expose report rows as deletion targets."""
     blocked, omitted = _policy_boundaries(root, policy, cancel)
     matched = {node: group.key for group in groups for node in group.nodes}
+    partial: dict[Node, StorageRow] = {}
     rows = []
     stack = [root]
     visited = 0
@@ -80,10 +77,18 @@ def app_storage(root: Node, groups: list[CleanupGroup], policy: CleanupPolicy,
         if not node.name and node.parent is None:
             stack.extend(node.children)
             continue
-        if node not in blocked and (special := _special(node)):
+        # Split only branches containing exclusions. Keep the original classification
+        # for each remaining subtree, including loose files under a backup folder.
+        inherited = partial.get(node.parent)
+        special = replace(inherited, node=node) if inherited else _special(node)
+        if node in blocked:
+            if special:
+                partial[node] = special
+        elif special:
             rows.append(special)
-        elif node not in blocked and (key := matched.get(node)):
+            continue
+        elif key := matched.get(node):
             rows.append(StorageRow(node, _app(node, key), key))
-        elif node.is_dir:
-            stack.extend(node.children)
+            continue
+        stack.extend(node.children)
     return rows
