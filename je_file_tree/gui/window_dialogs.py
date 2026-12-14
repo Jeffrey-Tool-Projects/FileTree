@@ -13,6 +13,7 @@ from je_file_tree.core.history import ScanHistory
 from je_file_tree.gui import shell_integration
 from je_file_tree.core.node import Node
 from je_file_tree.gui.bin_dialog import BinDialog
+from je_file_tree.gui.cache_report import CacheReportDialog
 from je_file_tree.gui.cleanup_policy_dialog import CleanupPolicyDialog
 from je_file_tree.gui.command_palette import CommandPalette, ShortcutsDialog
 from je_file_tree.gui.dev_tools import DevToolsDialog
@@ -105,6 +106,27 @@ class DialogActions:
             self._settings_dialogs.discard(dialog)
             self._update_actions()
             dialog.deleteLater()
+
+    def show_cache_report(self) -> None:
+        """Review scanned application data separately from reclaimable space."""
+        outcome = self.results.outcome
+        if self._closing or self._worker is not None or self.operation_busy or outcome is None:
+            return
+        partial = outcome.partial or outcome.capacity is None or not outcome.capacity.coverage.complete
+        panel = self.results.cleanup
+        if panel.busy:
+            return
+        dialog = CacheReportDialog(outcome.result.root, panel.groups, self._cleanup_policy, self._unit, partial, self)
+        dialog.selected.connect(self.results.select_node)
+        self._path_dialogs.add(dialog)
+        self._update_actions()
+        try:
+            dialog.exec()
+        finally:
+            dialog.shutdown()
+            self._path_dialogs.discard(dialog)
+            dialog.deleteLater()
+            self._update_actions()
 
     def show_media_distribution(self) -> None:
         """Keep the scanned tree stable until the opt-in header reader has stopped."""
@@ -250,10 +272,15 @@ class DialogActions:
 
     def edit_cleanup_policy(self) -> None:
         """Preview and save clean-up settings independently of scan exclusions."""
+        self._edit_cleanup_exclusions(())
+
+    def _edit_cleanup_exclusions(self, paths: tuple[str, ...]) -> None:
         if self._worker is not None or self.operation_busy:
             return
         dialog = CleanupPolicyDialog(self._cleanup_policy, self.results.tree_model.root, self._unit, self)
         try:
+            if paths:
+                dialog.propose_exclusions(paths)
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 self._cleanup_policy = dialog.policy()
                 self.settings.setValue(CLEANUP_POLICY_KEY, self._cleanup_policy.dumps())

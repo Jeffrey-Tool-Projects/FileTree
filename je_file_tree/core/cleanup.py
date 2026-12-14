@@ -84,6 +84,7 @@ DETAILS = {
     "browser_cache": RuleDetails("cache", 7, "low", "browser_cache", "browser_cache", True),
     "thumbnails": RuleDetails("cache", 7, "low", "thumbnails", "thumbnails", True),
     "crash_dumps": RuleDetails("application_state", 30, "manual", "crash_dumps", "crash_dumps"),
+    "unity_upm": RuleDetails("cache", 30, "manual", "unity_upm", "unity_upm", True),
     "package_caches": RuleDetails("cache", 30, "low", "package_caches", "package_caches", True),
     "app_caches": RuleDetails("cache", 7, "low", "app_caches", "app_caches", True),
     "shader_caches": RuleDetails("cache", 7, "low", "shader_caches", "shader_caches", True),
@@ -146,6 +147,8 @@ RULES: tuple[Rule, ...] = (
         "AppData/Local/Docker/log", "AppData/Local/Android/Sdk/temp",
     )),
     Rule("browser_cache", details=DETAILS["browser_cache"], folders=(
+        *(f"AppData/Local/{browser}/User Data/{profile}/Shared Dictionary/cache"
+          for browser in ("Google/Chrome", "Microsoft/Edge") for profile in ("Default", "Profile *")),
         "Google/Chrome/User Data/*/Cache", "Google/Chrome/User Data/*/Code Cache",
         "Google/Chrome/User Data/*/GPUCache", "Microsoft/Edge/User Data/*/Cache",
         "Microsoft/Edge/User Data/*/Code Cache", "BraveSoftware/Brave-Browser/User Data/*/Cache",
@@ -176,6 +179,8 @@ RULES: tuple[Rule, ...] = (
                   "AppData/Roaming/*/Crashpad/reports", "Library/Application Support/*/Crashpad/completed",
                   "/var/lib/systemd/coredump", "/var/crash"),
          files=("*.dmp",)),
+    Rule("unity_upm", details=DETAILS["unity_upm"], folders=(
+        "AppData/Local/Unity/cache/upm/db", "Library/Caches/Unity/upm/db", ".cache/Unity/upm/db")),
     Rule("package_caches", details=DETAILS["package_caches"], folders=(
         "AppData/Local/pip/Cache", ".cache/pip", "Library/Caches/pip", "AppData/Local/npm-cache",
         "AppData/Roaming/npm-cache", ".npm/_cacache", "AppData/Local/Yarn/Cache", ".cache/yarn",
@@ -208,6 +213,8 @@ RULES: tuple[Rule, ...] = (
         *(f"AppData/Local/{vendor}/EBWebView/{profile}/{cache}"
           for vendor in ("*", "*/*", "*/*/*") for profile in ("Default", "Profile *")
           for cache in ("Cache/Cache_Data", "Code Cache", "GPUCache")),
+        "AppData/Roaming/Code/CachedConfigurations", "AppData/Roaming/VSCodium/CachedExtensionVSIXs",
+        "Library/Caches/us.zoom.xos",
         "AppData/Roaming/Code/CachedData", "AppData/Roaming/Code/CachedExtensionVSIXs",
         ".config/Code/CachedData", "Library/Application Support/Code/CachedData",
         "AppData/Roaming/Microsoft/Teams/Cache", "AppData/Local/Microsoft/Windows/INetCache",
@@ -226,6 +233,7 @@ RULES: tuple[Rule, ...] = (
         ".cache/nvidia/GLCache", ".nv/GLCache")),
     # Indexes and intermediate builds of development tools; the tool builds them again, which takes time.
     Rule("dev_caches", details=DETAILS["dev_caches"], folders=(
+        "Library/Caches/com.apple.dt.Xcode",
         "AppData/Local/JetBrains/*/caches", ".cache/JetBrains/*/caches", "Library/Caches/JetBrains/*/caches",
         "AppData/Local/Google/AndroidStudio*/caches", "Library/Caches/Google/AndroidStudio*",
         "AppData/Local/Microsoft/vscode-cpptools/ipch", ".cache/vscode-cpptools/ipch",
@@ -245,6 +253,10 @@ RULES: tuple[Rule, ...] = (
          folders=("node_modules", ".next", ".nuxt", ".turbo", ".parcel-cache", ".svelte-kit", ".nyc_output",
                   ".vite", ".astro", ".docusaurus"),
          beside=(_PACKAGE_JSON,)),
+    Rule("build_output", details=DETAILS["build_output"], folders=(".stack-work",), beside=("stack.yaml",)),
+    Rule("build_output", details=DETAILS["build_output"], folders=("dist-newstyle",), beside=("cabal.project",)),
+    Rule("build_output", details=DETAILS["build_output"], folders=(".xwin-cache",), beside=("Cargo.toml",)),
+    Rule("build_output", details=DETAILS["build_output"], folders=(".elixir_ls",), beside=("mix.exs",)),
     Rule("build_output", details=DETAILS["build_output"], folders=(".build",), beside=("Package.swift",)),
     Rule("build_output", details=DETAILS["build_output"], folders=(".zig-cache", "zig-cache"), beside=("build.zig",)),
     Rule("build_output", details=DETAILS["build_output"], folders=("_build",), beside=("mix.exs", "dune-project")),
@@ -285,10 +297,12 @@ def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | No
                  policy: CleanupPolicy | None = None) -> list[CleanupGroup] | None:
     """The clean-up groups beneath ``root`` (empty folders included), the largest group first.
 
-    None when ``cancel`` is set before the walk is done (checked once per folder).
+    When captured, a file access within the last day protects its entire candidate.
+    None when ``cancel`` is set before the walk is done.
     """
     rules = rules if policy is None else policy.rules()
-    matcher = _Matcher(rules, time.time() if now is None else now, policy.guard() if policy is not None else None)
+    now = time.time() if now is None else now
+    matcher = _Matcher(rules, now, policy.guard() if policy is not None else None)
     blocked, omitted = _policy_boundaries(root, policy, cancel)
     coverage = coverage or coverage_of(root, cancel=cancel)
     if coverage is None:
@@ -297,11 +311,15 @@ def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | No
     if found is None:
         return None
     claimed = {id(node) for nodes in found.values() for node in nodes}
+    found = _inactive_candidates(found, now - _DAY, cancel)
+    if found is None:
+        return None
     empty_setting = policy.setting(EMPTY_FOLDERS) if policy is not None else None
     empty_age = empty_setting.minimum_age if empty_setting else DETAILS[EMPTY_FOLDERS].minimum_age
     empty = [] if empty_setting is not None and not empty_setting.enabled else [
         folder for folder in empty_folders(root) if folder not in blocked and folder not in omitted
-        and id(folder) not in claimed and not _inside(folder, claimed) and matcher.old_enough(folder, empty_age)]
+        and id(folder) not in claimed and not _inside(folder, claimed) and matcher.old_enough(folder, empty_age)
+        and not personal_storage(folder.path)]
     if cancel is not None and cancel.is_set():
         return None
     if empty:
@@ -313,6 +331,45 @@ def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | No
               for key, nodes in found.items()]
     groups.sort(key=lambda group: (-group.size, group.key))
     return groups
+
+
+_PERSONAL = {
+    "library/application support/mobilesync/backup": "cache_backup",
+    "appdata/roaming/apple computer/mobilesync/backup": "cache_backup",
+    "apple/mobilesync/backup": "cache_backup",
+    "library/containers/com.apple.mail/data/library/mail downloads": "cache_mail",
+}
+
+
+def personal_storage(path: str) -> str | None:
+    """Known device backup and mail attachment roots, including scans begun within them."""
+    normalized = "/" + PurePath(path).as_posix().casefold() + "/"
+    return next((key for pattern, key in _PERSONAL.items() if "/" + pattern + "/" in normalized), None)
+
+
+def _inactive_candidates(found: dict[str, list[Node]], cutoff: float,
+                         cancel: threading.Event | None) -> dict[str, list[Node]] | None:
+    """Matched trees are disjoint. Visit each file at most once, using only the scanned metadata."""
+    inactive: dict[str, list[Node]] = defaultdict(list)
+    visited = 0
+    for key, candidates in found.items():
+        for candidate in candidates:
+            if candidate.path and personal_storage(candidate.path):
+                continue
+            for entry in candidate.iter_nodes():
+                if visited % PACE_EVERY == 0:
+                    give_way()
+                    if cancel is not None and cancel.is_set():
+                        return None
+                visited += 1
+                if (entry.is_dir and entry.name.casefold() in ("backup", "mail downloads")
+                        and personal_storage(entry.path)):
+                    break
+                if not entry.is_dir and (accessed := entry.accessed) is not None and accessed > cutoff:
+                    break
+            else:
+                inactive[key].append(candidate)
+    return None if cancel is not None and cancel.is_set() else inactive
 
 
 @dataclass(slots=True)

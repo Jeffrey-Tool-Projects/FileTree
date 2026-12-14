@@ -1291,6 +1291,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.cleanup.review_requested.connect(self.move_to_trash)
         self.results.cleanup.reclaim_requested.connect(self.show_reclaim)
         self.results.cleanup.policy_requested.connect(self.edit_cleanup_policy)
+        self.results.cleanup.exclusions_requested.connect(self._edit_cleanup_exclusions)
+        self.results.cleanup.cache_report_requested.connect(self.show_cache_report)
         self.results.ai.review_requested.connect(self.move_to_trash)
         self.results.ai.policy_requested.connect(self.edit_cleanup_policy)
         self.results.git.review_requested.connect(self.move_to_trash)

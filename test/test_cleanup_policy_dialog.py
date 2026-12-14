@@ -28,6 +28,7 @@ def test_preview_requires_new_validation_after_every_edit(qapp, tmp_path) -> Non
         old_worker = dialog._current
         _wait(qapp, save.isEnabled)
         assert "removes 1 candidates (4 B)" in dialog.preview_status.text()
+        assert dialog.samples.toPlainText() == "− " + str(tmp_path / "AppData/Local/Temp")
         assert root.size == 4 and (tmp_path / "AppData/Local/Temp/file.tmp").is_file()
         dialog._controls["temp"][0].setChecked(True)
         assert not save.isEnabled()

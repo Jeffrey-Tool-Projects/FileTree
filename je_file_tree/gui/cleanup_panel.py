@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
@@ -35,6 +36,8 @@ class CleanupPanel(QWidget):
     summary_changed = Signal()
     reclaim_requested = Signal()
     policy_requested = Signal()
+    exclusions_requested = Signal(object)
+    cache_report_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -57,6 +60,10 @@ class CleanupPanel(QWidget):
         self.review.clicked.connect(self.review_selection)
         self.defer.clicked.connect(self.defer_selection)
         self.restore.clicked.connect(self.restore_deferred)
+        self.exclude, self.exclude_profile, self.cache_report = QPushButton(), QPushButton(), QPushButton()
+        self.exclude.clicked.connect(self._exclude_selected)
+        self.exclude_profile.clicked.connect(self._exclude_profile)
+        self.cache_report.clicked.connect(self.cache_report_requested)
         self.bins, self.reclaim, self.policy_button = QPushButton(), QPushButton(), QPushButton()
         self.bins.clicked.connect(self.bins_requested)
         self.reclaim.clicked.connect(self.reclaim_requested)
@@ -83,7 +90,8 @@ class CleanupPanel(QWidget):
 
     def _assemble(self) -> None:
         self.actions = GroupActions(self.view, "cleanup", (self.review, self.select_group, self.select_all,
-                                    self.defer, self.restore, self.reclaim, self.policy_button, self.bins))
+                                    self.defer, self.restore, self.exclude, self.exclude_profile, self.reclaim,
+                                    self.policy_button, self.cache_report, self.bins))
         self.view.selectionModel().selectionChanged.connect(self._selection_actions)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
@@ -167,12 +175,45 @@ class CleanupPanel(QWidget):
         selected = self.view.selectionModel().hasSelection()
         self.review.setEnabled(selected and self._root is not None and self._root.path is not None and not self.busy)
         self.defer.setEnabled(selected and not self.busy)
+        self.exclude.setEnabled(not self.busy and selected and any(
+            span.parent().isValid() for span in self.view.selectionModel().selection()))
+        self.exclude_profile.setEnabled(self.exclude.isEnabled() and self._profile_path() is not None)
         self.restore.setEnabled(bool(self._deferred))
         self.restore.setText(tr("group_restore", count=format_count(len(self._deferred))))
 
     def _selected(self) -> list[Node]:
         return [node for index in self.view.selectionModel().selectedRows()
                 if (node := index.data(NODE_ROLE)) is not None]
+
+    def _profile_path(self) -> str | None:
+        """Derive a profile only from a recognized per-profile cache, never a shared shader cache."""
+        selection = self.view.selectionModel().selection()
+        if len(selection) != 1 or selection[0].height() != 1:
+            return None
+        group = selection[0].parent().row()
+        if not 0 <= group < len(self._groups) or self._groups[group].key != "browser_cache":
+            return None
+        node = selection[0].topLeft().data(NODE_ROLE)
+        if node is None or not (path := node.path):
+            return None
+        cache = Path(path)
+        leaf, parent = cache.name.casefold(), cache.parent.name.casefold()
+        profile = cache.parent.parent.name.casefold()
+        if ((leaf, parent) == ("cachestorage", "service worker")
+                or ((leaf, parent) == ("cache", "shared dictionary")
+                    and (profile == "default" or profile.startswith("profile ")))):
+            return str(cache.parent.parent)
+        if leaf in {"cache", "code cache", "gpucache", "cache2"}:
+            return str(cache.parent)
+        return None
+
+    def _exclude_selected(self) -> None:
+        if self.exclude.isEnabled() and (paths := tuple(node.path for node in self._selected() if node.path)):
+            self.exclusions_requested.emit(paths)
+
+    def _exclude_profile(self) -> None:
+        if self.exclude_profile.isEnabled() and (profile := self._profile_path()):
+            self.exclusions_requested.emit((profile,))
 
     def review_selection(self) -> None:
         """Submit only selected files to the existing review and confirmation flow."""
@@ -242,6 +283,10 @@ class CleanupPanel(QWidget):
         self.review.setText(tr("group_review_selection"))
         self.defer.setText(tr("group_later"))
         self.defer.setToolTip(tr("group_later_tip"))
+        self.exclude.setText(tr("group_exclude"))
+        self.exclude_profile.setText(tr("group_exclude_profile"))
+        self.exclude_profile.setToolTip(tr("group_exclude_profile_tip"))
+        self.cache_report.setText(tr("cache_report"))
         self.select_group.setText(tr("cleanup_select_group"))
         self.bins.setText(tr("action_bins"))
         self.reclaim.setText(tr("reclaim_action"))
@@ -286,6 +331,7 @@ class CleanupPanel(QWidget):
         self.select_group.setEnabled(has_entries)
         self._selection_actions()
         self.reclaim.setEnabled(self._root is not None and self._root.path is not None)
+        self.cache_report.setEnabled(self._root is not None and not self.busy)
         self._group_button()
         self.status.setText(self._status_text())
         coverage = self._coverage

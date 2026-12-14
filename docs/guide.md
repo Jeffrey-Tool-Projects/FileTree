@@ -193,6 +193,10 @@ The four charts expose accessible names, keyboard instructions and the current f
 
 After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above the results. Smart cleanup opens suggestions for review. Opening it leaves your files untouched. Use the arrow at the right of the toolbar for tools that do not fit.
 
+Choose **App storage** in Smart cleanup or its overflow menu. Filter by app, project, path, minimum MB or days since modification. Click a column to sort and select rows to total their sizes. Premiere media cache files, Apple device backups and Mail downloads are informational. Manage these in their original apps. Checking Docker is optional and reports the local engine’s total build cache separately from the scan. Set a limit in MB to see how far the filtered total exceeds it. The report does not move files.
+
+Unity registry data requires manual review after 30 days by default. Keep it for offline work. If file access times were recorded, access in the last 24 hours protects the whole candidate. Otherwise modification rules still apply. To keep a path or browser profile, select a suggestion, preview the exclusion and save. Remove it in cleanup settings to undo it. Exclusions preserve scan totals.
+
 Drag a dialog’s edge to resize it, or use its title bar to minimize, maximize or restore it. FileTree uses Qt file and color pickers so they have the same window controls. Expanding message details lets the text area grow with the window. Minimizing a confirmation leaves the decision pending. System print and permission prompts follow your operating system.
 
 **View → Text size → Auto (window size)** adjusts all tabs together. It uses the width and height available after system display scaling. With no previous choice, an 800 × 600 window uses 90%, 1200 × 800 uses 100%, and 1600 × 900 uses 125%. A fixed choice is preserved across restarts. **Ctrl++** and **Ctrl+-** select a fixed step. **Ctrl+0** fixes the size at 100%. Choose Auto to resume resizing.

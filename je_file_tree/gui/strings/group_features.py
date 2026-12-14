@@ -5,6 +5,18 @@ _LABELS = {
         "Review selection…", "審查所選項目…", "审查所选项目…", "選択項目を確認…", "선택 항목 검토…"),
     "group_later": (
         "Defer selection", "所選項目稍後處理", "所选项目稍后处理", "選択項目を保留", "선택 항목 보류"),
+    "group_exclude": (
+        "Always exclude selected paths…", "永久排除所選路徑…", "永久排除所选路径…",
+        "選択したパスを常に除外…", "선택한 경로 항상 제외…"),
+    "group_exclude_profile": (
+        "Exclude browser profile…", "排除此瀏覽器設定檔…", "排除此浏览器配置文件…",
+        "ブラウザープロファイルを除外…", "브라우저 프로필 제외…"),
+    "group_exclude_profile_tip": (
+        "Select one browser cache to exclude its entire profile from clean-up suggestions.",
+        "選取一個瀏覽器快取，即可從清理建議排除該設定檔的整個資料夾。",
+        "选择一个浏览器缓存，即可从清理建议排除该配置文件的整个文件夹。",
+        "ブラウザーのキャッシュを 1 つ選ぶと、そのプロファイル全体をクリーンアップ候補から除外できます。",
+        "브라우저 캐시 하나를 선택하면 해당 프로필 폴더 전체를 정리 제안에서 제외할 수 있습니다."),
     "group_restore": (
         "Show deferred ({count})", "顯示稍後處理項目（{count}）", "显示稍后处理项目（{count}）",
         "保留中の項目を表示（{count}）", "보류 항목 표시({count})"),

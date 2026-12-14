@@ -1,0 +1,253 @@
+"""Application storage inventory. No removal action or Docker query runs on open."""
+
+from __future__ import annotations
+
+from collections import Counter
+import sys
+import threading
+import time
+
+from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtWidgets import (
+    QAbstractItemView, QComboBox, QDialogButtonBox, QLabel, QLineEdit, QPushButton, QSpinBox, QTableView, QWidget,
+)
+
+from je_file_tree.core.app_storage import StorageRow, app_storage
+from je_file_tree.core.cleanup import CleanupGroup
+from je_file_tree.core.cleanup_policy import CleanupPolicy
+from je_file_tree.core.formatting import format_count, format_size, format_time
+from je_file_tree.core.node import Node
+from je_file_tree.docker_usage import docker_build_cache
+from je_file_tree.gui.cleanup_text import explanation, title
+from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
+from je_file_tree.gui.elided_label import ElidedLabel
+from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.list_transfer import install_copy
+from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.gui.system_files import open_system_tool
+from je_file_tree.gui.tables import Column, _TableModel
+from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.window_fit import fit_window
+from je_file_tree.gui.worker_lifecycle import WorkerDialog, after_threads
+
+
+def _rule(row: StorageRow) -> str:
+    return tr(row.rule) if row.informational else title(row.rule)
+
+
+def _app(row: StorageRow) -> str:
+    return row.app or _rule(row)
+
+
+class StorageModel(_TableModel[StorageRow]):
+    def build_columns(self) -> tuple[Column[StorageRow], ...]:
+        return (
+            Column("cache_app", _app, _app, tip=_app),
+            Column("column_size", lambda r: format_size(r.node.size, self.unit), lambda r: r.node.size, numeric=True),
+            Column("review_rule", _rule, _rule, tip=_rule),
+            Column("column_modified", lambda r: format_time(r.node.modified), lambda r: r.node.modified),
+            Column("column_accessed", lambda r: format_time(r.node.accessed or 0), lambda r: r.node.accessed or 0),
+            Column("column_path", lambda r: r.node.path, lambda r: r.node.path, tip=lambda r: r.node.path),
+        )
+
+
+class StorageWorker(QThread):
+    def __init__(self, root: Node, groups: list[CleanupGroup], policy: CleanupPolicy, parent: QWidget):
+        super().__init__(parent)
+        self.root, self.groups, self.policy = root, groups, policy
+        self.cancel = threading.Event()
+        self.rows: list[StorageRow] | None = None
+
+    def run(self) -> None:
+        self.rows = app_storage(self.root, self.groups, self.policy, self.cancel)
+
+
+class DockerWorker(QThread):
+    def __init__(self, parent: QWidget):
+        super().__init__(parent)
+        self.cancel = threading.Event()
+        self.size: str | None = None
+
+    def run(self) -> None:
+        self.size = docker_build_cache(self.cancel)
+
+
+class CacheReportDialog(WorkerDialog):
+    """Show app totals within the scan and optional global Docker usage separately."""
+
+    selected = Signal(object)
+
+    def __init__(self, root: Node, groups: list[CleanupGroup], policy: CleanupPolicy,
+                 unit: str, partial: bool, parent: QWidget):
+        super().__init__(parent)
+        self.setWindowTitle(tr("cache_report"))
+        fit_window(self, 940, 540)
+        self._unit = unit
+        self._details = {group.key: group.details for group in groups}
+        self._rows: list[StorageRow] = []
+        self.worker = StorageWorker(root, groups, policy, self)
+        self.docker = DockerWorker(self)
+        self.model = StorageModel(self)
+        self.model.unit = unit
+        self.apps = QComboBox()
+        self.apps.setAccessibleName(tr("cache_app"))
+        self.apps.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText(tr("cache_filter"))
+        self.search.setClearButtonEnabled(True)
+        self.minimum = QSpinBox()
+        self.minimum.setRange(0, 100000000)
+        self.minimum.setAccessibleName(tr("cache_min"))
+        self.days = QSpinBox()
+        self.days.setRange(0, 36500)
+        self.days.setAccessibleName(tr("policy_age"))
+        self.limit = QSpinBox()
+        self.limit.setRange(0, 100000000)
+        self.limit.setAccessibleName(tr("budget_limit"))
+        self.limit.setSpecialValueText("—")
+        self.limit.setSuffix(" MB")
+        self._total = 0
+        self.status = QLabel(tr("cleanup_running"))
+        self.path = ElidedLabel()
+        self.path.hide()
+        self.note = QLabel()
+        self.note.setWordWrap(True)
+        self.note.setTextFormat(Qt.TextFormat.PlainText)
+        self.status.setWordWrap(True)
+        self.table = self._table()
+        self.query = QPushButton(tr("cache_docker"))
+        self.query.setAutoDefault(False)
+        self.query.clicked.connect(self._query)
+        self.docker_status = QLabel()
+        self.docker_status.setWordWrap(True)
+        self.docker.finished.connect(lambda: after_threads((self.docker,), self._docker_done, self))
+        self._layout(partial)
+        self.worker.finished.connect(self._loaded)
+        self.worker.start()
+
+    def _layout(self, partial: bool) -> None:
+        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close.rejected.connect(self.reject)
+        layout = dialog_body(self)
+        hint = QLabel(" ".join([tr("cache_hint"), tr("cache_time"), tr("special_partial") if partial else ""]))
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        self.apps.setMinimumContentsLength(14)
+        layout.addWidget(DialogRow(self.apps, self.search, stretch=1))
+        layout.addWidget(DialogRow(QLabel(tr("policy_age")), self.days, QLabel(tr("cache_min")), self.minimum))
+        self.excess = QLabel()
+        self.excess.setWordWrap(True)
+        layout.addWidget(DialogRow(QLabel(tr("budget_limit")), self.limit, self.excess, stretch=2))
+        help_button = QPushButton(tr("cache_guide"))
+        help_button.setAutoDefault(False)
+        help_button.setCheckable(True)
+        guide = QLabel("\n".join(tr("cache_" + key + "_help") for key in ("adobe", "personal", "npm", "storage")))
+        guide.setWordWrap(True)
+        guide.hide()
+        help_button.toggled.connect(guide.setVisible)
+        layout.addWidget(self.table, 1)
+        layout.addWidget(self.status)
+        layout.addWidget(self.note)
+        layout.addWidget(self.path)
+        layout.addWidget(guide)
+        if sys.platform == "win32":
+            settings = QPushButton(tr("disks_tool_storage"))
+            settings.setAutoDefault(False)
+            settings.hide()
+            help_button.toggled.connect(settings.setVisible)
+            settings.clicked.connect(lambda: self._open_settings(guide))
+            layout.addWidget(settings)
+        layout.addWidget(DialogRow(self.query, self.docker_status, help_button, close, stretch=1))
+
+    @staticmethod
+    def _open_settings(guide: QLabel) -> None:
+        if not open_system_tool("storage", ""):
+            guide.setText(tr("system_tool_failed"))
+
+    def _table(self) -> QTableView:
+        table = QTableView()
+        table.setModel(self.model)
+        table.setSortingEnabled(True)
+        table.sortByColumn(1, Qt.SortOrder.DescendingOrder)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        for index, width in enumerate((180, 110, 245, 160, 160, 480)):
+            table.setColumnWidth(index, text_scaled(width))
+        table.selectionModel().selectionChanged.connect(self._summary)
+        table.activated.connect(lambda index: self.selected.emit(self.model.row_at(index.row()).node))
+        install_copy(table)
+        return table
+
+    def _loaded(self) -> None:
+        if self.worker.cancel.is_set() or self.worker.rows is None:
+            return
+        self._rows = self.worker.rows
+        totals = Counter()
+        for row in self._rows:
+            totals[_app(row)] += row.node.size
+        self.apps.addItem(tr("largest_show_all"))
+        for app, size in totals.most_common():
+            self.apps.addItem(f"{app} · {format_size(size, self._unit)}", app)
+        self.apps.currentIndexChanged.connect(self._filter)
+        self.search.textChanged.connect(self._filter)
+        self.days.valueChanged.connect(self._filter)
+        self.minimum.valueChanged.connect(self._filter)
+        self.limit.valueChanged.connect(self._budget)
+        self._filter()
+
+    def _filter(self) -> None:
+        app = self.apps.currentData()
+        query = self.search.text().strip().casefold()
+        minimum = self.minimum.value() << 20
+        days = self.days.value()
+        cutoff = time.time() - days * 86400
+        rows = [r for r in self._rows if r.node.size >= minimum and (not app or _app(r) == app)
+                and (not query or query in r.node.path.casefold())
+                and (not days or 0 < r.node.modified <= cutoff)]
+        self._total = sum(r.node.size for r in rows)
+        self._budget()
+        self.model.set_rows(rows)
+        self._summary()
+
+    def _budget(self) -> None:
+        limit = self.limit.value() << 20
+        excess = max(0, self._total - limit)
+        text = f"{tr('budget_excess')} · {format_size(excess, self._unit)}" if excess else tr("budget_within")
+        self.excess.setText(text if limit else "")
+
+    def _summary(self) -> None:
+        items = [self.model.row_at(index.row()) for index in self.table.selectionModel().selectedRows()]
+        size = sum(item.node.size for item in items)
+        self.status.setText(tr("cache_totals", count=format_count(self.model.rowCount()),
+                               size=format_size(self._total, self._unit),
+                               selected=format_size(size, self._unit)))
+        text = ""
+        if len(items) == 1:
+            row = items[0]
+            text = _rule(row) if row.informational else explanation(row.rule, self._details[row.rule])
+            self.path.setText(row.node.path)
+        self.path.setVisible(bool(text))
+        self.note.setText(text)
+        self.note.setVisible(bool(text))
+
+    def _query(self) -> None:
+        if self.query.isEnabled() and not self.docker.cancel.is_set():
+            self.query.setEnabled(False)
+            self.docker_status.setText("…")
+            self.docker.start()
+
+    def _docker_done(self) -> None:
+        if not self.docker.cancel.is_set():
+            self.query.setEnabled(True)
+            self.docker_status.setText(tr("cache_docker_result", size=self.docker.size)
+                                       if self.docker.size else tr("cache_unavailable"))
+
+    def shutdown(self, *, wait: bool = True) -> None:
+        for worker in (self.worker, self.docker):
+            worker.cancel.set()
+            if wait:
+                wait_for(worker)
+
+    def done(self, result: int) -> None:
+        if not self.defer_done(result):
+            super().done(result)

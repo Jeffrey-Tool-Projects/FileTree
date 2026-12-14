@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import heapq
+import os
 import threading
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Qt, Signal
+from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QLabel, QMessageBox, QPlainTextEdit,
     QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QWidget,
@@ -53,8 +56,10 @@ class PolicyPreviewWorker(QThread):
         old = {node for group in before for node in group.nodes}
         new = {node for group in after for node in group.nodes}
         added, removed = new - old, old - new
+        samples = [f"{sign} {node.path}" for sign, change in (("+", added), ("−", removed))
+                   for node in heapq.nlargest(3, change, key=lambda n: n.size)]
         self.ready.emit((len(added), sum(node.size for node in added), len(removed),
-                         sum(node.size for node in removed), coverage.complete))
+                         sum(node.size for node in removed), coverage.complete, samples))
 
 
 class CleanupPolicyDialog(WorkerDialog):
@@ -78,6 +83,11 @@ class CleanupPolicyDialog(WorkerDialog):
         self.exclusions.setMaximumHeight(100)
         self.preview_status = QLabel(tr("policy_preview_needed"))
         self.preview_status.setWordWrap(True)
+        self.samples = QPlainTextEdit()
+        self.samples.setReadOnly(True)
+        self.samples.setAccessibleName(tr("policy_preview"))
+        self.samples.setMaximumHeight(text_scaled(105))
+        self.samples.hide()
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
@@ -89,7 +99,7 @@ class CleanupPolicyDialog(WorkerDialog):
         self.custom_button = QPushButton()
         self.custom_button.clicked.connect(self._edit_custom)
         layout = dialog_body(self)
-        hint = QLabel(tr("policy_hint"))
+        hint = QLabel(tr("policy_hint") + " " + tr("cache_time"))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addWidget(self.table, 1)
@@ -99,6 +109,7 @@ class CleanupPolicyDialog(WorkerDialog):
         layout.addWidget(self.exclusions)
         layout.addWidget(DialogRow(self.custom_button, self.import_button, self.preview_button))
         layout.addWidget(self.preview_status)
+        layout.addWidget(self.samples)
         layout.addWidget(self.buttons)
         self._build_rows()
         self.table.resizeRowsToContents()
@@ -135,7 +146,25 @@ class CleanupPolicyDialog(WorkerDialog):
         settings = tuple(RuleSetting(key, check.isChecked(), age.value())
                          for key, (check, age) in self._controls.items())
         paths = tuple(line.strip() for line in self.exclusions.toPlainText().splitlines() if line.strip())
-        return CleanupPolicy(settings, paths, self._custom)
+        policy = CleanupPolicy(settings, paths, self._custom)
+        if len(policy.dumps()) > _IMPORT_LIMIT:
+            raise ValueError("Policy exceeds the saved policy size limit")
+        return policy
+
+    def propose_exclusions(self, paths: tuple[str, ...]) -> None:
+        """Preview exact paths without committing changes or turning unusual names into extra rules."""
+        self._changed()
+        proposed = tuple(dict.fromkeys((*self._before.exclusions, *paths)))
+        if any(not os.path.isabs(path) or path.strip() != path or path.splitlines() != [path] for path in paths):
+            self.preview_status.setText(tr("policy_invalid"))
+            return
+        self.exclusions.setPlainText("\n".join(proposed))
+        if self.exclusions.toPlainText().splitlines() != list(proposed):
+            self.exclusions.setPlainText("\n".join(self._before.exclusions))
+            self.preview_status.setText(tr("policy_invalid"))
+            return
+        self.exclusions.moveCursor(QTextCursor.MoveOperation.End)
+        self.preview()
 
     def _show_custom(self, rules: tuple[CustomRule, ...]) -> None:
         self._custom = rules
@@ -155,6 +184,7 @@ class CleanupPolicyDialog(WorkerDialog):
             self._current.stop()
         self._current = None
         self._previewed = None
+        self.samples.hide()
         self.buttons.button(QDialogButtonBox.StandardButton.Save).setEnabled(False)
         self.preview_status.setText(tr("policy_preview_needed"))
 
@@ -185,7 +215,9 @@ class CleanupPolicyDialog(WorkerDialog):
             return
         self._current = None
         self._previewed = policy
-        added, size, removed, removed_size, complete = value
+        added, size, removed, removed_size, complete, samples = value
+        self.samples.setPlainText("\n".join(samples))
+        self.samples.setVisible(bool(samples))
         text = tr("policy_preview_result", added=format_count(added), size=format_size(size, self._unit),
                   removed=format_count(removed), removed_size=format_size(removed_size, self._unit))
         if not complete:

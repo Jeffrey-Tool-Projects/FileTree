@@ -1612,9 +1612,18 @@ SearchPanel owns query edits and worker identity. SearchFilters.state()/apply() 
 **Clean up.** The Clean up tab has two pages. *Suggestions* (`CleanupPanel`): after every scan a
 `CleanupWorker` runs `core.cleanup.find_cleanup`, one walk that tests each folder against the rules' path
 endings (indexed by their last name) and each file against their name patterns, suggesting a matching
-folder whole without looking inside it, then adds `empty_folders` (only folders known to be empty, the
+whole folders before checking each candidate for recorded access in the last day and protected personal data.
+It then adds `empty_folders` (only folders known to be empty, the
 outermost); it runs again after a move to the Recycle Bin or a folder rescan. The rules are data
 (`cleanup.RULES`). *Duplicates* is the page below; both list their groups with `grouped_list`.
+
+Path and browser profile exclusions reuse policy preview and persistence, including subsequent scans
+started inside an excluded path. The preview samples the largest additions and removals.
+`core.app_storage` combines visible suggestions with read-only Premiere metadata and personal storage
+roots from the captured tree. It respects policy exclusions and counts a matched subtree once.
+`CacheReportDialog` filters these rows without adding them to cleanup proposals. Only a button press
+starts `docker_usage` on a separate worker. The local engine's global build-cache size remains outside
+scan totals. Closing cancels both workers and retains the window guard until they join.
 
 `grouped_list.GroupedListModel` captures each group's membership as a tuple of original Node
 references, with optional explicit keeper and bounded photo-icon roles. Group indexes use ID zero;

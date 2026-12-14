@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass, field, replace
+from pathlib import PurePath
 
 from je_file_tree.core.cleanup import DETAILS, RULES, Rule
 from je_file_tree.core.custom_rules import CustomRule, Guard, check_rules, from_document
@@ -75,7 +76,14 @@ class CleanupPolicy:
 
     def excludes(self, node: Node) -> bool:
         """Whether this name or exact path must never be proposed, including its descendants."""
-        return node.path is not None and self._excluded is not None and self._excluded(node.name, node.path)
+        if self._excluded is None or not (path := node.path):
+            return False
+        if self._excluded(node.name, path):
+            return True
+        if node.parent is not None and node.parent.name:
+            return False
+        # A later scan may start inside an excluded profile or other excluded folder.
+        return any(self._excluded("", str(parent)) for parent in PurePath(path).parents)
 
     def dumps(self) -> str:
         """Validated JSON suitable for QSettings or an exported policy file."""

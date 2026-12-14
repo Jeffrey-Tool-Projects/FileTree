@@ -45,6 +45,7 @@ Website: [https://jeffrey-tool-projects.github.io/FileTree/](https://jeffrey-too
 - **Save reports**: export results to CSV, JSON or Excel. Large selected-list copies prepare rows and text in batches; a newer copy in any list replaces the pending one.
 - **Use your language**: switch between English, Traditional Chinese, Simplified Chinese, Japanese and Korean.
 - After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above the results. Smart cleanup also checks WebView2, Gradle and Homebrew caches and generated folders in Swift, Zig and web projects.
+- In Smart cleanup, review app storage and exclude a selected path or browser profile across scans.
 - In **Picture and video sizes**, select a group and choose **View files** to review individual files or move selected items to the Trash. Sizes default to MB.
 - **Media details** — Filter by category, reason or extension. SVG canvases appear separately. Each hard link shows the path counted toward the total.
 - Drag a dialog’s edge to resize it, or use its title bar to minimize, maximize or restore it.
