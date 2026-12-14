@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 import io
 import os
 import struct
@@ -23,6 +24,10 @@ from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import analyse
 
 
+def _readers(picture=gui.picture_dimensions, video=gui.probe_video):
+    return media.MediaReaders(partial(gui.probe_picture, picture=picture), video)
+
+
 @pytest.fixture
 def pictures(tmp_path):
     Image.new("RGB", (48, 24)).save(tmp_path / "one.png")
@@ -40,12 +45,13 @@ def test_exact_resolution_and_size_bands_skip_changed_and_duplicate_sources(qapp
     (pictures / "changed.png").write_bytes((pictures / "one.png").read_bytes())
     root = scan(pictures).root
     (pictures / "changed.png").write_bytes(b"changed")
-    found = media.media_distribution(root, gui.picture_dimensions, threading.Event())
-    assert found.read == 3 and found.skipped == 3 and not found.limited
+    found = media.media_distribution(root, _readers(), threading.Event())
+    assert found.read == 3 and found.skipped == 2 and found.failed == 1 and not found.limited
     assert [(row.kind, row.value, row.count) for row in found.resolutions] == [
-        ("video", (1920, 1080), 1), ("images", (48, 24), 2)]
-    assert {(row.kind, row.value, row.count) for row in found.sizes} == {("video", 1, 1), ("images", 0, 2)}
-    total = sum((pictures / name).stat().st_size for name in ("one.png", "two.JPG", "movie.mp4"))
+        ("video", (1920, 1080), 1), ("images", (48, 24), 2), ("video", None, 1)]
+    assert {(row.kind, row.value, row.count) for row in found.sizes} == {
+        ("video", 1, 1), ("images", 0, 2), ("video", 0, 1)}
+    total = sum((pictures / name).stat().st_size for name in ("one.png", "two.JPG", "movie.mp4", "bad.mp4"))
     assert sum(row.size for row in found.sizes) == sum(row.size for row in found.resolutions) == total
 
 
@@ -53,26 +59,26 @@ def test_bounded_reads_cancellation_and_omitted_groups(qapp, pictures, monkeypat
     root = scan(pictures).root
     cancel = threading.Event()
     cancel.set()
-    assert media.media_distribution(root, gui.picture_dimensions, cancel) is None
+    assert media.media_distribution(root, _readers(), cancel) is None
     cancel.clear()
     monkeypatch.setattr(media, "MAX_RESOLUTIONS", 1)
-    found = media.media_distribution(root, gui.picture_dimensions, cancel)
-    assert len(found.resolutions) == 1 and found.truncated and found.read == 3
-    assert sum(row.count for row in found.sizes) == 3
+    found = media.media_distribution(root, _readers(), cancel)
+    assert len(found.resolutions) == 2 and found.truncated and found.read == 3
+    assert found.resolutions[-1].value is None
+    assert sum(row.count for row in found.sizes) == 4
     monkeypatch.setattr(media, "MAX_FILES", 2)
-    limited = media.media_distribution(root, gui.picture_dimensions, cancel)
-    assert limited.limited and limited.read + limited.skipped == 2
-    monkeypatch.setattr(media, "MAX_IMAGE_BYTES", 1)
-    original = media.opened
+    limited = media.media_distribution(root, _readers(), cancel)
+    assert limited.limited and limited.read + limited.skipped + limited.failed == 2
 
-    def videos_only(node):
-        assert node.name.endswith(".mp4")
-        return original(node)
 
-    monkeypatch.setattr(media, "opened", videos_only)
-    monkeypatch.setattr(media, "MAX_FILES", 100)
-    result = media.media_distribution(root, gui.picture_dimensions, cancel)
-    assert result.read == 1 and result.resolutions[0].kind == "video"
+def test_image_file_size_does_not_limit_header_reads(qapp, tmp_path):
+    path = tmp_path / "large.png"
+    Image.new("RGB", (200, 100)).save(path)
+    with path.open("ab") as file:
+        file.truncate(40 << 20)
+    result = media.media_distribution(scan(tmp_path).root, _readers(), threading.Event())
+    assert result.read == 1 and result.resolutions[0].value == (200, 100)
+    assert result.sizes[0].size == 40 << 20
 
 
 def test_action_defers_read_until_click_and_displays_real_aggregates(window, qapp, pictures, monkeypatch):
@@ -94,7 +100,8 @@ def test_action_defers_read_until_click_and_displays_real_aggregates(window, qap
         dialog.show()
         dialog.read.click()
         _wait(qapp, lambda: dialog.worker is None)
-        assert dialog.resolutions.rowCount() == 2 and dialog.sizes.rowCount() == 2
+        assert dialog.resolutions.rowCount() == 3 and dialog.sizes.rowCount() == 2
+        assert dialog.issues.rowCount() == 1
         assert dialog.resolutions.index(0, 1).data() == "1920 × 1080"
         assert not dialog.resolutions.index(0, 0).flags() & Qt.ItemFlag.ItemIsEditable
         assert dialog.resolutions.total == dialog.sizes.total
@@ -112,10 +119,10 @@ def test_action_defers_read_until_click_and_displays_real_aggregates(window, qap
 def test_stop_rejects_late_results_and_releases_reader(window, qapp, pictures, monkeypatch):
     entered = threading.Event()
 
-    def waiting(_root, _picture, cancel, _progress):
+    def waiting(_root, _readers, cancel, _progress, *, previous):
         entered.set()
         assert cancel.wait(10)
-        return media.MediaDistribution((media.MediaBucket("images", (1, 1)),), (), 1, 0, False, False)
+        return media.MediaDistribution((media.MediaBucket("images", (1, 1)),), (), (), 1, 0, 0, False, False)
 
     monkeypatch.setattr(gui, "media_distribution", waiting)
     dialog = gui.MediaDialog(scan(pictures).root, "auto", partial=True, parent=window)
@@ -145,13 +152,13 @@ def test_image_reads_only_the_prefix_and_retries_large_metadata(qapp, tmp_path):
         return gui.picture_dimensions(data)
 
     path.write_bytes(jpeg + bytes(1 << 20))
-    found = media.media_distribution(scan(tmp_path).root, record, threading.Event())
+    found = media.media_distribution(scan(tmp_path).root, _readers(record), threading.Event())
     assert found.resolutions[0].value == (640, 320)
     assert sizes == [64 << 10]
     # Two APP2 blocks precede the JPEG frame header.
     path.write_bytes(jpeg[:2] + (bytes.fromhex("ff e2 80 02") + bytes(32768)) * 2 + jpeg[2:])
     sizes.clear()
-    found = media.media_distribution(scan(tmp_path).root, record, threading.Event())
+    found = media.media_distribution(scan(tmp_path).root, _readers(record), threading.Event())
     assert found.resolutions[0].value == (640, 320)
     assert sizes == [64 << 10, path.stat().st_size]
 
@@ -188,7 +195,7 @@ def test_concurrent_readers_stop_before_queued_files_are_opened(tmp_path):
         ready.wait()
         return 20, 10
 
-    assert media.media_distribution(scan(tmp_path).root, picture, cancel) is None
+    assert media.media_distribution(scan(tmp_path).root, _readers(picture), cancel) is None
     assert len(threads) == len(set(threads)) == 4
 
 
@@ -198,7 +205,7 @@ def test_hard_link_retries_a_failed_alias_once(tmp_path):
     os.link(path, tmp_path / "two.png")
     os.link(path, tmp_path / "three.png")
     replies = iter([(-1, -1), (20, 10)])
-    result = media.media_distribution(scan(tmp_path).root, lambda _: next(replies), threading.Event())
+    result = media.media_distribution(scan(tmp_path).root, _readers(lambda _: next(replies)), threading.Event())
     assert result.read == 1 and result.skipped == 2
 
 
@@ -265,3 +272,116 @@ def test_group_members_sort_selection_and_trash_confirmation(window, qapp, pictu
     assert len(prompts) == 1
     assert {node.name for node in started} == ({"one.png", "two.JPG"} if approve else set())
     assert (pictures / "one.png").exists() and (pictures / "two.JPG").exists()
+
+
+def test_unknown_resolution_and_failures_remain_distinct_and_retry_only_errors(tmp_path, qapp):
+    Image.new("RGB", (99, 66)).save(tmp_path / "valid.png")
+    (tmp_path / "extra.raw").write_bytes(b"raw")
+    (tmp_path / "movie.ts").write_bytes(b"movie")
+    (tmp_path / "denied.jpg").write_bytes(b"locked")
+    (tmp_path / "missing.gif").write_bytes(b"removed")
+    root = scan(tmp_path).root
+    (tmp_path / "missing.gif").unlink()
+
+    def picture(stream, size, suffix, cancel):
+        if suffix == ".jpg":
+            raise PermissionError
+        return gui.probe_picture(stream, size, suffix, cancel, gui.picture_dimensions)
+
+    readers = media.MediaReaders(picture, lambda *_: None)
+    progress = []
+    result = media.media_distribution(root, readers, threading.Event(), lambda *counts: progress.append(counts))
+    assert progress[-1] == (1, 1, 3)
+    assert (result.read, result.skipped, result.failed) == progress[-1]
+    assert {item.node.name: item.issue for item in result.entries if item.issue} == {
+        "extra.raw": media.Issue.UNSUPPORTED, "movie.ts": media.Issue.FFPROBE,
+        "denied.jpg": media.Issue.DENIED, "missing.gif": media.Issue.MISSING}
+    expected = (tmp_path / "valid.png").stat().st_size + 8
+    assert sum(row.size for row in result.sizes) == sum(row.size for row in result.resolutions) == expected
+    assert {item.node.name for row in result.resolutions if row.value is None
+            for item in row.files} == {"extra.raw", "movie.ts"}
+
+    def retry(stream, *_args):
+        assert stream.read() in (b"movie", b"locked")
+        return 320, 240
+
+    after = media.media_distribution(root, media.MediaReaders(retry, retry), threading.Event(), previous=result)
+    assert (after.read, after.skipped, after.failed) == (3, 1, 1)
+    assert sum(row.size for row in after.sizes) == expected + 6
+    assert (result.read, result.skipped, result.failed) == (1, 1, 3)
+    assert [item.node.name for item in after.entries if item.failed] == ["missing.gif"]
+
+
+def test_change_during_unknown_header_read_invalidates_size(tmp_path):
+    path = tmp_path / "video.ts"
+    path.write_bytes(b"before")
+
+    def change(*_args):
+        path.write_bytes(b"afterwards")
+        raise ValueError
+
+    result = media.media_distribution(scan(tmp_path).root, _readers(video=change), threading.Event())
+    assert result.entries[0].issue == media.Issue.CHANGED
+    assert result.skipped == 1 and not result.sizes and not result.resolutions
+
+
+def test_dimensions_do_not_require_a_video_duration(tmp_path):
+    (tmp_path / "live.mp4").write_bytes(mp4(0, 640, 400))
+    result = media.media_distribution(scan(tmp_path).root, _readers(video=lambda *_: pytest.fail("fallback")),
+                                      threading.Event())
+    assert result.read == 1 and result.resolutions[0].value == (640, 400)
+
+
+def test_dialog_reports_issues_and_retry_preserves_previous_results_on_cancel(window, qapp, tmp_path, monkeypatch):
+    (tmp_path / "sample.ts").write_bytes(b"trailer")
+    Image.new("RGB", (33, 22)).save(tmp_path / "good.png")
+    entered = threading.Event()
+    calls = []
+
+    def probe(_stream, _size, cancel):
+        calls.append(1)
+        if len(calls) == 1:
+            raise TimeoutError
+        if len(calls) == 2:
+            entered.set()
+            assert cancel.wait(5)
+            raise media.ArchiveCancelledError
+        return 800, 600
+
+    monkeypatch.setattr(gui, "probe_video", probe)
+    dialog = gui.MediaDialog(scan(tmp_path).root, "auto", partial=False, parent=window)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    dialog.show()
+    try:
+        dialog.read.click()
+        _wait(qapp, lambda: dialog.worker is None)
+        first = dialog.distribution
+        assert first.failed == 1 and first.read == 1 and first.skipped == 0
+        assert dialog.retry.isEnabled() and dialog.issues.rowCount() == 1
+        dialog.tabs.setCurrentWidget(dialog.issue_table)
+        dialog.issue_table.selectRow(0)
+        assert dialog.path.full_text() == str(tmp_path / "sample.ts")
+        assert dialog.hint.text() == tr("distribution_reason_timeout")
+        assert not dialog.details.isVisible() and not dialog.trash.isVisible()
+        dialog.tabs.setCurrentIndex(0)
+        dialog.resolutions.sort(1, Qt.SortOrder.AscendingOrder)
+        dialog.tabs.currentWidget().table.selectRow(0)
+        dialog.details.click()
+        dialog.file_table.selectRow(0)
+        assert dialog.files.index(0, 2).data() == tr("distribution_unknown")
+        assert dialog.trash.isEnabled()
+        dialog.back.click()
+        dialog.retry.click()
+        _wait(qapp, entered.is_set)
+        dialog.stop.click()
+        _wait(qapp, lambda: dialog.worker is None)
+        assert dialog.distribution is first and dialog.retry.isEnabled()
+        dialog.retry.click()
+        _wait(qapp, lambda: dialog.worker is None)
+        assert dialog.distribution.read == 2 and not dialog.distribution.failed
+        assert not dialog.retry.isEnabled() and not dialog.issues.rowCount()
+        assert dialog.resolutions.total == sum(row.size for row in first.sizes)
+        assert len(calls) == 3
+    finally:
+        dialog.reject()
+        dialog.deleteLater()

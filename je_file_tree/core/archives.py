@@ -28,6 +28,10 @@ class ArchiveError(OSError):
     """An archive is unavailable, unsafe, changed, malformed or exceeds inventory limits."""
 
 
+class SourceChangedError(ArchiveError):
+    """Metadata changed between the two reads of the same open handle."""
+
+
 class ArchiveCancelledError(Exception):
     """The caller stopped an archive inventory."""
 
@@ -123,7 +127,7 @@ def opened(node: Node) -> Iterator[BinaryIO]:
         _check_snapshot(node, before, descriptor=True)
         yield stream
         if before != pack_snapshot(os.fstat(stream.fileno())):
-            raise ArchiveError("Archive metadata changed while reading")
+            raise SourceChangedError("Archive metadata changed while reading")
         _check_snapshot(node, stat_snapshot(node.path))
 
 

@@ -3,38 +3,72 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
+from enum import StrEnum
 import heapq
 import threading
+from typing import BinaryIO
 
 from je_file_tree.core.analysis import CATEGORY_EXTENSIONS, extension_of
-from je_file_tree.core.archives import ArchiveCancelledError, MetadataReader, opened
+from je_file_tree.core.archives import ArchiveCancelledError, ArchiveError, MetadataReader, SourceChangedError, opened
+from je_file_tree.core.duplicates import SnapshotChangedError, UnsafeSourceError
 from je_file_tree.core.media_info import SUFFIXES, VIDEO, read_media
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
-from je_file_tree.core.preview import IMAGE_SUFFIXES, MAX_IMAGE_BYTES
 from je_file_tree.core.snapshot import unpack_snapshot
 
-_HEADER_BYTES = 64 << 10
 _READERS = 4
 MAX_FILES = 100_000
 MAX_RESOLUTIONS = 1000
 SIZE_LIMITS = (1 << 20, 10 << 20, 100 << 20, 1 << 30)
 _PICTURES = CATEGORY_EXTENSIONS["images"]
 _VIDEOS = CATEGORY_EXTENSIONS["video"] | {".3gp"}
-Dimensions = Callable[[bytes], tuple[int, int]]
-Progress = Callable[[int, int], None]
+Resolution = tuple[int, int]
+Progress = Callable[[int, int, int], None]
+
+
+@dataclass(frozen=True, slots=True)
+class MediaReaders:
+    picture: Callable[[BinaryIO, int, str, threading.Event], Resolution | None]
+    video: Callable[[BinaryIO, int, threading.Event], Resolution | None]
+
+
+class Issue(StrEnum):
+    DUPLICATE = "duplicate"
+    IDENTITY = "identity"
+    CHANGED = "changed"
+    OFFLINE = "offline"
+    UNSUPPORTED = "unsupported"
+    FFPROBE = "ffprobe"
+    DENIED = "denied"
+    MISSING = "missing"
+    IO = "io"
+    HEADER = "header"
+    TIMEOUT = "timeout"
+
+
+_SKIPS = {Issue.DUPLICATE, Issue.IDENTITY, Issue.CHANGED, Issue.OFFLINE, Issue.UNSUPPORTED}
+_UNKNOWN = {Issue.UNSUPPORTED, Issue.HEADER, Issue.FFPROBE, Issue.TIMEOUT}
 
 
 @dataclass(frozen=True, slots=True)
 class MediaFile:
-    """One successful read shared by the resolution and size groups."""
+    """One candidate. Only sources that passed both snapshot checks can enter file groups."""
 
     node: Node
-    resolution: tuple[int, int]
+    resolution: Resolution | None = None
+    issue: Issue | None = None
+
+    @property
+    def failed(self) -> bool:
+        return self.issue is not None and self.issue not in _SKIPS
+
+    @property
+    def included(self) -> bool:
+        return self.resolution is not None or self.issue in _UNKNOWN
 
 
 @dataclass(slots=True)
@@ -42,7 +76,7 @@ class MediaBucket:
     """One media kind in an exact resolution or a half-open size band."""
 
     kind: str
-    value: tuple[int, int] | int
+    value: Resolution | int | None
     size: int = 0
     files: list[MediaFile] = field(default_factory=list)
 
@@ -59,36 +93,69 @@ class MediaBucket:
 class MediaDistribution:
     resolutions: tuple[MediaBucket, ...]
     sizes: tuple[MediaBucket, ...]
+    entries: tuple[MediaFile, ...]
     read: int
     skipped: int
+    failed: int
     limited: bool
     truncated: bool
 
 
-def _dimensions(node: Node, suffix: str, picture: Dimensions, cancel: threading.Event) -> tuple[int, int]:
+def _video(stream: BinaryIO, size: int, suffix: str, readers: MediaReaders,
+           cancel: threading.Event) -> Resolution | None:
+    if suffix in SUFFIXES:
+        try:
+            info = read_media(MetadataReader(stream, cancel), size, suffix, require_duration=False)
+            if info.kind == VIDEO and min(info.width, info.height) > 0:
+                return info.width, info.height
+        except (ValueError, OverflowError, ArchiveError):
+            pass
+        stream.seek(0)
+    return readers.video(stream, size, cancel)
+
+
+def _probe(stream: BinaryIO, node: Node, readers: MediaReaders, cancel: threading.Event) -> MediaFile:
+    # Parser errors still need the post-read snapshot check, even for an unknown resolution.
+    suffix = extension_of(node.name)
+    try:
+        if suffix in _PICTURES:
+            size = readers.picture(stream, node.size, suffix, cancel)
+            missing = Issue.UNSUPPORTED
+        else:
+            size = _video(stream, node.size, suffix, readers, cancel)
+            missing = Issue.FFPROBE
+        if size is None:
+            return MediaFile(node, issue=missing)
+        if min(size) > 0:
+            return MediaFile(node, size)
+    except TimeoutError:
+        if suffix in _PICTURES:
+            raise
+        return MediaFile(node, issue=Issue.TIMEOUT)
+    except (ValueError, OverflowError):
+        pass
+    return MediaFile(node, issue=Issue.HEADER)
+
+
+def _measure(node: Node, readers: MediaReaders, cancel: threading.Event) -> MediaFile:
     if cancel.is_set():
         raise ArchiveCancelledError
-    if suffix in IMAGE_SUFFIXES and node.size <= MAX_IMAGE_BYTES:
+    try:
         with opened(node) as stream:
-            header = stream.read(min(_HEADER_BYTES, node.size))
-            if len(header) < node.size:
-                size = picture(header)
-                if min(size) > 0:
-                    return size
-                # Large metadata blocks can put the dimensions beyond the first read.
-                if cancel.is_set():
-                    raise ArchiveCancelledError
-                header += stream.read(node.size - len(header))
-            return picture(header)
-    if suffix in _VIDEOS and suffix in SUFFIXES:
-        with opened(node) as stream:
-            info = read_media(MetadataReader(stream, cancel), node.size, suffix)
-        if info.kind == VIDEO:
-            return info.width, info.height
-    raise ValueError("Unsupported media")
+            return _probe(stream, node, readers, cancel)
+    except (SnapshotChangedError, SourceChangedError):
+        return MediaFile(node, issue=Issue.CHANGED)
+    except (UnsafeSourceError, ArchiveError):
+        return MediaFile(node, issue=Issue.OFFLINE)
+    except PermissionError:
+        return MediaFile(node, issue=Issue.DENIED)
+    except FileNotFoundError:
+        return MediaFile(node, issue=Issue.MISSING)
+    except OSError:
+        return MediaFile(node, issue=Issue.IO)
 
 
-def _candidates(root: Node, cancel: threading.Event) -> Iterator[tuple[Node, str]]:
+def _candidates(root: Node, cancel: threading.Event) -> Iterator[Node]:
     for node in root.iter_nodes():
         if cancel.is_set():
             return
@@ -97,61 +164,88 @@ def _candidates(root: Node, cancel: threading.Event) -> Iterator[tuple[Node, str
         elif not node.is_link:
             suffix = extension_of(node.name)
             if suffix in _PICTURES or suffix in _VIDEOS:
-                yield node, suffix
+                yield node
 
 
-def media_distribution(root: Node, picture: Dimensions, cancel: threading.Event,
-                       progress: Progress | None = None) -> MediaDistribution | None:
-    """Aggregate only successfully read, distinct files. Never retain pictures or each file's path."""
-    resolutions: dict[tuple[str, tuple[int, int]], MediaBucket] = {}
+def _identity(node: Node) -> tuple[int, int]:
+    return unpack_snapshot(node.snapshot).identity if node.snapshot else (0, 0)
+
+
+def _group(entries: list[MediaFile], known: set[tuple[int, int]], limited: bool,
+           cancel: threading.Event) -> MediaDistribution | None:
+    resolutions: dict[tuple[str, Resolution | None], MediaBucket] = {}
     sizes: dict[tuple[str, int], MediaBucket] = {}
-    identities = set()
-    read = skipped = 0
-    limited = False
-    pending: OrderedDict[tuple[int, int], tuple[Node, str, Future[tuple[int, int]]]] = OrderedDict()
+    # A later hard link may have succeeded after the first path failed. Count its bytes only once.
+    for i, entry in enumerate(entries):
+        if cancel.is_set():
+            return None
+        if not entry.included:
+            continue
+        node = entry.node
+        if entry.resolution is None:
+            identity = _identity(node)
+            if identity in known:
+                entries[i] = MediaFile(node, issue=Issue.DUPLICATE)
+                continue
+            known.add(identity)
+        kind = "images" if extension_of(node.name) in _PICTURES else VIDEO
+        band = bisect_right(SIZE_LIMITS, node.size)
+        key = kind, entry.resolution
+        resolutions.setdefault(key, MediaBucket(*key)).add(entry)
+        sizes.setdefault((kind, band), MediaBucket(kind, band)).add(entry)
+    unknown = [row for row in resolutions.values() if row.value is None]
+    ranked = (row for row in resolutions.values() if row.value is not None)
+    largest = heapq.nlargest(MAX_RESOLUTIONS, ranked, key=lambda row: row.size)
+    read = sum(entry.resolution is not None for entry in entries)
+    failed = sum(entry.failed for entry in entries)
+    return MediaDistribution(tuple(largest + unknown), tuple(sizes.values()), tuple(entries),
+                             read, len(entries) - read - failed, failed, limited,
+                             len(resolutions) > len(largest) + len(unknown))
+
+
+def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Event, progress: Progress | None = None,
+                       *, previous: MediaDistribution | None = None) -> MediaDistribution | None:
+    """Retry only failures from a previous pass, committing no partial results on cancellation."""
+    entries = [] if previous is None else list(previous.entries)
+    limited = previous is not None and previous.limited
+    pending: OrderedDict[tuple[int, int], tuple[int, Future[MediaFile]]] = OrderedDict()
+    successful = {_identity(entry.node) for entry in entries if entry.resolution}
+    counts = Counter()
+
+    def record(index: int, entry: MediaFile) -> None:
+        entries[index] = entry
+        if progress is not None:
+            counts["read" if entry.resolution else "failed" if entry.failed else "skipped"] += 1
+            progress(counts["read"], counts["skipped"], counts["failed"])
 
     def collect() -> None:
-        nonlocal read, skipped
-        identity, (node, suffix, future) = pending.popitem(last=False)
-        try:
-            resolution = future.result()
-            if min(resolution) <= 0:
-                raise ValueError("Unknown resolution")
-        except (OSError, ValueError, OverflowError):
-            skipped += 1
-            return
-        identities.add(identity)
-        read += 1
-        kind = "images" if suffix in _PICTURES else VIDEO
-        band = bisect_right(SIZE_LIMITS, node.size)
-        entry = MediaFile(node, resolution)
-        resolutions.setdefault((kind, resolution), MediaBucket(kind, resolution)).add(entry)
-        sizes.setdefault((kind, band), MediaBucket(kind, band)).add(entry)
+        identity, (index, future) = pending.popitem(last=False)
+        entry = future.result()
+        if entry.resolution:
+            successful.add(identity)
+        record(index, entry)
 
+    candidates = (enumerate(_candidates(root, cancel)) if previous is None else
+                  ((i, entry.node) for i, entry in enumerate(previous.entries) if entry.failed))
     try:
         with ThreadPoolExecutor(max_workers=_READERS, thread_name_prefix="media-header") as pool:
-            for node, suffix in _candidates(root, cancel):
-                if read + skipped + len(pending) >= MAX_FILES:
+            for index, node in candidates:
+                if cancel.is_set():
+                    return None
+                if index >= MAX_FILES:
                     limited = True
                     break
-                # Keep scan order for ties. Retry a hard link only if its earlier path failed.
-                identity = unpack_snapshot(node.snapshot).identity if node.snapshot else None
+                if previous is None:
+                    entries.append(MediaFile(node))
+                identity = _identity(node)
                 while len(pending) >= 2 * _READERS or identity in pending:
                     collect()
-                if progress is not None:
-                    progress(read, skipped)
-                if not identity or not identity[1] or identity in identities:
-                    skipped += 1
-                    continue
-                pending[identity] = node, suffix, pool.submit(_dimensions, node, suffix, picture, cancel)
+                if not identity[1] or identity in successful:
+                    record(index, MediaFile(node, issue=Issue.DUPLICATE if identity[1] else Issue.IDENTITY))
+                else:
+                    pending[identity] = index, pool.submit(_measure, node, readers, cancel)
             while pending and not cancel.is_set():
                 collect()
-                if progress is not None:
-                    progress(read, skipped)
     except ArchiveCancelledError:
         return None
-    if cancel.is_set():
-        return None
-    largest = heapq.nlargest(MAX_RESOLUTIONS, resolutions.values(), key=lambda row: row.size)
-    return MediaDistribution(tuple(largest), tuple(sizes.values()), read, skipped, limited,
-                             len(resolutions) > MAX_RESOLUTIONS)
+    return None if cancel.is_set() else _group(entries, successful, limited, cancel)

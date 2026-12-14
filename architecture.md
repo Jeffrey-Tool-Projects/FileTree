@@ -181,10 +181,15 @@ a keeper is excluded from that selection. `copy_comparison.py` owns its preview 
 `dialog_cards.py` supplies the shared model-backed card and detail presentation for dialogs.
 Explicit media analysis uses four readers with up to eight outstanding jobs in `core/media_distribution.py`.
 The coordinator counts results in scan order and retries a hard link only when the earlier path failed.
-Readers check the source before and after access. Pictures start with 64 KiB and fall back to the remaining
-bytes within the existing 32 MiB limit. AVI and Matroska readers also start with 64 KiB and extend to their
-original 4 MiB budget when the header boundary is missing. MP4 readers seek directly to movie metadata.
-Both groupings share one `MediaFile` per successful read, retaining the scanned node and resolution.
+Readers check sources before and after access, even when parsers cannot determine dimensions.
+`picture_probe.py` passes bounded prefixes (64 KiB to 4 MiB) to Qt and Pillow, with separate SVG and
+HEIF header handling. The 32 MiB preview limit does not apply to this survey. Native video metadata
+parsers can return dimensions independently of duration. Optional FFprobe receives up to 4 MiB on
+stdin, never a path. At most two child processes run at once, each with a five-second deadline.
+Every candidate keeps a `MediaFile` with a node, optional resolution and diagnostic reason.
+Unknown resolutions with validated sources appear in both groupings. Unverified paths and additional
+hard links stay out of the totals. Retrying replaces only failed records in a new result, then
+regroups without reading the other files. Cancellation leaves the previous result available.
 The details table resolves selected rows against its current sort order. The dialog returns those nodes
 only on an explicit Trash request. After releasing the reader guard, the window checks the scan root and
 passes the selection through the usual `move_to_trash` review and confirmation.

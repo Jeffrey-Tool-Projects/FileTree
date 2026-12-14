@@ -437,7 +437,11 @@ Home reads saved totals without starting a scan. Choose 7 days, 30 days or a cus
 
 In Clean up, switch between cards and details, expand a group and check individual rows. Defer hides suggestions until the next analysis. Use policy exclusions for lasting changes. Compare paths, timestamps and optional previews before choosing a copy to keep. The earliest modification is a suggestion only. The keeper cannot be checked. Review the queue before confirming a move to Trash. The report separates estimates from observed free space and can recheck failed paths after a complete rescan.
 
-Open Picture and video sizes and start reading metadata to group files by resolution and size. Supported images up to 32 MiB and video headers are eligible. Online-only, changed and unreadable files are skipped. The archive tooltip shows declared expanded size. Folder age uses recorded access times, which some systems update infrequently.
+Open Picture and video sizes and start reading metadata to group files by resolution and size. Choose **Skipped and failed** to see the status, reason and full path. **Retry failed files** keeps successful reads and skips intact. Stopping a retry keeps the previous results. Scan again after a file changes. Files with verified identities and unchanged metadata remain available under **Unknown resolution** and in size groups. Additional hard links, online-only files and unverified sources do not add to the total.
+
+Images can exceed 32 MiB. The reader checks headers progressively up to 4 MiB, using Pillow as a fallback. Some HEIC, HEIF and SVG files lack usable pixel dimensions. Video analysis tries built-in readers first. To extend support to WMV, FLV, MPEG and TS, put FFprobe on PATH before launching FileTree. The optional tool receives only the first 4 MiB of each candidate, so it may miss late metadata.
+
+The archive tooltip shows declared expanded size. Folder age uses recorded access times, which some systems update infrequently.
 
 Double-click a group or choose **View files**. Sort by name, size, resolution, modification time or full path. Use Ctrl or Shift to select files, then press **Delete** or use the Trash button. The media window closes before confirmation. Cancel to leave the files in place.
 

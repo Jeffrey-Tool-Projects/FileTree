@@ -37,7 +37,7 @@ class MediaInfo:
     artist: str = ""
 
 
-def read_media(stream: BinaryIO, size: int, suffix: str) -> MediaInfo:
+def read_media(stream: BinaryIO, size: int, suffix: str, *, require_duration: bool = True) -> MediaInfo:
     """Parse the headers of an open file by its lower-case extension; raises ``MediaError``."""
     reader = _READERS.get(suffix)
     if reader is None:
@@ -46,7 +46,7 @@ def read_media(stream: BinaryIO, size: int, suffix: str) -> MediaInfo:
         info = reader(stream, size)
     except (struct.error, IndexError, KeyError, OverflowError, ZeroDivisionError, UnicodeDecodeError) as error:
         raise MediaError("damaged headers") from error
-    if not 0 < info.duration <= _MAX_SECONDS:
+    if require_duration and not 0 < info.duration <= _MAX_SECONDS:
         raise MediaError("no duration")
     if max(info.width, info.height) > _MAX_SIDE:
         raise MediaError("no picture size")

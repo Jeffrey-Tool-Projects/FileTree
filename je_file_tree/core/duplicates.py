@@ -243,6 +243,14 @@ class _Reader:
             raise DuplicateSearchCancelledError
 
 
+class SnapshotChangedError(OSError):
+    """The path or handle no longer matches the recorded scan."""
+
+
+class UnsafeSourceError(OSError):
+    """A source is offline, redirected or lacks a stable file identity."""
+
+
 def _check_snapshot(node: Node, current: bytes, *, descriptor: bool = False) -> None:
     if node.snapshot is None:
         raise OSError("scan snapshot missing")
@@ -252,9 +260,9 @@ def _check_snapshot(node: Node, current: bytes, *, descriptor: bool = False) -> 
     # compared to itself across the read; exact no-follow path snapshots are checked before/after.
     comparable = replace(snapshot, changed_ns=before.changed_ns) if descriptor and sys.platform == "win32" else snapshot
     if comparable != before:
-        raise OSError("scan snapshot changed")
+        raise SnapshotChangedError("scan snapshot changed")
     if snapshot.is_link or snapshot.is_dir or not snapshot.inode or snapshot.attributes & _ELSEWHERE:
-        raise OSError("file cannot be safely hashed")
+        raise UnsafeSourceError("file cannot be safely hashed")
 
 
 def hash_unchanged(node: Node, *, cancel: threading.Event | None = None) -> bytes | None:
