@@ -131,6 +131,13 @@ class WindowMenus:
         self._reclaim_action = QAction(self)
         self._reclaim_action.triggered.connect(
             lambda _checked=False: self._explain_busy(self._reclaim_action.text()) or self.show_reclaim())
+        self.results.quick_actions.addAction(self._reclaim_action)
+        self.results.quick_actions.addSeparator()
+        for key in ("problem_files", "projects", "dev_tools", "media_distribution", "virtual_disks", "special_files"):
+            self.results.quick_actions.addAction(self._actions[key])
+        for action in self.results.quick_actions.actions():
+            if not action.isSeparator():
+                self.results.quick_actions.widgetForAction(action).setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._configure_actions()
 
     def _configure_actions(self) -> None:

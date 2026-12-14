@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QTableView,
     QTabWidget,
+    QToolBar,
     QToolButton,
     QTreeView,
     QVBoxLayout,
@@ -87,6 +88,7 @@ from je_file_tree.gui.duplicates_panel import DuplicatesPanel
 from je_file_tree.gui.details_panel import DetailsPanel
 from je_file_tree.gui.folder_contents import FolderContents, is_folder
 from je_file_tree.gui.list_transfer import install_copy
+from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import format_duration, tr
 from je_file_tree.gui.refresh_notice import RefreshNotice
 from je_file_tree.gui.scan_bar import ScanBar
@@ -275,6 +277,7 @@ class ResultsView(QWidget):
         self._scope = None
         self._scope_button.setChecked(False)
         self._outcome = None
+        self.quick_actions.hide()
         self.breadcrumbs.set_root(None)
         self.contents.set_root(None)
         self.details.set_node(None)
@@ -341,6 +344,7 @@ class ResultsView(QWidget):
         """Show a finished (or stopped) scan; folders opened while it ran stay open."""
         self._stop_scope()
         self._outcome = outcome
+        self.quick_actions.show()
         self.charts.set_age_reference(outcome.now)
         root = outcome.result.root
         self.completion.observe(root, outcome.capacity)
@@ -673,6 +677,11 @@ class ResultsView(QWidget):
         self.charts.retranslate()
         self.capacity.retranslate()
         self.highlights.retranslate()
+        self.quick_actions.setAccessibleName(tr("overview_navigation"))
+        self.smart_cleanup.setText(tr("smart_cleanup"))
+        self.smart_cleanup.setToolTip(tr("highlights_cleanup_hint"))
+        self.smart_cleanup.setIcon(palette_icon("cleanup", self.palette()))
+        self.show_duplicates.setText(tr("tab_duplicates"))
         self.completion.retranslate()
         for model in (self.largest_model, self.types_model, self.problems_model, self.age_model):
             model.refresh()
@@ -1035,6 +1044,14 @@ class ResultsView(QWidget):
         layout.addWidget(self.scan_bar)
         layout.addWidget(self.refresh_notice)
         layout.addWidget(self.completion)
+        self.quick_actions = QToolBar()
+        self.quick_actions.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.smart_cleanup = self.quick_actions.addAction("")
+        self.smart_cleanup.triggered.connect(self._show_cleanup_highlight)
+        self.show_duplicates = self.quick_actions.addAction("")
+        self.show_duplicates.triggered.connect(lambda: self._open_cleanup_page(DUPLICATES_PAGE))
+        self.quick_actions.hide()
+        layout.addWidget(self.quick_actions)
         self._assemble_navigation(layout)
 
     def _assemble_lazy_tabs(self) -> None:
@@ -1133,6 +1150,7 @@ class ResultsView(QWidget):
         pane.viewport().installEventFilter(self)
 
     def _palette_changed(self, _name: str) -> None:
+        self.smart_cleanup.setIcon(palette_icon("cleanup", self.palette()))
         self.charts.invalidate()
         self._legend.set_items(self._legend_items())
 
@@ -1200,8 +1218,11 @@ class ResultsView(QWidget):
         self._update_overview()
 
     def _show_cleanup_highlight(self) -> None:
+        self._open_cleanup_page(SUGGESTIONS_PAGE)
+
+    def _open_cleanup_page(self, page: int) -> None:
         self.tabs.setCurrentIndex(CLEANUP_TAB)
-        self.cleanup_pages.setCurrentIndex(SUGGESTIONS_PAGE)
+        self.cleanup_pages.setCurrentIndex(page)
 
     def _build_type_locations(self) -> QWidget:
         self.type_locations_model = TypeLocationsModel(self)

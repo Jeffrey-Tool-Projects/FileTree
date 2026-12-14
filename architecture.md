@@ -1431,6 +1431,10 @@ foreground dispatch. Folder validation runs in ScanWorker. Welcome DriveWorker d
 per coalesced request, first when the page is shown (never from its constructor), and publishes immutable scalar DriveSnapshot values; language/unit/action updates
 render the cache without storage I/O. Tab destruction still cancels/joins these owned workers.
 
+**Result shortcuts.** Each results page shows its toolbar once it has an outcome and hides it on rescan.
+Smart cleanup and Duplicates select the existing cleanup subpages. The remaining buttons share the window's
+menu actions so availability, busy checks and review requirements stay in sync.
+
 **Show.** `ResultsView.show_outcome` hands the tree to `FolderTreeModel` (which wraps the `Node`s, sorts
 per folder lazily, and never copies), the tables to their models, and the root to `TreemapWidget` (layout
 and drawing cached in a pixmap, recomputed on resize or zoom). Selecting anything selects it in the tree and

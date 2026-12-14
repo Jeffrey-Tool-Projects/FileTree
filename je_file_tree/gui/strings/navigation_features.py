@@ -23,3 +23,7 @@ for language, label in zip(("en", "zh-TW", "zh-CN", "ja", "ko"), (
         "Auto (window size)", "自動（依視窗大小）", "自动（按窗口大小）",
         "自動（ウィンドウに合わせる）", "자동(창 크기에 맞춤)"), strict=True):
     STRINGS[language]["text_size_auto"] = label
+
+for language, label in zip(("en", "zh-TW", "zh-CN", "ja", "ko"), (
+        "Smart cleanup", "智慧清理", "智能清理", "スマートクリーンアップ", "스마트 정리"), strict=True):
+    STRINGS[language]["smart_cleanup"] = label

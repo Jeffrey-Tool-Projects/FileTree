@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
 
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui.results_view import CONTENTS_TAB, GIT_TAB
+from je_file_tree.gui.results_view import CLEANUP_TAB, CONTENTS_TAB, DUPLICATES_PAGE, GIT_TAB, SUGGESTIONS_PAGE
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.window_settings import RESULTS_PAGE
@@ -80,6 +80,7 @@ def test_large_text_keeps_navigation_and_all_tab_controls_reachable(shown, qapp,
             continue
         results.tabs.setCurrentIndex(index)
         _settle(qapp)
+        assert results.quick_actions.widgetForAction(results.smart_cleanup).isVisible()
         assert nav.compact and nav.combo.currentData() == index
         assert all(nav.rect().contains(button.geometry()) for button in (nav.combo, nav.tree, nav.details))
         assert shown.pages.currentWidget().horizontalScrollBar().maximum() == 0
@@ -108,3 +109,29 @@ def test_overview_uses_the_scroll_viewport_for_large_values(shown, qapp):
     _settle(qapp)
     assert overview.cards[1].x() > overview.cards[0].x()
     assert [value.text() for value in overview.values] == before
+
+
+def test_scan_shortcuts_switch_cleanup_pages_and_follow_the_current_scan(window, sample_tree, qapp):
+    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    window.resize(1200, 800)
+    window.show()
+    results = window.results
+    bar = results.quick_actions
+    assert not bar.isVisible()
+    window.start_scan(str(sample_tree))
+    assert not bar.isVisible()
+    _wait(qapp, lambda: results.outcome is not None and bar.isVisible())
+    window.change_language("zh-TW")
+    _settle(qapp)
+    assert results.smart_cleanup.text() == "智慧清理"
+    for action, page in ((results.show_duplicates, DUPLICATES_PAGE), (results.smart_cleanup, SUGGESTIONS_PAGE)):
+        button = bar.widgetForAction(action)
+        assert button.isVisible() and button.isEnabled()
+        button.click()
+        assert results.tabs.currentIndex() == CLEANUP_TAB
+        assert results.cleanup_pages.currentIndex() == page
+    assert bar.widgetForAction(window._reclaim_action).isEnabled()
+    assert bar.widgetForAction(window._actions["problem_files"]).isEnabled()
+    window.start_scan(str(sample_tree))
+    assert not bar.isVisible()
+    _wait(qapp, lambda: results.outcome is not None and bar.isVisible())
