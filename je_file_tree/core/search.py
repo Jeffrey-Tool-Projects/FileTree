@@ -133,7 +133,8 @@ def _collect(root: Node, test: Callable[..., object], cancel: threading.Event | 
     size = 0
     bounds = bounds or _Bounds()
     excluded = bounds.excluded
-    stack = [(root, False, 0)]
+    sources = root.children if root.path is None else (root,)
+    stack = [(source, False, 0) for source in sources]
     while stack:
         if cancel is not None and cancel.is_set():
             return None
@@ -143,11 +144,10 @@ def _collect(root: Node, test: Callable[..., object], cancel: threading.Event | 
         if bounds.stops(above):
             continue
         counts = bounds.deep_enough(depth)
-        sources = folder.path is None  # a combined scan's own folders: what the search is in, not what it finds
         for child in folder.children:
-            if not sources and excluded is not None and excluded(child.name) is not None:
+            if excluded is not None and excluded(child.name) is not None:
                 continue
-            matched = counts and not sources and bool(test(child.name if by_name else child))
+            matched = counts and bool(test(child.name if by_name else child))
             if matched:
                 found.append(child)
                 if not counted:

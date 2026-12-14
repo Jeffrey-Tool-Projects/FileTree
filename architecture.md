@@ -790,6 +790,8 @@ highlights live in the results page's scrolling details pane, so a short window 
 `ChangeColours` colours treemap and sunburst from the changes the Changes tab already holds.
 `SettingsDialog` shows the menu actions themselves (no second copy of a setting); `settings_file` holds the
 portable keys with their validators and reads or writes them all or nothing (`file-tree-settings/1`).
+The dialog uses the active tab's scan choices for export and import previews. Both directions enforce
+the same 1,000,000-byte UTF-8 limit before replacing a file or applying settings.
 `core.custom_rules` validates user-written clean-up rules (data in policy version 2). They run after the
 built-in rules, always as manual review; `Guard` refuses protected and Windows-managed places and folders
 holding one, and recurring proposals use `CleanupPolicy.built_in()`.
@@ -798,7 +800,10 @@ holding one, and recurring proposals use `CleanupPolicy.built_in()`.
 `core.name_regex` prices a pattern before compiling it for search: Python's engine holds the interpreter while
 it backtracks, so anything that could grow exponentially is refused. `_Bounds` prunes excluded and too deep folders.
 `cli_reports` adds the console's read-only reports (`REPORTS`: search, duplicates, cleanup, budget) over the same
-scan; their arguments are checked before anything is scanned.
+scan. The console checks root and worker limits and distinct export paths before scanning.
+`core.size_input` converts binary units to whole bytes for both the console and the search dialog.
+Search depth starts at each physical source. Saved comparisons keep each source separate from the
+combined total, including a source named `/`.
 `chart_palette.CATEGORY_COLOURS` is the one dictionary of file-type colours in use; `PaletteController` swaps
 its values and charts and legends redraw. The accent is the user's or the platform's (`ThemeController.accent_for`).
 `core.preview` reads the bounded beginning of a recorded file through `archives.opened`; `PreviewPane` is off
@@ -1965,6 +1970,8 @@ writes one page per language from `site/content/<language>.json` into one templa
 screenshot of that language, and `.github/workflows/pages.yml` publishes it to GitHub Pages when `main`
 changes the site, its tool or those screenshots. It loads no external fonts, scripts or trackers;
 `test/test_site.py` keeps the languages' structure and the relative links whole.
+The builder renders to a temporary sibling first. For a new build, use an empty output directory.
+Repeat builds require the FileTree marker in `.nojekyll` and refuse unexpected files.
 Outside the workspace it is published as `je_file_tree` on PyPI (command `je-file-tree`): the names
 `file_tree` and `file-tree` belong to FSL's `file-tree`, which installs a module and a command of that
 name, so they must not come back. `.github/workflows/release.yml` releases on every pull request merged

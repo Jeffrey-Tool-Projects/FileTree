@@ -92,7 +92,7 @@ FileTree がスキャンするのは、ユーザーが求めたときだけで�
 
 元の項目に対する操作の確認では、初期選択は「いいえ」です。回収の概要は容量を示し、利用可能な空き容量の増加を保証しません。ごみ箱へ移動するだけでは空き容量は増えません。
 
-macOS arm64 のネイティブコンパイルとバンドル作成は Desktop builds [37788683269](https://github.com/JeffreyChen-s-Utils/FileTree/actions/runs/37788683269) に合格しました。167 個の元の項目をすべて保持し、解凍結果も一致しました。この証拠は検証したコミットのコンパイルとパッケージ作成に限られ、アプリは起動・公開していません。Finder の操作・同意検証と Developer ID・公証の環境は未提供のため、POSIX リリースのゲートは無効のままです。
+macOS arm64 のネイティブコンパイルとバンドル作成は Desktop builds [37788683269](https://github.com/Jeffrey-Tool-Projects/FileTree/actions/runs/37788683269) に合格しました。167 個の元の項目をすべて保持し、解凍結果も一致しました。この証拠は検証したコミットのコンパイルとパッケージ作成に限られ、アプリは起動・公開していません。Finder の操作・同意検証と Developer ID・公証の環境は未提供のため、POSIX リリースのゲートは無効のままです。
 
 Windows リリースでは Azure Artifact Signing と OIDC による署名を明示的に有効化できます。有効時に設定が不足した場合や、署名・タイムスタンプ・発行者の検証に失敗した場合は Windows 成果物と GitHub リリースの公開を停止します。最初にバージョンのコミットとタグを作成し、その後 PyPI へのアップロードと Windows のコンパイルを独立して実行します。後続の Windows の失敗でバージョンや成功済みの PyPI アップロードは取り消されません。独立フォルダー版の実行ファイルはパッケージ作成前、MSI はアップロードとマニフェストのハッシュ計算前に検証します。開発ビルドは未署名です。アカウントとネイティブ署名の成功検証はまだ利用できません。[Windows 署名の設定](windows-signing.md)を参照してください。
 
@@ -282,7 +282,7 @@ Windows では、**オプション → エクスプローラー統合...** は�
 
 FileTree は、Windows、macOS、および Linux で実行されます。
 
-**Windows、Python なし**: [Releases](https://github.com/JeffreyChen-s-Utils/FileTree/releases) ページから `FileTree-<version>-windows-standalone.zip` をダウンロードし、**フォルダー全体**を展開して中の `FileTree.exe` を実行します。Python のインストールは不要です。
+**Windows、Python なし**: [Releases](https://github.com/Jeffrey-Tool-Projects/FileTree/releases) ページから `FileTree-<version>-windows-standalone.zip` をダウンロードし、**フォルダー全体**を展開して中の `FileTree.exe` を実行します。Python のインストールは不要です。
 
 フォルダー内の DLL、プラグイン、翻訳ファイルをすべて保持してください。FileTree を移動またはコピーするときは、**フォルダー全体**を移動してください。実行ファイルはこれらのファイルを直接使用します。
 
@@ -300,7 +300,7 @@ je-file-tree
 または、ソースのコピーから実行します。
 
 ```bash
-git clone https://github.com/JeffreyChen-s-Utils/FileTree.git
+git clone https://github.com/Jeffrey-Tool-Projects/FileTree.git
 cd FileTree
 pip install -r requirements.txt
 python start_file_tree.py
@@ -449,6 +449,8 @@ je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
+
+出力ごとに別のファイルを指定してください。`--workers` は 1～32、スキャン対象は最大 256 か所です。サイズはバイト換算で整数になる値を指定してください。サイズと深さの最小値は、それぞれの最大値以下にしてください。
 
 `search`、`duplicates`、`cleanup`、`budget` は同じスキャン オプションを使い、その種類の JSON を 1 件追加で出力します。移動、削除、変更を行うオプションはありません。`search` は検索タブの条件（`--name`、`--regex`、`--exclude-names`、`--owner`、`10M` のようなサイズ、日数、`--type`、`--kind`、深さ）を受け取り、スキャンの前に確認します。`duplicates` は同じサイズのファイルを読み、既定は 1 MiB 以上で `--min-size` で変更できます。`cleanup` は組み込みのルールまたはポリシー ファイルで候補とルール、リスクを一覧にします。`budget` はフォルダーを上限と比べ、超過があれば終了コード **4**、サイズが不明なら **1** です。スキャンが中断された場合はレポートを出力しません。
 

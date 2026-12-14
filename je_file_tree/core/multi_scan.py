@@ -52,7 +52,11 @@ def _overlaps(parent: str, path: str, points: frozenset[str]) -> bool:
 def _reached(parent: str, path: str, options: ScanOptions) -> bool:
     """Whether scanning ``parent`` reads ``path``: no link, excluded or omitted hidden folder lies on the way."""
     excluded = exclusion_test(options.exclude)
-    while path != parent:
+    parent_key = os.path.normcase(parent)
+    while os.path.normcase(path) != parent_key:
+        ancestor = os.path.dirname(path)
+        if ancestor == path:
+            return False
         name = os.path.basename(path)
         try:
             info = os.lstat(path)
@@ -62,7 +66,7 @@ def _reached(parent: str, path: str, options: ScanOptions) -> bool:
         if (unpack_snapshot(pack_snapshot(info)).is_link or hidden and not options.include_hidden
                 or excluded is not None and excluded(name, path)):
             return False
-        path = os.path.dirname(path)
+        path = ancestor
     return True
 
 

@@ -66,13 +66,15 @@ def _inventory(root: Path, *, links: bool) -> dict[str, tuple]:
 
 def _complete(root: Path, kind: str) -> dict[str, tuple]:
     entries = _inventory(root, links=kind == "macos")
-    leaves = {Path(name).name for name in entries}
     required = {"FileTree", *_CATALOGUES, "libqcocoa.dylib" if kind == "macos" else "libqxcb.so"}
     cores = {"QtCore", "libQt6Core.6.dylib"} if kind == "macos" else {"libQt6Core.so.6"}
+    candidates = required | cores
+    leaves = {Path(name).name for name in entries
+              if Path(name).name in candidates and (root / name).is_file() and (root / name).stat().st_size}
     if not required <= leaves or not leaves & cores:
         raise ValueError("Compiler payload lacks the program, Qt runtime/plugin or translations")
     program = root / ("Contents/MacOS/FileTree" if kind == "macos" else "FileTree")
-    if not stat.S_ISREG(program.lstat().st_mode):
+    if not stat.S_ISREG(program.lstat().st_mode) or not program.stat().st_size:
         raise ValueError("Compiler program must be an ordinary executable")
     if os.name != "nt" and not program.stat().st_mode & 0o111:
         raise ValueError("Compiler program lacks native executable permission")

@@ -50,6 +50,7 @@ _FILE_ATTRIBUTE_HIDDEN = 0x2
 # Measured on an SSD (warm cache): 1 thread 1.27 s, 2 0.88 s, 4 0.67 s, 8 0.72 s for
 # 62k files; past four the threads mostly wait for the interpreter lock.
 DEFAULT_WORKERS = min(4, os.cpu_count() or 1)
+MAX_SCAN_WORKERS = 32
 
 
 _PAUSE_STEP = 0.05  # s between two looks at ``pause`` while a table walk is paused

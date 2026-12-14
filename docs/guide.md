@@ -127,7 +127,7 @@ File → Scheduled scan proposals shows reports prepared by gentle scheduled wor
 
 Source-operation approval dialogs default to No. Recovery summaries describe capacity, not a promise of newly available space; moving an item to Trash alone does not free it.
 
-Native macOS arm64 compilation and bundle packaging passed Desktop builds run [37788683269](https://github.com/JeffreyChen-s-Utils/FileTree/actions/runs/37788683269): all 167 source entries were preserved and extraction matched. This proves compilation/packaging of that checked commit; the app was neither launched nor published. Finder/consent validation and Developer ID/notarization remain unavailable, so the POSIX release gate stays disabled.
+Native macOS arm64 compilation and bundle packaging passed Desktop builds run [37788683269](https://github.com/Jeffrey-Tool-Projects/FileTree/actions/runs/37788683269): all 167 source entries were preserved and extraction matched. This proves compilation/packaging of that checked commit; the app was neither launched nor published. Finder/consent validation and Developer ID/notarization remain unavailable, so the POSIX release gate stays disabled.
 
 Windows release signing can be explicitly enabled through Azure Artifact Signing with OIDC; missing enabled configuration or invalid signature/timestamp/publisher stops Windows artifact and GitHub release publication. The version commit/tag is created first; PyPI upload and Windows compilation then run independently. A later Windows failure does not roll back the version or a successful PyPI upload. The standalone executable is verified before packaging, and the MSI before upload and manifest hashing. Development builds stay unsigned. Account setup and native successful signing remain unavailable; see [Windows signing setup](windows-signing.md).
 
@@ -341,7 +341,7 @@ Result tables (including Problems, Search, Largest files, Changes, file types an
 
 FileTree runs on Windows, macOS and Linux.
 
-**Windows, without Python**: download `FileTree-<version>-windows-standalone.zip` from the [Releases](https://github.com/JeffreyChen-s-Utils/FileTree/releases) page. Extract the **whole folder** and run its `FileTree.exe`; no Python installation is required.
+**Windows, without Python**: download `FileTree-<version>-windows-standalone.zip` from the [Releases](https://github.com/Jeffrey-Tool-Projects/FileTree/releases) page. Extract the **whole folder** and run its `FileTree.exe`; no Python installation is required.
 
 Keep all DLLs, plugins and translation files in that folder. Move or copy the **whole folder** when relocating FileTree; its executable uses those files directly.
 
@@ -378,7 +378,7 @@ je-file-tree
 Or run it from a copy of the source:
 
 ```bash
-git clone https://github.com/JeffreyChen-s-Utils/FileTree.git
+git clone https://github.com/Jeffrey-Tool-Projects/FileTree.git
 cd FileTree
 pip install -r requirements.txt
 python start_file_tree.py
@@ -679,6 +679,8 @@ je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
+
+Choose a different file for each export. Use 1 to 32 threads with `--workers` and up to 256 scan roots. Sizes must resolve to whole bytes. The minimum size or depth cannot exceed its maximum.
 
 `search`, `duplicates`, `cleanup` and `budget` scan with the same options and print one more JSON record of that kind; no option moves, deletes or changes anything. `search` takes the conditions of the Search tab (`--name`, `--regex`, `--exclude-names`, `--owner`, sizes such as `10M`, ages in days, `--type`, `--kind`, depths) and checks them before scanning. `duplicates` reads files of the same size, 1 MiB and more unless `--min-size` says otherwise. `cleanup` lists candidates with their rule and risk, with the built-in rules or a policy file. `budget` compares folders with limits: exit code **4** when one is over, **1** when a size is unknown. An interrupted scan prints no report.
 

@@ -65,6 +65,9 @@ class HistoryEntry:
     measurement: Measurement | None = None
     measurement_issue: str | None = None
 
+    def sort_key(self) -> tuple[datetime, str]:
+        return datetime.fromisoformat(self.saved), self.path.name
+
 
 @dataclass(frozen=True, slots=True)
 class Measurement:
@@ -288,15 +291,18 @@ class ScanHistory:
                 if len(text) > MAX_BASELINE_BYTES:
                     raise ValueError("Recurring baseline exceeds its metadata limit")
                 header["recurring"] = json.loads(text)
-            encoded = json.dumps(header, ensure_ascii=False)[:-1] + _SUFFIX
+            header_text = json.dumps(header, ensure_ascii=False)[:-1] + _SUFFIX
+            header_bytes = header_text.encode("utf-8", errors="backslashreplace")
+            encoded = header_bytes.decode("utf-8")
             if len(encoded) > _HEADER_LIMIT:
                 raise ValueError("History header exceeds the limit")
             with _atomic_file(target, encoding="utf-8") as stream:
                 stream.write(encoded)
-                size = len(encoded.encode("utf-8"))
+                size = len(header_bytes)
                 for chunk in _folder_json(root, None):
                     _check(cancel)
-                    size += (len(chunk) if chunk.isascii() else len(chunk.encode("utf-8"))) + 1
+                    chunk_size = len(chunk) if chunk.isascii() else len(chunk.encode("utf-8", "backslashreplace"))
+                    size += chunk_size + 1
                     if size + 2 > self.max_bytes:
                         raise ValueError("Scan metadata exceeds the configured history byte limit")
                     stream.write(chunk + "\n")
@@ -334,7 +340,7 @@ class ScanHistory:
         entries, invalid = self._entries(cancel)
         key = root_key(root)
         matching = sorted((entry for entry in entries if entry.path.parent.name == key),
-                          key=lambda entry: (entry.saved, entry.path.name))
+                          key=HistoryEntry.sort_key)
         return HistoryRead(matching[-max(1, limit):], len(matching), invalid)
 
     def period(self, root: str, *, start: datetime | None = None, end: datetime | None = None,
@@ -353,17 +359,16 @@ class ScanHistory:
             _check(cancel)
             if entry.path.parent.name != key:
                 continue
-            instant = datetime.fromisoformat(entry.saved).astimezone(UTC)
-            if (start is None or instant >= start.astimezone(UTC)) and (
-                    end is None or instant < end.astimezone(UTC)):
+            instant = datetime.fromisoformat(entry.saved)
+            if (start is None or instant >= start) and (end is None or instant < end):
                 matching.append(entry)
-        matching.sort(key=lambda entry: (datetime.fromisoformat(entry.saved).astimezone(UTC), entry.path.name))
+        matching.sort(key=HistoryEntry.sort_key)
         return HistoryPeriod(tuple(matching[-limit:]), len(matching), invalid, len(matching) > limit)
 
     def _retain(self, latest: Path, cancel: threading.Event | None) -> None:
         entries, _invalid = self._entries(cancel)
         total = sum(entry.disk_bytes for entry in entries)
-        for entry in sorted(entries, key=lambda entry: (entry.saved, entry.path.name)):
+        for entry in sorted(entries, key=HistoryEntry.sort_key):
             _check(cancel)
             if total <= self.max_bytes:
                 break

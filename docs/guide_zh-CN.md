@@ -92,7 +92,7 @@ FileTree 只在要求时才扫描：打开或拖入文件夹、点击“重新�
 
 源项目的操作确认默认选择“否”。回收摘要描述容量，不保证新增可用空间；仅移到回收站不会释放空间。
 
-macOS arm64 原生编译与打包已通过 Desktop builds [37788683269](https://github.com/JeffreyChen-s-Utils/FileTree/actions/runs/37788683269)：167 个源项目全部保留，解压内容一致。该证据确认此提交的编译与打包，未启动或发布程序。Finder／同意验证与 Developer ID／公证仍缺环境，因此 POSIX 发布门控保持关闭。
+macOS arm64 原生编译与打包已通过 Desktop builds [37788683269](https://github.com/Jeffrey-Tool-Projects/FileTree/actions/runs/37788683269)：167 个源项目全部保留，解压内容一致。该证据确认此提交的编译与打包，未启动或发布程序。Finder／同意验证与 Developer ID／公证仍缺环境，因此 POSIX 发布门控保持关闭。
 
 Windows 发行版可显式启用 Azure Artifact Signing 的 OIDC 签名；已启用但配置缺失，或签名、时间戳、发布者验证失败时会停止 Windows 产物与 GitHub 发行版的发布。先创建版本提交与标签，随后 PyPI 上传与 Windows 编译各自运行。后续 Windows 失败不会撤销版本或已成功的 PyPI 上传。独立文件夹可执行文件在打包前验证，MSI 在上传与软件包清单哈希前验证。开发构建保持未签名。目前仍缺账号与原生成功签署验证，请参阅 [Windows 签名设置](windows-signing.md)。
 
@@ -282,7 +282,7 @@ Windows 可用 **选项 → 资源管理器集成…**，在自己账户的资�
 
 FileTree 可在 Windows、macOS 与 Linux 上运行。
 
-**Windows，不需要 Python**：从 [Releases](https://github.com/JeffreyChen-s-Utils/FileTree/releases) 页面下载 `FileTree-<版本>-windows-standalone.zip`。解压**整个文件夹**后运行其中的 `FileTree.exe`，不必安装 Python。
+**Windows，不需要 Python**：从 [Releases](https://github.com/Jeffrey-Tool-Projects/FileTree/releases) 页面下载 `FileTree-<版本>-windows-standalone.zip`。解压**整个文件夹**后运行其中的 `FileTree.exe`，不必安装 Python。
 
 请保留文件夹内所有 DLL、插件与翻译文件。移动或复制 FileTree 时，请保留**整个文件夹**；可执行文件会直接使用这些文件。
 
@@ -300,7 +300,7 @@ je-file-tree
 或从源代码运行：
 
 ```bash
-git clone https://github.com/JeffreyChen-s-Utils/FileTree.git
+git clone https://github.com/Jeffrey-Tool-Projects/FileTree.git
 cd FileTree
 pip install -r requirements.txt
 python start_file_tree.py
@@ -456,6 +456,8 @@ je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
+
+每份报表请指定不同的输出文件。`--workers` 可设为 1 到 32，最多可指定 256 个扫描根目录。大小换算后必须为整数个字节。大小和深度的下限不能超过各自的上限。
 
 `search`、`duplicates`、`cleanup` 与 `budget` 使用相同的扫描选项，并多输出一条该类型的 JSON；没有任何选项会移动、删除或更改文件。`search` 接受搜索标签页的条件（`--name`、`--regex`、`--exclude-names`、`--owner`、`10M` 这类大小、按天计的文件年龄、`--type`、`--kind`、深度），并在扫描前检查。`duplicates` 读取大小相同的文件，默认 1 MiB 以上，可用 `--min-size` 调整。`cleanup` 用内置规则或策略文件列出候选项目及其规则与风险。`budget` 把文件夹和上限比较：有超过时退出代码为 **4**，大小未知时为 **1**。扫描中断时不输出报告。
 

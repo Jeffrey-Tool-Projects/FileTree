@@ -218,7 +218,13 @@ class SettingsDialog(QDialog):
         return row
 
     def _current(self) -> dict[str, settings_file.Value]:
-        return settings_file.current(self.window_.settings, current_language())
+        """Restored tabs can have different scan choices from the saved defaults."""
+        window = self.window_
+        values = settings_file.current(window.settings, current_language())
+        values.update({key: window._actions[action].isChecked() for key, action in _FLAGS.items()})
+        options = window._scan_options()
+        values.update(unit=window.size_unit, scan_workers=options.workers, exclusions=list(options.exclude))
+        return values
 
     def _export(self) -> None:
         target, _ = QFileDialog.getSaveFileName(self, tr("settings_export"), "file-tree-settings.json",
@@ -227,7 +233,7 @@ class SettingsDialog(QDialog):
             return
         try:
             settings_file.write(target, self._current())
-        except OSError as error:
+        except (OSError, ValueError) as error:
             QMessageBox.warning(self, tr("settings_export"), tr("export_failed", reason=str(error)))
 
     def _import(self) -> None:

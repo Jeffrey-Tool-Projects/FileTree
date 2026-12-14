@@ -74,6 +74,36 @@ def test_oversized_and_canceled_writes_keep_prior_complete_history(sample_tree, 
     assert not list(first.path.parent.glob(".file-tree-*"))
 
 
+@pytest.mark.parametrize("native", ["0", "1"])
+def test_surrogate_names_round_trip_with_exact_byte_limit(tmp_path, monkeypatch, native):
+    monkeypatch.setenv("FILE_TREE_NATIVE_TREE", native)
+    root = Node(str(tmp_path / "source\udcff"), True, children=[])
+    root.children.append(Node("sub\udcfe", True, parent=root))
+    store = ScanHistory(tmp_path / "history")
+    entry = store.save(root)
+    saved = load_history(entry)
+    assert saved.root == root.name and saved.folders["sub\udcfe"].path == "sub\udcfe"
+    store.max_bytes = entry.disk_bytes - 1
+    with pytest.raises(ValueError, match="byte limit"):
+        store.save(root)
+    assert store.read(root.name).entries == [entry]
+
+
+def test_latest_and_retained_history_use_instants_across_offsets(tmp_path):
+    root = Node(str(tmp_path / "source"), True)
+    store = ScanHistory(tmp_path / "history")
+    entries = []
+    for stamp in ("2026-01-01T10:00:00+02:00", "2026-01-01T09:00:00+00:00"):
+        entry = store.save(root)
+        body = entry.path.read_text(encoding="utf-8")
+        entry.path.write_text(body.replace(entry.saved, stamp, 1), encoding="utf-8", newline="")
+        entries.append(entry)
+    assert store.read(root.name, limit=1).entries[0].path == entries[1].path
+    store.max_bytes = entries[0].disk_bytes * 2
+    store.save(root)
+    assert not entries[0].path.exists() and entries[1].path.exists()
+
+
 def test_deep_history_load_is_iterative_and_matches_nested_folder_sizes(tmp_path):
     root = Node(str(tmp_path / "source"), True, size=7, children=[])
     current = root

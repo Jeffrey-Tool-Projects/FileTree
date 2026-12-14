@@ -35,13 +35,15 @@ def _run(capsys, *args):
 
 
 @pytest.mark.parametrize("text, value", [("0", 0), ("500", 500), ("10K", 10240), ("1.5k", 1536), ("2MiB", 2 << 20),
-                                         ("1g", 1 << 30), (" 3 b", 3)])
+                                         ("1g", 1 << 30), (" 3 b", 3), ("9223372036854775807", (1 << 63) - 1),
+                                         ("0.0000000000009094947017729282379150390625TiB", 1)])
 def test_sizes(text, value):
     assert size_argument(text) == value
 
 
 @pytest.mark.parametrize("parse, texts", [
-    (size_argument, ["", "x", "-1", "1.5", "1Z", "nan", "inf", "9" * 30, "1e400", "K"]),
+    (size_argument, ["", "x", "-1", "1.5", "1Z", "nan", "inf", "9" * 30, "1e400", "K", "1e1000000",
+                     "1e-9999999", "1.0000000000000000000000000000001", "5ib", "5bib"]),
     (days_argument, ["", "0", "-2", "nan", "inf", "x", "99999999"]),
     (depth_argument, ["0", "-1", "1.0", "x", "²"]),
     (budget_argument, ["", "x", "=5", "path", "path=", "path=big"]),
@@ -64,7 +66,21 @@ def test_search(source, capsys):
     assert [os.path.basename(match["path"]) for match in documents[1]["matches"]] == ["one.bin"]
 
 
-@pytest.mark.parametrize("args", [(), ("--name", "(a+)+", "--regex"), ("--name", " ; ")])
+def test_search_depth_starts_at_each_selected_folder(source, tmp_path, capsys):
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "top.txt").write_bytes(b"x")
+    code, documents, _err = _run(capsys, "search", source, "--also", other, "--max-depth", "1")
+    assert code == cli.OK
+    assert {row["path"] for row in documents[1]["matches"]} == {
+        str(source / "a"), str(source / "plan.bak"), str(other / "top.txt")}
+    _, documents, _err = _run(capsys, "search", source, "--also", other, "--min-depth", "2", "--max-depth", "2")
+    assert {row["path"] for row in documents[1]["matches"]} == {str(source / "a" / "one.bin"), str(source / "a" / "b")}
+
+
+@pytest.mark.parametrize("args", [(), ("--name", "(a+)+", "--regex"), ("--name", " ; "),
+                                  ("--min-size", "2K", "--max-size", "1K"),
+                                  ("--min-depth", "3", "--max-depth", "2")])
 def test_search_conditions_are_checked_before_scanning(source, capsys, monkeypatch, args):
     monkeypatch.setattr(cli, "scan", lambda *_args, **_kwargs: pytest.fail("nothing is scanned"))
     code, documents, err = _run(capsys, "search", source, *args)
@@ -86,6 +102,21 @@ def test_duplicates(source, capsys):
     assert code == cli.OK and found["groups"] == 1 and found["extra_bytes"] == 3000 and found["listed"] == 1
     assert sorted(os.path.basename(path) for path in found["entries"][0]["paths"]) == ["one.bin", "two.bin"]
     assert _run(capsys, "duplicates", source)[1][1]["groups"] == 0  # under 1 MiB by default
+
+
+def test_cleanup_uses_the_policy_validated_before_scanning(source, capsys, tmp_path, monkeypatch):
+    policy = tmp_path / "policy.json"
+    policy.write_text(CleanupPolicy(custom=(CustomRule("Mine", files=("*.bak",)),)).dumps(), encoding="utf-8")
+    scan = cli.scan
+
+    def scan_after_edit(*args, **kwargs):
+        policy.write_text("{}", encoding="utf-8")
+        return scan(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "scan", scan_after_edit)
+    code, documents, _err = _run(capsys, "cleanup", source, "--policy", policy)
+    assert code == cli.OK
+    assert any(group["rule"] == "custom:Mine" for group in documents[1]["groups"])
 
 
 def test_cleanup_lists_candidates_and_changes_nothing(source, capsys, tmp_path):

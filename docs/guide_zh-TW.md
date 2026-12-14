@@ -92,7 +92,7 @@ FileTree 只在要求時才掃描：開啟或拖入資料夾、按「重新掃�
 
 來源項目的操作確認預設選擇「否」。回收摘要描述容量，不保證新增可用空間；只移到資源回收筒不會釋放空間。
 
-macOS arm64 原生編譯與套件打包已通過 Desktop builds [37788683269](https://github.com/JeffreyChen-s-Utils/FileTree/actions/runs/37788683269)：167 個來源項目全部保留，解壓內容一致。這份證據確認該提交的編譯與打包，未啟動或發佈程式。Finder／同意驗證與 Developer ID／公證仍缺環境，因此 POSIX 發行閘門維持關閉。
+macOS arm64 原生編譯與套件打包已通過 Desktop builds [37788683269](https://github.com/Jeffrey-Tool-Projects/FileTree/actions/runs/37788683269)：167 個來源項目全部保留，解壓內容一致。這份證據確認該提交的編譯與打包，未啟動或發佈程式。Finder／同意驗證與 Developer ID／公證仍缺環境，因此 POSIX 發行閘門維持關閉。
 
 Windows 發行版可明確啟用 Azure Artifact Signing 的 OIDC 簽章；已啟用但設定缺漏，或簽章、時間戳、發行者驗證失敗時會停止 Windows 產物與 GitHub 發行版的發佈。先建立版本提交與標籤，接著 PyPI 上傳與 Windows 編譯各自執行。後續 Windows 失敗不會撤銷版本或已成功的 PyPI 上傳。獨立資料夾執行檔在打包前驗證，MSI 在上傳與套件清單雜湊前驗證。開發建置維持未簽署。目前仍缺帳號與原生成功簽署驗證，請參閱 [Windows 簽章設定](windows-signing.md)。
 
@@ -282,7 +282,7 @@ Windows 可用 **選項 → 檔案總管整合…**，在自己帳號的檔案�
 
 FileTree 可在 Windows、macOS 與 Linux 上執行。
 
-**Windows，不需要 Python**：從 [Releases](https://github.com/JeffreyChen-s-Utils/FileTree/releases) 頁面下載 `FileTree-<版本>-windows-standalone.zip`。解壓縮**整個資料夾**後執行其中的 `FileTree.exe`，不必安裝 Python。
+**Windows，不需要 Python**：從 [Releases](https://github.com/Jeffrey-Tool-Projects/FileTree/releases) 頁面下載 `FileTree-<版本>-windows-standalone.zip`。解壓縮**整個資料夾**後執行其中的 `FileTree.exe`，不必安裝 Python。
 
 請保留資料夾內所有 DLL、外掛與翻譯檔。移動或複製 FileTree 時，請保留**整個資料夾**；執行檔會直接使用這些檔案。
 
@@ -300,7 +300,7 @@ je-file-tree
 或從原始碼執行：
 
 ```bash
-git clone https://github.com/JeffreyChen-s-Utils/FileTree.git
+git clone https://github.com/Jeffrey-Tool-Projects/FileTree.git
 cd FileTree
 pip install -r requirements.txt
 python start_file_tree.py
@@ -456,6 +456,8 @@ je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
+
+每份報表請指定不同的輸出檔案。`--workers` 可設為 1 到 32，最多可指定 256 個掃描根目錄。大小換算後必須為整數個位元組。大小和深度的下限不能超過各自的上限。
 
 `search`、`duplicates`、`cleanup` 與 `budget` 使用相同的掃描選項，並多輸出一筆該類型的 JSON；沒有任何選項會移動、刪除或變更檔案。`search` 接受搜尋分頁的條件（`--name`、`--regex`、`--exclude-names`、`--owner`、`10M` 這類大小、以天計的檔齡、`--type`、`--kind`、深度），並在掃描前檢查。`duplicates` 讀取大小相同的檔案，預設 1 MiB 以上，可用 `--min-size` 調整。`cleanup` 以內建規則或政策檔列出候選項目及其規則與風險。`budget` 把資料夾和上限比較：有超過時結束代碼為 **4**，大小未知時為 **1**。掃描中斷時不輸出報告。
 

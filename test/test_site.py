@@ -3,6 +3,7 @@
 import importlib
 import json
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -62,6 +63,49 @@ def test_pages_link_each_other_and_their_assets_relatively(tmp_path: Path) -> No
                 continue
             target = (page.parent / link).resolve()
             assert target.exists(), f"{page}: {link}"
+
+
+def test_project_metadata_points_to_the_site_repository() -> None:
+    metadata = tomllib.loads((site.ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    for field in ("Code", "Homepage"):
+        assert metadata["project"]["urls"][field] == site.REPOSITORY
+
+
+def test_site_build_refuses_unrelated_output_without_deleting_files(tmp_path: Path) -> None:
+    output = tmp_path / "out"
+    output.mkdir()
+    index = output / "index.html"
+    index.write_bytes(b"another site")
+    (output / ".nojekyll").touch()
+    with pytest.raises(ValueError, match="output"):
+        site.build(output)
+    assert index.read_bytes() == b"another site"
+
+
+def test_rebuild_refuses_unexpected_files_even_with_marker(tmp_path: Path) -> None:
+    output = tmp_path / "out"
+    page = site.build(output)[0]
+    page.write_bytes(b"previous page")
+    extra = output / "assets" / "notes.txt"
+    extra.write_bytes(b"keep")
+    with pytest.raises(ValueError, match="Unexpected entry"):
+        site.build(output)
+    assert extra.read_bytes() == b"keep" and page.read_bytes() == b"previous page"
+
+
+def test_repeat_build_keeps_previous_pages_if_rendering_fails(tmp_path: Path, monkeypatch) -> None:
+    output = tmp_path / "out"
+    pages = site.build(output)
+    assert site.build(output) == pages
+    before = [path.read_bytes() for path in pages]
+
+    def fail(*args):
+        raise ValueError("bad translation")
+
+    monkeypatch.setattr(site, "page", fail)
+    with pytest.raises(ValueError, match="bad translation"):
+        site.build(output)
+    assert [path.read_bytes() for path in pages] == before
 
 
 def test_a_language_with_a_missing_shortcut_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

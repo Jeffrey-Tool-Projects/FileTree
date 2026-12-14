@@ -92,7 +92,7 @@ FileTree는 사용자가 요청할 때만 스캔합니다. 폴더를 열거나 �
 
 원본 작업 확인의 기본 선택은 “아니요”입니다. 회수 요약은 용량을 설명하며 사용 가능한 여유 공간의 증가를 보장하지 않습니다. 휴지통으로 이동하는 것만으로는 여유 공간이 늘어나지 않습니다.
 
-macOS arm64의 실제 컴파일과 번들 패키징은 Desktop builds [37788683269](https://github.com/JeffreyChen-s-Utils/FileTree/actions/runs/37788683269)에서 통과했습니다. 원본 항목 167개가 모두 보존되었으며 압축 해제 결과도 일치했습니다. 이는 검증한 커밋의 컴파일과 패키징에 대한 증거이며 앱을 실행하거나 게시하지 않았습니다. Finder 작업·동의 검증 및 Developer ID·공증 환경이 없어 POSIX 릴리스 게이트는 비활성 상태를 유지합니다.
+macOS arm64의 실제 컴파일과 번들 패키징은 Desktop builds [37788683269](https://github.com/Jeffrey-Tool-Projects/FileTree/actions/runs/37788683269)에서 통과했습니다. 원본 항목 167개가 모두 보존되었으며 압축 해제 결과도 일치했습니다. 이는 검증한 커밋의 컴파일과 패키징에 대한 증거이며 앱을 실행하거나 게시하지 않았습니다. Finder 작업·동의 검증 및 Developer ID·공증 환경이 없어 POSIX 릴리스 게이트는 비활성 상태를 유지합니다.
 
 Windows 릴리스에서 Azure Artifact Signing과 OIDC 서명을 명시적으로 활성화할 수 있습니다. 활성화된 설정이 누락되거나 서명·타임스탬프·게시자 검증에 실패하면 Windows 산출물과 GitHub 릴리스 게시를 중지합니다. 먼저 버전 커밋과 태그를 만든 뒤 PyPI 업로드와 Windows 컴파일을 각각 실행합니다. 이후 Windows 실패는 버전이나 성공한 PyPI 업로드를 취소하지 않습니다. 독립 폴더 실행 파일은 패키징 전에, MSI는 업로드와 매니페스트 해시 계산 전에 검증합니다. 개발 빌드는 서명되지 않습니다. 계정과 실제 운영체제 서명 성공 검증은 아직 사용할 수 없습니다. [Windows 서명 설정](windows-signing.md)을 참조하세요.
 
@@ -282,7 +282,7 @@ Windows에서 **옵션 → 탐색기 통합…**은 계정의 탐색기 폴더 �
 
 FileTree는 Windows, macOS 및 Linux에서 실행됩니다.
 
-**Windows, Python 없음**: [Releases](https://github.com/JeffreyChen-s-Utils/FileTree/releases) 페이지에서 `FileTree-<version>-windows-standalone.zip`을 다운로드하세요. **전체 폴더**를 압축 해제하고 내부의 `FileTree.exe`를 실행합니다. Python 설치는 필요하지 않습니다.
+**Windows, Python 없음**: [Releases](https://github.com/Jeffrey-Tool-Projects/FileTree/releases) 페이지에서 `FileTree-<version>-windows-standalone.zip`을 다운로드하세요. **전체 폴더**를 압축 해제하고 내부의 `FileTree.exe`를 실행합니다. Python 설치는 필요하지 않습니다.
 
 폴더의 모든 DLL, 플러그인 및 번역 파일을 함께 보관하세요. FileTree를 이동하거나 복사할 때는 **전체 폴더**를 이동하세요. 실행 파일은 이 파일들을 직접 사용합니다.
 
@@ -300,7 +300,7 @@ je-file-tree
 또는 소스 복사본에서 실행합니다.
 
 ```bash
-git clone https://github.com/JeffreyChen-s-Utils/FileTree.git
+git clone https://github.com/Jeffrey-Tool-Projects/FileTree.git
 cd FileTree
 pip install -r requirements.txt
 python start_file_tree.py
@@ -449,6 +449,8 @@ je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
+
+내보낼 때 각 결과에 다른 파일을 지정하세요. `--workers`는 1~32로 설정할 수 있으며 스캔 대상은 최대 256개입니다. 크기는 바이트로 환산했을 때 정수여야 합니다. 크기와 깊이의 최솟값은 각각의 최댓값을 넘을 수 없습니다.
 
 `search`, `duplicates`, `cleanup`, `budget`는 같은 스캔 옵션을 사용하고 해당 종류의 JSON을 하나 더 출력합니다. 옮기거나 삭제하거나 바꾸는 옵션은 없습니다. `search`는 검색 탭의 조건(`--name`, `--regex`, `--exclude-names`, `--owner`, `10M` 같은 크기, 일 단위 기간, `--type`, `--kind`, 깊이)을 받아 스캔 전에 확인합니다. `duplicates`는 크기가 같은 파일을 읽으며 기본은 1 MiB 이상이고 `--min-size`로 바꿀 수 있습니다. `cleanup`은 내장 규칙이나 정책 파일로 후보와 규칙, 위험도를 나열합니다. `budget`은 폴더를 한도와 비교해 초과가 있으면 종료 코드 **4**, 크기를 알 수 없으면 **1**입니다. 스캔이 중단되면 보고서를 출력하지 않습니다.
 

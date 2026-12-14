@@ -31,6 +31,7 @@ from je_file_tree.gui.window_settings import (
     SCAN_WORKERS_KEY,
     STATUS_TIMEOUT_MS,
     WELCOME_PAGE,
+    exclusion_patterns,
     read_workers,
 )
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker
@@ -552,10 +553,7 @@ class ScanControls:
         """The folder name patterns and folder paths that scans skip (the ``exclusions`` setting)."""
         if self._scan_defaults is not None:
             return list(self._scan_defaults.exclude)
-        value = self.settings.value(EXCLUSIONS_KEY, [])
-        if isinstance(value, str):  # an INI file keeps a one-item list as a plain string
-            return [value] if value else []
-        return [str(pattern) for pattern in value or []]
+        return exclusion_patterns(self.settings.value(EXCLUSIONS_KEY, []))
 
     def restore_scan_preferences(self, options: ScanOptions, defaults: ScanDefaults) -> None:
         """Apply captured choices without emitting preference writes or starting any operation."""

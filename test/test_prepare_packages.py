@@ -7,7 +7,7 @@ import zipfile
 
 import pytest
 
-from tools import prepare_packages as packager
+from tools import build_site, prepare_packages as packager
 
 _PROPERTIES = {"ProductCode": "{00AB0000-1234-5678-9ABC-0123456789AB}",
                "UpgradeCode": "{1CF91EA0-1ED2-45CB-B2FC-A6F321F67B73}", "ProductVersion": "1.2.3",
@@ -43,7 +43,9 @@ def test_drafts_use_complete_zip_real_checksums_and_native_product_without_publi
     portable = scoop["architecture"]["64bit"]
     assert portable["hash"] == proof["zip_sha256"]
     assert portable["extract_dir"] == "FileTree-1.2.3-windows-standalone"
-    assert portable["url"].endswith("/v1.2.3/" + archive.name)
+    base = f"{build_site.REPOSITORY}/releases/download/v1.2.3"
+    assert portable["url"] == f"{base}/{archive.name}"
+    assert f'InstallerUrl: "{base}/{msi.name}"' in installer
     assert scoop["shortcuts"] == [["FileTree.exe", "FileTree"]]
     install = (output / "chocolatey/tools/chocolateyinstall.ps1").read_text(encoding="utf-8")
     assert f"checksum64 = '{proof['msi_sha256']}'" in install
@@ -76,6 +78,17 @@ def test_incomplete_zip_and_existing_output_refuse(tmp_path, monkeypatch):
         payload.writestr("FileTree-1.2.3-windows-standalone/FileTree.exe", b"partial")
     with pytest.raises(ValueError, match="runtime"):
         packager.prepare_drafts(tmp_path, "1.2.3", tmp_path / "partial")
+
+
+def test_empty_runtime_file_refuses_package_drafts(tmp_path, monkeypatch):
+    _msi, archive = _assets(tmp_path, monkeypatch)
+    with zipfile.ZipFile(archive) as payload:
+        entries = {name: payload.read(name) for name in payload.namelist()}
+    with zipfile.ZipFile(archive, "w") as payload:
+        for name, data in entries.items():
+            payload.writestr(name, b"" if name.endswith("FileTree.exe") else data)
+    with pytest.raises(ValueError, match="runtime"):
+        packager.prepare_drafts(tmp_path, "1.2.3", tmp_path / "drafts")
 
 
 @pytest.mark.parametrize("name", ["../arrival", "/absolute", "FileTree-1.2.3-windows-standalone/../bad",

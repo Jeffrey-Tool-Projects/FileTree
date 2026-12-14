@@ -9,7 +9,7 @@ Create an Azure signing account, complete the required identity validation and c
 Trust** certificate profile. Give a dedicated Entra application only the **Artifact Signing
 Certificate Profile Signer** role on that profile. Configure a GitHub OIDC federated credential with
 audience `api://AzureADTokenExchange` and subject
-`repo:JeffreyChen-s-Utils/FileTree:environment:windows-signing`. Protect the `windows-signing` GitHub
+`repo:Jeffrey-Tool-Projects/FileTree:environment:windows-signing`. Protect the `windows-signing` GitHub
 environment for the intended release branch and maintainers before enabling signing. The Windows
 release job uses that environment and alone receives `id-token: write`; it has read-only repository
 contents permission. Azure login and signing actions are pinned to commits. Authentication uses

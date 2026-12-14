@@ -38,7 +38,7 @@ Website: [https://jeffrey-tool-projects.github.io/FileTree/](https://jeffrey-too
 - **Leave room for other programs**: a scan reads with fewer threads while other programs are using the processor and returns to its normal number when the processor is free. Turn it off in Options.
 - **Scan NTFS drives faster**: run FileTree as administrator and scan a drive or folder on an NTFS drive, and it reads the drive's file table instead of opening every folder. Turn it off in Options.
 - **Find large files and folders**: see the biggest items first, including after cleaning or rescanning a folder. Charts show their share of the space. Browsing and filtering reuse sorted rows and sort unopened subfolders only when needed.
-- **Search and filter**: find files by name, type, size or last change. Sorting, units and tree filters keep visible selections. Tree filters reuse unchanged results, map each opened group once, and skip hidden archive members. Tree filters keep large selections and their gaps while retaining less cached data. Large result lists sort with one value calculation per row. Custom ranges accept exact sizes and inclusive local dates; saved searches keep those bounds.
+- **Search and filter**: find files by name, type, size or last change. Sorting, units and tree filters keep visible selections. Tree filters reuse unchanged results, map each opened group once, and skip hidden archive members. Tree filters keep large selections and their gaps while retaining less cached data. Large result lists sort with one value calculation per row. Custom ranges accept exact sizes and inclusive local dates; saved searches keep those bounds. Search depth 1 includes the immediate contents of each selected folder.
 - **Review clean-up suggestions**: inspect caches, temporary files, stale Git worktrees, AI tool temporary folders and duplicates before acting. Suggestions include data programs can create again: application caches (VS Code, Discord, Teams…), graphics shader caches and development tool caches, as well as stale Git worktrees, AI tool temp/caches (Claude, Codex, Gemini, Cursor…), old app logs and updater leftovers (default 3 days, configurable shorter or longer in Clean-up policy). Flagged items and the folders containing them are marked directly in the folder tree's **Removal advice** column. Large lists keep selections when changing units or language; large batches of skipped or failed entries remain available in complete, copyable tables. Keeper choices and space estimates keep your selection and view position. Grouped results open together and retain every listed file. The review table keeps selection, path, logical size and risk together; complete evidence and consequences remain scrollable and copyable.
 - **See what grew**: compare scans to find folders using more space than before.
 - **Track a folder over time**: choose a loaded folder and a recent or custom period in Scan history. Select chart points or rows to read sizes, signed changes and unknown reasons. In the loaded-folder picker, Enter opens a folder; Use this folder confirms the current folder.
@@ -53,7 +53,7 @@ Website: [https://jeffrey-tool-projects.github.io/FileTree/](https://jeffrey-too
 - **Look before you remove**: Details can preview pictures, the beginning of texts and what an archive holds.
 - **Find problem files**: empty files, dead links and shortcuts, paths too long and names Windows does not allow.
 - **Write your own clean-up rules**: name folders or files to look for; what they find is always yours to review.
-- **Find every setting in one place**: Options → Settings… (Ctrl+,) has a search box, and exports and imports your choices.
+- **Find every setting in one place**: Options → Settings… (Ctrl+,) has a search box, and exports and imports your choices. Export uses the active tab’s scan settings.
 - **Explorer folder menu (Windows)**: add Scan with FileTree from Options. Settings stay responsive; an active Save finishes before closing.
 
 Applied search conditions stay above the results. Remove one condition or clear them all, and choose dates from a calendar.
@@ -64,7 +64,7 @@ Use arrow keys to select budget rows and Tab to reach the editor. Reopening sear
 
 ### Windows: no Python needed
 
-1. Download `FileTree-<version>-windows-standalone.zip` from [Releases](https://github.com/JeffreyChen-s-Utils/FileTree/releases).
+1. Download `FileTree-<version>-windows-standalone.zip` from [Releases](https://github.com/Jeffrey-Tool-Projects/FileTree/releases).
 2. Extract the **whole ZIP**.
 3. Run `FileTree.exe` inside the extracted folder. Keep the other files beside it.
 

@@ -17,15 +17,16 @@ from pathlib import Path
 from PySide6.QtCore import QSettings
 
 from je_file_tree.core.formatting import AUTO_UNIT, SIZE_UNITS
+from je_file_tree.core.scanner import DEFAULT_WORKERS, MAX_SCAN_WORKERS
 from je_file_tree.gui.chart_palette import PALETTES, STANDARD
 from je_file_tree.gui.i18n import LANGUAGES
 from je_file_tree.gui.text_scale import DEFAULT_TEXT_SIZE, TEXT_SIZES
 from je_file_tree.gui.themes import THEMES, valid_accent
+from je_file_tree.gui.window_settings import exclusion_patterns
 
 FORMAT = "file-tree-settings/1"
 MAX_BYTES = 1_000_000
 UNITS = (AUTO_UNIT, *SIZE_UNITS[1:5])
-_MAX_WORKERS = 32
 _MAX_HISTORY_MIB = 16384
 _MAX_PATTERNS, _MAX_PATTERN = 1000, 4096
 
@@ -77,7 +78,7 @@ SETTINGS: dict[str, Setting] = {
     "check_updates": _flag(True),
     "ask_admin_at_start": _flag(True),
     "close_with_last_tab": _flag(False),
-    "scan_workers": _number(1, _MAX_WORKERS, min(4, os.cpu_count() or 1)),
+    "scan_workers": _number(1, MAX_SCAN_WORKERS, DEFAULT_WORKERS),
     "history_enabled": _flag(True),
     "history_limit_mib": _number(1, _MAX_HISTORY_MIB, 1024),
     "exclusions": Setting([], _patterns),
@@ -91,9 +92,12 @@ def _stored(key: str, value: object) -> object:
         return value if isinstance(value, bool) else str(value).lower() == "true"
     if isinstance(default, int):
         text = str(value)
-        return int(text) if text.isascii() and text.isdigit() else default
+        try:
+            return int(text) if text.isascii() and text.isdigit() else default
+        except ValueError:
+            return default
     if isinstance(default, list):
-        return [value] if isinstance(value, str) and value else [str(item) for item in value or []]
+        return exclusion_patterns(value)
     return str(value)
 
 
@@ -118,6 +122,12 @@ def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return document
 
 
+def _validate(values: Mapping[str, object]) -> None:
+    for key, value in values.items():
+        if key not in SETTINGS or not SETTINGS[key].valid(value):
+            raise ValueError(f"unusable setting: {key}")
+
+
 def loads(text: str) -> dict[str, Value]:
     """The settings a file holds; anything unknown, invalid or repeated refuses the whole file."""
     document = json.loads(text, object_pairs_hook=_unique)
@@ -126,28 +136,30 @@ def loads(text: str) -> dict[str, Value]:
     values = document["values"]
     if not isinstance(values, dict):
         raise ValueError("no settings")
-    for key, value in values.items():
-        if key not in SETTINGS or not SETTINGS[key].valid(value):
-            raise ValueError(f"unusable setting: {key}")
+    _validate(values)
     return values
 
 
 def read(path: str) -> dict[str, Value]:
     """Read a bounded settings file."""
-    with Path(path).open(encoding="utf-8") as stream:
-        text = stream.read(MAX_BYTES + 1)
-    if len(text) > MAX_BYTES:
+    with Path(path).open("rb") as stream:
+        payload = stream.read(MAX_BYTES + 1)
+    if len(payload) > MAX_BYTES:
         raise ValueError("the file is too large")
-    return loads(text)
+    return loads(payload.decode("utf-8"))
 
 
 def write(path: str, values: Mapping[str, Value]) -> None:
     """Write a settings file through a temporary sibling, so a failure leaves any earlier file as it was."""
+    _validate(values)
+    payload = dumps(values).encode("utf-8")
+    if len(payload) > MAX_BYTES:
+        raise ValueError("the file is too large")
     handle, temporary = tempfile.mkstemp(prefix=".file-tree-", suffix=".json",
                                          dir=os.path.dirname(os.path.abspath(path)))
     try:
-        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(dumps(values))
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(payload)
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
