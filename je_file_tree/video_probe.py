@@ -14,6 +14,7 @@ import time
 from typing import BinaryIO
 
 from je_file_tree.core.archives import ArchiveCancelledError
+from je_file_tree.core.media_distribution import MissingDimensionsError, NoVideoTrackError
 
 _CAPACITY = threading.BoundedSemaphore(2)
 _PREFIX = 4 << 20
@@ -97,7 +98,9 @@ def _dimensions(output: bytes) -> tuple[int, int]:
         width, height = map(int, dimensions.groups())
         if 0 < width <= _MAX_SIDE and 0 < height <= _MAX_SIDE:
             return width, height
-    raise ValueError("FFprobe returned no valid picture size")
+    if not output.strip():
+        raise NoVideoTrackError
+    raise MissingDimensionsError("FFprobe returned no valid picture size")
 
 
 def probe_video(stream: BinaryIO, size: int, cancel: threading.Event) -> tuple[int, int] | None:

@@ -394,3 +394,37 @@ def test_new_rules_default_to_three_days_and_accept_shorter_or_longer_ages(tmp_p
     longer = CleanupPolicy((RuleSetting(STALE_WORKTREES, True, 10),))
     long_groups = {g.key: [n.name for n in g.nodes] for g in find_cleanup(scanned, now=now, policy=longer) or ()}
     assert STALE_WORKTREES not in long_groups
+
+
+def test_extended_caches_respect_recency_and_keep_profile_data(tmp_path):
+    paths = {
+        "browser_cache": [".cache/microsoft-edge/Profile 3/GPUCache", "Library/Caches/Chromium/Default/Code Cache"],
+        "package_caches": [".gradle/caches/build-cache-1", "Library/Caches/Homebrew/downloads"],
+        "app_caches": ["AppData/Local/Vendor/App/EBWebView/Default/Cache/Cache_Data"],
+        "shader_caches": ["AppData/Local/AMD/Dx9Cache"],
+        "dev_caches": ["AppData/Local/JetBrains/Idea/index"],
+        "updater_and_logs": [".npm/_logs"],
+    }
+    recent = ".cache/microsoft-edge/Default/Code Cache"
+    protected = [".gradle/caches/build-cache-notes", "Library/Caches/Homebrew/custom", "notes/GPUCache",
+                 "AppData/Local/Vendor/App/EBWebView/Default/Local Storage", recent]
+    for rel in [item for items in paths.values() for item in items] + protected:
+        folder = tmp_path / rel
+        folder.mkdir(parents=True)
+        (folder / "data").write_bytes(b"test")
+    age_tree(tmp_path)
+    os.utime(tmp_path / recent / "data", None)
+    groups = find_cleanup(scan(tmp_path).root)
+    assert {group.key: {Path(node.path).relative_to(tmp_path).as_posix() for node in group.nodes}
+            for group in groups} == {key: set(items) for key, items in paths.items()}
+
+
+def test_more_generated_folders_require_project_manifest_and_manual_review(tmp_path):
+    builds = {"Package.swift": ".build", "build.zig": ".zig-cache", "mix.exs": "_build", "package.json": ".vite"}
+    for marker, folder in builds.items():
+        make_tree(tmp_path, {marker + "-project": {marker: b"", folder: {"cache": b"x"}},
+                             marker + "-other": {folder: {"notes": b"keep"}}})
+    age_tree(tmp_path)
+    group, = find_cleanup(scan(tmp_path).root)
+    assert group.key == "build_output" and group.details.risk == "manual"
+    assert group.size == len(builds) and {n.name for n in group.nodes} == set(builds.values())

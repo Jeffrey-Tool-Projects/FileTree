@@ -8,6 +8,7 @@ from PIL import Image, features
 import pytest
 
 from je_file_tree.core.archives import ArchiveCancelledError
+from je_file_tree.core.media_distribution import MalformedImageError, UnrecognizedImageError, VectorCanvas
 from je_file_tree.gui.media_distribution import picture_dimensions
 from je_file_tree.picture_probe import PictureHeaderLimitError, probe_picture
 
@@ -74,13 +75,49 @@ def test_primary_heif_image_uses_its_own_spatial_extent(qapp, wide):
 
 def test_svg_only_reads_the_root_and_rejects_entities():
     data = b'<svg xmlns="http://www.w3.org/2000/svg" width="345px" height="91"><image href="missing.png"/></svg>'
-    assert _probe(data, ".svg", lambda _: pytest.fail("SVG handed to renderer")) == (345, 91)
-    assert _probe(b'<svg width="100%" viewBox="0 0 20 40"/>', ".svg") is None
-    assert _probe(b'<svg width="20.00px" height="35.0"/>', ".svg") == (20, 35)
-    with pytest.raises(ValueError):
+    canvas = _probe(data, ".svg", lambda _: pytest.fail("SVG handed to renderer"))
+    assert canvas == VectorCanvas("345px", "91", None, (345, 91))
+    assert _probe(b'<svg width="100%" viewBox="0 0 20 40"/>', ".svg") == VectorCanvas("100%", "", (0, 0, 20, 40), None)
+    assert _probe(b'<svg width="20.00px" height="35.0"/>', ".svg").pixels == (20, 35)
+    with pytest.raises(MalformedImageError):
         _probe(b"<svg", ".svg")
-    with pytest.raises(ValueError):
+    with pytest.raises(UnrecognizedImageError):
         _probe(b'<!DOCTYPE svg [<!ENTITY a "345">]><svg width="&a;" height="91"/>', ".svg")
+
+
+def test_svg_canvas_preserves_units_and_never_invents_pixels():
+    data = b'<svg:svg xmlns:svg="http://www.w3.org/2000/svg" width="3cm" height=".25in" viewBox="-1, 2.5 3e1,40"/>'
+    assert _probe(data, ".svg") == VectorCanvas("3cm", ".25in", (-1, 2.5, 30, 40), None)
+    assert _probe(b"<svg/>", ".svg") == VectorCanvas("", "", None, None)
+    assert _probe(b'<svg width="50.1" height="30"/>', ".svg").pixels is None
+    assert _probe(b'<svg width="20.000000000000000001" height="30"/>', ".svg").pixels is None
+    bad = b'<svg width="' + b'1' * 10000 + b'" height="1e999" viewBox="0 0 1 1e999"/>'
+    assert _probe(bad, ".svg") == VectorCanvas("", "", None, None)
+    with pytest.raises(UnrecognizedImageError):
+        _probe(b"<html/>", ".svg")
+
+
+@pytest.mark.parametrize("bitmap", ["png", "bmp"])
+def test_icon_fallback_verifies_largest_entry_without_decoding(monkeypatch, bitmap):
+    buffer = io.BytesIO()
+    Image.new("RGBA", (256, 256)).save(buffer, "ICO", sizes=[(16, 16), (256, 256)], bitmap_format=bitmap)
+    monkeypatch.setattr(Image, "open", lambda *args, **kwargs: pytest.fail("icon handed to decoder"))
+    data = buffer.getvalue()
+    assert _probe(data, ".ico", lambda _: (-1, -1)) == (256, 256)
+    with pytest.raises(MalformedImageError):
+        _probe(data[:-1], ".ico", lambda _: (-1, -1))
+    with pytest.raises(MalformedImageError):
+        _probe(data[:22] + b"\xfe" + data[23:], ".ico", lambda _: (-1, -1))
+
+
+def test_png_fallback_validates_header_checksum(monkeypatch):
+    buffer = io.BytesIO()
+    Image.new("RGB", (123, 45)).save(buffer, "PNG")
+    monkeypatch.setattr("je_file_tree.picture_probe._pillow", lambda _: None)
+    data = buffer.getvalue()
+    assert _probe(data, ".png", lambda _: (-1, -1)) == (123, 45)
+    with pytest.raises(MalformedImageError):
+        _probe(data[:19] + b"\xff" + data[20:], ".png", lambda _: (-1, -1))
 
 
 def test_large_headers_are_progressive_and_cancellable():
@@ -105,7 +142,7 @@ def test_large_headers_are_progressive_and_cancellable():
 
 def test_unsupported_malformed_and_source_read_errors_are_distinct():
     assert _probe(b"unknown", ".raw", lambda _: (-1, -1)) is None
-    with pytest.raises(ValueError):
+    with pytest.raises(UnrecognizedImageError):
         _probe(b"invalid", ".jpeg", lambda _: (-1, -1))
 
     class BrokenStream(io.BytesIO):

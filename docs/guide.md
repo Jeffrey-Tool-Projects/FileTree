@@ -437,13 +437,13 @@ Home reads saved totals without starting a scan. Choose 7 days, 30 days or a cus
 
 In Clean up, switch between cards and details, expand a group and check individual rows. Defer hides suggestions until the next analysis. Use policy exclusions for lasting changes. Compare paths, timestamps and optional previews before choosing a copy to keep. The earliest modification is a suggestion only. The keeper cannot be checked. Review the queue before confirming a move to Trash. The report separates estimates from observed free space and can recheck failed paths after a complete rescan.
 
-Open Picture and video sizes and start reading metadata to group files by resolution and size. Choose **Skipped and failed** to see the status, reason and full path. **Retry failed files** keeps successful reads and skips intact. Stopping a retry keeps the previous results. Scan again after a file changes. Files with verified identities and unchanged metadata remain available under **Unknown resolution** and in size groups. Additional hard links, online-only files and unverified sources do not add to the total.
+Open Picture and video sizes and start reading metadata to group files by resolution and size. **Media details** — Filter by category, reason or extension. SVG canvases appear separately. Each hard link shows the path counted toward the total. Retry unresolved files after fixing access or adding FFprobe. Cancelling keeps previous results. Verified files with unknown resolution still count toward size. Rescan changed files.
 
 Images can exceed 32 MiB. The reader checks headers progressively up to 4 MiB, using Pillow as a fallback. Some HEIC, HEIF and SVG files lack usable pixel dimensions. Video analysis tries built-in readers first. To extend support to WMV, FLV, MPEG and TS, put FFprobe on PATH before launching FileTree. The optional tool receives only the first 4 MiB of each candidate, so it may miss late metadata.
 
 With automatic units, the media window shows sizes in MB. A fixed unit still applies to file sizes and totals. Nonempty files smaller than 0.1 MB display as < 0.1 MB.
 
-The filter lists the largest groups first. A text-based TypeScript or Qt translation file with the .ts extension is excluded from video totals. SVG files without fixed pixel dimensions appear under Unknown resolution. The MP4 size reader seeks to track headers, skipping large sample tables. If FFprobe is absent from PATH, a source checkout also checks its own .venv (Scripts on Windows, bin elsewhere). A compiled app also checks its executable directory.
+A text-based TypeScript or Qt translation file with the .ts extension is excluded from video totals. The MP4 size reader seeks to track headers, skipping large sample tables. If FFprobe is absent from PATH, a source checkout also checks its own .venv (Scripts on Windows, bin elsewhere). A compiled app also checks its executable directory.
 
 The archive tooltip shows declared expanded size. Folder age uses recorded access times, which some systems update infrequently.
 

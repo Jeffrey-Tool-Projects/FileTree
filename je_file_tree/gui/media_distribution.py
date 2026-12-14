@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import partial
 import threading
 import time
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 from je_file_tree.core.analysis import extension_of
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size, format_time
 from je_file_tree.core.media_distribution import (
-    MAX_FILES, MAX_RESOLUTIONS, SIZE_LIMITS, MediaBucket, MediaDistribution, MediaFile, MediaReaders,
+    MAX_FILES, MAX_RESOLUTIONS, SIZE_LIMITS, Category, MediaBucket, MediaDistribution, MediaFile, MediaReaders,
     media_distribution,
 )
 from je_file_tree.core.node import Node
@@ -51,7 +51,7 @@ def picture_dimensions(data: bytes) -> tuple[int, int]:
 
 
 class MediaWorker(QThread):
-    progress = Signal(int, int, int)
+    progress = Signal(object)
 
     def __init__(self, root: Node, parent: QWidget, previous: MediaDistribution | None = None) -> None:
         super().__init__(parent)
@@ -66,11 +66,11 @@ class MediaWorker(QThread):
         readers = MediaReaders(partial(probe_picture, picture=picture_dimensions), probe_video)
         self.result = media_distribution(self.root, readers, self.cancel, self._progress, previous=self.previous)
 
-    def _progress(self, read: int, skipped: int, failed: int) -> None:
+    def _progress(self, counts: Counter[Category]) -> None:
         now = time.monotonic()
         if not self.cancel.is_set() and now >= self._next:
             self._next = now + .2
-            self.progress.emit(read, skipped, failed)
+            self.progress.emit(counts.copy())
 
 
 class DistributionModel(_TableModel[MediaBucket]):
@@ -82,6 +82,8 @@ class DistributionModel(_TableModel[MediaBucket]):
 
     def label(self, row: MediaBucket) -> str:
         value = row.value
+        if value == Category.VECTOR:
+            return tr("distribution_vector")
         if value is None:
             return tr("distribution_unknown")
         if isinstance(value, tuple):
@@ -98,13 +100,21 @@ class DistributionModel(_TableModel[MediaBucket]):
 
     def build_columns(self) -> tuple[Column[MediaBucket], ...]:
         return (Column("column_type", lambda row: tr("category_" + row.kind), lambda row: row.kind),
-                Column(self.title, self.label, lambda row: row.value if row.value is not None else (0, 0)),
+                Column(self.title, self.label, lambda row: (-1, -1) if row.value == Category.VECTOR
+                       else row.value if row.value is not None else (0, 0)),
                 Column("column_files", lambda row: format_count(row.count), lambda row: row.count, numeric=True),
                 Column("column_size", lambda row: _media_size(row.size, self.unit), lambda row: row.size, numeric=True),
                 Column("column_share_total", lambda row: format_share(self._share(row)), self._share, numeric=True))
 
 
 def _resolution(entry: MediaFile) -> str:
+    if canvas := entry.canvas:
+        parts = ["SVG"]
+        if canvas.width or canvas.height:
+            parts.append(f"{tr('distribution_canvas')} {canvas.width or '?'} × {canvas.height or '?'}")
+        if canvas.view_box:
+            parts.append("viewBox " + " ".join(f"{v:g}" for v in canvas.view_box))
+        return " · ".join(parts)
     if entry.resolution is None:
         return tr("distribution_unknown")
     width, height = entry.resolution
@@ -115,16 +125,25 @@ def _reason(entry: MediaFile) -> str:
     return tr(f"distribution_reason_{entry.issue}") if entry.issue else ""
 
 
+def _counted(entry: MediaFile) -> str:
+    return (entry.counted.path or entry.counted.name) if entry.counted else ""
+
+
+def _detail(entry: MediaFile) -> str:
+    return _resolution(entry) if entry.canvas or not entry.issue else _reason(entry)
+
+
 class IssueModel(_TableModel[MediaFile]):
-    """Explain every skipped or failed path without making unverified sources actionable."""
+    """Explain each path without making unverified sources actionable."""
 
     def build_columns(self) -> tuple[Column[MediaFile], ...]:
         return (
-            Column("distribution_state", lambda f: tr("distribution_failure" if f.failed else "distribution_skip"),
-                   lambda f: f.failed),
+            Column("distribution_state", lambda f: tr(f"distribution_{f.category}"),
+                   lambda f: (f.failed, f.category)),
             Column("column_name", lambda f: f.node.name, lambda f: f.node.name.casefold(), tip=lambda f: f.node.path),
-            Column("distribution_reason", _reason, lambda f: f.issue, tip=_reason),
+            Column("distribution_reason", _detail, lambda f: f.issue or "", tip=_detail),
             Column("column_path", lambda f: f.node.path or "", lambda f: f.node.path or "", tip=lambda f: f.node.path),
+            Column("distribution_counted", _counted, _counted, tip=_counted),
         )
 
 
@@ -135,7 +154,7 @@ class MediaFilesModel(_TableModel[MediaFile]):
         return (
             Column("column_name", lambda f: f.node.name, lambda f: f.node.name.casefold()),
             Column("column_size", lambda f: _media_size(f.node.size, self.unit), lambda f: f.node.size, numeric=True),
-            Column("distribution_resolution", _resolution, lambda f: f.resolution or (0, 0)),
+            Column("distribution_resolution", _resolution, lambda f: f.resolution or (0, 0), tip=_resolution),
             Column("column_modified", lambda f: format_time(f.node.modified), lambda f: f.node.modified),
             Column("column_path", lambda f: f.node.path or "", lambda f: f.node.path or "", tip=lambda f: f.node.path),
             Column("distribution_reason", lambda f: _reason(f) or tr("distribution_ok"), lambda f: f.issue or "",
@@ -177,10 +196,14 @@ class MediaDialog(WorkerDialog):
         self.status.setWordWrap(True)
         self.hint = QLabel(tr("distribution_hint"))
         self.hint.setWordWrap(True)
+        self.counted = ElidedLabel()
+        self.counted.hide()
         self.path = ElidedLabel()
         self.path.hide()
         self.selection = QLabel()
         self.selection.setWordWrap(True)
+        self.selection.setTextFormat(Qt.TextFormat.PlainText)
+        self.hint.setTextFormat(Qt.TextFormat.PlainText)
         self.read = QPushButton(tr("distribution_start"))
         self.read.setAutoDefault(False)
         self.read.clicked.connect(self._start)
@@ -200,6 +223,7 @@ class MediaDialog(WorkerDialog):
         layout.addWidget(self.file_table, 1)
         layout.addWidget(self.status)
         layout.addWidget(self.path)
+        layout.addWidget(self.counted)
         layout.addWidget(self.selection)
         layout.addWidget(DialogRow(self.read, self.retry, self.stop, self.details, self.back, self.trash, close,
                                    stretch=6))
@@ -219,7 +243,7 @@ class MediaDialog(WorkerDialog):
         self.issue_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.issue_table.setSortingEnabled(True)
         self.issue_table.sortByColumn(0, Qt.SortOrder.DescendingOrder)
-        for column, width in enumerate((95, 190, 340, 440)):
+        for column, width in enumerate((165, 190, 340, 440, 440)):
             self.issue_table.setColumnWidth(column, text_scaled(width))
         install_copy(self.issue_table)
         self.issue_table.selectionModel().selectionChanged.connect(self._update_details)
@@ -269,7 +293,7 @@ class MediaDialog(WorkerDialog):
         for widget in (self.tabs, self.status, self.details, self.read):
             widget.setVisible(not visible)
         self.stop.setVisible(not visible and self.worker is not None)
-        self.retry.setVisible(not visible and self.distribution is not None and self.distribution.failed > 0)
+        self.retry.setVisible(not visible and self.distribution is not None and self.distribution.can_retry)
         for widget in (self.file_table, self.selection, self.back, self.trash):
             widget.setVisible(visible)
 
@@ -282,10 +306,14 @@ class MediaDialog(WorkerDialog):
         self.details.setEnabled(self.worker is None and selected_group)
         selected = self.issue_table.selectionModel().selectedRows() if diagnostics else []
         self.path.setVisible(bool(selected))
+        self.counted.hide()
         if selected:
             entry = self.issues.row_at(selected[0].row())
             self.path.setText(entry.node.path or entry.node.name)
-            self.hint.setText(_reason(entry))
+            self.hint.setText(_detail(entry))
+            if entry.counted:
+                self.counted.setText(f"{tr('distribution_counted')} · {_counted(entry)}")
+                self.counted.show()
         else:
             self.hint.setText(tr("distribution_hint"))
 
@@ -347,16 +375,18 @@ class MediaDialog(WorkerDialog):
         self.retry.hide()
         self.retry.setEnabled(False)
         worker = self.worker = MediaWorker(self.root, self, self.distribution if retry else None)
-        self._progress(0, 0, 0)
+        self._progress(Counter())
         worker.progress.connect(self._progress)
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._finish(worker), self))
         queue_worker(worker, lambda: not self._closed and not worker.cancel.is_set(), self,
                      discarded=lambda: self._finish(worker))
 
-    def _progress(self, read: int, skipped: int, failed: int) -> None:
+    def _progress(self, counts: Counter[Category]) -> None:
         if not self._closed and self.worker is not None and not self.worker.cancel.is_set():
-            text = tr("distribution_progress", read=format_count(read), skipped=format_count(skipped),
-                      failed=format_count(failed))
+            text = tr("distribution_progress", read=format_count(counts[Category.SUCCESS]),
+                      skipped=format_count(counts[Category.SKIP]), failed=format_count(counts[Category.FAILURE]),
+                      vectors=format_count(counts[Category.VECTOR]), links=format_count(counts[Category.LINK]),
+                      unknown=format_count(counts[Category.UNKNOWN]))
             self.status.setText(f"{tr('distribution_retry')} · {text}" if self.worker.previous else text)
 
     def _stop(self) -> None:
@@ -377,23 +407,30 @@ class MediaDialog(WorkerDialog):
             self.status.setText(tr("namespace_reason_cancelled" if worker.cancel.is_set() else "distribution_failed"))
         else:
             self._display(result)
-        retry = self.distribution is not None and self.distribution.failed > 0
+        retry = self.distribution is not None and self.distribution.can_retry
         self.retry.setEnabled(retry)
         self.retry.setVisible(retry)
         self._update_details()
 
     def _set_issues(self, entries: tuple[MediaFile, ...]) -> None:
-        issues = [entry for entry in entries if entry.issue]
+        issues = list(entries)
+        categories = defaultdict(list)
         groups = defaultdict(list)
         for entry in issues:
-            groups[entry.issue, extension_of(entry.node.name)].append(entry)
+            categories[entry.category].append(entry)
+            if entry.category in (Category.UNKNOWN, Category.FAILURE, Category.SKIP):
+                groups[entry.issue, extension_of(entry.node.name)].append(entry)
         self.issue_groups = [issues]
         with QSignalBlocker(self.issue_filter):
             self.issue_filter.clear()
             self.issue_filter.addItem(f"{tr('largest_show_all')} ({format_count(len(issues))})")
+            for category in Category:
+                if rows := categories.get(category):
+                    self.issue_groups.append(rows)
+                    self.issue_filter.addItem(f"{tr('distribution_' + category)} ({format_count(len(rows))})")
             for (_, suffix), rows in sorted(groups.items(), key=lambda item: -len(item[1])):
                 self.issue_groups.append(rows)
-                state = tr("distribution_failure" if rows[0].failed else "distribution_skip")
+                state = tr(f"distribution_{rows[0].category}")
                 self.issue_filter.addItem(f"{format_count(len(rows))} · {suffix} · {state} · {_reason(rows[0])}")
         self._filter_issues(0)
 
@@ -411,7 +448,8 @@ class MediaDialog(WorkerDialog):
         self.resolutions.set_rows(result.resolutions)
         self.sizes.set_rows(result.sizes)
         text = [tr("distribution_summary", read=format_count(result.read), size=_media_size(total, self.unit),
-                   failed=format_count(result.failed),
+                   vectors=format_count(result.vectors), links=format_count(result.links),
+                   unknown=format_count(result.unknown), failed=format_count(result.failed),
                    skipped=format_count(result.skipped))]
         if result.limited:
             text.append(tr("distribution_limit", count=format_count(MAX_FILES)))

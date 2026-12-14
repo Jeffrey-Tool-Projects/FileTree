@@ -189,12 +189,11 @@ stdin, never a path. At most two child processes run at once, each with a five-s
 The fallback resolves absolute PATH entries first, then the source checkout's virtual environment
 or the compiled executable directory. It never searches the working directory implicitly.
 For MP4 sizes, bounded seeks to track headers skip large sample tables. Recognized TypeScript and
-Qt translation text stays out of video groups. Scalable SVGs without fixed pixel dimensions keep their
-recorded file size without inventing a raster resolution. The diagnostic filter groups issues by reason
-and extension, largest first.
-Every candidate keeps a `MediaFile` with a node, optional resolution and diagnostic reason.
-Unknown resolutions with validated sources appear in both groupings. Unverified paths and additional
-hard links stay out of the totals. Retrying replaces only failed records in a new result, then
+Qt translation text stays out of video groups. SVGs form a vector group with declared dimensions and an optional viewBox.
+PNG and ICO header fallbacks validate embedded metadata. Media details group all paths by outcome,
+with reason and extension filters. Each extra hard link references the node counted toward the total.
+Only verified sources enter size groups, including those missing dimensions. Retrying revisits
+read failures and eligible unknowns, including their aliases, then
 regroups without reading the other files. Cancellation leaves the previous result available.
 The details table resolves selected rows against its current sort order. The dialog returns those nodes
 only on an explicit Trash request. After releasing the reader guard, the window checks the scan root and

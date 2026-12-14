@@ -141,6 +141,8 @@ RULES: tuple[Rule, ...] = (
         "AppData/Local/Packages/*/TempState",
         "AppData/Roaming/Code/logs", ".config/Code/logs", "Library/Application Support/Code/logs",
         "AppData/Local/JetBrains/*/log", "Library/Logs/JetBrains",
+        ".npm/_logs", "AppData/Roaming/Code - Insiders/logs", ".config/Code - Insiders/logs",
+        "Library/Application Support/Code - Insiders/logs", "AppData/Local/Google/AndroidStudio*/log",
         "AppData/Local/Docker/log", "AppData/Local/Android/Sdk/temp",
     )),
     Rule("browser_cache", details=DETAILS["browser_cache"], folders=(
@@ -154,6 +156,12 @@ RULES: tuple[Rule, ...] = (
         *(f"AppData/Local/{vendor}User Data/{place}" for vendor in ("*/", "*/*/")
           for place in ("*/Cache", "*/Code Cache", "*/GPUCache", "*/Service Worker/CacheStorage",
                         "ShaderCache", "GrShaderCache", "GraphiteDawnCache")),
+        *(f"{base}/{profile}/{cache}" for base in (
+            ".cache/google-chrome", ".cache/chromium", ".cache/microsoft-edge", ".cache/vivaldi",
+            ".cache/BraveSoftware/Brave-Browser", "Library/Caches/Google/Chrome", "Library/Caches/Microsoft Edge",
+            "Library/Caches/BraveSoftware/Brave-Browser", "Library/Caches/Vivaldi", "Library/Caches/Chromium",
+        ) for profile in ("Default", "Profile *") for cache in ("Code Cache", "GPUCache")),
+        "Library/Caches/Vivaldi/*/Cache", "Library/Caches/Chromium/*/Cache", ".cache/microsoft-edge/*/Cache",
         "AppData/Roaming/Opera Software/*/Cache", "AppData/Roaming/Opera Software/*/Code Cache",
         ".cache/BraveSoftware/*/*/Cache", ".cache/vivaldi/*/Cache", "Library/Caches/com.apple.Safari",
         "Library/Caches/Microsoft Edge/*/Cache", "Library/Caches/BraveSoftware/*/*/*/Cache")),
@@ -172,6 +180,10 @@ RULES: tuple[Rule, ...] = (
         "AppData/Local/pip/Cache", ".cache/pip", "Library/Caches/pip", "AppData/Local/npm-cache",
         "AppData/Roaming/npm-cache", ".npm/_cacache", "AppData/Local/Yarn/Cache", ".cache/yarn",
         "Library/Caches/Yarn",
+        ".local/share/NuGet/v3-cache", ".cache/pip-tools", "Library/Caches/pip-tools",
+        "AppData/Local/pip-tools/Cache", ".cache/pdm", "Library/Caches/pdm", "AppData/Local/pdm/Cache",
+        "Library/Caches/Homebrew/downloads", ".cache/Homebrew/downloads",
+        ".cache/pre-commit", ".gradle/caches/build-cache-1", ".gradle/caches/*/kotlin-dsl",
         "AppData/Local/NuGet/v3-cache", ".cargo/registry/cache",
         "AppData/Local/uv/cache", ".cache/uv", "Library/Caches/uv",
         "AppData/Local/pypoetry/Cache", ".cache/pypoetry", "Library/Caches/pypoetry",
@@ -190,6 +202,12 @@ RULES: tuple[Rule, ...] = (
           for vendor in ("*/", "*/*/")
           for place in ("Cache/Cache_Data", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache",
                         "DawnWebGPUCache", "Service Worker/CacheStorage")),
+        *(f"{base}/Code - Insiders/{cache}" for base in (
+            "AppData/Roaming", ".config", "Library/Application Support",
+        ) for cache in ("CachedData", "CachedExtensionVSIXs")),
+        *(f"AppData/Local/{vendor}/EBWebView/{profile}/{cache}"
+          for vendor in ("*", "*/*", "*/*/*") for profile in ("Default", "Profile *")
+          for cache in ("Cache/Cache_Data", "Code Cache", "GPUCache")),
         "AppData/Roaming/Code/CachedData", "AppData/Roaming/Code/CachedExtensionVSIXs",
         ".config/Code/CachedData", "Library/Application Support/Code/CachedData",
         "AppData/Roaming/Microsoft/Teams/Cache", "AppData/Local/Microsoft/Windows/INetCache",
@@ -204,6 +222,7 @@ RULES: tuple[Rule, ...] = (
         "AppData/Local/AMD/DxCache", "AppData/Local/AMD/DxcCache", "AppData/Local/AMD/GLCache",
         "AppData/Local/AMD/VkCache", "AppData/Local/Intel/ShaderCache", "Steam/steamapps/shadercache",
         ".cache/mesa_shader_cache", ".cache/mesa_shader_cache_db",
+        "AppData/Local/AMD/Dx9Cache", "AppData/Local/AMD/OglCache", ".cache/mesa_shader_cache_sf",
         ".cache/nvidia/GLCache", ".nv/GLCache")),
     # Indexes and intermediate builds of development tools; the tool builds them again, which takes time.
     Rule("dev_caches", details=DETAILS["dev_caches"], folders=(
@@ -216,12 +235,19 @@ RULES: tuple[Rule, ...] = (
         ".cache/bazel", "AppData/Local/bazel", ".cache/sccache", "AppData/Local/Mozilla/sccache", ".cache/ccache",
         ".cache/zig", "AppData/Local/zig", ".android/cache", ".android/build-cache",
         ".cache/cypress", "AppData/Local/Cypress/Cache", "Library/Caches/Cypress",
+        ".cache/JetBrains/*/index", "AppData/Local/JetBrains/*/index", "Library/Caches/JetBrains/*/index",
+        ".cache/Google/AndroidStudio*/caches", ".cache/Google/AndroidStudio*/index",
+        "AppData/Local/Google/AndroidStudio*/index", "Library/Caches/Mozilla.sccache",
         ".cache/puppeteer", "AppData/Local/puppeteer")),
     Rule("build_output", details=DETAILS["build_output"], folders=(
         "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache")),
     Rule("build_output", details=DETAILS["build_output"],
-         folders=("node_modules", ".next", ".nuxt", ".turbo", ".parcel-cache", ".svelte-kit", ".nyc_output"),
+         folders=("node_modules", ".next", ".nuxt", ".turbo", ".parcel-cache", ".svelte-kit", ".nyc_output",
+                  ".vite", ".astro", ".docusaurus"),
          beside=(_PACKAGE_JSON,)),
+    Rule("build_output", details=DETAILS["build_output"], folders=(".build",), beside=("Package.swift",)),
+    Rule("build_output", details=DETAILS["build_output"], folders=(".zig-cache", "zig-cache"), beside=("build.zig",)),
+    Rule("build_output", details=DETAILS["build_output"], folders=("_build",), beside=("mix.exs", "dune-project")),
     Rule("build_output", details=DETAILS["build_output"], folders=(".angular/cache",),
          beside=("angular.json", _PACKAGE_JSON)),
     Rule("build_output", details=DETAILS["build_output"], folders=(".tox", ".nox"),

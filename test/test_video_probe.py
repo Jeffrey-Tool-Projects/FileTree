@@ -141,3 +141,10 @@ def test_source_launch_finds_project_probe_without_activation(tmp_path, monkeypa
         assert probe._program("") == str(executable)
     finally:
         probe.refresh_video_probe()
+
+
+def test_video_stream_absent_or_missing_size():
+    with pytest.raises(probe.NoVideoTrackError):
+        probe._dimensions(b"")
+    with pytest.raises(probe.MissingDimensionsError):
+        probe._dimensions(b"0x0")

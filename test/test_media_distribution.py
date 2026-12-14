@@ -46,7 +46,8 @@ def test_exact_resolution_and_size_bands_skip_changed_and_duplicate_sources(qapp
     root = scan(pictures).root
     (pictures / "changed.png").write_bytes(b"changed")
     found = media.media_distribution(root, _readers(), threading.Event())
-    assert found.read == 3 and found.skipped == 2 and found.failed == 1 and not found.limited
+    assert found.read == 3 and found.skipped == found.links == found.unknown == 1
+    assert not found.failed and not found.limited
     assert [(row.kind, row.value, row.count) for row in found.resolutions] == [
         ("video", (1920, 1080), 1), ("images", (48, 24), 2), ("video", None, 1)]
     assert {(row.kind, row.value, row.count) for row in found.sizes} == {
@@ -68,7 +69,7 @@ def test_bounded_reads_cancellation_and_omitted_groups(qapp, pictures, monkeypat
     assert sum(row.count for row in found.sizes) == 4
     monkeypatch.setattr(media, "MAX_FILES", 2)
     limited = media.media_distribution(root, _readers(), cancel)
-    assert limited.limited and limited.read + limited.skipped + limited.failed == 2
+    assert limited.limited and len(limited.entries) == 2
 
 
 def test_image_file_size_does_not_limit_header_reads(qapp, tmp_path):
@@ -101,7 +102,7 @@ def test_action_defers_read_until_click_and_displays_real_aggregates(window, qap
         dialog.read.click()
         _wait(qapp, lambda: dialog.worker is None)
         assert dialog.resolutions.rowCount() == 3 and dialog.sizes.rowCount() == 2
-        assert dialog.issues.rowCount() == 1
+        assert dialog.issues.rowCount() == len(dialog.distribution.entries)
         assert dialog.resolutions.index(0, 1).data() == "1920 × 1080"
         assert not dialog.resolutions.index(0, 0).flags() & Qt.ItemFlag.ItemIsEditable
         assert dialog.resolutions.total == dialog.sizes.total
@@ -206,7 +207,10 @@ def test_hard_link_retries_a_failed_alias_once(tmp_path):
     os.link(path, tmp_path / "three.png")
     replies = iter([(-1, -1), (20, 10)])
     result = media.media_distribution(scan(tmp_path).root, _readers(lambda _: next(replies)), threading.Event())
-    assert result.read == 1 and result.skipped == 2
+    assert result.read == 1 and result.links == 2 and not result.failed
+    primary, = [e.node for e in result.entries if e.included]
+    assert all(e.counted is primary for e in result.entries if not e.included)
+    assert sum(row.size for row in result.sizes) == path.stat().st_size
 
 
 def _check_resolution_files(dialog, pictures):
@@ -290,9 +294,8 @@ def test_unknown_resolution_and_failures_remain_distinct_and_retry_only_errors(t
 
     readers = media.MediaReaders(picture, lambda *_: None)
     progress = []
-    result = media.media_distribution(root, readers, threading.Event(), lambda *counts: progress.append(counts))
-    assert progress[-1] == (1, 1, 3)
-    assert (result.read, result.skipped, result.failed) == progress[-1]
+    result = media.media_distribution(root, readers, threading.Event(), lambda counts: progress.append(counts.copy()))
+    assert progress[-1] == {media.Category.SUCCESS: 1, media.Category.UNKNOWN: 2, media.Category.FAILURE: 2}
     assert {item.node.name: item.issue for item in result.entries if item.issue} == {
         "extra.raw": media.Issue.UNSUPPORTED, "movie.ts": media.Issue.FFPROBE,
         "denied.jpg": media.Issue.DENIED, "missing.gif": media.Issue.MISSING}
@@ -306,9 +309,9 @@ def test_unknown_resolution_and_failures_remain_distinct_and_retry_only_errors(t
         return 320, 240
 
     after = media.media_distribution(root, media.MediaReaders(retry, retry), threading.Event(), previous=result)
-    assert (after.read, after.skipped, after.failed) == (3, 1, 1)
+    assert (after.read, after.unknown, after.failed) == (3, 1, 1)
     assert sum(row.size for row in after.sizes) == expected + 6
-    assert (result.read, result.skipped, result.failed) == (1, 1, 3)
+    assert (result.read, result.unknown, result.failed) == (1, 2, 2)
     assert [item.node.name for item in after.entries if item.failed] == ["missing.gif"]
 
 
@@ -357,7 +360,7 @@ def test_dialog_reports_issues_and_retry_preserves_previous_results_on_cancel(wi
         _wait(qapp, lambda: dialog.worker is None)
         first = dialog.distribution
         assert first.failed == 1 and first.read == 1 and first.skipped == 0
-        assert dialog.retry.isEnabled() and dialog.issues.rowCount() == 1
+        assert dialog.retry.isEnabled() and dialog.issues.rowCount() == len(dialog.distribution.entries)
         dialog.tabs.setCurrentWidget(dialog.issue_table)
         dialog.issue_table.selectRow(0)
         assert dialog.path.full_text() == str(tmp_path / "sample.ts")
@@ -379,7 +382,7 @@ def test_dialog_reports_issues_and_retry_preserves_previous_results_on_cancel(wi
         dialog.retry.click()
         _wait(qapp, lambda: dialog.worker is None)
         assert dialog.distribution.read == 2 and not dialog.distribution.failed
-        assert not dialog.retry.isEnabled() and not dialog.issues.rowCount()
+        assert not dialog.retry.isEnabled() and dialog.issues.rowCount() == 2
         assert dialog.resolutions.total == sum(row.size for row in first.sizes)
         assert len(calls) == 3
     finally:
@@ -410,21 +413,25 @@ def test_text_ts_and_scalable_svg_are_distinguished_from_failures(window, qapp, 
         _wait(qapp, lambda: dialog.worker is None)
         result = dialog.distribution
         assert calls == [bytes(188) + b"video"]
-        assert (result.read, result.skipped, result.failed) == (2, 3, 2)
+        assert (result.read, result.skipped, result.failed) == (1, 2, 0)
+        assert result.vectors == result.unknown == 2
+        vectors, = [row for row in result.resolutions if row.value == media.Category.VECTOR]
+        assert vectors.count == 2
+        assert any("viewBox 0 0 36 24" in gui._resolution(e) for e in vectors.files)
         assert {e.node.name: e.issue for e in result.entries if e.issue} == {
             "app.ts": media.Issue.TEXT, "locale.ts": media.Issue.TEXT, "icon.svg": media.Issue.VECTOR,
-            "empty.png": media.Issue.EMPTY, "bad.svg": media.Issue.HEADER}
+            "empty.png": media.Issue.EMPTY, "bad.svg": media.Issue.MALFORMED, "pixel.svg": media.Issue.VECTOR}
         assert {e.node.name for row in result.sizes for e in row.files} == {
             "movie.ts", "icon.svg", "pixel.svg", "empty.png", "bad.svg"}
         dialog.tabs.setCurrentWidget(dialog.issue_table)
-        assert dialog.issue_filter.isVisible() and dialog.issue_filter.count() == 5
-        dialog.issue_filter.setCurrentIndex(1)
+        assert dialog.issue_filter.isVisible() and dialog.issue_filter.count() == 8
+        dialog.issue_filter.setCurrentIndex(dialog.issue_filter.findText("2 · .ts", Qt.MatchFlag.MatchStartsWith))
         assert "2 · .ts" in dialog.issue_filter.currentText()
         assert dialog.issues.rowCount() == 2
         dialog.issue_table.selectRow(0)
         assert dialog.hint.text() == tr("distribution_reason_text")
         dialog.issue_filter.setCurrentIndex(0)
-        assert dialog.issues.rowCount() == 5 and dialog.path.isHidden()
+        assert dialog.issues.rowCount() == 7 and dialog.path.isHidden()
         dialog.tabs.setCurrentIndex(0)
         assert dialog.issue_filter.isHidden()
     finally:
@@ -476,3 +483,65 @@ def test_media_default_megabytes_and_explicit_override(window, qapp, tmp_path, u
     finally:
         dialog.reject()
         dialog.deleteLater()
+
+
+def test_link_filter_shows_each_scanned_path_and_counted_source(window, tmp_path):
+    path = tmp_path / "logo.svg"
+    path.write_text('<svg viewBox="0 0 50 50"/>')
+    os.link(path, tmp_path / "copy.svg")
+    root = scan(tmp_path).root
+    result = media.media_distribution(root, _readers(), threading.Event())
+    assert result.vectors == result.links == 1 and not result.can_retry
+    dialog = gui.MediaDialog(root, "auto", partial=False, parent=window)
+    try:
+        dialog._display(result)
+        dialog.tabs.setCurrentWidget(dialog.issue_table)
+        dialog.issue_filter.setCurrentIndex(2)
+        assert dialog.issues.rowCount() == 1
+        dialog.issue_table.selectRow(0)
+        paths = {dialog.issues.index(0, n).data() for n in (3, 4)}
+        assert paths == {str(path), str(tmp_path / "copy.svg")}
+        assert dialog.issues.index(0, 4).data() in dialog.counted.full_text()
+        assert not dialog.trash.isEnabled()
+        assert dialog.sizes.total == path.stat().st_size
+    finally:
+        dialog.reject()
+        dialog.deleteLater()
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_retry_unknown_rechecks_each_link_and_respects_snapshot(tmp_path, changed):
+    path = tmp_path / "source.png"
+    path.write_bytes(b"data")
+    os.link(path, tmp_path / "alias.png")
+    root = scan(tmp_path).root
+
+    def unknown(*_args):
+        raise media.UnrecognizedImageError
+
+    first = media.media_distribution(root, media.MediaReaders(unknown, unknown), threading.Event())
+    assert first.unknown == first.links == 1 and first.can_retry
+    primary, = (e.node for e in first.entries if e.included)
+    if changed:
+        os.unlink(primary.path)
+        survivor, = (e.node for e in first.entries if e.counted)
+        with open(survivor.path, "ab") as stream:
+            stream.write(b"changed")
+
+    # Reads of the same identity are serialized even when the pool has free slots.
+    attempts = iter([False, True])
+
+    def retry(*_args):
+        if not next(attempts):
+            raise PermissionError
+        return 3, 4
+
+    result = media.media_distribution(root, media.MediaReaders(retry, retry), threading.Event(), previous=first)
+    assert result.links == 0
+    if changed:
+        assert {e.issue for e in result.entries} == {media.Issue.CHANGED, media.Issue.MISSING}
+        assert not result.sizes and not result.resolutions
+    else:
+        assert result.read == result.failed == 1
+        assert sum(row.size for row in result.sizes) == 4
+        assert all(e.node is not primary for row in result.sizes for e in row.files)
