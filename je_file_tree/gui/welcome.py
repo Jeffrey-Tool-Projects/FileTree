@@ -34,15 +34,18 @@ from je_file_tree.gui.bin_labels import bin_caption, bin_key
 from je_file_tree.gui.chart_palette import CATEGORY_COLOURS
 from je_file_tree.gui.cards import paint_badge
 from je_file_tree.gui.entry_tiles import FOLDER_TINT
-from je_file_tree.gui.home_dashboard import GrowthPanel, HomeLayoutDialog, LAYOUT_KEY, Layout, read_layout
+from je_file_tree.gui.home_dashboard import GrowthPanel, HomeLayoutDialog, LAYOUT_KEY, Layout, read_layout, reflow_grid
 from je_file_tree.gui.icon_tile import IconTile
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.locale_font import emphasise
+from je_file_tree.gui.result_highlights import ElidedButton
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.worker_lifecycle import after_threads
 
 _MAX_RECENT = 6
+_HOME_WIDTH = 920
 
 _DRIVE_COLUMNS = 2
 _NEARLY_FULL_COLOUR = "#d13438"  # readable on light and dark surfaces
@@ -183,6 +186,7 @@ class WelcomePage(QWidget):
         self._workflow = QLabel()
         self._build()
         self.retranslate()
+        text_size_controller().changed.connect(self._fit_text)
         self._drive_timer = QTimer(self)
         self._drive_timer.setSingleShot(True)
         self._drive_timer.timeout.connect(self.refresh_drives)
@@ -242,23 +246,35 @@ class WelcomePage(QWidget):
         super().resizeEvent(event)
         self._reflow()
 
+    def _fit_text(self) -> None:
+        self._card.setMaximumWidth(text_scaled(_HOME_WIDTH))
+        for card in self.drive_cards:
+            card.badge.fit()
+        self._reflow()
+
     def _reflow(self) -> None:
-        width = min(920, max(1, self.width() - 70))
+        width = min(self._card.maximumWidth(), max(1, self.width() - 70))
+        tools_width = self.refresh.sizeHint().width() + self.customize.sizeHint().width() + self._header_tools.spacing()
+        self._header_tools.setDirection(_direction(tools_width, width))
+        self._header.setDirection(_direction(tools_width + text_scaled(300), width))
+        self._actions.setDirection(_direction(
+            self._choose.sizeHint().width() + self.scan_all.sizeHint().width() + self._actions.spacing(), width))
+        self.growth.fit(width)
         buttons = (self._overview, self._bins, self.bin_refresh, self.presets)
         button_width = max(button.sizeHint().width() for button in buttons) + self._tools.horizontalSpacing()
         columns = next((n for n in (4, 2) if button_width * n <= width), 1)
         if columns != self._tool_columns:
             self._tool_columns = columns
-            _reflow_grid(self._tools, columns, 4)
+            reflow_grid(self._tools, columns, 4)
         drive_columns = _DRIVE_COLUMNS if width >= text_scaled(600) else 1
         if drive_columns != self._drive_columns:
             self._drive_columns = drive_columns
-            _reflow_grid(self._drives, drive_columns, _DRIVE_COLUMNS)
+            reflow_grid(self._drives, drive_columns, _DRIVE_COLUMNS)
         tile_columns = min(_TILE_COLUMNS, max(1, width // text_scaled(192)))
         if tile_columns != self._tile_columns:
             self._tile_columns = tile_columns
             for grid in (self._places, self._recent_box):
-                _reflow_grid(grid, tile_columns, _TILE_COLUMNS)
+                reflow_grid(grid, tile_columns, _TILE_COLUMNS)
 
     def bind_proposals(self, reports: Callable[[], tuple[RecurringProposal, ...]], show: Callable[[], None]) -> None:
         """Show dated observations only. The original review flow checks each proposal before use."""
@@ -437,21 +453,23 @@ class WelcomePage(QWidget):
 
     def _build(self) -> None:
         self._decorate()
-        card = QWidget()
-        card.setMaximumWidth(920)
+        self._card = card = QWidget()
+        card.setMaximumWidth(text_scaled(_HOME_WIDTH))
         column = QVBoxLayout(card)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(12)
-        header = QHBoxLayout()
-        header.addWidget(self._title, 1)
-        header.addWidget(self.refresh)
-        header.addWidget(self.customize)
-        column.addLayout(header)
+        self._header = QHBoxLayout()
+        self._header_tools = QHBoxLayout()
+        self._header_tools.addWidget(self.refresh)
+        self._header_tools.addWidget(self.customize)
+        self._header.addWidget(self._title, 1)
+        self._header.addLayout(self._header_tools)
+        column.addLayout(self._header)
         column.addWidget(self._subtitle)
-        actions = QHBoxLayout()
-        actions.addWidget(self._choose, 2)
-        actions.addWidget(self.scan_all, 1)
-        column.addLayout(actions)
+        self._actions = QHBoxLayout()
+        self._actions.addWidget(self._choose, 2)
+        self._actions.addWidget(self.scan_all, 1)
+        column.addLayout(self._actions)
         column.addWidget(self._workflow)
         column.addSpacing(8)
         column.addLayout(self._sections)
@@ -470,9 +488,9 @@ class WelcomePage(QWidget):
         outer = QVBoxLayout(content)
         outer.setContentsMargins(24, 32, 24, 24)
         centered = QHBoxLayout()
-        centered.addStretch(1)
-        centered.addWidget(card, 4)
-        centered.addStretch(1)
+        centered.addStretch()
+        centered.addWidget(card, 1)
+        centered.addStretch()
         outer.addLayout(centered)
         outer.addStretch(1)
         self.scroll = QScrollArea()
@@ -517,8 +535,11 @@ class WelcomePage(QWidget):
         root = volume.root
         shown = QDir.toNativeSeparators(root)
         name = volume.name or shown
-        button = QPushButton((f"{name}  ({shown})" if name != shown else shown).replace("&", "&&"))
-        button.setToolTip(tr("welcome_drive_tip", path=shown))
+        title = f"{name}  ({shown})" if name != shown else shown
+        button = ElidedButton(title.replace("&", "&&"))
+        button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        button.setAccessibleName(title)
+        button.setToolTip(tr("welcome_drive_tip", path=title))
         button.clicked.connect(lambda _checked=False, path=root: self.scan_requested.emit(path))
         known = 0 <= volume.available <= volume.total and volume.total > 0
         share = (volume.total - volume.available) / volume.total if known else 0
@@ -562,7 +583,7 @@ class WelcomePage(QWidget):
                 tile = IconTile(name, tint, "")
                 tile.clicked.connect(lambda _checked=False, target=path: self.scan_requested.emit(target))
                 self._places.addWidget(tile, number // self._tile_columns, number % self._tile_columns)
-            _reflow_grid(self._places, self._tile_columns, _TILE_COLUMNS)
+            reflow_grid(self._places, self._tile_columns, _TILE_COLUMNS)
         self._places_title.setVisible(bool(self._place_paths))
         for number, (key, path, _name, _tint) in enumerate(self._place_paths):
             tile = self._places.itemAt(number).widget()
@@ -590,7 +611,7 @@ class WelcomePage(QWidget):
             tile.setToolTip(tr("welcome_drive_tip", path=folder))
             tile.clicked.connect(lambda _checked=False, path=folder: self.scan_requested.emit(path))
             self._recent_box.addWidget(tile, number // self._tile_columns, number % self._tile_columns)
-        _reflow_grid(self._recent_box, self._tile_columns, _TILE_COLUMNS)
+        reflow_grid(self._recent_box, self._tile_columns, _TILE_COLUMNS)
 
 
 class DriveCard(QFrame):
@@ -630,6 +651,9 @@ class Badge(QWidget):
     def __init__(self, icon_name: str, tint: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.icon_name, self.tint = icon_name, QColor(tint)
+        self.fit()
+
+    def fit(self) -> None:
         side = text_scaled(_BADGE)
         self.setFixedSize(QSize(side, side))
 
@@ -640,15 +664,8 @@ class Badge(QWidget):
         painter.end()
 
 
-def _reflow_grid(grid: QGridLayout, columns: int, maximum: int) -> None:
-    for column in range(maximum):
-        grid.setColumnStretch(column, int(column < columns))
-    if all(grid.getItemPosition(i)[:2] == divmod(i, columns) for i in range(grid.count())):
-        return
-    # Reuse each layout item. Re-adding managed widgets caused native crashes on subsequent Qt allocations.
-    items = [grid.takeAt(0) for _ in range(grid.count())]
-    for index, item in enumerate(items):
-        grid.addItem(item, index // columns, index % columns)
+def _direction(needed: int, width: int) -> QHBoxLayout.Direction:
+    return QHBoxLayout.Direction.TopToBottom if needed > width else QHBoxLayout.Direction.LeftToRight
 
 
 def _clear(layout: QGridLayout) -> None:

@@ -96,6 +96,7 @@ from je_file_tree.gui.result_highlights import ResultHighlights
 from je_file_tree.gui.cleanup_completion import CleanupCompletion
 from je_file_tree.gui.scan_worker import AnalyseWorker, ScanOutcome, wait_for
 from je_file_tree.gui.archives import ArchiveController
+from je_file_tree.gui.scrolling_page import ScrollingPage
 from je_file_tree.gui.search_panel import SearchPanel
 from je_file_tree.gui.tables import (
     SORT_ROLE,
@@ -144,6 +145,8 @@ _TYPES_SHARE_COLUMN = 3
 _AGE_SHARE_COLUMN = 2
 _COMPACT_NAVIGATION_WIDTH = 1000
 _INFO_PANE_MINIMUM = 240
+_TREE_PANE_MINIMUM = 196
+_ANALYSIS_MINIMUM = 320
 # The reasons ``ScanResult.slow_reason`` can give, each with a ``reader_slow_<reason>`` text.
 _SLOW_REASONS = frozenset((MISSING, INCOMPATIBLE, REFUSED, DISABLED, SLOW_OPTIONS, SLOW_LAYOUT, SLOW_VOLUME))
 _SPLITTER_MARKER = 0xFF  # the first word of every state ``QSplitter.saveState`` writes
@@ -528,8 +531,9 @@ class ResultsView(QWidget):
         self.charts.current_chart().setFocus(Qt.FocusReason.OtherFocusReason)
 
     def focus_results(self) -> None:
-        """Give keyboard focus to the folder tree (a new scan fills it)."""
-        self.tree.setFocus(Qt.FocusReason.OtherFocusReason)
+        """Focus the tree or its replacement control when the window is narrow."""
+        target = self.navigation.tree if self._left.isHidden() else self.tree
+        target.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def focused_selection(self) -> list[Node]:
         """The entries selected where the keyboard is: the open folder's, largest-files, search or duplicates
@@ -539,7 +543,8 @@ class ResultsView(QWidget):
                      self.cleanup.view, self.ai.view, self.git.view):
             if view.hasFocus():
                 return _selected_in(view)
-        if self.cleanup_pages.isAncestorOf(QApplication.focusWidget()):
+        if (self.cleanup_pages.isAncestorOf(QApplication.focusWidget())
+                or self.isVisible() and self._left.isHidden()):
             return []
         return self.tree_filter.selected_nodes()
 
@@ -863,7 +868,12 @@ class ResultsView(QWidget):
                 target, QItemSelectionModel.SelectionFlag.ClearAndSelect | QItemSelectionModel.SelectionFlag.Rows)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        """Qt: Return or Enter on a large folder's last row shows its next page on every platform."""
+        """Track the available viewport, even while the results page overflows it."""
+        if watched is self.parentWidget() and event.type() == QEvent.Type.Resize:
+            self._responsive_layout()
+        if event.type() == QEvent.Type.Resize and watched is not self.tree and watched is self.info_pane.viewport():
+            margins = self.info_pane.widget().layout().contentsMargins()
+            self.overview.fit_width(watched.width() - margins.left() - margins.right())
         if (watched is self.tree and event.type() == QEvent.Type.KeyPress
                 and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)):
             current = self.tree.currentIndex()
@@ -1057,8 +1067,9 @@ class ResultsView(QWidget):
         self._panes.addWidget(splitter, 1)
         self._left = QWidget()
         center = QWidget()
+        self._analysis = ScrollingPage(center)
         self.info_pane = QScrollArea()
-        for pane in (self._left, center, self.info_pane):
+        for pane in (self._left, self._analysis, self.info_pane):
             splitter.addWidget(pane)
         splitter.setChildrenCollapsible(False)
         for pane, stretch in enumerate((0, 1, 0)):  # a wider window widens the open folder's list
@@ -1073,6 +1084,8 @@ class ResultsView(QWidget):
         self._fill_navigation_pane()
         self._fill_info_pane()
         self.overview.problems_requested.connect(lambda: self.tabs.setCurrentIndex(PROBLEMS_TAB))
+        self.tabs.currentChanged.connect(self._responsive_layout)
+        self.navigation.width_changed.connect(self._responsive_layout)
         self._responsive_layout()
         text_size_controller().changed.connect(self._responsive_layout)
         palette_controller().changed.connect(self._palette_changed)
@@ -1083,15 +1096,21 @@ class ResultsView(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(self.tree_filter.line)
         column.addWidget(self.tree, 1)
-        self.navigation.tree.toggled.connect(self._left.setVisible)
-        self.navigation.details.toggled.connect(self.info_pane.setVisible)
+        self._pane_choices: dict[QToolButton, bool] = {}
+        for button, pane in ((self.navigation.tree, self._left), (self.navigation.details, self.info_pane)):
+            button.toggled.connect(pane.setVisible)
+            button.clicked.connect(lambda checked, source=button: self._choose_pane(source, checked))
+
+    def _choose_pane(self, button: QToolButton, checked: bool) -> None:
+        self._pane_choices[button] = checked
+        self._responsive_layout()
 
     def _fill_info_pane(self) -> None:
         """The scan's totals, highlights, summary and capacity, then the selection's details; it scrolls."""
         pane = self.info_pane
         pane.setWidgetResizable(True)
         pane.setFrameShape(QScrollArea.Shape.NoFrame)
-        pane.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        pane.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         pane.setMinimumWidth(text_scaled(_INFO_PANE_MINIMUM))
         body = QWidget()
         body.setObjectName("details_pane")
@@ -1111,19 +1130,40 @@ class ResultsView(QWidget):
             column.addWidget(widget)
         column.addWidget(self._analysis_hint)
         column.addStretch(1)
+        pane.viewport().installEventFilter(self)
 
     def _palette_changed(self, _name: str) -> None:
         self.charts.invalidate()
         self._legend.set_items(self._legend_items())
 
-    def _responsive_layout(self, _percent: int = 0) -> None:
-        """A narrow page trades the list of views for a chooser, leaving the folder tree its height."""
-        compact = self.width() < text_scaled(_COMPACT_NAVIGATION_WIDTH)
-        if compact != self.navigation.compact or _percent:
+    def _responsive_layout(self) -> None:
+        """Reserve space for the open view, folding details first unless the user chose otherwise."""
+        viewport = self.parentWidget()
+        width = viewport.width() if viewport is not None else self.width()
+        compact = width < text_scaled(_COMPACT_NAVIGATION_WIDTH)
+        if compact != self.navigation.compact:
             direction = QHBoxLayout.Direction
             self._panes.setDirection(direction.TopToBottom if compact else direction.LeftToRight)
             self.navigation.set_compact(compact)
-        self.info_pane.setMinimumWidth(text_scaled(_INFO_PANE_MINIMUM))
+        margins = self.layout().contentsMargins()
+        room = width - margins.left() - margins.right()
+        if not compact:
+            room -= self.navigation.width() + self._panes.spacing()
+        tree, details = self.navigation.tree, self.navigation.details
+        handle = self.splitter.handleWidth()
+        info_width = min(text_scaled(_INFO_PANE_MINIMUM), max(0, room // 2))
+        self.info_pane.setMinimumWidth(info_width)
+        if self._pane_choices.get(details):
+            room -= info_width + handle
+        reserved = self._left.minimumSizeHint().width() + handle if self._pane_choices.get(tree) else 0
+        minimum = text_scaled(_ANALYSIS_MINIMUM)
+        self._analysis.setMinimumWidth(max(0, min(room - reserved, minimum)))
+        room -= max(minimum, self._analysis.widget().minimumSizeHint().width())
+        tree_width = text_scaled(_TREE_PANE_MINIMUM) + handle
+        tree.setChecked(self._pane_choices.get(tree, room >= tree_width))
+        if tree.isChecked():
+            room -= tree_width
+        details.setChecked(self._pane_choices.get(details, room >= info_width + handle))
 
     def _update_overview(self) -> None:
         outcome = self._outcome
@@ -1557,6 +1597,9 @@ class ResultsView(QWidget):
     def showEvent(self, event: QShowEvent) -> None:
         """Qt: allocate the first split using the actual available width; later user adjustments persist."""
         super().showEvent(event)
+        if self.parentWidget() is not None:
+            self.parentWidget().installEventFilter(self)
+        self._responsive_layout()
         QTimer.singleShot(0, self._initialize_splitter)
 
     def _initialize_splitter(self) -> None:

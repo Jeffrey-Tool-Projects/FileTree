@@ -8,6 +8,16 @@ waiting without inventing a completion percentage or implying that an incomplete
 
 ## Layout and interaction
 
+- **Text and space.** An unset preference follows the outer workspace. Below 960 logical pixels
+  wide or 560 high it uses 90%. Otherwise it starts at 100% and chooses the largest supported
+  increment that still fits a scaled 1200 × 720 reference area, up to 200%. The first show
+  schedules adjustment immediately. Resizes settle for 120 ms before changing the application font.
+  A selected percentage always wins, including during a pending resize. Menu shortcuts select
+  fixed steps and Ctrl+0 restores the system size. New and existing tabs share the same choice.
+- **Narrow layouts.** Controls reflow using font measurements. Details yield space first and the
+  tree follows if needed. User pane choices take precedence. The active analysis scrolls within
+  its own area. Scan controls, the current path and group actions stay reachable.
+
 - **Home and review:** reorder sections without initiating scans. Show observed dates for growth
   and keep missing comparisons unknown. Defer hides suggestions until the next analysis. In
   both card and table modes a keeper is excluded from removal selection. Toolbar focus cannot
@@ -110,7 +120,7 @@ waiting without inventing a completion percentage or implying that an incomplete
   Exclusions/mount boundaries remain applicable; allocation may be estimated/shared and is never
   presented as recoverable space. The existing detailed summary and capacity ledger remain visible.
 - **File-manager layout:** the results page has three panes. Left: the folder tree (files included)
-  over the list of views. Middle: *Folder contents* first, the open folder's entries with the tree's
+  beside the navigation column. Middle: *Folder contents* first, the open folder's entries with the tree's
   columns, sizes, share bars and removal advice, under Back/Forward/Up and the clickable path; or the
   chosen analysis view. Right: a scrolling details pane with the totals cards, highlights, summary,
   capacity line and the selection's details. The cards no longer sit above the tree, so the tree and
@@ -125,7 +135,7 @@ waiting without inventing a completion percentage or implying that an incomplete
   in the tree opens the entry's folder in the list. Double-clicking a file selects it in the tree.
   Multi-selection in the list is what list actions act on while the list has the keyboard.
 - **Analysis navigation:** a separate collapsible column lets users toggle the tree and details independently.
-  Settings can disable the fold animation. Below 1,000 logical pixels of result-page width, a dropdown replaces the list. Hidden
+  Settings can disable the fold animation. Below 1,000 logical pixels at 100% text size, a dropdown replaces the list. Hidden
   comparison pages stay absent from both until available. Keyboard selection, menu shortcuts,
   comparison reveals and cross-view selections synchronize with the original page indexes.
 - **Analysis workspace:** the three panes share a splitter with explicit visibility controls, initially about 24% / 54% /

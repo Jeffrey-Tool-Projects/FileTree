@@ -11,10 +11,30 @@ from PySide6.QtWidgets import QTableView
 
 TEXT_SIZES = (90, 100, 110, 125, 150, 175, 200)  # per cent of the system's own text size
 DEFAULT_TEXT_SIZE = 100
+AUTO_TEXT_SIZE = 0
+TEXT_CHOICES = (AUTO_TEXT_SIZE, *TEXT_SIZES)
 _COMPACT_ROWS = "_filetree_compact_rows"  # widget property: rows as tall as one line of text
 _ROW_PADDING = 6
+_COMPACT_WIDTH, _COMPACT_HEIGHT = 960, 560
+_REFERENCE_WIDTH, _REFERENCE_HEIGHT = 1200, 720
 
 _state = {"percent": DEFAULT_TEXT_SIZE}
+
+
+def adaptive_percent(width: int, height: int) -> int:
+    """Choose a readable step using the available logical pixels. Qt already accounts for DPI."""
+    if width < _COMPACT_WIDTH or height < _COMPACT_HEIGHT:
+        return TEXT_SIZES[0]
+    room = min(width / _REFERENCE_WIDTH, height / _REFERENCE_HEIGHT)
+    return max(size for size in TEXT_SIZES if size <= max(1.0, room) * 100)
+
+
+def read_text_choice(value: object) -> int:
+    """The registry stores numbers as strings. Discard malformed or unsupported settings."""
+    for choice in TEXT_CHOICES:
+        if str(value) == str(choice):
+            return choice
+    return DEFAULT_TEXT_SIZE
 
 
 def text_percent() -> int:

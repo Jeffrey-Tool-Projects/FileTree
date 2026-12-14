@@ -6,7 +6,7 @@ import threading
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QThread, Qt, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPlainTextEdit,
+    QAbstractItemView, QDialogButtonBox, QHeaderView, QLabel, QLineEdit, QPlainTextEdit,
     QPushButton, QTableView, QWidget,
 )
 
@@ -16,7 +16,7 @@ from je_file_tree.core.node import Node, outermost
 from je_file_tree.core.protected import REASONS, Protection, protection_of
 from je_file_tree.core.savings import Savings, estimate_savings
 from je_file_tree.gui import file_actions
-from je_file_tree.gui.dialog_cards import DialogCards, dialog_body
+from je_file_tree.gui.dialog_cards import DialogCards, DialogRow, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.cleanup_text import explanation, title
 from je_file_tree.gui.scan_worker import wait_for
@@ -169,10 +169,6 @@ class CleanupReview(WorkerDialog):
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("review_continue"))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
-        bar = QHBoxLayout()
-        bar.addWidget(self.open_folder)
-        bar.addStretch(1)
-        bar.addWidget(self.buttons)
         layout = dialog_body(self)
         hint = QLabel(tr("review_hint"))
         hint.setWordWrap(True)
@@ -182,7 +178,7 @@ class CleanupReview(WorkerDialog):
         layout.addWidget(self.cards, 1)
         layout.addWidget(self.details)
         layout.addWidget(self.summary)
-        layout.addLayout(bar)
+        layout.addWidget(DialogRow(self.open_folder, self.buttons, stretch=1))
         fields = (self.scope, *self.cards.buttons.values(), self.view, self.cards.tiles, self.details, self.open_folder)
         for before, after in zip(fields, fields[1:], strict=False):
             self.setTabOrder(before, after)

@@ -15,9 +15,9 @@ from dataclasses import dataclass
 from PySide6.QtCore import (
     QEvent, QModelIndex, QObject, QPersistentModelIndex, QPoint, QRect, QRectF, QSettings, QSize, Qt, Signal,
 )
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QShowEvent
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette, QShowEvent
 from PySide6.QtWidgets import (
-    QAbstractItemView, QButtonGroup, QHBoxLayout, QListView, QStyle, QStyledItemDelegate,
+    QAbstractItemView, QApplication, QButtonGroup, QHBoxLayout, QListView, QStyle, QStyledItemDelegate,
     QStyleOptionViewItem, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -64,7 +64,8 @@ class Tile:
 
 def tile_size() -> QSize:
     """The smallest tile at the chosen text size, without the gap around it."""
-    return QSize(text_scaled(TILE_WIDTH), text_scaled(TILE_HEIGHT))
+    height = max(text_scaled(TILE_HEIGHT), QFontMetrics(QApplication.font()).height() * 3 + 12)
+    return QSize(text_scaled(TILE_WIDTH), height)
 
 
 def blend(base: QColor, other: QColor, amount: float) -> QColor:
@@ -123,10 +124,12 @@ def paint_tile(painter: QPainter, card: QRect, palette: QPalette, state: QStyle.
     text = palette.color(QPalette.ColorRole.Text)
     quiet = palette.color(QPalette.ColorRole.PlaceholderText)
     painter.save()
-    side = text_scaled(_BADGE)
-    badge = QRect(card.left() + 10, card.top() + (card.height() - side) // 2, side, side)
-    paint_badge(painter, badge, tile.icon, tile.tint or quiet, enabled=tile.enabled)
-    left, right = badge.right() + 10, card.right() - 10
+    left, right = card.left() + 10, card.right() - 10
+    side = min(text_scaled(_BADGE), card.width() // 5)
+    if right - left - side >= painter.fontMetrics().horizontalAdvance("100.0 %") + 16:
+        badge = QRect(left, card.top() + (card.height() - side) // 2, side, side)
+        paint_badge(painter, badge, tile.icon, tile.tint or quiet, enabled=tile.enabled)
+        left = badge.right() + 10
     if tile.dot is not None and not tile.dot.isNull():
         dot = text_scaled(12)
         tile.dot.paint(painter, QRect(right - dot, card.top() + 8, dot, dot))
@@ -413,7 +416,7 @@ def fit_tiles(tiles: QListView) -> None:
     room = tiles.width() - 2 * tiles.frameWidth() - tiles.style().pixelMetric(
         QStyle.PixelMetric.PM_ScrollBarExtent) - 2
     columns = max(1, room // (smallest.width() + gap))
-    cell = max(smallest.width() + gap, room // columns)
+    cell = max(gap + 1, room // columns)
     delegate = tiles.itemDelegate()
     if hasattr(delegate, "width") and delegate.width != cell - gap:
         delegate.width = cell - gap

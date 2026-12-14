@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QByteArray, QSettings, QThread, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtCore import QByteArray, QEvent, QSettings, QSize, QThread, Qt, QTimer
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QResizeEvent
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QHBoxLayout,
-    QLabel,
     QMainWindow,
     QMessageBox,
     QTabWidget,
@@ -18,7 +17,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from je_file_tree.gui.fluent_icons import palette_icon
+from je_file_tree.gui.elided_label import StatusLabel
 from je_file_tree.gui.i18n import current_language, tr
+from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.locale_font import apply_language_font
 from je_file_tree.gui.main_window import MainWindow
 from je_file_tree.gui.operation_group import OperationGroup
@@ -45,6 +48,7 @@ class ScanWorkspace(QMainWindow):
         self.operations = OperationGroup()
         self._scan_defaults: ScanDefaults | None = None
         self.tabs = QTabWidget(self)
+        self.tabs.setMinimumWidth(320)
         self.tabs.setTabsClosable(True)
         self.tabs.setMovable(True)
         self.tabs.tabCloseRequested.connect(self.close_tab)
@@ -65,6 +69,7 @@ class ScanWorkspace(QMainWindow):
         self.templates_action.triggered.connect(self.show_templates)
         self.templates_button = QToolButton(self)
         self.templates_button.setDefaultAction(self.templates_action)
+        self._corner_icons()
         corner = QWidget(self)
         controls = QHBoxLayout(corner)
         controls.setContentsMargins(0, 0, 0, 0)
@@ -72,6 +77,7 @@ class ScanWorkspace(QMainWindow):
         controls.addWidget(self.budget_button)
         controls.addWidget(self.new_button)
         self.tabs.setCornerWidget(corner, Qt.Corner.TopRightCorner)
+        text_size_controller().changed.connect(self._fit_controls)
         self.new_action = QAction(self)
         self.new_action.setShortcut(QKeySequence("Ctrl+T"))
         self.new_action.triggered.connect(lambda _checked=False: self.add_tab())
@@ -88,10 +94,44 @@ class ScanWorkspace(QMainWindow):
         self.retranslate()
         self._budget_status()
 
+    def _fit_controls(self) -> None:
+        buttons = (self.templates_button, self.budget_button)
+        space = self.width() - max(180, self.tabs.tabBar().minimumSizeHint().width())
+        new = self.new_action.text()
+        new_width = self.new_button.fontMetrics().horizontalAdvance(new) + 24
+        size = min(28, text_scaled(18))
+        self.new_button.setText(new if new_width + 2 * (size + 24) <= space else "+")
+        width = new_width + sum(b.fontMetrics().horizontalAdvance(b.text()) + 24 for b in buttons)
+        style = Qt.ToolButtonStyle
+        for button in buttons:
+            button.setIconSize(QSize(size, size))
+            button.setToolButtonStyle(style.ToolButtonIconOnly if width > space else style.ToolButtonTextOnly)
+        self._fit_counts()
+
+    def _fit_counts(self) -> None:
+        buttons = (self.budget_over, self.budget_unknown)
+        needed = sum(b.fontMetrics().horizontalAdvance(b.accessibleName() + "  ") + 16 for b in buttons)
+        for button in buttons:
+            label = button.accessibleName() if needed + 100 <= self.width() else button.property("short_count")
+            button.setText(label)
+
+    def _corner_icons(self) -> None:
+        self.templates_action.setIcon(palette_icon("tiles", self.palette()))
+        self.budget_action.setIcon(palette_icon("types", self.palette()))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit_controls()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and hasattr(self, "templates_button"):
+            self._corner_icons()
+
     def _init_budgets(self, settings: QSettings) -> None:
         self.budgets = FolderBudgetStore(settings, self)
         self._budget_dialog: FolderBudgetDialog | None = None
-        self.budget_label = QLabel(self)
+        self.budget_label = StatusLabel(self)
         self.statusBar().addPermanentWidget(self.budget_label)
         self.budget_over = QToolButton(self)
         self.budget_unknown = QToolButton(self)
@@ -307,12 +347,14 @@ class ScanWorkspace(QMainWindow):
     def _budget_status(self) -> None:
         self.budget_label.setText(tr("budget_save_error", reason=display_error(self.budgets.error))
                                  if self.budgets.error else "")
+        self.budget_label.setToolTip(self.budget_label.text())
         over = sum(row.status == "over" for row in self.budgets.rows)
         unknown = sum(row.status in ("unknown", "waiting") for row in self.budgets.rows)
         for button, status, count in ((self.budget_over, "over", over), (self.budget_unknown, "unknown", unknown)):
-            button.setText(tr("budget_count_" + status, count=count))
+            button.setAccessibleName(tr("budget_count_" + status, count=count))
+            button.setProperty("short_count", f"{'!' if status == 'over' else '?'} {count}")
             button.setToolTip(tr("budget_filter_" + status))
-            button.setAccessibleName(button.text())
+        self._fit_counts()
 
     def _templates_finished(self, dialog: WorkspaceTemplatesDialog, result: int) -> None:
         state, report = dialog.chosen, dialog.report
@@ -381,8 +423,12 @@ class ScanWorkspace(QMainWindow):
         self.templates_action.setText(tr("workspace_templates"))
         self.budget_action.setText(tr("budget_title"))
         self.new_action.setText(tr("workspace_new"))
-        self.new_button.setText(tr("workspace_new"))
+        self.new_button.setAccessibleName(tr("workspace_new"))
         self.new_button.setToolTip(tr("workspace_new_tip"))
+        for button in (self.templates_button, self.budget_button):
+            button.setAccessibleName(button.text())
+            button.setToolTip(button.text())
+        self._fit_controls()
         self.close_action.setText(tr("workspace_close"))
         for window in self.operations.windows:
             window.retranslate()

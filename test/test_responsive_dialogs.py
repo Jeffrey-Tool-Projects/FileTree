@@ -1,0 +1,126 @@
+"""Large translated controls reflow while the user's choices and shortcuts stay intact."""
+
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QDialog, QLineEdit, QPushButton, QScrollArea
+
+from je_file_tree.core.background import MonitorConfig
+from je_file_tree.core.cleanup_policy import CleanupPolicy
+from je_file_tree.core.scanner import ScanOptions, scan
+from je_file_tree.gui.cleanup_policy_dialog import CleanupPolicyDialog
+from je_file_tree.gui.custom_rules_dialog import CustomRulesDialog
+from je_file_tree.gui.media_distribution import MediaDialog
+from je_file_tree.gui.startup_state import WorkspaceState
+from je_file_tree.gui.workspace_templates_dialog import WorkspaceTemplatesDialog
+from je_file_tree.gui.background_dialog import BackgroundDialog
+from je_file_tree.gui.dialog_cards import DialogCheckBox, DialogRow, dialog_body
+from je_file_tree.gui.history import HistorySettings
+from je_file_tree.gui.optional_date import OptionalDateEdit
+from je_file_tree.gui.settings_dialog import SettingsDialog
+from test_gui import _wait, window as window  # noqa: PLC0414 - shared fixture
+
+
+def test_action_row_responds_to_translation_and_width_changes(qapp):
+    dialog = QDialog()
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    edit, action = QLineEdit("retained"), QPushButton("OK")
+    row = DialogRow(edit, action, stretch=0)
+    dialog_body(dialog).addWidget(row)
+    dialog.resize(edit.sizeHint().width() + action.sizeHint().width() + 60, 250)
+    dialog.show()
+    try:
+        _wait(qapp, lambda: edit.geometry().right() < action.geometry().left())
+        action.setText("Compare this scan")
+        dialog.resize(max(edit.sizeHint().width(), action.sizeHint().width()) + 30, 250)
+        _wait(qapp, lambda: edit.geometry().bottom() < action.geometry().top())
+        assert action.width() >= action.minimumSizeHint().width()
+        assert row.rect().contains(action.geometry())
+        dialog.resize(edit.sizeHint().width() + action.sizeHint().width() + 60, 250)
+        _wait(qapp, lambda: edit.geometry().right() < action.geometry().left())
+        assert edit.text() == "retained"
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+
+
+def test_wrapped_caption_keeps_text_and_keyboard_activation(qapp):
+    caption = "Enable monitoring for changes to files on the selected drive"
+    dialog = QDialog()
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    check = DialogCheckBox(caption)
+    dialog_body(dialog).addWidget(check)
+    dialog.resize(check.sizeHint().width() // 2, 300)
+    dialog.show()
+    try:
+        _wait(qapp, lambda: check.height() >= check.heightForWidth(check.width()) > check.sizeHint().height())
+        assert not dialog.grab().isNull()
+        QTest.keyClick(check, Qt.Key.Key_Space)
+        assert check.isChecked() and check.text() == caption
+        assert not dialog.findChild(QScrollArea).horizontalScrollBar().maximum()
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+
+
+def test_settings_and_monitoring_fit_a_small_display_at_double_text(window, qapp):
+    menu = window.text_size_menu
+    original = menu.controller.choice
+    menu.choose(200)
+    try:
+        for dialog in (SettingsDialog(window), HistorySettings(window.settings, window),
+                       BackgroundDialog(MonitorConfig(), window)):
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+            dialog.resize(460, 350)
+            dialog.show()
+            qapp.processEvents()
+            assert dialog.width() == 460 and dialog.height() == 350
+            assert not dialog.grab().isNull()
+            dialog.close()
+            dialog.deleteLater()
+    finally:
+        menu.choose(original)
+
+
+def test_narrow_date_editor_preserves_input_and_all_actions(qapp):
+    dialog = QDialog()
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    date = OptionalDateEdit("2026-12-14")
+    dialog_body(dialog).addWidget(date)
+    dialog.resize(max(item.sizeHint().width() for item in (date.edit, date.choose_button, date.clear_button)) + 40,
+                  280)
+    dialog.show()
+    try:
+        _wait(qapp, lambda: date.edit.geometry().bottom() < date.choose_button.geometry().top())
+        assert date.text() == "2026-12-14"
+        assert date.choose_button.geometry().bottom() < date.clear_button.geometry().top()
+        assert date.edit.width() >= date.edit.sizeHint().width()
+        date.clear_button.click()
+        assert not date.text()
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+
+
+def test_large_text_editors_keep_their_window_inside_the_viewport(window, sample_tree, qapp):
+    menu = window.text_size_menu
+    original = menu.controller.choice
+    menu.choose(200)
+    state = WorkspaceState((None,), 0, (ScanOptions(),))
+    try:
+        for dialog in (WorkspaceTemplatesDialog(window.settings, state, window),
+                       CustomRulesDialog((), window), CleanupPolicyDialog(CleanupPolicy(), None, "auto", window),
+                       MediaDialog(scan(sample_tree).root, "auto", partial=False, parent=window)):
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+            dialog.resize(640, 480)
+            dialog.show()
+            try:
+                qapp.processEvents()
+                assert dialog.width() == 640 and dialog.height() == 480
+                scroll = dialog.findChild(QScrollArea)
+                assert scroll.viewport().height() + scroll.verticalScrollBar().maximum() >= scroll.widget().height()
+                assert not dialog.grab().isNull()
+            finally:
+                dialog.reject()
+                dialog.deleteLater()
+    finally:
+        menu.choose(original)

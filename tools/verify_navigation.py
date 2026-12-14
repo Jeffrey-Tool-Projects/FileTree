@@ -15,6 +15,7 @@ from je_file_tree.gui.app import create_workspace
 from je_file_tree.gui.i18n import LANGUAGES
 from je_file_tree.gui.results_view import LARGEST_TAB
 from je_file_tree.gui.scan_worker import analyse
+from je_file_tree.gui.text_scale import text_percent
 from je_file_tree.gui.window_settings import RESULTS_PAGE
 from tools.make_screenshots import demo_tree
 
@@ -28,6 +29,12 @@ def _wait(app, ready) -> None:
         time.sleep(.01)
 
 
+def _check_fit(workspace, width, height, points) -> None:
+    font = workspace.current.path_edit.font().pointSizeF()
+    if (workspace.width(), workspace.height()) != (width, height) or abs(font - points) > .01:  # noqa: PLR2004
+        raise RuntimeError(f"Expected {width} × {height} and {points} pt, got {workspace.size()} and {font} pt")
+
+
 def _check(app: QApplication, settings: QSettings, scale: float) -> None:
     workspace = create_workspace(settings)
     workspace.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
@@ -35,7 +42,7 @@ def _check(app: QApplication, settings: QSettings, scale: float) -> None:
     results = window.results
     nav = results.navigation
     try:
-        workspace.resize(1320, 800)
+        workspace.resize(1200, 800)
         workspace.show()
         app.processEvents()
         if abs(workspace.devicePixelRatioF() - scale) > .01:  # noqa: PLR2004
@@ -47,11 +54,15 @@ def _check(app: QApplication, settings: QSettings, scale: float) -> None:
         _wait(app, lambda: results.cleanup.proposal_summary is not None)
         nav.list.setCurrentRow(LARGEST_TAB)
         nav.fold.click()
-        for width in (1320, 840, 1320):
-            workspace.resize(width, 760)
+        baseline = app.font().pointSizeF()
+        for width, height, expected, compact in ((1320, 760, 100, False), (640, 480, 90, True),
+                                                 (1600, 900, 125, False), (840, 680, 90, True),
+                                                 (1320, 760, 100, False)):
+            workspace.resize(width, height)
+            _wait(app, lambda target=expected: text_percent() == target)
+            _check_fit(workspace, width, height, baseline * expected / 100)
             for _ in range(4):
                 app.processEvents()
-            compact = width == 840  # noqa: PLR2004
             visible = nav.combo if compact else nav.list
             if (not visible.isVisible() or nav.compact != compact or results.tabs.currentIndex() != LARGEST_TAB
                     or not nav.list.item(LARGEST_TAB).data(Qt.ItemDataRole.AccessibleTextRole)):

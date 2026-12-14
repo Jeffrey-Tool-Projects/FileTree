@@ -8,7 +8,7 @@ import time
 from PySide6.QtCore import QBuffer, QIODevice, Qt, Signal, QThread
 from PySide6.QtGui import QImageReader
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDialogButtonBox, QHBoxLayout, QLabel, QPushButton, QTableView, QTabWidget, QWidget,
+    QAbstractItemView, QDialogButtonBox, QLabel, QPushButton, QTableView, QTabWidget, QWidget,
 )
 
 from je_file_tree.core.formatting import format_count, format_share, format_size
@@ -16,7 +16,7 @@ from je_file_tree.core.media_distribution import (
     MAX_FILES, MAX_RESOLUTIONS, SIZE_LIMITS, MediaBucket, MediaDistribution, media_distribution,
 )
 from je_file_tree.core.node import Node
-from je_file_tree.gui.dialog_cards import DialogCards, dialog_body
+from je_file_tree.gui.dialog_cards import DialogCards, DialogRow, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -109,15 +109,11 @@ class MediaDialog(WorkerDialog):
         self.stop.clicked.connect(self._stop)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
-        row = QHBoxLayout()
-        row.addWidget(self.read)
-        row.addWidget(self.stop)
-        row.addWidget(close, 1)
         layout = dialog_body(self)
         layout.addWidget(hint)
         layout.addWidget(self.tabs, 1)
         layout.addWidget(self.status)
-        layout.addLayout(row)
+        layout.addWidget(DialogRow(self.read, self.stop, close, stretch=2))
 
     def _tab(self, key: str) -> DistributionModel:
         model = DistributionModel(key, self.unit, self)

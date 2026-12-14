@@ -129,3 +129,20 @@ def test_a_closed_list_leaves_nothing_connected_to_the_text_size(qapp: QApplicat
     QCoreApplication.sendPostedEvents(cards, QEvent.Type.DeferredDelete)
     assert controller.receivers(signal) == before  # no handler reaches the deleted tiles later
     controller.changed.emit(100)  # and the signal still runs cleanly
+
+
+def test_narrow_tiles_fit_the_viewport_even_with_large_text(window, sample_tree, qapp):
+    window.text_size_menu.choose(200)
+    try:
+        results = window.results
+        results.show_outcome(analyse(scan(sample_tree)))
+        tiles = results.contents.tiles
+        window.pages.setCurrentIndex(RESULTS_PAGE)
+        window.resize(640, 520)
+        window.show()
+        _wait(qapp, lambda: tiles.isVisible() and tiles.gridSize().isValid())
+        assert tiles.gridSize().width() <= tiles.viewport().width()
+        assert tiles.gridSize().height() > 3 * tiles.fontMetrics().height()
+        assert tiles.horizontalScrollBar().maximum() == 0
+    finally:
+        window.text_size_menu.choose(100)

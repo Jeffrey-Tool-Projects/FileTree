@@ -45,11 +45,13 @@ class IconTile(QPushButton):
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt's name
         """Qt: one card height at the chosen text size."""
-        return QSize(text_scaled(_MINIMUM_WIDTH), text_scaled(self._height))
+        lines = 2 if self.caption else 1
+        height = max(text_scaled(self._height), self.fontMetrics().height() * lines + 8)
+        return QSize(text_scaled(_MINIMUM_WIDTH), height)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt's name
         """Qt: narrow windows shorten the texts rather than the card."""
-        return QSize(text_scaled(_MINIMUM_WIDTH) // 2, text_scaled(self._height))
+        return QSize(text_scaled(_MINIMUM_WIDTH) // 2, self.sizeHint().height())
 
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802 - Qt's name
         """Qt: the card, its icon badge, the bold title and the quiet caption."""
@@ -68,8 +70,10 @@ class IconTile(QPushButton):
         painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), _RADIUS, _RADIUS)
         side = text_scaled(self._badge)
         badge = QRect(10, (self.height() - side) // 2, side, side)
-        paint_badge(painter, badge, self.icon_name, self.tint, enabled=self.isEnabled())
-        left, right = badge.right() + 10, self.width() - 10
+        left, right = 10, self.width() - 10
+        if self.width() >= side + self.fontMetrics().height() * 2 + 30:
+            paint_badge(painter, badge, self.icon_name, self.tint, enabled=self.isEnabled())
+            left = badge.right() + 10
         dot = self.icon()  # a marker beside the title (the removal-advice dot of a file)
         if not dot.isNull():
             size = text_scaled(12)

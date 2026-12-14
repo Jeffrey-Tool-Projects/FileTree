@@ -341,8 +341,11 @@ def test_quick_folder_queries_ignore_late_reply_and_close_joins_navigation(trend
     monkeypatch.setattr(LoadedFolderWorker, 'run', held)
     dialog.choose_folder()
     _wait(qapp, entered.is_set)
+    chooser = dialog.folder_dialog
+    assert qapp.activeModalWidget() is chooser
     dialog.reject()
-    _wait(qapp, lambda: not dialog._finish_waiting)
+    _wait(qapp, lambda: not dialog._finish_waiting and dialog.folder_dialog is None)
+    assert qapp.activeModalWidget() is not chooser
     assert all(not worker.isRunning() for worker in dialog.findChildren(LoadedFolderWorker))
 
 

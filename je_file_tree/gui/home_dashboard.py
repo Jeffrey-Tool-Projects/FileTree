@@ -22,6 +22,7 @@ from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.icon_tile import IconTile
 from je_file_tree.gui.locale_font import emphasise
 from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.worker_lifecycle import after_threads
 
 SECTIONS = ("welcome_drives", "welcome_places", "welcome_recent", "dash_growth", "dash_review")
@@ -180,7 +181,7 @@ class GrowthPanel(QWidget):
         today = QDate.currentDate()
         self.start_date, self.end_date = QDateEdit(today.addDays(-6)), QDateEdit(today)
         self.custom = QWidget()
-        custom = QHBoxLayout(self.custom)
+        self._dates = custom = QHBoxLayout(self.custom)
         custom.setContentsMargins(0, 0, 0, 0)
         for field in (self.start_date, self.end_date):
             field.setCalendarPopup(True)
@@ -194,7 +195,8 @@ class GrowthPanel(QWidget):
         self.message.setProperty("role", "caption")
         self.message.setWordWrap(True)
         self.grid = QGridLayout()
-        heading = QHBoxLayout()
+        self._columns = 2
+        self._header = heading = QHBoxLayout()
         heading.addWidget(self.heading, 1)
         self.heading.setWordWrap(True)
         heading.addWidget(self.period)
@@ -204,6 +206,15 @@ class GrowthPanel(QWidget):
         column.addWidget(self.custom)
         column.addWidget(self.message)
         column.addLayout(self.grid)
+
+    def fit(self, width: int) -> None:
+        direction = QHBoxLayout.Direction
+        dates = self.start_date.sizeHint().width() + self.end_date.sizeHint().width() + self._dates.spacing()
+        self._dates.setDirection(direction.TopToBottom if dates > width else direction.LeftToRight)
+        header = self.period.sizeHint().width() + text_scaled(220)
+        self._header.setDirection(direction.TopToBottom if header > width else direction.LeftToRight)
+        self._columns = 1 if width < text_scaled(500) else 2
+        reflow_grid(self.grid, self._columns, 2)
 
     def retranslate(self, unit: str) -> None:
         self.unit = unit
@@ -226,7 +237,7 @@ class GrowthPanel(QWidget):
             if index == self.grid.count():
                 tile = IconTile("chart", "#338e8b", "")
                 tile.clicked.connect(lambda _checked=False, card=tile: self.scan_requested.emit(card.property("root")))
-                self.grid.addWidget(tile, index // 2, index % 2)
+                self.grid.addWidget(tile, index // self._columns, index % self._columns)
             tile = self.grid.itemAt(index).widget()
             tile.setProperty("root", row.root)
             title = os.path.basename(os.path.normpath(row.root)) or row.root
@@ -292,3 +303,14 @@ class GrowthPanel(QWidget):
             self.worker.cancel.set()
             if wait:
                 wait_for(self.worker)
+
+
+def reflow_grid(grid: QGridLayout, columns: int, maximum: int) -> None:
+    for column in range(maximum):
+        grid.setColumnStretch(column, int(column < columns))
+    if all(grid.getItemPosition(i)[:2] == divmod(i, columns) for i in range(grid.count())):
+        return
+    # Reuse each layout item. Re-adding managed widgets caused native crashes on subsequent Qt allocations.
+    items = [grid.takeAt(0) for _ in range(grid.count())]
+    for index, item in enumerate(items):
+        grid.addItem(item, index // columns, index % columns)

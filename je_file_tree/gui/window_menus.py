@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
-from PySide6.QtWidgets import QPushButton, QToolBar
+from PySide6.QtWidgets import QLineEdit, QPushButton, QToolBar
 
 from je_file_tree.core.trash_size import TrashUsage
 from je_file_tree.gui import elevation, shell_integration
@@ -16,12 +16,38 @@ from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.graphics_export import SVG_MODES
 from je_file_tree.gui.i18n import LANGUAGES
 from je_file_tree.gui.list_transfer import ListCapture
+from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import TextSizeMenu
 from je_file_tree.gui.themes import ThemeMenu
 from je_file_tree.gui.updates import UpdateNotice
 from je_file_tree.gui.window_settings import ASK_ADMIN_KEY, AUTO_CPU_KEY, CLOSE_WITH_LAST_TAB_KEY, MFT_SCAN_KEY, UNITS
 
 _ACTION_ICONS = {"open": "folder", "rescan": "refresh", "stop": "stop", "help": "help"}
+
+
+class _ScanToolbar(QToolBar):
+    """Reserve the path editor and scan button before showing action captions."""
+
+    def __init__(self, path: QLineEdit, scan: QPushButton) -> None:
+        super().__init__()
+        self.path = path
+        self.scan = scan
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            size = min(28, text_scaled(18))
+            if self.iconSize().width() != size:
+                self.setIconSize(QSize(size, size))
+            metrics = self.fontMetrics()
+            width = self.path.sizeHint().width() + self.scan.sizeHint().width() + 64
+            for action in self.actions():
+                if not action.icon().isNull():
+                    width += metrics.horizontalAdvance(action.iconText()) + self.iconSize().width() + 24
+            style = Qt.ToolButtonStyle
+            mode = style.ToolButtonIconOnly if width > self.width() else style.ToolButtonTextBesideIcon
+            if mode != self.toolButtonStyle():
+                self.setToolButtonStyle(mode)
+        return super().event(event)
 
 
 class WindowMenus:
@@ -189,7 +215,7 @@ class WindowMenus:
             self._language_actions[code] = action
         view_menu.addSeparator()
         self.theme_menu, self.text_size_menu = (ThemeMenu(view_menu, self.settings),
-                                                TextSizeMenu(view_menu, self.settings))
+                                                TextSizeMenu(view_menu, self.settings, self))
         view_menu.addAction(self._actions["hidden"])
         view_menu.addAction(self._actions["exclusions"])
         view_menu.addAction(self._actions["ask_admin"])
@@ -210,7 +236,8 @@ class WindowMenus:
                        "menu_options": options_menu}
 
     def _build_toolbar(self) -> None:
-        toolbar = QToolBar()
+        self._scan_path = QPushButton()
+        toolbar = _ScanToolbar(self.path_edit, self._scan_path)
         toolbar.setObjectName("main_toolbar")
         toolbar.setMovable(False)
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -222,7 +249,6 @@ class WindowMenus:
         toolbar.addSeparator()
         self.path_edit.setClearButtonEnabled(True)
         toolbar.addWidget(self.path_edit)
-        self._scan_path = QPushButton()
         self._scan_path.clicked.connect(self.start_prepared_scan)
         self.path_edit.returnPressed.connect(self._scan_path.click)
         self.path_edit.textChanged.connect(self._path_input_changed)

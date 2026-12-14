@@ -32,6 +32,7 @@ class ResultOverview(QWidget):
         self._errors = 0
         self.unit = "auto"
         self._columns = 0
+        self._viewport_width: int | None = None
         self.state = QLabel()
         self.state.setTextFormat(Qt.TextFormat.PlainText)
         self.state.setProperty("role", "chip")
@@ -63,6 +64,7 @@ class ResultOverview(QWidget):
         card.setObjectName("scan_metric")
         caption, value = QLabel(), QLabel()
         caption.setObjectName("metric_caption")
+        caption.setWordWrap(True)
         for label in (caption, value):
             label.setTextFormat(Qt.TextFormat.PlainText)
         emphasise(value, 1.45)
@@ -99,14 +101,33 @@ class ResultOverview(QWidget):
             value.setAccessibleName(text)
             value.setAccessibleDescription(amount)
         self.cards[1].setToolTip(tr("overview_allocation_hint"))
+        self._arrange()
+
+    def fit_width(self, width: int) -> None:
+        """Use the viewport's available space, even if the previous grid widened its scroll body."""
+        self._viewport_width = width
+        self._arrange()
 
     def _arrange(self, _percent: int = 0) -> None:
-        columns = 2 if self.width() < text_scaled(_COMPACT_WIDTH) else 4
+        width = self.width() if self._viewport_width is None else self._viewport_width
+        minima = [card.minimumSizeHint().width() for card in self.cards]
+        spacing = self._grid.horizontalSpacing()
+        if width >= max(text_scaled(_COMPACT_WIDTH), sum(minima) + 3 * spacing):
+            columns = 4
+        elif width >= max(minima[::2]) + max(minima[1::2]) + spacing:
+            columns = 2
+        else:
+            columns = 1
         if columns == self._columns:
             return
         self._columns = columns
-        for index, card in enumerate(self.cards):
-            self._grid.addWidget(card, index // columns, index % columns)
+        if not self._grid.count():
+            for index, card in enumerate(self.cards):
+                self._grid.addWidget(card, index // columns, index % columns)
+        else:
+            items = [self._grid.takeAt(0) for _ in self.cards]
+            for index, item in enumerate(items):
+                self._grid.addItem(item, index // columns, index % columns)
         for column in range(4):
             self._grid.setColumnStretch(column, int(column < columns))
 

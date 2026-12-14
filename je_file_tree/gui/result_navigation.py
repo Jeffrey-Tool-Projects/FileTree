@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QEasingCurve, QEvent, QSettings, QSize, QSignalBlocker, Qt, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QEvent, QSettings, QSize, QSignalBlocker, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QBoxLayout, QComboBox, QListWidget, QStyle, QTabWidget, QToolButton,
                                QVBoxLayout, QWidget)
@@ -37,6 +37,8 @@ class AnalysisTabs(QTabWidget):
 class ResultNavigation(QWidget):
     """Use a sidebar on wide windows and a compact chooser on narrow windows."""
 
+    width_changed = Signal()
+
     def __init__(self, tabs: QTabWidget, parent: QWidget | None = None, icons: Sequence[str] = (), *,
                  settings: QSettings | None = None) -> None:
         super().__init__(parent)
@@ -46,6 +48,7 @@ class ResultNavigation(QWidget):
         self._motion.setDuration(150)
         self._motion.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._motion.valueChanged.connect(self.setFixedWidth)
+        self._motion.finished.connect(self.width_changed)
         self.fold = QToolButton()
         self.fold.setCheckable(True)
         self.fold.setChecked(settings is not None and settings.value("navigation_folded", False, type=bool))
@@ -90,6 +93,7 @@ class ResultNavigation(QWidget):
         self.list.setAccessibleName(tr("overview_navigation"))
         self.combo.setAccessibleName(tr("overview_navigation"))
         self.set_compact(self.compact)
+        self.width_changed.emit()
 
     def _fit_text(self, _percent: int) -> None:
         self.set_compact(self.compact)
@@ -114,6 +118,8 @@ class ResultNavigation(QWidget):
             self._motion.setEndValue(target)
             self.setFixedWidth(previous)
             self._motion.start()
+        else:
+            self.width_changed.emit()
 
     def _buttons(self) -> None:
         self.fold.setArrowType(Qt.ArrowType.RightArrow if self.fold.isChecked() else Qt.ArrowType.LeftArrow)

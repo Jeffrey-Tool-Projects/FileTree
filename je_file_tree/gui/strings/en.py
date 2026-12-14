@@ -878,7 +878,7 @@ EN: dict[str, str] = {
     "trend_tab_sizes": "Folder sizes",
     "trend_tab_sources": "Direct contributors",
     "trend_tab_compare": "Full-root comparison",
-    "history_compare": "Compare selected scan with current results",
+    "history_compare": "Compare with current scan",
     "history_reading": "Reading local scan history…",
     "history_hint": "The latest 1,000 retained full scans for this root. Stopped scans and branch rescans are "
                     "not saved. Incomplete scans describe known data only: missing folders do not prove deletion. "

@@ -7,8 +7,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit,
-    QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QLabel, QMessageBox, QPlainTextEdit,
+    QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QWidget,
 )
 
 from je_file_tree.core.cleanup import DETAILS, find_cleanup
@@ -19,6 +19,7 @@ from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.gui.cleanup_text import explanation
 from je_file_tree.gui.custom_rules_dialog import CustomRulesDialog
+from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.text_scale import text_scaled
@@ -87,22 +88,20 @@ class CleanupPolicyDialog(WorkerDialog):
         self._custom: tuple[CustomRule, ...] = ()
         self.custom_button = QPushButton()
         self.custom_button.clicked.connect(self._edit_custom)
-        bar = QHBoxLayout()
-        bar.addWidget(self.custom_button)
-        bar.addWidget(self.import_button)
-        bar.addWidget(self.preview_button)
-        bar.addStretch(1)
-        layout = QVBoxLayout(self)
+        layout = dialog_body(self)
         hint = QLabel(tr("policy_hint"))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addWidget(self.table, 1)
-        layout.addWidget(QLabel(tr("policy_exclusions")))
+        exclusions_label = QLabel(tr("policy_exclusions"))
+        exclusions_label.setWordWrap(True)
+        layout.addWidget(exclusions_label)
         layout.addWidget(self.exclusions)
-        layout.addLayout(bar)
+        layout.addWidget(DialogRow(self.custom_button, self.import_button, self.preview_button))
         layout.addWidget(self.preview_status)
         layout.addWidget(self.buttons)
         self._build_rows()
+        self.table.resizeRowsToContents()
         self._load(policy)
         self.exclusions.textChanged.connect(self._changed)
         self._changed()

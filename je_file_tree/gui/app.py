@@ -17,7 +17,7 @@ from je_file_tree.gui.main_window import MainWindow
 from je_file_tree.gui.window_settings import ASK_ADMIN_KEY, read_flag
 from je_file_tree.gui.qt_translation import apply_qt_translation
 from je_file_tree.gui.scan_worker import pace_workers
-from je_file_tree.gui.text_size import saved_text_size, text_size_controller
+from je_file_tree.gui.text_size import saved_text_size, text_size_controller, WindowTextSize
 from je_file_tree.gui.themes import ACCENT_KEY, theme_controller, valid_accent
 from je_file_tree.gui.workspace import ScanWorkspace
 from je_file_tree.gui.startup_state import workspace_state
@@ -51,6 +51,7 @@ def create_window(settings: QSettings, folder: str | None = None) -> MainWindow:
     """Build the window in the remembered (or the system's) language, scanning ``folder`` if given."""
     _configure_interface(settings)
     window = MainWindow(settings)
+    WindowTextSize(window)
     window.setWindowIcon(app_icon())
     if folder:
         window.start_scan(folder)
@@ -66,6 +67,7 @@ def create_workspace(settings: QSettings, folder: str | None = None) -> ScanWork
     """Build concurrent result tabs; keep create_window available for single-window integrations."""
     first = create_window(settings)
     workspace = ScanWorkspace(settings, first)
+    WindowTextSize(workspace)
     workspace.setWindowIcon(app_icon())
     if folder:
         first.start_scan(folder)

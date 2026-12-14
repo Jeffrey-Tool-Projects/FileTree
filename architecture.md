@@ -159,6 +159,12 @@ The GUI presentation follows `docs/ui-ux.md`: `result_overview.py` renders root 
 explicit live/finished/incomplete coverage; `result_navigation.py` synchronizes a sidebar or narrow
 dropdown with existing result-page indexes and hides unavailable comparisons. Its `AnalysisTabs`
 minimum geometry follows the active page, so inactive search controls cannot squeeze the tree.
+`text_scale.py` separates the saved text choice (automatic or a fixed percentage) from the
+effective percentage. `app.py` attaches a resize timer to the workspace and standalone windows.
+Only visible top-level hosts set the application font. Tabs, previews and dialogs share that font
+and reflow their own controls. Qt supplies logical geometry, so device scaling applies once.
+`text_size.py` propagates changes to list rows, proportional columns, cards and the navigation.
+
 The navigation column sits outside the splitter. Its fold preference and optional 150 ms animation
 are independent of tree and details visibility. The center keeps the same result pages. The right
 pane scrolls totals, highlights, capacity and `DetailsPanel`. Toolbar focus in either cleanup page
@@ -792,15 +798,15 @@ addresses: an override of `drawPrimitive` would cost every painted cell. `delega
 share bars until the number on them is readable. System under high contrast keeps the native style and an empty palette.
 Explicit themes also request the matching platform colour scheme (Qt 6.8+) for the title bar.
 ThemeMenu persists the choice and startup restores it before constructing windows. Palette/style events discard chart caches.
-`text_scale` holds the chosen interface text size (no dependencies, so layout code can ask it);
-`text_size` owns the one QApplication controller, View → Text size (`text_size` setting, restored by
-`app._configure_interface` before any window) and its Ctrl++/Ctrl+-/Ctrl+0 commands, shared with the
-modal help window. `TextSizeController.apply` sets the application font through `apply_language_font`
-(always from the captured base font), delivers Qt's posted font change, scales the columns and rows of
-open lists by the ratio, then emits `changed` for geometry derived from text. New pixel sizes chosen for
-text (column widths above all) go through `text_scaled`; `fit_window` grows dialogs within the screen.
-`ScrollingPage` holds the results page, so its minimum size never becomes the window's. The totals and
-highlights live in the results page's scrolling details pane, so a short window needs no folded layout.
+`app._configure_interface` restores the `text_size` setting before creating windows. Zero represents
+Auto in preferences and portable settings. The shared Ctrl++/Ctrl+-/Ctrl+0 commands select a fixed
+size. `TextSizeController` starts from the captured base font, delivers Qt's posted font change,
+rescales list geometry and emits `changed`. New text-dependent dimensions use `text_scaled` and the
+widget's font metrics. `fit_window` bounds preferred sizes using available screen geometry.
+`ScrollingPage` contains both the outer result page and its inner analysis view. When width runs
+short, the results view folds unpinned side panes and keeps navigation outside the inner scroll area.
+`DialogRow` stacks translated controls at their measured minimum widths. `DialogCheckBox` wraps
+long captions while keeping the original text available to keyboard and accessibility clients.
 `ChangeColours` colours treemap and sunburst from the changes the Changes tab already holds.
 `SettingsDialog` shows the menu actions themselves (no second copy of a setting); `settings_file` holds the
 portable keys with their validators and reads or writes them all or nothing (`file-tree-settings/1`).

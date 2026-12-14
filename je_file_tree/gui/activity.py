@@ -7,13 +7,14 @@ from datetime import datetime
 
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton,
-    QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog, QLabel, QMessageBox, QPushButton,
+    QTableWidget, QTableWidgetItem, QTabWidget, QWidget,
 )
 
 from je_file_tree.core.export import export_table_csv
 from je_file_tree.core.formatting import format_change, format_size
 from je_file_tree.core.history import ScanHistory
+from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
 from je_file_tree.gui.home_dashboard import Growth, GrowthWorker, local_period
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
@@ -88,15 +89,10 @@ class ActivityDialog(WorkerDialog):
         self.status.setWordWrap(True)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
-        controls = QHBoxLayout()
-        controls.addWidget(self.period)
-        controls.addWidget(self.export)
-        controls.addStretch()
-        controls.addWidget(buttons)
-        layout = QVBoxLayout(self)
+        layout = dialog_body(self)
         layout.addWidget(self.tabs)
         layout.addWidget(self.status)
-        layout.addLayout(controls)
+        layout.addWidget(DialogRow(self.period, self.export, buttons, stretch=2))
         self.tabs.currentChanged.connect(self._page)
         self._message = "dash_empty"
         self._page()

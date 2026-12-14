@@ -11,6 +11,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanResult
 from je_file_tree.gui import history, window_dialogs
 from je_file_tree.gui.app import create_workspace
+from je_file_tree.gui.cards import DETAILS, TILES
 from je_file_tree.gui.folder_budget_dialog import FolderBudgetDialog
 from je_file_tree.gui.folder_budget_store import FolderBudgetStore
 from je_file_tree.gui.i18n import set_language, tr
@@ -70,18 +71,22 @@ def visible_names(dialog):
             if not dialog.table.isRowHidden(index)]
 
 
-def test_filter_counts_keyboard_and_hidden_draft_survive_refresh(workspace, tmp_path, qapp):
+@pytest.mark.parametrize('mode', [DETAILS, TILES])
+def test_filter_counts_keyboard_and_hidden_draft_survive_refresh(workspace, tmp_path, qapp, mode):
     observations(workspace.budgets, tmp_path)
     workspace.budget_unknown.setFocus()
     QTest.keyClick(workspace.focusWidget(), Qt.Key.Key_Space)
     dialog = workspace._budget_dialog
+    dialog.cards.set_mode(mode)
+    expected = dialog.table if mode == DETAILS else dialog.cards.tiles
+    assert expected.isVisible()
     assert visible_names(dialog) == ['unknown', 'waiting']
     assert workspace.budget_unknown.text() == tr('budget_count_unknown', count=2)
     assert workspace.budget_over.text() == tr('budget_count_over', count=1)
     dialog.status_filter.setFocus()
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Home)
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Tab)
-    assert dialog.focusWidget() is dialog.table
+    assert dialog.focusWidget() is expected
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Down)
     assert dialog.selected_identity == workspace.budgets.rows[0].rule.identity
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Tab)

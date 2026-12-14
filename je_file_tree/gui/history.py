@@ -10,7 +10,7 @@ import threading
 from PySide6.QtCore import QPointF, QRect, QSettings, QStandardPaths, QThread, Qt, Signal
 from PySide6.QtGui import QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
     QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QTableView, QTableWidget,
     QTableWidgetItem, QTabWidget, QWidget,
 )
@@ -20,7 +20,7 @@ from je_file_tree.core.formatting import format_change, format_count, format_siz
 from je_file_tree.core.history import HistoryCancelledError, HistoryEntry, HistoryRead, ScanHistory, load_history
 from je_file_tree.core.trends import HistoryTrend, TrendPoint, TrendQuery, query_trend
 from je_file_tree.core.node import Node
-from je_file_tree.gui.dialog_cards import DialogCards, dialog_body
+from je_file_tree.gui.dialog_cards import DialogCards, DialogCheckBox, DialogRow, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.loaded_folder import LoadedFolderDialog
 from je_file_tree.gui.list_transfer import install_copy
@@ -69,7 +69,7 @@ class HistorySettings(QDialog):
     def __init__(self, settings: QSettings, parent: QWidget) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("action_history_settings"))
-        self.enabled = QCheckBox(tr("history_enable"))
+        self.enabled = DialogCheckBox(tr("history_enable"))
         self.enabled.setChecked(configured_history(settings) is not None)
         self.limit = QSpinBox()
         self.limit.setRange(1, _MAX_MIB)
@@ -79,7 +79,10 @@ class HistorySettings(QDialog):
         self.enabled.toggled.connect(self.limit.setEnabled)
         hint = QLabel(tr("history_settings_hint"))
         hint.setWordWrap(True)
-        layout = QFormLayout(self)
+        fit_window(self, 600, 340)
+        layout = QFormLayout()
+        layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        dialog_body(self).addLayout(layout)
         layout.addRow(hint)
         layout.addRow(self.enabled)
         layout.addRow(tr("history_limit"), self.limit)
@@ -326,9 +329,7 @@ class HistoryDialog(WorkerDialog):
         layout = dialog_body(self)
         filters = QFormLayout()
         filters.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        folder_row = QHBoxLayout()
-        for widget in (self.folder_input, self.choose_folder_button, self.root_button):
-            folder_row.addWidget(widget)
+        folder_row = DialogRow(self.folder_input, self.choose_folder_button, self.root_button, stretch=0)
         filters.addRow(tr("trend_folder"), folder_row)
         filters.addRow(tr('trend_full_path'), self.full_path)
         filters.addRow(tr('trend_period'), self.period)
@@ -340,12 +341,7 @@ class HistoryDialog(WorkerDialog):
         layout.addLayout(filters)
         for widget in (hint, self.chart, self.point_details, self.net_label, self.tabs, self.status):
             layout.addWidget(widget, 1 if widget is self.tabs else 0)
-        actions = QHBoxLayout()
-        actions.addWidget(self.compare_button)
-        actions.addWidget(self.stop_button)
-        actions.addStretch()
-        actions.addWidget(close)
-        layout.addLayout(actions)
+        layout.addWidget(DialogRow(self.compare_button, self.stop_button, close, stretch=2))
 
     def _make_trend_controls(self, folder: str) -> None:
         """Build editable query inputs and bounded result tables."""
@@ -392,7 +388,7 @@ class HistoryDialog(WorkerDialog):
         self.point_details = QPlainTextEdit()
         self.point_details.setReadOnly(True)
         self.point_details.setTabChangesFocus(True)
-        self.point_details.setMaximumHeight(76)
+        self.point_details.setMaximumHeight(text_scaled(76))
         self.point_details.setAccessibleName(tr('trend_point_details'))
         self.point_details.setPlainText(tr('trend_select_point'))
         self.chart.point_selected.connect(self.select_point)
@@ -661,6 +657,10 @@ class HistoryDialog(WorkerDialog):
         self._closed = True
         if self.folder_dialog is not None:
             self.folder_dialog.shutdown(wait=wait)
+            self.folder_dialog.reject()
+        for field in (self.start_input, self.end_input):
+            if field.dialog is not None:
+                field.dialog.reject()
         for worker in self.findChildren(HistoryWorker):
             worker.cancel.set()
             if wait:

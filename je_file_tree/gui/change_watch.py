@@ -16,14 +16,15 @@ import time
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QObject, QThread, Qt, QTimer
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtCore import QObject, QThread, QTimer
+from PySide6.QtWidgets import QApplication
 
 from je_file_tree.core.change_watch import (
     ChangeBatch, Position, WatchScope, captured_scope, changed, merged, watch_scope,
 )
 from je_file_tree.core.node import Node, folder_holding
 from je_file_tree.core.scanner import EXCLUDED
+from je_file_tree.gui.elided_label import StatusLabel
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker
@@ -148,8 +149,7 @@ class FollowChanges(QObject):
         self._since = 0.0
         self._status, self._detail = "follow_waiting", ""
         self._retiring: set[QThread] = set()
-        self.label = QLabel(window)
-        self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.label = StatusLabel(window)
         self.label.setMaximumWidth(300)
         self.label.hide()
         window.statusBar().addPermanentWidget(self.label)

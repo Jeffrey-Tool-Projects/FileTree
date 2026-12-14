@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.custom_rules import MAX_AGE, MAX_RULES, CustomRule, check_rules
+from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.window_fit import fit_window
 
@@ -66,26 +67,24 @@ class CustomRulesDialog(QDialog):
         hint = QLabel(tr("custom_rules_hint"))
         hint.setWordWrap(True)
         form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         for key, field in (("name", self.name), ("folders", self.folders), ("files", self.files),
                            ("in_folder", self.in_folder), ("days", self.days)):
             label = QLabel(tr(f"custom_rules_{key}"))
+            label.setWordWrap(True)
             label.setBuddy(field)
             field.setAccessibleName(tr(f"custom_rules_{key}"))
             field.setToolTip(tr(f"custom_rules_{key}_tip"))
             form.addRow(label, field)
-        row = QHBoxLayout()
-        for button in (self.add, self.update_rule, self.remove):
-            row.addWidget(button)
-        row.addStretch(1)
         side = QVBoxLayout()
         side.addLayout(form)
-        side.addLayout(row)
+        side.addWidget(DialogRow(self.add, self.update_rule, self.remove))
         side.addWidget(self.status)
         side.addStretch(1)
         middle = QHBoxLayout()
         middle.addWidget(self.list, 2)
         middle.addLayout(side, 3)
-        layout = QVBoxLayout(self)
+        layout = dialog_body(self)
         layout.addWidget(hint)
         layout.addLayout(middle, 1)
         layout.addWidget(self.buttons)

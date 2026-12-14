@@ -20,7 +20,7 @@ from je_file_tree.core.formatting import AUTO_UNIT, SIZE_UNITS
 from je_file_tree.core.scanner import DEFAULT_WORKERS, MAX_SCAN_WORKERS
 from je_file_tree.gui.chart_palette import PALETTES, STANDARD
 from je_file_tree.gui.i18n import LANGUAGES
-from je_file_tree.gui.text_scale import DEFAULT_TEXT_SIZE, TEXT_SIZES
+from je_file_tree.gui.text_scale import AUTO_TEXT_SIZE, TEXT_CHOICES, read_text_choice
 from je_file_tree.gui.themes import THEMES, valid_accent
 from je_file_tree.gui.window_settings import exclusion_patterns
 
@@ -64,7 +64,7 @@ SETTINGS: dict[str, Setting] = {
     "theme": _choice(THEMES, "system"),
     "accent": Setting("", lambda value: isinstance(value, str) and value == valid_accent(value)),
     "chart_palette": _choice(tuple(PALETTES), STANDARD),
-    "text_size": _choice(TEXT_SIZES, DEFAULT_TEXT_SIZE),
+    "text_size": _choice(TEXT_CHOICES, AUTO_TEXT_SIZE),
     "unit": _choice(UNITS, AUTO_UNIT),
     "include_hidden": _flag(True),
     "gentle_scan": _flag(False),
@@ -87,6 +87,8 @@ SETTINGS: dict[str, Setting] = {
 
 def _stored(key: str, value: object) -> object:
     """A value as ``QSettings`` returns it (the registry keeps text) in the type the file uses."""
+    if key == "text_size":
+        return read_text_choice(value)
     default = SETTINGS[key].default
     if isinstance(default, bool):
         return value if isinstance(value, bool) else str(value).lower() == "true"

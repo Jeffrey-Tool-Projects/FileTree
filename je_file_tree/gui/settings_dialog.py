@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QGroupBox,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -29,10 +28,10 @@ from je_file_tree.core.formatting import format_size
 from je_file_tree.gui import settings_file
 from je_file_tree.gui.cards import Tile, paint_tile, tile_size
 from je_file_tree.gui.chart_palette import CATEGORY_COLOURS, COLOUR_BLIND, palette_controller
-from je_file_tree.gui.dialog_cards import dialog_body
+from je_file_tree.gui.dialog_cards import DialogCheckBox, DialogRow, dialog_body
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import LANGUAGES, current_language, tr
-from je_file_tree.gui.text_scale import DEFAULT_TEXT_SIZE, TEXT_SIZES, text_percent, text_scaled
+from je_file_tree.gui.text_scale import AUTO_TEXT_SIZE, DEFAULT_TEXT_SIZE, TEXT_SIZES, text_percent, text_scaled
 from je_file_tree.gui.themes import THEMES, theme_controller
 from je_file_tree.gui.window_fit import fit_window
 
@@ -120,19 +119,17 @@ class SettingsDialog(QDialog):
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         self.scroll.setWidget(content)
-        navigation = QHBoxLayout()
-        navigation.addWidget(self.category)
-        navigation.addWidget(self.search, 1)
+        navigation = DialogRow(self.category, self.search, stretch=1)
         self.category.currentIndexChanged.connect(lambda: self._filter(self.search.text()))
         self._refresh_icons()
         self.controls = QWidget()
         self._body.addWidget(self.controls)
         layout = QVBoxLayout(self.controls)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addLayout(navigation)
+        layout.addWidget(navigation)
         layout.addWidget(self.empty)
         layout.addWidget(self.scroll, 1)
-        layout.addLayout(self._add_buttons())
+        layout.addWidget(self._add_buttons())
         self._filter("")
 
     def _change_language(self, code: str) -> None:
@@ -169,19 +166,21 @@ class SettingsDialog(QDialog):
                                  window.theme_menu.choose)
         sizes = [(percent, tr("text_size_default" if percent == DEFAULT_TEXT_SIZE else "text_size_percent",
                               percent=percent)) for percent in TEXT_SIZES]
-        self.text_size = self._combo(sizes, text_percent(), window.text_size_menu.choose)
+        sizes.insert(0, (AUTO_TEXT_SIZE, tr("text_size_auto")))
+        self.text_size = self._combo(sizes, window.text_size_menu.controller.choice, window.text_size_menu.choose)
         units = [(unit, tr("unit_auto") if unit == settings_file.UNITS[0] else unit) for unit in settings_file.UNITS]
         self.unit = self._combo(units, window.size_unit, window.set_unit)
         self.preview = _Preview(self)
+        window.text_size_menu.controller.changed.connect(self.preview.refresh)
         self._add_row(box, self.preview, tr("settings_preview"))
         for key, combo in (("menu_language", self.language), ("menu_theme", self.theme),
                            ("menu_text_size", self.text_size), ("menu_unit", self.unit)):
             self._add_combo(box, key, combo)
-        self.colour_blind = QCheckBox(tr("theme_colour_blind"))
+        self.colour_blind = DialogCheckBox(tr("theme_colour_blind"))
         self.colour_blind.setChecked(palette_controller().choice == COLOUR_BLIND)
         self.colour_blind.clicked.connect(window.theme_menu.colour_blind.trigger)
         self._add_row(box, self.colour_blind, tr("theme_colour_blind"))
-        self.motion = QCheckBox(tr("rail_motion"))
+        self.motion = DialogCheckBox(tr("rail_motion"))
         self.motion.setChecked(window.settings.value("navigation_motion", True, type=bool))
         self.motion.toggled.connect(lambda enabled: window.settings.setValue("navigation_motion", enabled))
         self._add_row(box, self.motion, self.motion.text())
@@ -203,12 +202,7 @@ class SettingsDialog(QDialog):
     def _add_combo(self, box: QGroupBox, key: str, combo: QComboBox) -> None:
         caption = QLabel(tr(key))
         caption.setBuddy(combo)
-        row = QWidget()
-        line = QHBoxLayout(row)
-        line.setContentsMargins(0, 0, 0, 0)
-        line.addWidget(caption)
-        line.addStretch(1)
-        line.addWidget(combo)
+        row = DialogRow(caption, combo, stretch=0)
         combo.setAccessibleName(_plain(tr(key)))
         options = " ".join(combo.itemText(index) for index in range(combo.count()))
         self._add_row(box, row, f"{_plain(tr(key))} {options}")
@@ -232,7 +226,7 @@ class SettingsDialog(QDialog):
             self._add_row(box, button, _words(actions[key]))
 
     def _check_row(self, key: str, action: QAction) -> QWidget:
-        box = QCheckBox(action.text())
+        box = DialogCheckBox(action.text())
         box.setChecked(action.isChecked())
         box.setEnabled(action.isEnabled())
         box.clicked.connect(lambda checked: action.isChecked() == checked or action.trigger())
@@ -283,7 +277,7 @@ class SettingsDialog(QDialog):
 
     # --- the settings file ----------------------------------------------------
 
-    def _add_buttons(self) -> QHBoxLayout:
+    def _add_buttons(self) -> DialogRow:
         export, load = QPushButton(tr("settings_export")), QPushButton(tr("settings_import"))
         export.setToolTip(tr("settings_file_tip"))
         load.setToolTip(tr("settings_file_tip"))
@@ -293,11 +287,7 @@ class SettingsDialog(QDialog):
         close.rejected.connect(self.reject)
         for button in (export, load):
             button.setAutoDefault(False)
-        row = QHBoxLayout()
-        row.addWidget(export)
-        row.addWidget(load)
-        row.addWidget(close, 1)
-        return row
+        return DialogRow(export, load, close, stretch=2)
 
     def _current(self) -> dict[str, settings_file.Value]:
         """Restored tabs can have different scan choices from the saved defaults."""

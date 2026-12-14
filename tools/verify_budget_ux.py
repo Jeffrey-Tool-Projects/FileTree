@@ -169,7 +169,7 @@ def observation_states(app: QApplication, workspace, dialog, source: Path) -> No
 
 def select_last_rule(dialog: FolderBudgetDialog) -> None:
     """Select the final rule using table navigation rather than a selection setter."""
-    tab_to(dialog, dialog.table)
+    tab_to(dialog, dialog.cards.active)
     key(dialog, Qt.Key.Key_Home, Qt.KeyboardModifier.ControlModifier)
     for _ in range(dialog.table.rowCount() - 1):
         key(dialog, Qt.Key.Key_Down)
@@ -188,7 +188,7 @@ def keyboard_budget(workspace, dialog, output: Path) -> FolderBudgetDialog:
     tab_to(dialog, dialog.status_filter)
     key(dialog, Qt.Key.Key_Home)
     key(dialog, Qt.Key.Key_Tab)
-    require(dialog.focusWidget() is dialog.table, 'Budget filter does not lead into the table')
+    require(dialog.focusWidget() is dialog.cards.active, 'Budget filter does not lead into the table')
     original_count = len(workspace.budgets.rows)
     target = str(output.parent.resolve() / ('Keyboard-資料夾-&-' + 'long-path-' * 14))
     press(dialog, dialog.new_button)
@@ -228,7 +228,7 @@ def keyboard_budget(workspace, dialog, output: Path) -> FolderBudgetDialog:
     dialog = workspace._budget_dialog
     require(dialog is not None, 'Keyboard reopening failed')
     if dialog.focusWidget() is None:
-        dialog.table.setFocus()
+        dialog.cards.active.setFocus()
     select_last_rule(dialog)
     require(dialog.selected_identity == identity, 'Reopened keyboard selection lost the rule')
     require(exact_bytes(dialog.limit.text(), dialog.unit.currentText()) == LIMIT_BYTES + 1,
@@ -261,6 +261,8 @@ def capture(app: QApplication, workspace, dialog, args) -> list[dict[str, object
                 app.processEvents()
                 require(dialog.width() <= width and dialog.height() <= height,
                         'Dialog exceeds the logical desktop')
+                dialog.cards.set_mode('details')
+                app.processEvents()
                 require(dialog.table.horizontalScrollBar().maximum() == 0,
                         'Primary budget columns need horizontal scrolling')
                 header = dialog.table.horizontalHeader()

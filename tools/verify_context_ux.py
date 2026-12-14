@@ -151,7 +151,7 @@ class ContextProbe:
         key(dialog, Qt.Key.Key_Down)
         require(visible(dialog) == ['Selected rule'], 'Over-limit filter has the wrong rows')
         key(dialog, Qt.Key.Key_Tab)
-        require(dialog.focusWidget() is dialog.table, 'Filter Tab did not enter the table')
+        require(dialog.focusWidget() is dialog.cards.active, 'Filter Tab did not enter the table')
         key(dialog, Qt.Key.Key_Tab)
         require(dialog.focusWidget() is dialog.name and dialog._input() == draft,
                 'Table Tab lost the draft or failed to reach the editor')
@@ -178,7 +178,10 @@ class ContextProbe:
         workspace = self.workspace
         workspace.resize(*size)
         self.app.processEvents()
-        details = workspace.current.results.details
+        results = workspace.current.results
+        if not results.info_pane.isVisible():
+            press(workspace, results.navigation.details)
+        details = results.details
         if not details.toggle.isChecked():
             press(workspace, details.toggle)
         wait(self.app, lambda: not details._timer.isActive() and not details._running)
@@ -226,7 +229,7 @@ def run(app: QApplication, args, scratch: Path) -> list[dict[str, object]]:
     loaded(workspace.current, first, store)
     folder = loaded(workspace.add_tab(), second, store)
     populate(workspace, folder, scratch)
-    workspace.current.results.details.toggle.setFocus()
+    workspace.current.results.navigation.details.setFocus()
     probe = ContextProbe(app, workspace, args.output)
     languages = LANGUAGES if args.language == 'all' else (args.language,)
     themes = ('light', 'dark', 'contrast') if args.theme == 'all' else (args.theme,)

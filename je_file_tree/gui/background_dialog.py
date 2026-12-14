@@ -6,12 +6,13 @@ import os
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
+    QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLabel,
     QListWidget, QMessageBox, QPushButton, QSpinBox, QWidget,
 )
 
 from je_file_tree.core.background import MAX_ROOTS, MonitorConfig
 from je_file_tree.gui.autostart import Registration
+from je_file_tree.gui.dialog_cards import DialogCheckBox, DialogRow, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.window_fit import fit_window
 
@@ -23,9 +24,9 @@ class BackgroundDialog(QDialog):
                  startup_error: str = "") -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("action_background_monitor"))
-        self.enabled = QCheckBox(tr("background_enable"))
+        self.enabled = DialogCheckBox(tr("background_enable"))
         self.enabled.setChecked(config.enabled)
-        self.startup = QCheckBox(tr("background_startup"))
+        self.startup = DialogCheckBox(tr("background_startup"))
         self.startup.setChecked(startup is not None and startup.installed)
         self.startup.setEnabled(startup is not None and not startup_error)
         self.startup.setToolTip(tr("background_startup_hint"))
@@ -49,12 +50,12 @@ class BackgroundDialog(QDialog):
         remove = QPushButton(tr("background_remove"))
         add.clicked.connect(self._add)
         remove.clicked.connect(self._remove)
-        controls = QHBoxLayout()
-        controls.addWidget(add)
-        controls.addWidget(remove)
+        controls = DialogRow(add, remove)
         hint = QLabel(tr("background_hint"))
         hint.setWordWrap(True)
-        layout = QFormLayout(self)
+        layout = QFormLayout()
+        layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        dialog_body(self).addLayout(layout)
         layout.addRow(hint)
         layout.addRow(self.enabled)
         layout.addRow(self.startup)

@@ -7,12 +7,84 @@ from html import escape
 from PySide6.QtCore import QEvent, QItemSelectionModel, QModelIndex, QRect, QSize, Qt
 from PySide6.QtGui import QFont, QPainter, QPalette
 from PySide6.QtWidgets import (
-    QAbstractItemView, QListView, QScrollArea, QStyle, QStyledItemDelegate, QStyleOptionButton, QStyleOptionViewItem,
-    QToolTip, QVBoxLayout, QWidget,
+    QAbstractItemView, QBoxLayout, QCheckBox, QHBoxLayout, QLayout, QLineEdit, QListView, QScrollArea, QSizePolicy,
+    QStyle, QStyledItemDelegate, QStyleOptionButton, QStyleOptionViewItem, QStylePainter, QToolTip, QVBoxLayout,
+    QWidget,
 )
 
 from je_file_tree.gui.cards import CardSwitch, TILES, paint_badge, paint_card
 from je_file_tree.gui.text_scale import text_scaled
+
+
+class DialogCheckBox(QCheckBox):
+    """Wrap the caption without changing the accessible text, shortcut or checked state."""
+
+    _flags = Qt.TextFlag.TextWordWrap | Qt.TextFlag.TextShowMnemonic
+
+    def __init__(self, text: str) -> None:
+        super().__init__(text)
+        policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt
+        return QSize(self.fontMetrics().height() * 4, self.sizeHint().height())
+
+    def _contents(self, option: QStyleOptionButton) -> QRect:
+        return self.style().subElementRect(QStyle.SubElement.SE_CheckBoxContents, option, self)
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.rect.setWidth(width)
+        area = self._contents(option)
+        caption = self.fontMetrics().boundingRect(area, self._flags, self.text())
+        return max(self.sizeHint().height(), caption.height() + option.rect.height() - area.height())
+
+    def hitButton(self, pos) -> bool:  # noqa: N802 - Qt
+        return self.rect().contains(pos)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt
+        if self.width() >= self.sizeHint().width():
+            super().paintEvent(event)
+            return
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        area = self._contents(option)
+        option.text = ""
+        painter = QStylePainter(self)
+        painter.drawControl(QStyle.ControlElement.CE_CheckBox, option)
+        flags = int(self._flags) | int(Qt.AlignmentFlag.AlignVCenter)
+        painter.drawItemText(area, flags, option.palette, self.isEnabled(), self.text(), QPalette.ColorRole.WindowText)
+
+
+class DialogRow(QWidget):
+    """Stack a row when its controls would be narrower than their translated minimums."""
+
+    def __init__(self, *controls: QWidget, stretch: int | None = None) -> None:
+        super().__init__()
+        self._row = QHBoxLayout(self)
+        self._row.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+        self._row.setContentsMargins(0, 0, 0, 0)
+        for index, control in enumerate(controls):
+            self._row.addWidget(control, int(index == stretch))
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt
+        return QSize(max((size.width() for size in self._sizes()), default=0), self._row.minimumSize().height())
+
+    def _sizes(self) -> list[QSize]:
+        items = (self._row.itemAt(i) for i in range(self._row.count()))
+        return [item.sizeHint() if isinstance(item.widget(), QLineEdit) else item.minimumSize()
+                for item in items if not item.isEmpty()]
+
+    def event(self, event) -> bool:
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            sizes = self._sizes()
+            width = sum(size.width() for size in sizes) + self._row.spacing() * max(0, len(sizes) - 1)
+            direction = QBoxLayout.Direction
+            self._row.setDirection(direction.TopToBottom if width > self.width() else direction.LeftToRight)
+        return super().event(event)
 
 
 def dialog_body(window: QWidget) -> QVBoxLayout:

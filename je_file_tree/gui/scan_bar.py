@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QTimer, Qt, Signal
-from PySide6.QtGui import QHideEvent, QShowEvent
+from PySide6.QtGui import QHideEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
@@ -34,6 +34,7 @@ class ScanBar(QFrame):
         self._feedback = QLabel()
         self._feedback.setTextFormat(Qt.TextFormat.PlainText)
         self._counts.setTextFormat(Qt.TextFormat.PlainText)
+        self._counts.setWordWrap(True)
         self._busy = QProgressBar()
         self._stop = QPushButton()
         self._pause = QPushButton()
@@ -96,19 +97,32 @@ class ScanBar(QFrame):
         texts.setSpacing(2)
         texts.addWidget(self._counts)
         texts.addWidget(self._current)
-        row = QHBoxLayout(self)
+        self._row = row = QHBoxLayout(self)
         texts.addWidget(self._feedback)
         self._feedback.setWordWrap(True)
         self._feedback.setProperty("role", "caption")
         row.setContentsMargins(12, 10, 12, 10)
-        row.addWidget(self._busy)
         row.addLayout(texts, 1)
-        row.addWidget(self._pause)
-        row.addWidget(self._stop)
+        controls = QHBoxLayout()
+        controls.addWidget(self._busy)
+        controls.addWidget(self._pause)
+        controls.addWidget(self._stop)
+        row.addLayout(controls)
+        self._controls = controls
         self.hide()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._arrange()
+
+    def _arrange(self) -> None:
+        needed = self._controls.minimumSize().width() + self.fontMetrics().averageCharWidth() * 46
+        direction = QHBoxLayout.Direction
+        self._row.setDirection(direction.TopToBottom if self.width() < needed else direction.LeftToRight)
 
     def _update(self) -> None:
         self._pause.setText(tr("scan_resume" if self._pause.isChecked() else "scan_pause"))
+        self._arrange()
         paused = self._pause.isChecked() and not self._analysing and not self._stopping
         self._busy.setRange(0, 1 if paused else 0)
         self._busy.setValue(0)

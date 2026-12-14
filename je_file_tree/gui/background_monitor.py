@@ -9,9 +9,9 @@ from pathlib import Path
 import time
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QLockFile, QObject, QSettings, QStandardPaths, QTimer, Qt
+from PySide6.QtCore import QLockFile, QObject, QSettings, QStandardPaths, QTimer
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QDialog, QMenu, QSystemTrayIcon
 
 from je_file_tree.core.background import (
     MonitorConfig, ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts, load_attempts,
@@ -27,6 +27,7 @@ from je_file_tree.gui.background_dialog import BackgroundDialog
 from je_file_tree.gui.background_worker import CapacityWorker, ScheduledWorker
 from je_file_tree.gui.history import configured_history
 from je_file_tree.gui.icon import app_icon
+from je_file_tree.gui.elided_label import StatusLabel
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.recurring_dialog import RecurringDialog
 from je_file_tree.gui.recurring_review import RecurringFlow, ReviewBinding
@@ -84,8 +85,7 @@ class BackgroundMonitor(QObject):
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self._activated)
         self.tray.messageClicked.connect(self.show_window)
-        self.label = QLabel(workspace)
-        self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.label = StatusLabel(workspace)
         self.label.setMaximumWidth(350)
         self.label.hide()
         workspace.statusBar().addPermanentWidget(self.label)

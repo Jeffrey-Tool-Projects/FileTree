@@ -18,3 +18,8 @@ for language, label in zip(("en", "zh-TW", "zh-CN", "ja", "ko"), (
         "Animate sidebar transitions", "導覽列展開與收合動畫", "导航栏展开和收起动画",
         "ナビゲーションの開閉をアニメーション表示", "탐색 메뉴 전환 애니메이션"), strict=True):
     STRINGS[language]["rail_motion"] = label
+
+for language, label in zip(("en", "zh-TW", "zh-CN", "ja", "ko"), (
+        "Auto (window size)", "自動（依視窗大小）", "自动（按窗口大小）",
+        "自動（ウィンドウに合わせる）", "자동(창 크기에 맞춤)"), strict=True):
+    STRINGS[language]["text_size_auto"] = label

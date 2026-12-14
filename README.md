@@ -44,7 +44,7 @@ Website: [https://jeffrey-tool-projects.github.io/FileTree/](https://jeffrey-too
 - **Track a folder over time**: choose a loaded folder and a recent or custom period in Scan history. Select chart points or rows to read sizes, signed changes and unknown reasons. In the loaded-folder picker, Enter opens a folder; Use this folder confirms the current folder.
 - **Save reports**: export results to CSV, JSON or Excel. Large selected-list copies prepare rows and text in batches; a newer copy in any list replaces the pending one.
 - **Use your language**: switch between English, Traditional Chinese, Simplified Chinese, Japanese and Korean.
-- **Choose the text size**: View → Text size makes every text in FileTree larger or smaller, from 90% to 200%, and remembers it. The help opens in larger text, and light and dark colours keep text and controls at high contrast.
+- **View → Text size** follows the window by default. Choose a fixed size from 90% to 200% to keep text the same as you resize. FileTree remembers your choice.
 - **Measure another computer**: scan a folder over SSH with your own keys, read-only, and compare the result.
 - **Archive old folders**: pack one into a ZIP that is read back and compared before you decide about the original.
 - **Compare computers**: put the folder trees exported on several computers side by side.

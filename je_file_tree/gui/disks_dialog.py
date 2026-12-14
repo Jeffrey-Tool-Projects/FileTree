@@ -8,13 +8,13 @@ import threading
 
 from PySide6.QtCore import QModelIndex, QRect, QThread, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPalette
-from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QGridLayout, QLabel, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QLabel, QMessageBox, QPushButton,
                                QTableView, QWidget)
 
 from je_file_tree.core.disks import (COUNTERS_REPORTED, DiskSurvey, Partition, PhysicalDisk, Segment,
                                      layout_segments, physical_disks)
 from je_file_tree.core.formatting import format_count, format_size
-from je_file_tree.gui.dialog_cards import DialogCards, dialog_body
+from je_file_tree.gui.dialog_cards import DialogCards, DialogRow, dialog_body
 from je_file_tree.gui.colours import blend, readable_ink
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
@@ -218,21 +218,19 @@ class DisksDialog(WorkerDialog):
         self.refresh_button = QPushButton()
         self.refresh_button.clicked.connect(lambda _checked=False: self.refresh())
         self.tool_buttons = {tool: QPushButton() for tool, _key in TOOLS}
-        buttons = QGridLayout()
-        buttons.addWidget(self.refresh_button, 0, 0)
-        for position, (tool, button) in enumerate(self.tool_buttons.items(), start=1):
+        for tool, button in self.tool_buttons.items():
             if sys.platform != "win32":
                 button.hide()  # the fixed tools exist only on Windows
             button.clicked.connect(lambda _checked=False, chosen=tool: self.open_tool(chosen))
-            buttons.addWidget(button, *divmod(position, 3))
         self.close_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.close_box.rejected.connect(self.reject)
-        buttons.addWidget(self.close_box, 1 if sys.platform == "win32" else 0, 2)
         layout = dialog_body(self)
         for widget, stretch in ((self.hint, 0), (self.disk_cards, 2), (self.health, 0), (self.counters, 0),
                                 (self.note, 0), (self.bar, 0), (self.partition_cards, 2), (self.status, 0)):
             layout.addWidget(widget, stretch)
-        layout.addLayout(buttons)
+        buttons = [self.refresh_button, *self.tool_buttons.values(), self.close_box]
+        for start in range(0, len(buttons), 3):
+            layout.addWidget(DialogRow(*buttons[start:start + 3]))
         self.retranslate()
         self.refresh()
 

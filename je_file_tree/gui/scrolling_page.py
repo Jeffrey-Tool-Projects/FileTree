@@ -7,6 +7,18 @@ from PySide6.QtGui import QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QScrollArea, QWidget
 
 
+def reveal_control(control: QWidget) -> None:
+    """Expose the actual control through nested viewports, from the inside out."""
+    area = control.parentWidget()
+    while area is not None and not area.isWindow():
+        if isinstance(area, QScrollArea):
+            viewport = area.viewport()
+            bounds = control.rect().translated(control.mapTo(viewport, control.rect().topLeft()))
+            if not viewport.rect().contains(bounds):
+                area.ensureWidgetVisible(control)
+        area = area.parentWidget()
+
+
 class ScrollingPage(QScrollArea):
     """Show ``page`` at the size of the window, but never below its minimum size.
 
@@ -41,6 +53,14 @@ class ScrollingPage(QScrollArea):
         """Qt: the size is settled now, so the page can choose its layout for it."""
         super().showEvent(event)
         self._fit()
+
+    def focusNextPrevChild(self, forward: bool) -> bool:  # noqa: N802 - Qt
+        """Reveal a Tab target even when it belongs to a different nested scroll area."""
+        moved = super().focusNextPrevChild(forward)
+        focused = self.window().focusWidget()
+        if moved and focused is not None and self.isAncestorOf(focused):
+            reveal_control(focused)
+        return moved
 
     def _fit(self) -> None:
         page = self.widget()
