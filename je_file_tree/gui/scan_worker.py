@@ -18,10 +18,9 @@ from PySide6.QtCore import QAbstractEventDispatcher, QObject, QThread, Signal
 from je_file_tree.core.analysis import (
     AgeStat, AnalysisCancelledError, CategoryStat, ExtensionStat, Summary, category_stats, summarise,
 )
-from je_file_tree.core.cleanup import find_cleanup
+from je_file_tree.core.incremental_cleanup import CleanupAnalysis, analyse_cleanup
 from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.capacity import CapacityLedger, capacity_ledger
-from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetTicket, observe_budgets
 from je_file_tree.core.compare import SavedScan, SavedScanError, compare, load_saved
 from je_file_tree.core.duplicates import DuplicateProgress, DuplicateSearchCancelledError, find_duplicates
@@ -201,9 +200,12 @@ class CleanupWorker(QThread):
 
     done = Signal(object, object)
 
-    def __init__(self, root: Node, parent: QObject | None = None, *, policy: CleanupPolicy | None = None) -> None:
+    def __init__(self, root: Node, parent: QObject | None = None, *, policy: CleanupPolicy | None = None,
+                 previous: CleanupAnalysis | None = None, changed: tuple[Node, ...] | None = None) -> None:
         super().__init__(parent)
         self._root = root
+        self._previous, self._changed = previous, changed
+        self.analysis: CleanupAnalysis | None = None
         self._policy = policy
         self._cancel = threading.Event()
 
@@ -213,12 +215,10 @@ class CleanupWorker(QThread):
 
     def run(self) -> None:
         """Thread body."""
-        coverage = coverage_of(self._root, cancel=self._cancel)
-        if coverage is None:
-            return
-        groups = find_cleanup(self._root, cancel=self._cancel, coverage=coverage, policy=self._policy)
-        if groups is not None:
-            self.done.emit(groups, coverage)
+        self.analysis = analyse_cleanup(self._root, self._policy, self._cancel,
+                                        previous=self._previous, changed=self._changed)
+        if self.analysis is not None:
+            self.done.emit(self.analysis.groups, self.analysis.coverage)
 
 
 class CompareWorker(QThread):

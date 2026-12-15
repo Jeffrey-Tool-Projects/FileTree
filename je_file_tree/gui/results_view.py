@@ -439,7 +439,7 @@ class ResultsView(QWidget):
         self.contents.follow()
         self.search.rerun()
         self.duplicates.prune()
-        self.cleanup.refresh()
+        self.cleanup.refresh(changed=tuple(folder for folder, _, _ in done))
         for panel in (self.users, self.programs, self.ai, self.git):
             panel.refresh()
         self.changes.refresh()

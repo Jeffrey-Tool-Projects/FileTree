@@ -15,7 +15,7 @@ from PySide6.QtCore import QObject
 
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.node import Node
-from je_file_tree.core.refresh import kept_subfolders
+from je_file_tree.core.refresh import kept_subfolders, unchanged_listing
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.snapshot import unpack_snapshot
 from je_file_tree.gui.i18n import tr
@@ -106,6 +106,13 @@ def _refreshed(window: MainWindow, chosen: list[tuple[Node, bool]], results: tup
     window._scan_ended()
     listings = [(node, result) for (node, _whole), result in zip(chosen, results, strict=True) if result is not None]
     follow = window._follow
+    outcome = window.results.outcome
+    if (outcome is not None and len(listings) == len(chosen) and window.results.cleanup.analysis_current
+            and all(not whole for _, whole in chosen)
+            and all(not fresh.errors and unchanged_listing(node, fresh.root) for node, fresh in listings)):
+        follow.refreshed(outcome.result.root, structural=False)
+        window._update_actions()
+        return
     read = {id(node) for node, _result in listings}
     for (node, _whole), result in zip(chosen, results, strict=True):
         if result is None and (node.parent is None or id(node.parent) not in read):  # its folder shows it gone

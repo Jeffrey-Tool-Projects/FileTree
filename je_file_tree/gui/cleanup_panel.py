@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+import time
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
@@ -13,6 +14,7 @@ from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.coverage import Coverage
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
+from je_file_tree.core.incremental_cleanup import CleanupAnalysis
 from je_file_tree.core.trash_size import TrashUsage
 from je_file_tree.gui import grouped_list
 from je_file_tree.gui.group_cards import GroupActions
@@ -84,6 +86,7 @@ class CleanupPanel(QWidget):
         self._groups: list[CleanupGroup] = []
         self._original: list[CleanupGroup] | None = None
         self._deferred: set[Node] = set()
+        self._analysis: CleanupAnalysis | None = None
         self._live: CleanupRefresh | None = None
         self._current: CleanupWorker | None = None
         self._running: set[CleanupWorker] = set()
@@ -118,6 +121,12 @@ class CleanupPanel(QWidget):
         return self._current is not None or self._live is not None
 
     @property
+    def analysis_current(self) -> bool:
+        """Whether redundant watch notifications can skip age and policy analysis."""
+        data = self._analysis
+        return data is not None and data.policy == self._policy and data.observed <= time.time() < data.expires
+
+    @property
     def proposal_summary(self) -> tuple[int, int] | None:
         """Captured proposal count/bytes, or None until this root has a completed analysis."""
         return None if self.busy else self.display_summary
@@ -147,9 +156,10 @@ class CleanupPanel(QWidget):
         self.set_bin_metadata("", None)
         self.refresh()
 
-    def refresh(self) -> None:
+    def refresh(self, *, changed: tuple[Node, ...] | None = None) -> None:
         """Start a fresh analysis, preserving rows only during a follow-changes publication."""
         self.stop()
+        previous, self._analysis = self._analysis, None
         if self._live is None:
             self.model.nodes_available = True
             self._original = None
@@ -159,7 +169,8 @@ class CleanupPanel(QWidget):
             self._rebuild()
         if self._root is None:
             return
-        worker = CleanupWorker(self._root, self, policy=self._policy)
+        worker = CleanupWorker(self._root, self, policy=self._policy,
+                               previous=previous if changed is not None else None, changed=changed)
         worker.done.connect(lambda groups, coverage: self._show(worker, groups, coverage))
         worker.finished.connect(lambda: self._running.discard(worker))
         worker.finished.connect(worker.deleteLater)
@@ -328,6 +339,7 @@ class CleanupPanel(QWidget):
         if worker is not self._current:
             return
         self._current = None
+        self._analysis = worker.analysis
         state, self._live = self._live, None
         self._coverage = coverage
         self.model.nodes_available = True

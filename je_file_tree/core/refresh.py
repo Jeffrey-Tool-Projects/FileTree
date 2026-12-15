@@ -34,6 +34,26 @@ def _identity(node: Node) -> tuple[int, int] | None:
     return None if node.snapshot is None else unpack_snapshot(node.snapshot).identity
 
 
+def unchanged_listing(folder: Node, fresh: Node) -> bool:
+    """Prove a shallow notification redundant without trusting just names, sizes or mtimes."""
+    if (folder.error or fresh.error or not folder.snapshot or folder.snapshot != fresh.snapshot
+            or len(folder.children) != len(fresh.children) or folder.owner != fresh.owner):
+        return False
+    children = {child.name: child for child in folder.children}
+    for child in fresh.children:
+        old = children.get(child.name)
+        if old is None or old.error or child.is_link or old.is_link or old.is_dir != child.is_dir:
+            return False
+        if child.is_dir:
+            if child.error != KEPT or not _identity(old) or _identity(child) != _identity(old):
+                return False
+        elif (child.error or not old.snapshot or old.snapshot != child.snapshot
+              or (old.size, old.allocated, old.modified, old.owner) !=
+              (child.size, child.allocated, child.modified, child.owner)):
+            return False
+    return True
+
+
 def refill(folder: Node, fresh: Node) -> frozenset[str] | None:
     """Make ``folder`` hold ``fresh`` (a listing of it), correcting every total above it.
 
@@ -92,7 +112,8 @@ def _correct_above(folder: Node, before: tuple[int, int, int, int]) -> None:
         node.allocated += allocated
         node.file_count += files
         node.dir_count += folders
-        node.modified = max(node.modified, folder.modified)
+        own = 0.0 if node.parent is None or node.snapshot is None else unpack_snapshot(node.snapshot).modified_ns / 1e9
+        node.modified = max(own, max((child.modified for child in node.children), default=0.0))
         node = node.parent
 
 

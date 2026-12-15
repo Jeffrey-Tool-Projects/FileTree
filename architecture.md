@@ -2382,3 +2382,5 @@ not code repairs or false-positive dismissals. Rules, source scope and gate thre
 Historical analysis snapshots can retain ERROR after issue review; the live project/PR gate endpoint
 reflects the reviewed state. Require matching current PR revision and completed fresh analysis, the
 analysisId gate, the live PR gate and current GitHub checks before merge.
+
+CleanupWorker publishes a CleanupAnalysis only for an accepted generation. Successful refills invalidate affected top-level branches. A root projection preserves direct file evidence and original parent chains. Coverage includes all branches. Rule expiry, clock rollback and unknown changes invalidate reuse.

@@ -292,9 +292,20 @@ class CleanupGroup:
     details: RuleDetails = field(default_factory=RuleDetails)
 
 
+@dataclass(slots=True)
+class CleanupExpiry:
+    """Earliest point when an otherwise unchanged candidate needs another age check."""
+
+    deadline: float = float("inf")
+
+    def include(self, timestamp: float) -> None:
+        """Retain a conservative deadline across all observed rules."""
+        self.deadline = min(self.deadline, timestamp)
+
+
 def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | None = None,
                  cancel: threading.Event | None = None, coverage: Coverage | None = None,
-                 policy: CleanupPolicy | None = None) -> list[CleanupGroup] | None:
+                 policy: CleanupPolicy | None = None, expiry: CleanupExpiry | None = None) -> list[CleanupGroup] | None:
     """The clean-up groups beneath ``root`` (empty folders included), the largest group first.
 
     When captured, a file access within the last day protects its entire candidate.
@@ -302,7 +313,7 @@ def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | No
     """
     rules = rules if policy is None else policy.rules()
     now = time.time() if now is None else now
-    matcher = _Matcher(rules, now, policy.guard() if policy is not None else None)
+    matcher = _Matcher(rules, now, policy.guard() if policy is not None else None, expiry)
     blocked, omitted = _policy_boundaries(root, policy, cancel)
     coverage = coverage or coverage_of(root, cancel=cancel)
     if coverage is None:
@@ -311,7 +322,7 @@ def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | No
     if found is None:
         return None
     claimed = {id(node) for nodes in found.values() for node in nodes}
-    found = _inactive_candidates(found, now - _DAY, cancel)
+    found = _inactive_candidates(found, now - _DAY, cancel, expiry)
     if found is None:
         return None
     empty_setting = policy.setting(EMPTY_FOLDERS) if policy is not None else None
@@ -356,7 +367,7 @@ def personal_storage_root(folder: Node) -> str | None:
 
 
 def _inactive_candidates(found: dict[str, list[Node]], cutoff: float,
-                         cancel: threading.Event | None) -> dict[str, list[Node]] | None:
+                         cancel: threading.Event | None, expiry: CleanupExpiry | None) -> dict[str, list[Node]] | None:
     """Matched trees are disjoint. Visit each file at most once, using only the scanned metadata."""
     inactive: dict[str, list[Node]] = defaultdict(list)
     visited = 0
@@ -373,6 +384,8 @@ def _inactive_candidates(found: dict[str, list[Node]], cutoff: float,
                 if entry.is_dir and personal_storage_root(entry):
                     break
                 if not entry.is_dir and (accessed := entry.accessed) is not None and accessed > cutoff:
+                    if expiry is not None:
+                        expiry.include(accessed + _DAY)
                     break
             else:
                 inactive[key].append(candidate)
@@ -554,7 +567,9 @@ class _TrieNode:
 class _Matcher:
     """The rules, indexed as a reverse path trie for O(depth) tests without linear fnmatch scans."""
 
-    def __init__(self, rules: tuple[Rule, ...], now: float, guard: Guard | None = None) -> None:
+    def __init__(self, rules: tuple[Rule, ...], now: float, guard: Guard | None = None,
+                 expiry: CleanupExpiry | None = None) -> None:
+        self._expiry = expiry
         self._now = now
         self._guard = guard
         self._trie = _TrieNode()
@@ -563,9 +578,7 @@ class _Matcher:
         self._global_files: list[tuple[re.Pattern[str], Rule]] = []
         self._folder_files: dict[str, list[tuple[re.Pattern[str], Rule]]] = defaultdict(list)
         self._worktree_rule: Rule | None = None
-        self._worktree_cutoff = 0.0
         self._temp_rule: Rule | None = None
-        self._temp_cutoff = 0.0
         self._temp_literal: list[tuple[tuple[str, ...], bool]] = []
         self._temp_wild: list[tuple[tuple[str, ...], bool]] = []
         wild_leaves: dict[str, _TrieNode] = {}
@@ -578,10 +591,8 @@ class _Matcher:
                     global_file_names: list[str]) -> None:
         if rule.key == STALE_WORKTREES:
             self._worktree_rule = rule
-            self._worktree_cutoff = self._now - rule.details.minimum_age * _DAY
         if rule.key == "temp":
             self._temp_rule = rule
-            self._temp_cutoff = self._now - rule.details.minimum_age * _DAY
         self._index_folders(priority, rule, wild_leaves)
         if rule.files:
             self._index_files(rule, global_file_names)
@@ -688,7 +699,8 @@ class _Matcher:
 
     def may_be_stale_worktree(self, folder: Node) -> bool:
         """Fast age gate: skips folders untouched by the worktree rule before looking for ``.git``."""
-        return self._worktree_rule is not None and 0 < folder.modified <= self._worktree_cutoff
+        return self._worktree_rule is not None and self.old_enough(
+            folder, self._worktree_rule.details.minimum_age)
 
     def is_temp_container(self, parts: tuple[str, ...]) -> bool:
         """Whether ``parts`` is a recognised temporary root whose stale direct children may be suggested."""
@@ -703,7 +715,9 @@ class _Matcher:
 
     def temp_child_key(self, node: Node) -> str | None:
         """Suggest a stale direct entry inside an active system Temp folder."""
-        return self._temp_rule.key if self._temp_rule is not None and 0 < node.modified <= self._temp_cutoff else None
+        if self._temp_rule is not None and self.old_enough(node, self._temp_rule.details.minimum_age):
+            return self._temp_rule.key
+        return None
 
     def may_name(self, name: str) -> bool:
         """Whether some folder rule could match a folder of the casefolded ``name``."""
@@ -748,7 +762,10 @@ class _Matcher:
 
     def old_enough(self, node: Node, days: float) -> bool:
         """Folder.modified is the newest descendant, so a recent file disqualifies the whole folder."""
-        return 0 < node.modified <= self._now - days * _DAY
+        cutoff = self._now - days * _DAY
+        if self._expiry is not None and node.modified > cutoff:
+            self._expiry.include(node.modified + days * _DAY)
+        return 0 < node.modified <= cutoff
 
 
 def _has_glob(parts: tuple[str, ...]) -> bool:
