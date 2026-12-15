@@ -79,10 +79,11 @@ class NavigationProfile:
             return self
         return replace(self, hidden=self.hidden ^ {key}, pinned=self.pinned - {key})
 
-    def move(self, key: str, step: int) -> NavigationProfile:
+    def move(self, key: str, step: int, *, unavailable: frozenset[str] = frozenset()) -> NavigationProfile:
         """Swap with an adjacent visible page of the same kind."""
         group = [item for item in self.order
-                 if (item in self.pinned) == (key in self.pinned) and item not in self.hidden]
+                 if (item in self.pinned) == (key in self.pinned)
+                 and item not in self.hidden and item not in unavailable]
         if key not in group or not 0 <= (dest := group.index(key) + step) < len(group):
             return self
         order = list(self.order)

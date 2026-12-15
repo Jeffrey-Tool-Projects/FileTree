@@ -16,8 +16,9 @@ from PySide6.QtWidgets import (
     QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QWidget,
 )
 
-from je_file_tree.core.cleanup import DETAILS, RULES, RuleDetails, find_cleanup
+from je_file_tree.core.cleanup import DETAILS, RULES, RuleDetails
 from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting, load_policy
+from je_file_tree.core.cleanup_risk import find_reviewable
 from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.custom_rules import CustomRule
 from je_file_tree.core.formatting import format_count, format_size
@@ -68,10 +69,10 @@ class PolicyPreviewWorker(QThread):
         if coverage is None:
             return
         now = time.time()
-        before = find_cleanup(self._root, policy=self._before, coverage=coverage, cancel=self._cancel, now=now)
+        before = find_reviewable(self._root, policy=self._before, coverage=coverage, cancel=self._cancel, now=now)
         if before is None:
             return
-        after = find_cleanup(self._root, policy=self._after, coverage=coverage, cancel=self._cancel, now=now)
+        after = find_reviewable(self._root, policy=self._after, coverage=coverage, cancel=self._cancel, now=now)
         if after is None or self._cancel.is_set():
             return
         old = {node for group in before for node in group.nodes}

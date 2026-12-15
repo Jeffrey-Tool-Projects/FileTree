@@ -68,8 +68,21 @@ def _readable(root: Node, node: Node, places: Sequence[Protection], cancel: thre
     return ""
 
 
+def _copy_target_reason(item: NamespaceItem, sources: Sequence[Node], places: Sequence[Protection],
+                        reserved: set[str], cross_volume_only: bool) -> str:
+    """Apply volume eligibility before reserving names or budgeting destination space."""
+    reason = namespace_moves._target_reason(item.source, item.destination, item.node, sources,
+                                            places, reserved, item.target_ancestors)
+    if reason != "volume":
+        return "same_volume" if cross_volume_only and not reason else reason
+    # Namespace-only moves reject a different volume before checking for collisions.
+    if os.path.lexists(item.destination) or os.path.normcase(item.destination) in reserved:
+        return "collision"
+    return ""
+
+
 def prepare_copy(root: Node, nodes: Sequence[Node], directory: str, *, collision: str = "skip", copy_only: bool = False,
-                 cancel: threading.Event | None = None) -> NamespacePlan | None:
+                 cross_volume_only: bool = False, cancel: threading.Event | None = None) -> NamespacePlan | None:
     """Preview 1–1000 exclusive copies. Only copy-only plans may include individual files.
 
     Sources may be protected ordinary folders; their eventual Trash approval remains MainWindow's
@@ -92,13 +105,7 @@ def prepare_copy(root: Node, nodes: Sequence[Node], directory: str, *, collision
                     reserved.discard(os.path.normcase(item.destination))
                 reason = _readable(root, node, places, cancel, copy_only=copy_only)
                 if not reason:
-                    reason = namespace_moves._target_reason(item.source, item.destination, node, sources,
-                                                             places, reserved, item.target_ancestors)
-                    reason = "" if reason == "volume" else reason
-                    # Volume refusal precedes collision checking in namespace-only plans.
-                    if not reason and (os.path.lexists(item.destination)
-                                       or os.path.normcase(item.destination) in reserved):
-                        reason = "collision"
+                    reason = _copy_target_reason(item, sources, places, reserved, cross_volume_only)
                 item = replace(item, reason=reason)
                 if not reason:
                     reserved.add(os.path.normcase(item.destination))

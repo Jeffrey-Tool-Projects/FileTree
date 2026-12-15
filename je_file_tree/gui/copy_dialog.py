@@ -1,7 +1,6 @@
 """Review exclusive cross-volume copies; original Trash remains a separate protected approval."""
 
 from collections.abc import Sequence
-from dataclasses import replace
 import os
 
 from PySide6.QtCore import Signal
@@ -11,7 +10,6 @@ from je_file_tree.core.copy_approval import CopyApproval
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.namespace_moves import NamespacePlan
 from je_file_tree.core.node import Node
-from je_file_tree.core.snapshot import unpack_snapshot
 from je_file_tree.core.verified_copy import CopyResult, copy_folders, prepare_copy
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.namespace_dialog import NamespaceDialog
@@ -22,14 +20,8 @@ class CopyPreviewWorker(NamespacePreviewWorker):
     """Reuse owned preview lifecycle while refusing same-volume pairs in the cross-drive interface."""
 
     def _prepare(self, request: NamespaceRequest) -> NamespacePlan | None:
-        plan = prepare_copy(request.root, request.nodes, request.directory,
+        return prepare_copy(request.root, request.nodes, request.directory, cross_volume_only=True,
                             collision=request.collision, cancel=self.cancel)
-        if plan is None:
-            return None
-        items = tuple(replace(item, reason="same_volume")
-                      if not item.reason and unpack_snapshot(item.snapshot).device
-                      == unpack_snapshot(item.target_ancestors[-1].snapshot).device else item for item in plan.items)
-        return replace(plan, items=items)
 
 
 class BatchCopyPreviewWorker(NamespacePreviewWorker):

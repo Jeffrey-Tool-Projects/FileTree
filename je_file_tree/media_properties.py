@@ -20,9 +20,16 @@ def _text(value) -> str:
     return " ".join(str(value or "").split())[:128]
 
 
+def _main_video(stream: dict) -> bool:
+    """Mirror the survey's V:0 selection while keeping audio streams for comparison."""
+    flags = stream.get("disposition") or {}
+    return stream.get("codec_type") == "video" and isinstance(flags, dict) and not any(
+        flags.get(key) in (1, "1") for key in ("attached_pic", "timed_thumbnails", "still_image"))
+
+
 def _video(data: dict) -> dict[str, str]:
     streams = [s for s in data.get("streams", []) if isinstance(s, dict)]
-    video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    video = next((s for s in streams if _main_video(s)), {})
     audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
     container = data.get("format") or {}
     if not isinstance(container, dict):

@@ -5,9 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import threading
 
-from je_file_tree.core.cleanup import CleanupGroup, CleanupRisk, private_path
+from je_file_tree.core.cleanup import CleanupGroup, CleanupRisk, find_cleanup, private_path
+from je_file_tree.core.cleanup_policy import CleanupPolicy
+from je_file_tree.core.coverage import Coverage
 from je_file_tree.core.custom_rules import Guard
-from je_file_tree.core.node import PACE_EVERY
+from je_file_tree.core.node import PACE_EVERY, Node
 from je_file_tree.core.pacing import give_way, stopped
 
 
@@ -33,7 +35,17 @@ class CleanupScope:
     decisions: PathDecisions
 
 
-def partition_matches(groups: list[CleanupGroup], cancel: threading.Event, *,
+def find_reviewable(root: Node, *, policy: CleanupPolicy | None, cancel: threading.Event | None,
+                    coverage: Coverage | None = None, now: float | None = None) -> list[CleanupGroup] | None:
+    """Apply the same current path protections to reports, previews and renewed reviews as the panel."""
+    groups = find_cleanup(root, policy=policy, cancel=cancel, coverage=coverage, now=now)
+    if groups is None:
+        return None
+    scope = partition_matches(groups, cancel)
+    return scope.candidates if scope is not None else None
+
+
+def partition_matches(groups: list[CleanupGroup], cancel: threading.Event | None, *,
                       previous: PathDecisions | None = None) -> CleanupScope | None:
     """Apply platform and managed-file boundaries on the worker, keeping the original analysis unchanged."""
     guard = Guard()

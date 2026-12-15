@@ -136,9 +136,13 @@ def _quality(series: Sequence[Sample], slope: float) -> tuple[bool, bool]:
     consistent = (len(series) >= 2 * MIN_SAMPLES and last.when - first.when >= 7 * DAY
                   and statistics.median(errors) <= tolerance and errors[-1] <= tolerance)
     previous = series[-2]
-    increases = [b.used - a.used for a, b in zip(series[:-2], series[1:-1], strict=True)]
-    threshold = max(1 << 30, last.total // 100, 4 * statistics.median(increases))
-    surge = last.when - previous.when <= DAY and last.used - previous.used >= threshold
+    elapsed = last.when - previous.when
+    rates = [(b.used - a.used) / (b.when - a.when)
+             for a, b in zip(series[:-2], series[1:-1], strict=True) if b.when > a.when]
+    if not rates or not 0 < elapsed <= DAY:
+        return consistent, False
+    threshold = max(1 << 30, last.total // 100, 4 * statistics.median(rates) * elapsed)
+    surge = last.used - previous.used >= threshold
     return consistent, surge
 
 

@@ -2414,3 +2414,5 @@ Audio fingerprints sample up to 12 seconds from an 8 MiB prefix using optional F
 Search predicates are conjunctive. GUI observation predicates require completed analyses for the active root. CLI rejects unavailable predicates. Copy plans keep the source and recheck space and identity before writing.
 
 Portable mode selects an explicit INI and storage directory before starting Qt services. Layout imports validate known identifiers independently of local roots and operation approvals. Each scan schedule owns its receipts. Expired windows cancel paused scans, and an invalid receipt disables just its plan.
+
+Cleanup catalog data lives in core/cleanup_catalog.py. Protection checks apply to recurring proposals and their revalidation as well as direct reports. Index open and reset reject shared or redirected SQLite files. Thumbnail updates repaint a single tile. See [review evidence](docs/review-9-18/README.md).

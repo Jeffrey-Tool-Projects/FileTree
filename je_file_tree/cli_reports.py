@@ -15,8 +15,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from je_file_tree.core.analysis import CATEGORIES
-from je_file_tree.core.cleanup import find_cleanup
 from je_file_tree.core.cleanup_policy import CleanupPolicy, load_policy
+from je_file_tree.core.cleanup_risk import find_reviewable
 from je_file_tree.core.coverage import Coverage
 from je_file_tree.core.duplicates import DuplicateSearchCancelledError, find_duplicates
 from je_file_tree.core.folder_budgets import BudgetRule, BudgetTicket, observe_budgets
@@ -162,7 +162,7 @@ def _policy_text(path: Path) -> str:
 def report_cleanup(args: argparse.Namespace, root: Node, coverage: Coverage,
                    cancel: threading.Event) -> tuple[dict, int | None]:
     """Candidates by rule, with their risk; a list to look at, never an instruction."""
-    groups = find_cleanup(root, policy=args.cleanup_policy, coverage=coverage, cancel=cancel)
+    groups = find_reviewable(root, policy=args.cleanup_policy, coverage=coverage, cancel=cancel)
     if groups is None:
         return {}, None
     listed = [{"rule": group.key, "risk": group.details.risk, "minimum_days": group.details.minimum_age,

@@ -7,10 +7,12 @@ import json
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QListWidget, QListWidgetItem,
-    QMessageBox, QPushButton, QVBoxLayout,
+    QMessageBox, QPushButton,
 )
 
 from je_file_tree.gui import layout_profiles as layouts, settings_file
+from je_file_tree.gui.dialog_cards import dialog_body
+from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.i18n import current_language, tr
 from je_file_tree.gui.settings_dialog import apply_settings
 
@@ -22,14 +24,13 @@ class LayoutDialog(QDialog):
         self.values = settings_file.current(window.settings, current_language())
         self.library = json.loads(self.values["layout_library"])
         self.window_ = window
-        self.selected = {}
         self.names = QComboBox()
         self.names.setEditable(True)
         self.names.setInsertPolicy(QComboBox.NoInsert)
         self.names.lineEdit().setMaxLength(layouts.MAX_NAME)
         self.names.addItems(self.library)
         self.names.setCurrentIndex(-1)
-        body = QVBoxLayout(self)
+        body = dialog_body(self)
         body.addWidget(self.names)
         commands = QHBoxLayout()
         body.addLayout(commands)
@@ -52,7 +53,8 @@ class LayoutDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        body.addWidget(buttons)
+        self.layout().addWidget(buttons)
+        fit_window(self, 560, 480)
 
     def _edited(self):
         self.automatic = False

@@ -252,9 +252,11 @@ class ResultNavigation(QWidget):
 
     def _commands(self, menu: QMenu, key: str) -> None:
         current = self.profile
+        unavailable = frozenset(name for i, name in enumerate(self._icon_names) if not self.tabs.isTabVisible(i))
         pin = "interface_unpin" if key in current.pinned else "interface_pin"
         for title, change in ((pin, current.toggle_pin(key)),
-                              ("dash_up", current.move(key, -1)), ("dash_down", current.move(key, 1)),
+                              ("dash_up", current.move(key, -1, unavailable=unavailable)),
+                              ("dash_down", current.move(key, 1, unavailable=unavailable)),
                               ("interface_show", current.toggle_hidden(key))):
             action = menu.addAction(tr(title))
             action.setEnabled(current != change)

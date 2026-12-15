@@ -101,7 +101,7 @@ def _best_match(index, owners, values, distance, cancel):
     """Prefer a closer variant of the first matching representative over a more distant variant."""
     best = None
     for value in values:
-        position, score = index.match(value, distance, cancel)
+        position, score = index.match(value, distance, cancel, owners)
         if position is not None:
             candidate = (owners[position], score)
             if best is None or candidate < best:
@@ -141,7 +141,8 @@ class _HashIndex:
         for (shift, mask), bucket in zip(self.bands, self.buckets, strict=True):
             bucket.setdefault((value >> shift) & mask, []).append(index)
 
-    def match(self, value: int, limit: int, cancel: threading.Event | None) -> tuple[int | None, int]:
+    def match(self, value: int, limit: int, cancel: threading.Event | None,
+              owners: list[int]) -> tuple[int | None, int]:
         candidates: set[int] = set()
         for (shift, mask), bucket in zip(self.bands, self.buckets, strict=True):
             check_cancel(cancel)
@@ -151,5 +152,11 @@ class _HashIndex:
             check_cancel(cancel)
             score = (self.values[position] ^ value).bit_count()
             if score <= limit:
+                # Variants of one representative are contiguous. Earlier candidates exceeded the limit.
+                for sibling in range(position + 1, len(self.values)):
+                    if not score or owners[sibling] != owners[position]:
+                        break
+                    check_cancel(cancel)
+                    score = min(score, (self.values[sibling] ^ value).bit_count())
                 return position, score
         return None, 0

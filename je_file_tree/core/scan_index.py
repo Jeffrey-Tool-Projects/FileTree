@@ -9,6 +9,7 @@ from hashlib import blake2b
 import os
 from pathlib import Path
 import sqlite3
+import stat
 import threading
 
 from je_file_tree.core.node import Node
@@ -19,6 +20,24 @@ _BATCH = 512
 _MAX_VALUE = 4096
 MIN_MIB = 8
 MAX_MIB = 4096
+
+
+def check_index_path(path: Path) -> None:
+    """Reject redirected cache folders and shared database files, including SQLite sidecars."""
+    try:
+        folder = path.parent.lstat()
+    except FileNotFoundError:
+        return
+    if not stat.S_ISDIR(folder.st_mode) or getattr(folder, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise OSError("Index directory is a link or is not a directory")
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        try:
+            entry = path.with_name(path.name + suffix).lstat()
+        except FileNotFoundError:
+            continue
+        if (not stat.S_ISREG(entry.st_mode) or entry.st_nlink != 1
+                or getattr(entry, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise OSError("Index requires private regular files")
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,8 +51,7 @@ class IndexConfig:
         if not MIN_MIB <= self.mib <= MAX_MIB:
             raise ValueError("Invalid index budget")
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if self.path.is_symlink() or self.path.parent.is_symlink():
-            raise OSError("Index path is a symbolic link")
+        check_index_path(self.path)
         db = sqlite3.connect(self.path, timeout=0.2, check_same_thread=False)
         try:
             db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 1 << 20)

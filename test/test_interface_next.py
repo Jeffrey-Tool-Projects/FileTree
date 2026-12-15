@@ -15,7 +15,9 @@ from je_file_tree.gui import main_window
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.help_dialog import HelpDialog
 from je_file_tree.gui.navigation_profile import NavigationProfile
-from je_file_tree.gui.results_view import CHART_TAB, CONTENTS_TAB, DASHBOARD_TAB, GIT_TAB, SEARCH_TAB
+from je_file_tree.gui.results_view import (
+    AGE_TAB, CHANGES_TAB, CHART_TAB, CONTENTS_TAB, DASHBOARD_TAB, GIT_TAB, PROBLEMS_TAB, SEARCH_TAB,
+)
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.tree_model import ACCESSED, ADVICE, MODIFIED
 from je_file_tree.gui.ui_preferences import _Columns
@@ -216,3 +218,17 @@ def test_dialog_restores_maximized_state_without_granting_confirmation(window, q
         assert not second.isMaximized() and second.isVisible()
     finally:
         second.reject()
+
+
+def test_moving_problems_skips_unavailable_comparison(window):
+    nav = window.results.navigation
+    assert nav.combo.findData(CHANGES_TAB) == -1
+    previous = nav.combo.findData(AGE_TAB)
+    assert nav.combo.findData(PROBLEMS_TAB) == previous + 1
+    menu = QMenu(nav)
+    nav._commands(menu, "problems")
+    next(action for action in menu.actions() if action.text() == tr("dash_up")).trigger()
+    assert nav.combo.findData(PROBLEMS_TAB) == previous
+    assert nav.combo.findData(AGE_TAB) == previous + 1
+    assert nav.combo.findData(CHANGES_TAB) == -1
+    menu.deleteLater()

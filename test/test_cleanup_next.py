@@ -213,3 +213,48 @@ def test_paths_and_ancestor_filters_preserve_visible_review_scope(qapp, tmp_path
     finally:
         panel.stop(wait=True)
         panel.deleteLater()
+
+
+@pytest.mark.parametrize("boundary", [".ssh", ".gnupg", "IndexedDB", "LocalHistory"])
+def test_nested_private_root_never_suggests_old_empty_children(tmp_path, boundary):
+    from je_file_tree.core.multi_scan import scan_roots
+
+    root = tmp_path / boundary / "profiles"
+    (root / "keep").mkdir(parents=True)
+    other = tmp_path / "other"
+    other.mkdir()
+    age_tree(tmp_path)
+    assert not find_cleanup(scan(root).root)
+    assert not find_cleanup(scan_roots([root, other]).root)
+
+
+def test_guard_applies_to_scheduled_totals_cli_and_policy_preview(tmp_path, monkeypatch, qapp):
+    from argparse import Namespace
+    import time
+
+    from je_file_tree.cli_reports import report_cleanup
+    from je_file_tree.core.coverage import coverage_of
+    from je_file_tree.core.recurring import capture
+    from je_file_tree.gui.cleanup_policy_dialog import PolicyPreviewWorker
+
+    protected = tmp_path / "kept.dmp"
+    protected.write_bytes(b"protected")
+    ordinary = tmp_path / "ordinary.dmp"
+    ordinary.write_bytes(b"ordinary")
+    age_tree(tmp_path)
+    guard = Guard([Protection(str(protected), PROGRAMS)])
+    monkeypatch.setattr(cleanup_risk, "Guard", lambda: guard)
+    root = scan(tmp_path).root
+    policy = CleanupPolicy()
+    baseline = capture(root, policy, time.time())
+    assert [row.path for row in baseline.candidates] == [str(ordinary)]
+    report, code = report_cleanup(Namespace(cleanup_policy=policy, limit=10), root, coverage_of(root),
+                                  threading.Event())
+    assert code == 0 and report["count"] == 1 and report["bytes"] == ordinary.stat().st_size
+    assert str(protected) not in str(report)
+    preview = PolicyPreviewWorker(root, CleanupPolicy(exclusions=("*.dmp",)), policy, None)
+    replies = []
+    preview.ready.connect(replies.append)
+    preview.run()
+    assert replies[0].added == 1 and replies[0].size == ordinary.stat().st_size
+    preview.deleteLater()

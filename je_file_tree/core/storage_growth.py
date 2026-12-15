@@ -132,23 +132,26 @@ def application_changes(apps, report: GrowthReport | None, cancel: threading.Eve
     if not report:
         return {}
     owners = {}
-    ambiguous = set()
+    file_owners: dict[Node, set[str]] = {}
     totals = {}
+    unknown = set()
     for app in apps:
         for part in app.parts:
             if part.node.is_dir:
                 owners[part.node] = app.app
                 totals.setdefault(app.app, 0)
             else:
-                ambiguous.add(part.node.parent)
+                file_owners.setdefault(part.node.parent, set()).add(app.app)
     for row in report.rows:
         if cancel.is_set():
             return {}
-        if row.folder in ambiguous:
-            continue
         node = row.folder
         while node is not None and node not in owners:
             node = node.parent
-        if node is not None:
+        if row.folder in file_owners:
+            unknown.update(file_owners[row.folder])
+            if node is not None:
+                unknown.add(owners[node])
+        elif node is not None:
             totals[owners[node]] += row.change
-    return totals
+    return {name: change for name, change in totals.items() if name not in unknown}

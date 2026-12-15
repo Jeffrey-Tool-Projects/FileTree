@@ -7,8 +7,9 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import PurePath
 
-from je_file_tree.core.cleanup import RebuildableMatcher, find_cleanup
+from je_file_tree.core.cleanup import RebuildableMatcher
 from je_file_tree.core.cleanup_policy import CleanupPolicy
+from je_file_tree.core.cleanup_risk import find_reviewable
 from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
@@ -122,7 +123,7 @@ def projects(root: Node, *, policy: CleanupPolicy | None = None, partial: bool =
     coverage = coverage_of(root, cancel=cancel)
     if coverage is None:
         return None
-    groups = find_cleanup(root, policy=policy, cancel=cancel, coverage=coverage)
+    groups = find_reviewable(root, policy=policy, cancel=cancel, coverage=coverage)
     if groups is None:
         return None
     eligible = {node for group in groups if group.details.rebuildable for node in group.nodes} if not partial else set()

@@ -144,6 +144,13 @@ class DuplicatesPanel(QWidget):
         return self._groups
 
     @property
+    def verified_groups(self) -> list[DuplicateGroup] | None:
+        """Only completed exact-file searches supply evidence, including empty results."""
+        if self._worker is not None or self._found is None or self.kind.currentData() not in ("exact", "other_suffix"):
+            return None
+        return self._groups
+
+    @property
     def running(self) -> bool:
         """Whether a search is running."""
         return self._worker is not None or self._estimator is not None
@@ -338,7 +345,7 @@ class DuplicatesPanel(QWidget):
     @property
     def link_groups(self) -> tuple[DuplicateGroup, ...]:
         """Idle exact-file decisions with explicit keepers; empty for heuristic or unfinished searches."""
-        if self.running or self.kind.currentData() not in ("exact", "other_suffix") or self._found is None:
+        if self.running or self.verified_groups is None:
             return ()
         return tuple(group for group in self._groups if group.kept is not None)
 
@@ -574,7 +581,7 @@ class DuplicatesPanel(QWidget):
     @property
     def extra_bytes(self) -> int | None:
         """Only report proven duplicate bytes, never heuristic matches or folder sums."""
-        if self._found is None or self._folders_only or self._worker is not None:
+        if self.verified_groups is None:
             return None
         return sum(group.extra for group in self._groups)
 

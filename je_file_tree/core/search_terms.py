@@ -22,7 +22,8 @@ if TYPE_CHECKING:
     from je_file_tree.core.duplicates import DuplicateGroup
     from je_file_tree.core.media_distribution import MediaFile
 
-_TERM = re.compile(r"(?<!\S)(size|ext|modified|width|duration|duplicate|cleanup|cache|empty|longpath):(\S*)", re.I)
+# Remove the separator after each predicate, keeping literal spaces between ordinary words.
+_TERM = re.compile(r"(?<!\S)(size|ext|modified|width|duration|duplicate|cleanup|cache|empty|longpath):(\S*)\s*", re.I)
 _NUMBER = re.compile(r"(>=|<=|>|<|=)?([0-9]{1,18}(?:\.[0-9]{1,9})?)([a-z]*)")
 _SIZE = {suffix: 1024 ** power for power, prefix in enumerate(("", "k", "m", "g", "t", "p"))
          for suffix in (prefix + "b", prefix + "ib") if suffix != "ib"}

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import OrderedDict
 import threading
 
-from PySide6.QtCore import QSize, Qt, QThread, QTimer
+from PySide6.QtCore import QPersistentModelIndex, QSize, Qt, QThread, QTimer
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QLabel, QListView, QPushButton, QStyledItemDelegate, QStyleOptionViewItem,
@@ -23,6 +23,7 @@ from je_file_tree.media_properties import properties
 
 _MAX_ICONS = 128
 _MAX_PENDING = 64
+_MAX_VISIBLE = 1024
 
 
 class _Details(QThread):
@@ -52,7 +53,7 @@ class _Tile(QStyledItemDelegate):
         if entry is None:
             return
         option.features |= QStyleOptionViewItem.HasDecoration
-        option.icon = view.icon(entry)
+        option.icon = view.icon(entry, index)
         option.decorationSize = view.iconSize()
         shape = "×".join(map(str, entry.resolution)) if entry.resolution else "—"
         size = format_size(entry.node.size, index.model().unit)
@@ -108,14 +109,24 @@ class Gallery(QListView):
         self.model().modelAboutToBeReset.connect(self.stop)
         self.hide()
 
-    def icon(self, entry) -> QIcon:
+    def _visible_capacity(self) -> int:
+        """Reserve room for a full viewport including partial rows on wide displays."""
+        size = self.gridSize()
+        area = self.viewport().size()
+        columns = area.width() // max(1, size.width()) + 2
+        rows = area.height() // max(1, size.height()) + 2
+        return min(_MAX_VISIBLE, columns * rows)
+
+    def icon(self, entry, index) -> QIcon:
         """Deduplicate repeated paints. A failed read stays cached until the next model reset."""
         if entry in self._icons:
             self._icons.move_to_end(entry)
             return self._icons[entry]
         if self.isVisible() and (not self._active or self._active.entry is not entry):
-            self._pending[entry] = None
-            if len(self._pending) > _MAX_PENDING:
+            if entry in self._pending:
+                return QIcon()
+            self._pending[entry] = QPersistentModelIndex(index)
+            if len(self._pending) > max(_MAX_PENDING, self._visible_capacity()):
                 self._pending.popitem(last=False)
             if not self._active and not self._dispatch.isActive():
                 self._dispatch.start(0)
@@ -124,7 +135,7 @@ class Gallery(QListView):
     def _next(self):
         if not self._pending or not self.isVisible() or self._active:
             return
-        entry, _ = self._pending.popitem(last=False)
+        entry, self._active_index = self._pending.popitem(last=False)
         worker = self._active = _Thumbnail(entry, self)
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._ready(worker), self))
         worker.start()
@@ -140,9 +151,12 @@ class Gallery(QListView):
                 icon = QIcon(QPixmap.fromImage(worker.image.scaled(self.iconSize(), Qt.KeepAspectRatio,
                                                                   Qt.SmoothTransformation)))
             self._icons[worker.entry] = icon
-            if len(self._icons) > _MAX_ICONS:
+            capacity = max(_MAX_ICONS, self._visible_capacity())
+            while len(self._icons) > capacity:
                 self._icons.popitem(last=False)
-            self.viewport().update()
+            # A global update can immediately requeue the evicted thumbnail forever.
+            if self._active_index.isValid():
+                self.viewport().update(self.visualRect(self._active_index))
         self._next()
 
     def _switch(self, grid):

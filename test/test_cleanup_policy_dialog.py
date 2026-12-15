@@ -100,14 +100,14 @@ def test_cancelled_preview_never_emits_and_shutdown_joins(qapp, tmp_path, monkey
 
     root = scan(tmp_path).root
     entered, release = threading.Event(), threading.Event()
-    original = module.find_cleanup
+    original = module.find_reviewable
 
     def delayed(*args, **kwargs):
         entered.set()
         assert release.wait(5)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(module, "find_cleanup", delayed)
+    monkeypatch.setattr(module, "find_reviewable", delayed)
     dialog = CleanupPolicyDialog(CleanupPolicy(), root, "B")
     try:
         dialog.preview()

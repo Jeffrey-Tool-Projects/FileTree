@@ -19,9 +19,11 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
 from je_file_tree.core.search import Query, search
 from je_file_tree.core.search_terms import Observations, TermError
-from je_file_tree.gui.copy_dialog import CopyDialog
+from je_file_tree.gui.copy_dialog import CopyDialog, CopyPreviewWorker
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.namespace_dialog import NamespaceDialog
+from je_file_tree.gui.namespace_worker import NamespaceRequest
+from je_file_tree.gui.results_view import ResultsView
 from je_file_tree.gui.search_panel import SearchPanel
 from je_file_tree.gui.tables import LargestFilesModel
 
@@ -209,3 +211,62 @@ def test_changed_file_prevents_new_directory(files):
     Path(node.path).write_bytes(b"replacement")
     assert moves.execute_namespace(plan).failed
     assert not list(target.iterdir())
+
+
+def test_inline_predicates_do_not_add_separator_spaces():
+    normal = Node("foo bar.txt", False, size=10)
+    spaced = Node("foo  bar.txt", False, size=10)
+    root = Node("root", True, children=[normal, spaced])
+    for text in ("foo ext:txt bar", "foo ext:txt size:10 bar", "ext:txt foo bar", "foo bar ext:txt"):
+        assert search(root, text).matches == [normal]
+    assert search(root, "foo  bar ext:txt").matches == [spaced]
+
+
+def test_cross_volume_preview_excludes_same_drive_before_checking_space(files, monkeypatch, qapp):
+    scanned, target = files
+    source = Path(scanned.path)
+    for name, size in (("remote", 10), ("local", 100)):
+        (source / name).mkdir()
+        (source / name / "child").write_bytes(bytes(size))
+    root = scan(source).root
+    folders = tuple(n for n in root.children if n.is_dir)
+    original = moves._target_reason
+
+    def volume(source, destination, node, *args):
+        reason = original(source, destination, node, *args)
+        return reason or ("volume" if node.name == "remote" else "")
+
+    monkeypatch.setattr(moves, "_target_reason", volume)
+    monkeypatch.setattr(copies.shutil, "disk_usage", lambda _: SimpleNamespace(free=20))
+    request = NamespaceRequest(root, folders, str(target), None, "skip")
+    parent = QWidget()
+    plan = CopyPreviewWorker(request, parent)._prepare(request)
+    assert {item.node.name: item.reason for item in plan.items} == {"remote": "", "local": "same_volume"}
+    assert not list(target.iterdir())
+
+
+def test_search_receives_verified_different_suffix_results_only(qapp, tmp_path):
+    for name in ("a.bin", "b.txt"):
+        (tmp_path / name).write_bytes(b"match")
+    root = scan(tmp_path).root
+    view = ResultsView()
+    panel = view.duplicates
+    try:
+        view.search.set_root(root)
+        view.search.box.setText("duplicate:true")
+        panel.set_root(root)
+        panel.kind.setCurrentIndex(panel.kind.findData("other_suffix"))
+        panel.min_size.setCurrentIndex(0)
+        panel.start()
+        assert view.search.observations.duplicates is None
+        _wait(qapp, lambda: not panel.running and not view.search.busy)
+        assert view.search.observations.duplicates is panel.groups
+        _wait(qapp, lambda: view.search.model.rowCount() == 2)
+        panel.kind.setCurrentIndex(panel.kind.findData("photos"))
+        assert view.search.observations.duplicates is None
+        _wait(qapp, lambda: view.search.model.rowCount() == 0)
+    finally:
+        view.search.stop(wait=True)
+        panel.stop(wait=True)
+        view.close()
+        view.deleteLater()

@@ -128,3 +128,54 @@ def test_restart_large_files_with_distinct_prefix_or_tail(tmp_path):
         with open_index(config) as index:
             result = find_duplicates(scan(source).root, min_size=1, index=index)
             assert result.files_read == expected and result.extra == 65537
+
+
+def test_index_rejects_shared_main_or_journal_files(tmp_path):
+    path = tmp_path / "index.sqlite"
+    original = tmp_path / "other.sqlite"
+    with open_index(IndexConfig(original)) as index:
+        assert index is not None
+    before = original.read_bytes()
+    for suffix in ("", "-journal", "-shm", "-wal"):
+        shared = tmp_path / (path.name + suffix)
+        shared.hardlink_to(original)
+        with open_index(IndexConfig(path)) as index:
+            assert index is None
+        shared.unlink()
+        assert original.read_bytes() == before
+
+
+def test_index_rejects_junction_for_writes_and_reset(window, tmp_path, monkeypatch):
+    from pathlib import Path
+    import stat
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QDialog, QMessageBox, QPushButton
+
+    folder = tmp_path / "analysis-v1"
+    folder.mkdir()
+    path = folder / "index.sqlite"
+    with open_index(IndexConfig(path)) as index:
+        assert index is not None
+    before = path.read_bytes()
+    original = Path.lstat
+
+    def junction(candidate):
+        if candidate == folder:
+            return SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        return original(candidate)
+
+    monkeypatch.setattr(Path, "lstat", junction)
+    with open_index(IndexConfig(path)) as index:
+        assert index is None
+
+    def clear(dialog):
+        next(b for b in dialog.findChildren(QPushButton) if b.text() == index_options.tr("index_clear")).click()
+        return QDialog.Rejected
+
+    warnings = []
+    monkeypatch.setattr(index_options, "_path", lambda: path)
+    monkeypatch.setattr(QDialog, "exec", clear)
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args))
+    index_options.configure_index(window)
+    assert warnings and path.read_bytes() == before

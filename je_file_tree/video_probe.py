@@ -69,7 +69,8 @@ def _run(program: str, data: bytes, cancel: threading.Event, *, timeout: float |
               if timeout is not None else ["-show_entries", "stream=width,height", "-of", "csv=p=0:s=x"])
     if inspect:
         fields = ["-show_entries", "stream=codec_type,codec_name,width,height,avg_frame_rate,bit_rate,"
-                  "color_space,color_transfer,color_primaries,duration:format=duration,bit_rate", "-of", "json"]
+                  "color_space,color_transfer,color_primaries,duration:stream_disposition=attached_pic,"
+                  "timed_thumbnails,still_image:format=duration,bit_rate", "-of", "json"]
     command = [
         program, "-v", "quiet", "-protocol_whitelist", "pipe", "-format_whitelist", _FORMATS,
         "-max_alloc", str(64 << 20), "-max_streams", "64", "-threads", "1",

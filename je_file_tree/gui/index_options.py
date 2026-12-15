@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QMessageBox, QPushButton, QSpinBox,
 )
 
-from je_file_tree.core.scan_index import IndexConfig, MAX_MIB, MIN_MIB
+from je_file_tree.core.scan_index import IndexConfig, MAX_MIB, MIN_MIB, check_index_path
 from je_file_tree.gui.i18n import tr
 
 
@@ -65,8 +65,7 @@ def configure_index(window) -> None:
     def reset():
         try:
             path = _path()
-            if path.parent.is_symlink() or path.is_symlink():
-                raise OSError("Invalid cache location")
+            check_index_path(path)
             path.unlink(missing_ok=True)
         except OSError as error:
             QMessageBox.warning(dialog, dialog.windowTitle(), str(error))

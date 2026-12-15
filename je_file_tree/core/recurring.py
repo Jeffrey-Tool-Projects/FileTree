@@ -13,8 +13,9 @@ import threading
 
 from je_file_tree.core.automation import Automation
 from je_file_tree.core.background import MonitorConfig, ScanAttempt
-from je_file_tree.core.cleanup import DETAILS, RULES, find_cleanup
+from je_file_tree.core.cleanup import DETAILS, RULES
 from je_file_tree.core.cleanup_policy import CleanupPolicy
+from je_file_tree.core.cleanup_risk import find_reviewable
 from je_file_tree.core.compare import SavedScan, folder_key
 from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.node import Node
@@ -216,7 +217,7 @@ def tree_signature(root: Node, *, cancel: threading.Event | None = None) -> str 
 
 
 def _candidates(root: Node, policy: CleanupPolicy, now: float, cancel) -> tuple[tuple[Candidate, ...], int, int]:
-    groups = find_cleanup(root, policy=policy.built_in(), now=now, cancel=cancel)  # never user-written rules
+    groups = find_reviewable(root, policy=policy.built_in(), now=now, cancel=cancel)  # never user-written rules
     if groups is None:
         raise ProposalCancelledError
     heap, count = [], 0
