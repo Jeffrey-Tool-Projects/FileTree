@@ -2418,3 +2418,5 @@ Portable mode selects an explicit INI and storage directory before starting Qt s
 Cleanup catalog data lives in core/cleanup_catalog.py. Protection checks apply to recurring proposals and their revalidation as well as direct reports. Index open and reset reject shared or redirected SQLite files. Thumbnail updates repaint a single tile. See [review evidence](docs/review-9-18/README.md).
 
 The media coordinator prefetches at most 128 advisory headers per SQLite query. Runs of up to eight independent hits share one worker submission. Each source still passes a no-follow path check, descriptor checks before and after use and a final path comparison. Cold probes and explicit retries run independently. Failed validation cannot promote a stale hint in the LRU.
+
+LayoutDialog derives action availability from its pending library and current name. Its editable combo and toolbar list have localized accessible names. Only accepting the dialog writes changes.

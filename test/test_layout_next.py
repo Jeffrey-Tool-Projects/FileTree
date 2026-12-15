@@ -5,6 +5,7 @@ import os
 
 import pytest
 from PySide6.QtCore import QStandardPaths, Qt
+from PySide6.QtWidgets import QPushButton
 
 from test_gui import window as window  # noqa: PLC0414
 from je_file_tree.gui import autostart, portable, settings_file
@@ -72,3 +73,54 @@ def test_layout_save_and_restore(window):
 def test_invalid_import(key, raw):
     with pytest.raises(ValueError):
         settings_file.loads(settings_file.dumps({key: raw}))
+
+
+def test_layout_names_and_actions_follow_the_pending_library(window):
+    dialog = LayoutDialog(window)
+    assert dialog.names.accessibleName() and dialog.names.lineEdit().placeholderText()
+    assert dialog.rows.accessibleName()
+    assert not any(action.isEnabled() for action in dialog.commands.values())
+    dialog.names.setEditText("custom")
+    assert dialog.commands["layout_save"].isEnabled()
+    assert not dialog.commands["layout_load"].isEnabled()
+    dialog.save()
+    assert not dialog.commands["layout_save"].isEnabled()
+    assert dialog.commands["layout_load"].isEnabled()
+    assert dialog.commands["layout_remove"].isEnabled()
+    dialog.names.setEditText("second")
+    dialog.save()
+    dialog.remove()
+    assert dialog.names.currentText() == ""
+    assert not any(action.isEnabled() for action in dialog.commands.values())
+    dialog.reject()
+    dialog.deleteLater()
+
+
+@pytest.mark.parametrize("language", ("en", "zh-TW", "zh-CN", "ja", "ko"))
+def test_layout_keyboard_reaches_actions(window, qapp, language):
+    window.change_language(language)
+    dialog = LayoutDialog(window)
+    dialog.setAttribute(Qt.WA_DontShowOnScreen)
+    dialog.show()
+    try:
+        for name in ("New", "Saved"):
+            dialog.names.setEditText(name)
+            if name == "Saved":
+                dialog.save()
+            qapp.processEvents()
+            buttons = [b for b in dialog.findChildren(QPushButton) if b.isEnabled() and b.isVisible()]
+            dialog.names.setFocus()
+            reached = set()
+            for _ in range(40):
+                dialog.focusNextChild()
+                target = dialog.focusWidget()
+                if target in reached:
+                    break
+                reached.add(target)
+            assert dialog.rows in reached
+            assert dialog.names in reached or dialog.names.lineEdit() in reached
+            assert buttons and all(button in reached for button in buttons)
+    finally:
+        dialog.reject()
+        dialog.deleteLater()
+        window.change_language("en")

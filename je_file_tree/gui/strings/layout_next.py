@@ -8,6 +8,20 @@ _LABELS = {
         "レイアウトとクイック操作",
         "레이아웃과 빠른 작업",
     ),
+    "layout_name": (
+        "Choose a layout or enter a new name",
+        "選擇配置或輸入新名稱",
+        "选择配置或输入新名称",
+        "レイアウトを選択または新しい名前を入力",
+        "레이아웃 선택 또는 새 이름 입력",
+    ),
+    "layout_tools": (
+        "Visible quick actions and their order",
+        "快捷工具的顯示與順序",
+        "快捷工具的显示和顺序",
+        "クイック操作の表示と順序",
+        "빠른 작업 표시 및 순서",
+    ),
     "layout_save": (
         "Save as new layout",
         "另存新配置",

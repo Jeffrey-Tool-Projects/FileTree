@@ -274,6 +274,8 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 
 - Use View → Layouts and quick actions to save up to 12 layouts. Launch with `--portable` to keep settings and history in FileTreeData beside the executable (source builds use the package folder). Up to eight opt-in scan schedules can export HTML and CSV reports. They never delete files.
 
+- Type a new name to save a layout, or choose an existing one to load or remove it. Confirm with OK.
+
 - Protected paths are excluded from scheduled and CLI cleanup suggestions. Large galleries refresh individual thumbnails, and an expired scan window releases the queue.
 
 - On repeat media analyses, FileTree loads header hints in batches and checks each file before showing its cached dimensions.

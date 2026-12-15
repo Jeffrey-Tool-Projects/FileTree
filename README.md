@@ -39,6 +39,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - Compare identical bytes across extensions, rotated or centre-cropped photos, audio fingerprints and folder layouts. Similarity and sharpness are review hints only.
 - Combine `size:>1GB ext:mp4,mkv modified:30d` in Search. Media, duplicate and cleanup filters need completed analyses. Copy files or move by year, month or extension after preview, then export results as CSV.
 - Use View → Layouts and quick actions to save up to 12 layouts. Launch with `--portable` to keep settings and history in FileTreeData beside the executable (source builds use the package folder). Up to eight opt-in scan schedules can export HTML and CSV reports. They never delete files.
+- Type a new name to save a layout, or choose an existing one to load or remove it. Confirm with OK.
 - Protected paths are excluded from scheduled and CLI cleanup suggestions. Large galleries refresh individual thumbnails, and an expired scan window releases the queue.
 - On repeat media analyses, FileTree loads header hints in batches and checks each file before showing its cached dimensions.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.

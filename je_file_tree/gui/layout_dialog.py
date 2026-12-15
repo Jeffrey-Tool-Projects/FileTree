@@ -27,18 +27,26 @@ class LayoutDialog(QDialog):
         self.names = QComboBox()
         self.names.setEditable(True)
         self.names.setInsertPolicy(QComboBox.NoInsert)
+        self.names.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.names.setAccessibleName(tr("layout_name"))
+        self.names.lineEdit().setPlaceholderText(tr("layout_name"))
         self.names.lineEdit().setMaxLength(layouts.MAX_NAME)
         self.names.addItems(self.library)
         self.names.setCurrentIndex(-1)
         body = dialog_body(self)
         body.addWidget(self.names)
+        self.commands = {}
         commands = QHBoxLayout()
         body.addLayout(commands)
         for key, callback in (("layout_save", self.save), ("layout_load", self.load), ("layout_remove", self.remove)):
             button = QPushButton(tr(key))
             button.clicked.connect(callback)
             commands.addWidget(button)
+            self.commands[key] = button
+        self.names.currentTextChanged.connect(self._update_commands)
+        self._update_commands()
         self.rows = QListWidget()
+        self.rows.setAccessibleName(tr("layout_tools"))
         body.addWidget(self.rows)
         self.automatic = not self.values["quick_tools"]
         self.fill(self.values["quick_tools"])
@@ -55,6 +63,14 @@ class LayoutDialog(QDialog):
         buttons.rejected.connect(self.reject)
         self.layout().addWidget(buttons)
         fit_window(self, 560, 480)
+
+    def _update_commands(self):
+        name = self.names.currentText().strip()
+        known = name in self.library
+        self.commands["layout_save"].setEnabled(
+            not known and layouts.valid_name(name) and len(self.library) < layouts.LIMIT)
+        self.commands["layout_load"].setEnabled(known)
+        self.commands["layout_remove"].setEnabled(known)
 
     def _edited(self):
         self.automatic = False
@@ -88,18 +104,21 @@ class LayoutDialog(QDialog):
             return
         self.library[name] = self.snapshot()
         self.names.addItem(name)
-        self.names.setCurrentText(name)
+        self.names.setCurrentIndex(self.names.findText(name))
+        self._update_commands()
 
     def load(self):
-        if saved := self.library.get(self.names.currentText()):
+        if saved := self.library.get(self.names.currentText().strip()):
             self.values.update(saved)
             self.fill(saved["quick_tools"])
 
     def remove(self):
-        name = self.names.currentText()
+        name = self.names.currentText().strip()
         if name in self.library:
             del self.library[name]
             self.names.removeItem(self.names.findText(name))
+            self.names.setCurrentIndex(-1)
+            self._update_commands()
 
     def accept(self):
         values = self.snapshot()
