@@ -327,7 +327,8 @@ jobs:
   windows:
     runs-on: windows-latest
     name: Windows / Python ${{ matrix.python-version }}
-    timeout-minutes: 20
+    # The whole suite plus the native checks take about 20 minutes on hosted Windows (Dec 2026), so 20 cut runs off.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
