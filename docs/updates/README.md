@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261215-18 | 2026-12-15 | 媒體索引批次讀取與快取重新驗證 | #done #media | [2026-12](2026-12.md) |
 | U-20261215-17 | 2026-12-15 | 修正受保護路徑、縮圖重讀及排程阻塞 | #done #cleanup | [2026-12](2026-12.md) |
 | U-20261215-16 | 2026-12-15 | 多組背景排程與可攜介面配置 | #done #automation | [2026-12](2026-12.md) |
 | U-20261215-15 | 2026-12-15 | 組合搜尋與批次分類 | #done #search | [2026-12](2026-12.md) |

@@ -17,6 +17,10 @@ from je_file_tree.core.scanner import EXCLUDED, HIDDEN_OMITTED
 from je_file_tree.core.snapshot import stable_snapshot, unpack_snapshot
 
 _BATCH = 512
+HINT_BATCH = 128
+_HINT_QUERY = (  # fixed number of placeholders, never interpolated data
+    "SELECT k,v FROM hints WHERE length(v)<=? AND k IN (" + ",".join(["?"] * HINT_BATCH) + ")"  # noqa: S608
+)
 _MAX_VALUE = 4096
 MIN_MIB = 8
 MAX_MIB = 4096
@@ -102,6 +106,22 @@ class ScanIndex:
         self.published = False
         self._lock = threading.Lock()
         self._pending: dict[bytes, bytes] = {}
+
+    def lookup_many(self, keys: list[bytes]) -> dict[bytes, bytes]:
+        """Fetch bounded opaque hints. An unavailable database is a cache miss."""
+        if not keys:
+            return {}
+        if len(keys) > HINT_BATCH:
+            raise ValueError("Too many hint keys")
+        with self._lock:
+            try:
+                params = (_MAX_VALUE, *keys, *([None] * (HINT_BATCH - len(keys))))
+                rows = {key: value for key, value in self.db.execute(_HINT_QUERY, params)
+                        if isinstance(value, bytes) and len(value) <= _MAX_VALUE}
+            except sqlite3.Error:
+                rows = {}
+            rows.update((key, self._pending[key]) for key in keys if key in self._pending)
+            return rows
 
     def lookup(self, key: bytes) -> bytes | None:
         """A bad hint is a miss, never a failed file read."""

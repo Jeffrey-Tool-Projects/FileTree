@@ -117,7 +117,8 @@ def snapshot_times(data: bytes | None) -> tuple[float | None, float | None]:
 
 def stable_snapshot(data: bytes) -> bytes:
     """Identity/size/change metadata only: optional access dates cannot invalidate a content read."""
-    unpack_snapshot(data)  # Validate both supported snapshot lengths.
+    if len(data) not in (_FORMAT.size, _FORMAT.size + _TIMES.size):
+        raise ValueError("Invalid filesystem snapshot length")
     return data[:_FORMAT.size]
 
 

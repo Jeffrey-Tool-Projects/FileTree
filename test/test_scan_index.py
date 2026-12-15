@@ -179,3 +179,121 @@ def test_index_rejects_junction_for_writes_and_reset(window, tmp_path, monkeypat
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args))
     index_options.configure_index(window)
     assert warnings and path.read_bytes() == before
+
+
+def test_bulk_header_hints_still_require_verified_open(tmp_path, monkeypatch):
+    from je_file_tree.core import media_distribution as media
+
+    folder = tmp_path / "photos"
+    folder.mkdir()
+    for number in range(280):
+        (folder / f"{number}.png").write_bytes(b"original")
+    root = scan(folder).root
+    config = IndexConfig(tmp_path / "cache")
+    cancel = threading.Event()
+    queries = []
+
+    def measure():
+        with open_index(config) as index:
+            index.db.set_trace_callback(lambda sql: queries.append(sql) if sql.startswith("SELECT") else None)
+            cache = IndexedMediaCache(index, MediaCache())
+            return media_distribution(root, MediaReaders(lambda *_: (7, 9), None, cache), cancel)
+
+    assert measure().cached == 0
+    assert len(queries) <= 3
+    queries.clear()
+    (folder / "1.png").write_bytes(b"changed")
+    original = media.verified_descriptor
+
+    def deny_one(node):
+        if node.name == "2.png":
+            raise PermissionError
+        return original(node)
+
+    monkeypatch.setattr(media, "verified_descriptor", deny_one)
+    result = measure()
+    assert result.cached == 278
+    assert len(queries) <= 3
+    assert {entry.node.name: entry.issue for entry in result.entries if entry.issue} == {
+        "1.png": media.Issue.CHANGED, "2.png": media.Issue.DENIED,
+    }
+
+
+def test_cached_batch_preserves_aliases_and_cancel(tmp_path, monkeypatch):
+    import os
+
+    from je_file_tree.core import media_distribution as media
+
+    folder = tmp_path / "photos"
+    folder.mkdir()
+    path = folder / "x.png"
+    path.write_bytes(b"file")
+    os.link(path, folder / "y.png")
+    for i in range(48):
+        (folder / f"{i}.png").write_bytes(b"file")
+    root = scan(folder).root
+    stop = threading.Event()
+    readers = MediaReaders(lambda *_: (3, 4), None, MediaCache())
+    first = media_distribution(root, readers, stop)
+    second = media_distribution(root, readers, stop)
+    assert first.links == second.links == 1 and second.cached == 49
+    assert first.entries == second.entries
+    original = media.verified_descriptor
+    starts = []
+
+    def cancel_on_open(node):
+        starts.append(node)
+        stop.set()
+        return original(node)
+
+    monkeypatch.setattr(media, "verified_descriptor", cancel_on_open)
+    assert media_distribution(root, readers, stop) is None
+    assert len(starts) <= readers.workers
+
+
+def test_cached_batch_refuses_change_during_validation(tmp_path, monkeypatch):
+    from je_file_tree.core import archives
+    from je_file_tree.core.media_distribution import Issue
+
+    path = tmp_path / "item.png"
+    path.write_bytes(b"first")
+    root = scan(tmp_path).root
+    cache = MediaCache()
+    stop = threading.Event()
+    readers = MediaReaders(lambda *_: (3, 4), None, cache)
+    assert media_distribution(root, readers, stop).read == 1
+    original = archives.stat_snapshot
+    calls = []
+
+    def change_after_open(name):
+        if calls:
+            return b"\0" * len(original(name))
+        calls.append(name)
+        return original(name)
+
+    monkeypatch.setattr(archives, "stat_snapshot", change_after_open)
+    result = media_distribution(root, readers, stop)
+    assert result.entries[0].issue == Issue.CHANGED and not result.cached
+
+
+def test_prefetched_hint_cannot_follow_replaced_node(tmp_path, monkeypatch):
+    from je_file_tree.core.media_distribution import Issue
+
+    path = tmp_path / "replaced.png"
+    path.write_bytes(b"first")
+    root = scan(tmp_path).root
+    cache = MediaCache()
+    stop = threading.Event()
+    readers = MediaReaders(lambda *_: (3, 4), None, cache)
+    assert media_distribution(root, readers, stop).read == 1
+    original = cache.hints
+
+    def replace_during_lookup(nodes, version):
+        headers = original(nodes, version)
+        path.write_bytes(b"replacement")
+        nodes[0].snapshot = scan(tmp_path).root.children[0].snapshot
+        return headers
+
+    monkeypatch.setattr(cache, "hints", replace_during_lookup)
+    result = media_distribution(root, readers, stop)
+    assert result.entries[0].issue == Issue.CHANGED and not result.cached

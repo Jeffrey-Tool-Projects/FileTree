@@ -48,8 +48,13 @@ class MediaCache:
             raise ValueError("Unidentified media cannot be cached")
         return version, stable_snapshot(node.snapshot), extension_of(node.name)
 
+    def hints(self, nodes: list[Node], version: int) -> list[Header | None]:
+        """Hints alone never authorize use. Revalidate each source before reporting a hit."""
+        with self._lock:
+            return [self._items.get(self._key(node, version)) if node.snapshot else None for node in nodes]
+
     def lookup(self, node: Node, version: int) -> Header | None:
-        """Call only inside a verified source open. Recheck the snapshot before publication."""
+        """Retrieve an advisory header without performing file I/O."""
         key = self._key(node, version)
         with self._lock:
             result = self._items.get(key)
@@ -57,7 +62,7 @@ class MediaCache:
                 self._items.move_to_end(key)
             return result
 
-    def store(self, node: Node, version: int, header: Header) -> None:
+    def store(self, node: Node, version: int, header: Header, *, persist: bool = True) -> None:
         """Publish parsed metadata only after the source's final snapshot check."""
         key = self._key(node, version)
         with self._lock:
@@ -79,11 +84,21 @@ class IndexedMediaCache(MediaCache):
         parser, stamp, suffix = self._key(node, version)
         return fingerprint(f"media/{parser}/{suffix}/".encode("utf-8", "surrogatepass") + stamp)
 
+    def hints(self, nodes: list[Node], version: int) -> list[Header | None]:
+        """Decode a batch without adding unverified results to the process cache."""
+        headers = self.memory.hints(nodes, version)
+        missing = {i: self._disk_key(node, version) for i, node in enumerate(nodes)
+                   if headers[i] is None and node.snapshot}
+        rows = self.index.lookup_many(list(missing.values()))
+        for i, key in missing.items():
+            headers[i] = self._decode(rows.get(key))
+        return headers
+
     def lookup(self, node: Node, version: int) -> Header | None:
-        """Validate every scalar before presenting stored metadata."""
-        if hit := self.memory.lookup(node, version):
-            return hit
-        raw = self.index.lookup(self._disk_key(node, version))
+        return self.hints([node], version)[0]
+
+    @staticmethod
+    def _decode(raw: bytes | None) -> Header | None:
         if not raw:
             return None
         try:
@@ -98,13 +113,11 @@ class IndexedMediaCache(MediaCache):
                 return None
         except (ValueError, OverflowError, RecursionError):
             return None
-        header = Header((width, height), None, None, duration, codec, animated)
-        self.memory.store(node, version, header)
-        return header
+        return Header((width, height), None, None, duration, codec, animated)
 
-    def store(self, node: Node, version: int, header: Header) -> None:
+    def store(self, node: Node, version: int, header: Header, *, persist: bool = True) -> None:
         """Do not carry temporary failures across application restarts."""
         self.memory.store(node, version, header)
-        if header.resolution and not header.issue and not header.canvas:
+        if persist and header.resolution and not header.issue and not header.canvas:
             data = json.dumps([*header.resolution, header.duration, header.codec, header.animated]).encode()
             self.index.put(self._disk_key(node, version), data)

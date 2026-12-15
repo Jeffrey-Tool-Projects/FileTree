@@ -2389,7 +2389,7 @@ TaskCenter samples the owning tab without joining workers. AnalysisQueue admits 
 
 Policy previews compare entries by node identity before and after each rule change. Project evidence gates engine caches. Changes beneath ProjectSettings invalidate the sibling Library branch when a Unity project is the scan root.
 
-MediaCache retains up to 100,000 snapshot, suffix and parser-version keyed records in memory. Source checks bracket lookups. ComparisonScope filters groups without authorizing changes. Metadata matches cap at 250,000 files. Optional FFmpeg samples at most three keyframes from an 8 MiB prefix for up to 10,000 videos over guarded pipes.
+MediaCache retains up to 100,000 snapshot, suffix and parser-version keyed records in memory. Source checks bracket the use of every hint. ComparisonScope filters groups without authorizing changes. Metadata matches cap at 250,000 files. Optional FFmpeg samples at most three keyframes from an 8 MiB prefix for up to 10,000 videos over guarded pipes.
 
 CleanupTools filters a presentation list distinct from policy reasons. CleanupModel derives check states and selected sizes from row ranges. Only visible entries reach Review all. Qt restores application dialog geometry and remembers supported column widths, visibility and sort order per view schema.
 
@@ -2416,3 +2416,5 @@ Search predicates are conjunctive. GUI observation predicates require completed 
 Portable mode selects an explicit INI and storage directory before starting Qt services. Layout imports validate known identifiers independently of local roots and operation approvals. Each scan schedule owns its receipts. Expired windows cancel paused scans, and an invalid receipt disables just its plan.
 
 Cleanup catalog data lives in core/cleanup_catalog.py. Protection checks apply to recurring proposals and their revalidation as well as direct reports. Index open and reset reject shared or redirected SQLite files. Thumbnail updates repaint a single tile. See [review evidence](docs/review-9-18/README.md).
+
+The media coordinator prefetches at most 128 advisory headers per SQLite query. Runs of up to eight independent hits share one worker submission. Each source still passes a no-follow path check, descriptor checks before and after use and a final path comparison. Cold probes and explicit retries run independently. Failed validation cannot promote a stale hint in the LRU.

@@ -29,7 +29,7 @@ from je_file_tree.core.scan_index import ScanIndex, fingerprint
 from je_file_tree.core.duplicate_folders import DuplicateFolderGroup, find_duplicate_folders
 from je_file_tree.core.pacing import give_way, stopped
 from je_file_tree.core.savings import Savings, estimate_savings
-from je_file_tree.core.snapshot import pack_snapshot, stable_snapshot, stat_snapshot, unpack_snapshot
+from je_file_tree.core.snapshot import Snapshot, pack_snapshot, stable_snapshot, stat_snapshot, unpack_snapshot
 
 _DIGEST_BYTES = 16
 HEAD_BYTES = 64 * 1024
@@ -287,11 +287,11 @@ class UnsafeSourceError(OSError):
     """A source is offline, redirected or lacks a stable file identity."""
 
 
-def _check_snapshot(node: Node, current: bytes, *, descriptor: bool = False) -> None:
+def _check_snapshot(node: Node, current: bytes, *, descriptor: bool = False) -> Snapshot:
     if node.snapshot is None:
         raise OSError("scan snapshot missing")
     snapshot = unpack_snapshot(current)
-    before = unpack_snapshot(node.snapshot)
+    before = snapshot if current == node.snapshot else unpack_snapshot(node.snapshot)
     # Windows path/handle stat can disagree on ctime (observed on Python 3.14). Handle metadata is
     # compared to itself across the read; exact no-follow path snapshots are checked before/after.
     comparable = replace(snapshot, changed_ns=before.changed_ns) if descriptor and sys.platform == "win32" else snapshot
@@ -299,6 +299,7 @@ def _check_snapshot(node: Node, current: bytes, *, descriptor: bool = False) -> 
         raise SnapshotChangedError("scan snapshot changed")
     if snapshot.is_link or snapshot.is_dir or not snapshot.inode or snapshot.attributes & _ELSEWHERE:
         raise UnsafeSourceError("file cannot be safely hashed")
+    return snapshot
 
 
 def hash_unchanged(node: Node, *, cancel: threading.Event | None = None) -> bytes | None:

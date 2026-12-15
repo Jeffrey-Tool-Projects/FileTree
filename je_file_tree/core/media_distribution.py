@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections import Counter, OrderedDict
+from collections import Counter, deque
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from enum import StrEnum
 import heapq
+import os
 from itertools import islice
 import re
 import threading
@@ -16,7 +17,9 @@ import time
 from typing import BinaryIO
 
 from je_file_tree.core.analysis import CATEGORY_EXTENSIONS, extension_of
-from je_file_tree.core.archives import ArchiveCancelledError, ArchiveError, MetadataReader, SourceChangedError, opened
+from je_file_tree.core.archives import (
+    ArchiveCancelledError, ArchiveError, MetadataReader, SourceChangedError, verified_descriptor,
+)
 from je_file_tree.core.duplicates import SnapshotChangedError, UnsafeSourceError
 from je_file_tree.core.media_cache import Header, MediaCache, PARSER_VERSION
 from je_file_tree.core.media_info import SUFFIXES, VIDEO, MediaInfo, video_header
@@ -24,7 +27,8 @@ from je_file_tree.core.media_readers import MAX_READERS, ReaderGovernor
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way, stopped
 from je_file_tree.core.preview import decode
-from je_file_tree.core.snapshot import unpack_snapshot
+from je_file_tree.core.scan_index import HINT_BATCH
+from je_file_tree.core.snapshot import link_identity
 
 _READERS = 4
 MAX_FILES = 100_000
@@ -260,23 +264,27 @@ def _probe(stream: BinaryIO, node: Node, readers: MediaReaders, cancel: threadin
         return MediaFile(node, issue=_PROBE_ERRORS.get(type(exc), fallback))
 
 
-def _measure(node: Node, readers: MediaReaders, cancel: threading.Event, retry: bool) -> MediaFile:
+def _measure(job: _Job, readers: MediaReaders, cancel: threading.Event) -> MediaFile:
+    node, stored = job.node, job.hint
     if stopped(cancel):
         raise ArchiveCancelledError
     try:
         cache = readers.cache
-        with opened(node) as stream:
-            if cache is not None and not retry and (stored := cache.lookup(node, readers.version)):
+        with verified_descriptor(node) as descriptor:
+            if job.snapshot != node.snapshot or job.name != node.name:
+                raise SourceChangedError("Media changed after header lookup")
+            if stored is not None:
                 entry = MediaFile(node, stored.resolution, stored.issue, stored.canvas,
                                   duration=stored.duration, codec=stored.codec, cached=True,
                                   animated=stored.animated)
             else:
-                entry = _probe(stream, node, readers, cancel)
-        if (cache is not None and not entry.cached and not cancel.is_set()
+                with os.fdopen(descriptor, "rb", closefd=False) as stream:
+                    entry = _probe(stream, node, readers, cancel)
+        if (cache is not None and not cancel.is_set()
                 and entry.issue not in (Issue.TIMEOUT, Issue.FFPROBE)):
-            header = Header(entry.resolution, entry.issue, entry.canvas, entry.duration, entry.codec,
-                            entry.animated)
-            cache.store(node, readers.version, header)
+            header = stored or Header(entry.resolution, entry.issue, entry.canvas, entry.duration,
+                                      entry.codec, entry.animated)
+            cache.store(node, readers.version, header, persist=not entry.cached)
         return entry
     except (SnapshotChangedError, SourceChangedError):
         return MediaFile(node, issue=Issue.CHANGED)
@@ -303,7 +311,10 @@ def _candidates(root: Node, cancel: threading.Event) -> Iterator[Node]:
 
 
 def _identity(node: Node) -> tuple[int, int]:
-    return unpack_snapshot(node.snapshot).identity if node.snapshot else (0, 0)
+    if not node.snapshot:
+        return 0, 0
+    device, inode, _ = link_identity(node.snapshot)
+    return device, int.from_bytes(inode, "little")
 
 
 def _group(entries: list[MediaFile], known: dict[tuple[int, int], Node], limited: bool,
@@ -346,31 +357,8 @@ def _group(entries: list[MediaFile], known: dict[tuple[int, int], Node], limited
     )
 
 
-def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Event, progress: Progress | None = None,
-                       *, previous: MediaDistribution | None = None) -> MediaDistribution | None:
-    """Retry unresolved sources from a previous pass, committing no partial results on cancellation."""
-    entries = [] if previous is None else list(previous.entries)
-    limited = previous is not None and previous.limited
-    pending: OrderedDict[tuple[int, int], tuple[int, Future[MediaFile], float]] = OrderedDict()
-    successful = {_identity(e.node): e.node for e in entries if e.resolution or e.canvas}
-    retry_ids = {_identity(e.node) for e in entries if e.retryable}
-    counts = Counter()
-
-    def record(index: int, entry: MediaFile) -> None:
-        entries[index] = entry
-        if progress is not None:
-            counts[entry.category] += 1
-            progress(counts)
-
-    def collect() -> None:
-        identity, (index, future, started) = pending.popitem(last=False)
-        entry = future.result()
-        if governor and readers.on_limit:
-            readers.on_limit(governor.observe(started))
-        if entry.resolution or entry.canvas:
-            successful[identity] = entry.node
-        record(index, entry)
-
+def _queued(root: Node, readers: MediaReaders, cancel: threading.Event,
+            previous: MediaDistribution | None, retry_ids: set[tuple[int, int]]) -> Iterator[tuple[int, Node]]:
     candidates = (enumerate(_candidates(root, cancel)) if previous is None else
                   ((i, entry.node) for i, entry in enumerate(previous.entries) if entry.retryable
                    or (entry.issue == Issue.DUPLICATE and _identity(entry.node) in retry_ids)))
@@ -378,29 +366,118 @@ def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Even
         queued = list(islice(candidates, MAX_FILES + 1))
         readers.on_total(min(MAX_FILES, len(queued)))
         candidates = iter(queued)
-    workers = max(1, min(MAX_READERS, readers.workers))
-    governor = ReaderGovernor(workers) if readers.on_limit else None
+    return candidates
+
+
+_CACHED_RUN = 8
+
+
+@dataclass(slots=True)
+class _Job:
+    index: int
+    node: Node
+    identity: tuple[int, int]
+    snapshot: bytes | None
+    name: str
+    hint: Header | None = None
+
+
+def _batches(candidates: Iterator[tuple[int, Node]], readers: MediaReaders,
+             cancel: threading.Event, retry: bool) -> Iterator[list[_Job]]:
+    """Keep cold probes independent. Amortize scheduling only for cached, distinct files."""
+    if retry or readers.cache is None:
+        for index, node in candidates:
+            yield [_Job(index, node, _identity(node), node.snapshot, node.name)]
+        return
+    while not cancel.is_set() and (rows := list(islice(candidates, HINT_BATCH))):
+        jobs = [_Job(i, node, _identity(node), node.snapshot, node.name) for i, node in rows]
+        headers = readers.cache.hints([job.node for job in jobs], readers.version)
+        batch = []
+        seen = set()
+        for job, header in zip(jobs, headers, strict=True):
+            job.hint = header
+            if batch and (header is None or len(batch) >= _CACHED_RUN or job.identity in seen):
+                yield batch
+                batch = []
+                seen.clear()
+            if header is None:
+                yield [job]
+            else:
+                seen.add(job.identity)
+                batch.append(job)
+        if batch:
+            yield batch
+
+
+class _Survey:
+    """Single coordinator owns ordered results and prevents overlapping hard-link probes."""
+
+    def __init__(self, readers: MediaReaders, cancel: threading.Event, progress: Progress | None,
+                 previous: MediaDistribution | None):
+        self.readers, self.cancel, self.progress = readers, cancel, progress
+        self.entries = [] if previous is None else list(previous.entries)
+        self.pending: deque[tuple[list[_Job], Future[list[MediaFile]], float]] = deque()
+        self.in_flight: set[tuple[int, int]] = set()
+        self.successful = {_identity(e.node): e.node for e in self.entries if e.resolution or e.canvas}
+        self.counts = Counter()
+        self.workers = max(1, min(MAX_READERS, readers.workers))
+        self.governor = ReaderGovernor(self.workers) if readers.on_limit else None
+
+    def record(self, index: int, entry: MediaFile) -> None:
+        self.entries[index] = entry
+        if self.progress is not None:
+            self.counts[entry.category] += 1
+            self.progress(self.counts)
+
+    def collect(self) -> None:
+        batch, future, started = self.pending.popleft()
+        for job, entry in zip(batch, future.result(), strict=True):
+            self.in_flight.remove(job.identity)
+            if entry.resolution or entry.canvas:
+                self.successful[job.identity] = job.node
+            self.record(job.index, entry)
+        if self.governor and self.readers.on_limit:
+            self.readers.on_limit(self.governor.observe(started))
+
+    def _read(self, batch: list[_Job]) -> list[MediaFile]:
+        return [_measure(job, self.readers, self.cancel) for job in batch]
+
+    def submit(self, pool: ThreadPoolExecutor, batch: list[_Job]) -> None:
+        work = []
+        for job in batch:
+            if job.index == len(self.entries):
+                self.entries.append(MediaFile(job.node))
+            while (len(self.pending) >= (self.governor.limit if self.governor else 2 * self.workers)
+                   or job.identity in self.in_flight):
+                self.collect()
+            if not job.identity[1] or job.identity in self.successful:
+                issue = Issue.DUPLICATE if job.identity[1] else Issue.IDENTITY
+                self.record(job.index, MediaFile(job.node, issue=issue))
+            else:
+                self.in_flight.add(job.identity)
+                work.append(job)
+        if work:
+            started = time.monotonic()
+            self.pending.append((work, pool.submit(self._read, work), started))
+
+
+def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Event, progress: Progress | None = None,
+                       *, previous: MediaDistribution | None = None) -> MediaDistribution | None:
+    """Retry unresolved sources from a previous pass, committing no partial results on cancellation."""
+    survey = _Survey(readers, cancel, progress, previous)
+    retry_ids = {_identity(e.node) for e in survey.entries if e.retryable}
+    candidates = _queued(root, readers, cancel, previous, retry_ids)
     try:
-        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="media-header") as pool:
-            for index, node in candidates:
+        with ThreadPoolExecutor(max_workers=survey.workers, thread_name_prefix="media-header") as pool:
+            for batch in _batches(islice(candidates, MAX_FILES), readers, cancel, previous is not None):
                 if cancel.is_set():
                     return None
-                if index >= MAX_FILES:
-                    limited = True
-                    break
-                if previous is None:
-                    entries.append(MediaFile(node))
-                identity = _identity(node)
-                while len(pending) >= (governor.limit if governor else 2 * workers) or identity in pending:
-                    collect()
-                if not identity[1] or identity in successful:
-                    record(index, MediaFile(node, issue=Issue.DUPLICATE if identity[1] else Issue.IDENTITY))
-                else:
-                    started = time.monotonic()
-                    future = pool.submit(_measure, node, readers, cancel, previous is not None)
-                    pending[identity] = index, future, started
-            while pending and not cancel.is_set():
-                collect()
+                survey.submit(pool, batch)
+            while survey.pending and not cancel.is_set():
+                survey.collect()
     except ArchiveCancelledError:
         return None
-    return None if cancel.is_set() else _group(entries, successful, limited, cancel)
+    if cancel.is_set():
+        return None
+    limited = previous.limited if previous is not None else next(candidates, None) is not None
+    return _group(survey.entries, survey.successful, limited, cancel)
