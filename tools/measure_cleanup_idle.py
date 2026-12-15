@@ -51,6 +51,10 @@ def exercise(panel: CleanupPanel, folder: Path, seconds: int, interval: float) -
         raise RuntimeError("Stable fixture missing")
     started = time.monotonic()
     tracemalloc.start()
+    loop = QEventLoop()
+    timer = QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(loop.quit)
     iteration = 0
     while True:
         elapsed = time.monotonic() - started
@@ -72,8 +76,7 @@ def exercise(panel: CleanupPanel, folder: Path, seconds: int, interval: float) -
         _settle(panel)
         _check_idle(panel, selected)
         iteration += 1
-        loop = QEventLoop()
-        QTimer.singleShot(max(1, int(min(interval, seconds - elapsed) * 1000)), loop.quit)
+        timer.start(max(1, int(min(interval, seconds - elapsed) * 1000)))
         loop.exec()
 
 

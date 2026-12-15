@@ -79,6 +79,6 @@
 
 ## 第 18 階段待驗證
 
-- 24 小時背景測試以獨立暫存樹，每 10 秒新增或移除一個檔案，比對增量與完整清理結果。使用 `python -m tools.measure_cleanup_soak --seconds 86400 --interval 10` 可重跑。測量範圍是清理核心、Python 記憶體與執行緒，另以 `python -m tools.measure_cleanup_idle --seconds 86400 --interval 10` 在 Qt 離屏介面確認穩定項目保持勾選、刷新前後均無殘留工作。兩項長測都已啟動，尚未取得完整結果。
+- 24 小時背景測試以獨立暫存樹，每 10 秒新增或移除一個檔案，比對增量與完整清理結果。使用 `python -m tools.measure_cleanup_soak --seconds 86400 --interval 10` 可重跑。測量範圍是清理核心、Python 記憶體與執行緒，另以 `python -m tools.measure_cleanup_idle --seconds 86400 --interval 10` 在 Qt 離屏介面確認穩定項目保持勾選、刷新前後均無殘留工作。清理核心、原版及修正版介面長測均已啟動，尚未取得完整結果。另有[千輪刷新配置追蹤](review-9-18/README.md)。
 - 優先補測一般相簿、相機原檔與不同裝置。分別量測路徑驗證、資料庫查詢、解碼時間，再決定是否調整批次讀取。
 - Linux 與 macOS 實機驗證依 #167 保留。發布前應檢查原生檔案屬性、跨掛載點、權限及排程支援。

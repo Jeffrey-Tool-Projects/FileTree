@@ -2,11 +2,13 @@
 
 import os
 
+from PySide6.QtCore import QEvent
+
 from test_cleanup import OLD, age_tree
 from test_gui import _wait, window as window  # noqa: PLC0414 - shared fixture
 from je_file_tree.core.refresh import kept_subfolders
 from je_file_tree.core.scanner import ScanOptions, scan
-from je_file_tree.gui.scan_worker import analyse
+from je_file_tree.gui.scan_worker import CleanupWorker, analyse
 from je_file_tree.gui.tree_model import NODE_ROLE
 
 
@@ -112,3 +114,18 @@ def test_follow_keeps_completed_empty_summary_until_new_results(window, qapp, tm
     assert panel.busy and panel.status.text() == previous
     _wait(qapp, lambda: not panel.busy)
     assert panel.status.text() != previous and panel.select_all.isEnabled()
+
+
+def test_follow_releases_replaced_and_completed_workers(window, qapp, tmp_path):
+    panel = _source(window, qapp, tmp_path)
+    panel.tools.check_all()
+    selected = panel._selected()
+    assert selected
+    for _ in range(10):
+        assert panel.hold_results()
+        panel.refresh(changed=())
+        panel.refresh(changed=())
+        _wait(qapp, lambda: not panel.busy and not panel._running)
+        qapp.sendPostedEvents(None, QEvent.DeferredDelete)
+        assert not panel.findChildren(CleanupWorker)
+        assert panel._selected() == selected

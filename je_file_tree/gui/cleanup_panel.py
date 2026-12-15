@@ -210,12 +210,15 @@ class CleanupPanel(QWidget):
         worker.interactive = interactive
         worker.failed.connect(lambda reason: self._failed(worker, reason))
         worker.done.connect(lambda groups, coverage: self._show(worker, groups, coverage))
-        worker.finished.connect(lambda: self._running.discard(worker))
-        worker.finished.connect(worker.deleteLater)
+        worker.finished.connect(lambda: self._finished(worker))
         self._current = worker
         self._running.add(worker)
         self._update_status()
         worker.start()
+
+    def _finished(self, worker: CleanupWorker) -> None:
+        self._running.discard(worker)
+        worker.deleteLater()
 
     def set_bin_metadata(self, root: str, usage: TrashUsage | None) -> None:
         """Show the scanned drive's independently queried bin metadata, outside cleanup suggestions."""
