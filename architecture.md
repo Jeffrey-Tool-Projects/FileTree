@@ -2388,3 +2388,5 @@ CleanupWorker publishes a CleanupAnalysis only for an accepted generation. Succe
 TaskCenter samples the owning tab without joining workers. AnalysisQueue admits two concurrent inventories across tabs, preferring queued user actions. FollowChanges coalesces for 0.1, 0.5 or 30 seconds and retains pending batches across manual and paused states. An explicit drain still respects operation and dialog guards.
 
 Policy previews compare entries by node identity before and after each rule change. Project evidence gates engine caches. Changes beneath ProjectSettings invalidate the sibling Library branch when a Unity project is the scan root.
+
+MediaCache retains up to 100,000 snapshot, suffix and parser-version keyed records in memory. Source checks bracket lookups. ComparisonScope filters groups without authorizing changes. Metadata matches cap at 250,000 files. Optional FFmpeg samples at most three keyframes from an 8 MiB prefix for up to 10,000 videos over guarded pipes.

@@ -11,7 +11,7 @@ from je_file_tree.core.media_info import AUDIO, SUFFIXES, VIDEO, MediaInfo, Medi
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.preview import suffix_of
-from je_file_tree.core.similar_photos import SimilarPhotoGroup, SimilarPhotoResult, check_cancel
+from je_file_tree.core.similar_photos import MediaQuality, SimilarPhotoGroup, SimilarPhotoResult, check_cancel
 from je_file_tree.core.snapshot import unpack_snapshot
 
 DEFAULT_SECONDS = 1
@@ -122,4 +122,6 @@ def find_similar_media(root: Node, *, min_size: int = 1 << 20, seconds: int = DE
             identities.add(identity)
         if progress is not None:
             progress(len(files), skipped)
-    return SimilarPhotoResult(group_media(files, seconds, cancel), len(files), skipped, seconds, {}, limited)
+    quality = {node: MediaQuality(info.width, info.height, int(bool(info.title)) + int(bool(info.artist)))
+               for node, info in files}
+    return SimilarPhotoResult(group_media(files, seconds, cancel), len(files), skipped, seconds, {}, limited, quality)

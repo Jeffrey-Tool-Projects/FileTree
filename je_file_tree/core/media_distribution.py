@@ -9,6 +9,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from enum import StrEnum
 import heapq
+from itertools import islice
 import re
 import threading
 from typing import BinaryIO
@@ -16,7 +17,9 @@ from typing import BinaryIO
 from je_file_tree.core.analysis import CATEGORY_EXTENSIONS, extension_of
 from je_file_tree.core.archives import ArchiveCancelledError, ArchiveError, MetadataReader, SourceChangedError, opened
 from je_file_tree.core.duplicates import SnapshotChangedError, UnsafeSourceError
-from je_file_tree.core.media_info import SUFFIXES, VIDEO, video_dimensions
+from je_file_tree.core.media_cache import Header, MediaCache, PARSER_VERSION
+from je_file_tree.core.media_info import SUFFIXES, VIDEO, MediaInfo, video_header
+from je_file_tree.core.media_readers import MAX_READERS
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.preview import decode
@@ -70,7 +73,11 @@ class MissingDimensionsError(ValueError):
 @dataclass(frozen=True, slots=True)
 class MediaReaders:
     picture: Callable[[BinaryIO, int, str, threading.Event], Resolution | VectorCanvas | None]
-    video: Callable[[BinaryIO, int, threading.Event], Resolution | None]
+    video: Callable[[BinaryIO, int, threading.Event], Resolution | MediaInfo | None]
+    cache: MediaCache | None = None
+    workers: int = _READERS
+    version: int = PARSER_VERSION
+    on_total: Callable[[int], None] | None = None
 
 
 class PictureHeaderLimitError(ValueError):
@@ -112,6 +119,14 @@ class MediaFile:
     issue: Issue | None = None
     canvas: VectorCanvas | None = None
     counted: Node | None = None
+    duration: float = 0.0
+    codec: str = ""
+    cached: bool = field(default=False, compare=False)
+
+    @property
+    def kind(self) -> str:
+        """Return the same category used in bucket aggregation."""
+        return "images" if extension_of(self.node.name) in _PICTURES else VIDEO
 
     @property
     def category(self) -> Category:
@@ -170,6 +185,7 @@ class MediaDistribution:
     links: int = 0
     unknown: int = 0
     can_retry: bool = False
+    cached: int = field(default=0, compare=False)
 
 
 def _text_source(stream: BinaryIO, size: int) -> bool:
@@ -187,12 +203,12 @@ def _text_source(stream: BinaryIO, size: int) -> bool:
 
 
 def _video(stream: BinaryIO, size: int, suffix: str, readers: MediaReaders,
-           cancel: threading.Event) -> Resolution | None:
+           cancel: threading.Event) -> Resolution | MediaInfo | None:
     if suffix in SUFFIXES:
         try:
-            dimensions = video_dimensions(MetadataReader(stream, cancel), size, suffix)
-            if min(dimensions) > 0:
-                return dimensions
+            info = video_header(MetadataReader(stream, cancel), size, suffix)
+            if min(info.width, info.height) > 0:
+                return info
         except (ValueError, OverflowError, ArchiveError):
             pass
         stream.seek(0)
@@ -211,10 +227,8 @@ _PROBE_ERRORS = {
 def _probe(stream: BinaryIO, node: Node, readers: MediaReaders, cancel: threading.Event) -> MediaFile:
     # Parser errors still need the post-read snapshot check, even for an unknown resolution.
     suffix = extension_of(node.name)
-    if node.size == 0:
-        return MediaFile(node, issue=Issue.EMPTY)
-    if suffix == ".ts" and _text_source(stream, node.size):
-        return MediaFile(node, issue=Issue.TEXT)
+    if node.size == 0 or suffix == ".ts" and _text_source(stream, node.size):
+        return MediaFile(node, issue=Issue.EMPTY if node.size == 0 else Issue.TEXT)
     try:
         if suffix in _PICTURES:
             size = readers.picture(stream, node.size, suffix, cancel)
@@ -223,6 +237,11 @@ def _probe(stream: BinaryIO, node: Node, readers: MediaReaders, cancel: threadin
             missing = Issue.UNSUPPORTED
         else:
             size = _video(stream, node.size, suffix, readers, cancel)
+            if isinstance(size, MediaInfo):
+                if min(size.width, size.height) <= 0:
+                    raise MissingDimensionsError
+                duration = size.duration if 0 < size.duration <= 30 * 86400 else 0.0
+                return MediaFile(node, (size.width, size.height), duration=duration, codec=size.codec)
             missing = Issue.FFPROBE
         if size is not None and min(size) <= 0:
             raise ValueError("Invalid dimensions")
@@ -236,12 +255,22 @@ def _probe(stream: BinaryIO, node: Node, readers: MediaReaders, cancel: threadin
         return MediaFile(node, issue=_PROBE_ERRORS.get(type(exc), fallback))
 
 
-def _measure(node: Node, readers: MediaReaders, cancel: threading.Event) -> MediaFile:
+def _measure(node: Node, readers: MediaReaders, cancel: threading.Event, retry: bool) -> MediaFile:
     if cancel.is_set():
         raise ArchiveCancelledError
     try:
+        cache = readers.cache
         with opened(node) as stream:
-            return _probe(stream, node, readers, cancel)
+            if cache is not None and not retry and (stored := cache.lookup(node, readers.version)):
+                entry = MediaFile(node, stored.resolution, stored.issue, stored.canvas,
+                                  duration=stored.duration, codec=stored.codec, cached=True)
+            else:
+                entry = _probe(stream, node, readers, cancel)
+        if (cache is not None and not entry.cached and not cancel.is_set()
+                and entry.issue not in (Issue.TIMEOUT, Issue.FFPROBE)):
+            header = Header(entry.resolution, entry.issue, entry.canvas, entry.duration, entry.codec)
+            cache.store(node, readers.version, header)
+        return entry
     except (SnapshotChangedError, SourceChangedError):
         return MediaFile(node, issue=Issue.CHANGED)
     except (UnsafeSourceError, ArchiveError):
@@ -292,7 +321,7 @@ def _group(entries: list[MediaFile], known: dict[tuple[int, int], Node], limited
         if primary is not node:
             entries[i] = MediaFile(node, issue=Issue.DUPLICATE, counted=primary)
             continue
-        kind = "images" if extension_of(node.name) in _PICTURES else VIDEO
+        kind = entry.kind
         band = bisect_right(SIZE_LIMITS, node.size)
         key = kind, Category.VECTOR if entry.canvas else entry.resolution
         resolutions.setdefault(key, MediaBucket(*key)).add(entry)
@@ -306,6 +335,7 @@ def _group(entries: list[MediaFile], known: dict[tuple[int, int], Node], limited
         counts[Category.SUCCESS], counts[Category.SKIP], counts[Category.FAILURE], limited,
         len(resolutions) > len(largest) + len(unknown), counts[Category.VECTOR],
         counts[Category.LINK], counts[Category.UNKNOWN], any(e.retryable for e in entries),
+        sum(e.cached for e in entries),
     )
 
 
@@ -335,8 +365,13 @@ def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Even
     candidates = (enumerate(_candidates(root, cancel)) if previous is None else
                   ((i, entry.node) for i, entry in enumerate(previous.entries) if entry.retryable
                    or (entry.issue == Issue.DUPLICATE and _identity(entry.node) in retry_ids)))
+    if readers.on_total is not None:
+        queued = list(islice(candidates, MAX_FILES + 1))
+        readers.on_total(min(MAX_FILES, len(queued)))
+        candidates = iter(queued)
+    workers = max(1, min(MAX_READERS, readers.workers))
     try:
-        with ThreadPoolExecutor(max_workers=_READERS, thread_name_prefix="media-header") as pool:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="media-header") as pool:
             for index, node in candidates:
                 if cancel.is_set():
                     return None
@@ -346,12 +381,12 @@ def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Even
                 if previous is None:
                     entries.append(MediaFile(node))
                 identity = _identity(node)
-                while len(pending) >= 2 * _READERS or identity in pending:
+                while len(pending) >= 2 * workers or identity in pending:
                     collect()
                 if not identity[1] or identity in successful:
                     record(index, MediaFile(node, issue=Issue.DUPLICATE if identity[1] else Issue.IDENTITY))
                 else:
-                    pending[identity] = index, pool.submit(_measure, node, readers, cancel)
+                    pending[identity] = index, pool.submit(_measure, node, readers, cancel, previous is not None)
             while pending and not cancel.is_set():
                 collect()
     except ArchiveCancelledError:

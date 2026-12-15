@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from je_file_tree.core.duplicates import (
     DEFAULT_MIN_SIZE, DuplicateGroup, DuplicateProgress, DuplicateResult, DuplicateSavings,
 )
+from je_file_tree.core.duplicates_compare import ComparisonScope, METADATA_MODES
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.similar_photos import SimilarPhotoResult
@@ -34,12 +35,13 @@ from je_file_tree.gui import grouped_list
 from je_file_tree.gui.copy_comparison import CopyComparison
 from je_file_tree.gui.group_cards import GroupActions
 from je_file_tree.gui.scan_worker import DuplicatesWorker, wait_for
+from je_file_tree.gui.duplicate_scope import ScopeDialog
 from je_file_tree.gui.duplicate_savings_worker import DuplicateSavingsWorker
 from je_file_tree.gui.tree_model import NODE_ROLE
 
 MIN_SIZES = (1, 100 * 1024, DEFAULT_MIN_SIZE, 10 * 1024 * 1024, 100 * 1024 * 1024)
 LISTED_GROUPS = 1000
-_HEURISTICS = {"photos": 4, "media": 1}  # candidate searches and their usual tolerance: bits, seconds
+_HEURISTICS = {"photos": 4, "media": 1, "frames": 4}  # candidate searches and their usual tolerance: bits, seconds
 
 
 def oldest_first(files: list[Node]) -> list[Node]:
@@ -101,6 +103,8 @@ class DuplicatesPanel(QWidget):
         self.keep_selected = QPushButton()
         self.compare = QPushButton()
         self.link_extra = QPushButton()
+        self.scope_button = QPushButton()
+        self.scope = ComparisonScope()
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -144,24 +148,50 @@ class DuplicatesPanel(QWidget):
 
     @property
     def _heuristic(self) -> str:
-        """The kind of candidate search chosen (``photos`` or ``media``), or empty for exact duplicates."""
+        """The selected nonexact search, or empty for verified file and folder matches."""
         kind = self.kind.currentData()
-        return kind if kind in _HEURISTICS else ""
+        return kind if kind in _HEURISTICS or kind in METADATA_MODES else ""
 
     @property
     def _words(self) -> str:
-        return self._heuristic or "photos"
+        return self._heuristic if self._heuristic in ("photos", "media") else "dupe"
+
+    @property
+    def _hint(self) -> str:
+        if self._heuristic in METADATA_MODES:
+            return tr("dupe_metadata_hint")
+        return tr("dupe_frames_hint" if self._heuristic == "frames" else f"{self._words}_hint")
+
+    @property
+    def _folders_only(self) -> bool:
+        return self.kind.currentData() == "folders"
+
+    def _choose_scope(self) -> None:
+        if self.running or self._root is None:
+            return
+        dialog = ScopeDialog(self._root, self.scope, self)
+        if dialog.exec() and dialog.root is self._root and dialog.scope != self.scope:
+            self.scope = dialog.scope
+            self.set_root(self._root)
+        dialog.deleteLater()
+
+    def _tolerance(self) -> None:
+        key = "media_distance" if self._heuristic == "media" else "photos_distance"
+        self._distance_label.setText(tr(key))
+        if self._heuristic:
+            self.distance.setToolTip(self._hint)
 
     def _kind_changed(self) -> None:
-        if self._heuristic:
+        if self._heuristic in _HEURISTICS:
             self.distance.setValue(_HEURISTICS[self._heuristic])
-            self._distance_label.setText(tr(f"{self._words}_distance"))
-            self.distance.setToolTip(tr(f"{self._words}_hint"))
+        self._tolerance()
         self.set_root(self._root)
 
     def set_root(self, root: Node | None) -> None:
         """Look for duplicates beneath ``root`` from now on (None: nothing to search, the panel is idle)."""
         self.stop()
+        if root is not self._root:
+            self.scope = ComparisonScope()
         self._root = root
         self._groups = []
         self._found = None
@@ -175,8 +205,14 @@ class DuplicatesPanel(QWidget):
         """Start looking for duplicates of the size chosen or larger."""
         if self._root is None or self.running:
             return
-        worker = DuplicatesWorker(self._root, int(self.min_size.currentData()), self,
-                                  heuristic=self._heuristic, distance=self.distance.value())
+        try:
+            self.scope.search_root(self._root)
+        except ValueError:
+            self.status.setText(tr("dupe_invalid"))
+            return
+        minimum = 1 if self._folders_only else int(self.min_size.currentData())
+        worker = DuplicatesWorker(self._root, minimum, self, heuristic=self._heuristic,
+                                  distance=self.distance.value(), scope=self.scope)
         worker.progressed.connect(lambda progress: worker is self._worker and self._show_progress(progress))
         worker.succeeded.connect(lambda result: worker is self._worker and self._show_result(result))
         worker.cancelled.connect(lambda: worker is self._worker and self._finish(stopped=True))
@@ -220,6 +256,9 @@ class DuplicatesPanel(QWidget):
         self.folder_matches.clear()
         self.folder_matches.setVisible(False)
         if root is None or not self._groups:
+            if self._folders_only:
+                self._found = None
+                self._update()
             return
         kept = []
         for group in self._groups:
@@ -263,7 +302,8 @@ class DuplicatesPanel(QWidget):
         """Use the same keeper validation as the list, with no implicit choice from the preview."""
         if self._comparison is not None or not self.compare.isEnabled():
             return
-        dialog = CopyComparison(self.view.currentIndex(), self.unit, self, exact=not self._heuristic)
+        dialog = CopyComparison(self.view.currentIndex(), self.unit, self, exact=not self._heuristic,
+                                quality=self._photos.quality if self._photos is not None else None)
         self._comparison = dialog
         try:
             if dialog.exec() and dialog.choice.isValid() and not self._heuristic and not self.running:
@@ -311,10 +351,11 @@ class DuplicatesPanel(QWidget):
         self.kind.addItem(tr("photos_exact"), "exact")
         self.kind.addItem(tr("photos_similar"), "photos")
         self.kind.addItem(tr("media_similar"), "media")
+        for mode in ("frames", *METADATA_MODES, "folders"):
+            self.kind.addItem(tr("dupe_" + mode), mode)
         self.kind.setCurrentIndex(max(0, self.kind.findData(current_kind)))
         self.kind.blockSignals(False)
-        self._distance_label.setText(tr(f"{self._words}_distance"))
-        self.distance.setToolTip(tr(f"{self._words}_hint"))
+        self._tolerance()
         self.estimate.setToolTip(tr("duplicates_estimate_assumption"))
         current = self.min_size.currentData()
         self.min_size.blockSignals(True)
@@ -348,6 +389,7 @@ class DuplicatesPanel(QWidget):
         self.view.keeper_requested.connect(self.choose_kept_copy)
         self.compare.clicked.connect(self.compare_copies)
         self.link_extra.clicked.connect(self.link_extra_copies)
+        self.scope_button.clicked.connect(self._choose_scope)
         self._bar = bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
         options = QHBoxLayout()
@@ -362,7 +404,8 @@ class DuplicatesPanel(QWidget):
         bar.addLayout(options, 1)
         bar.addLayout(controls)
         self.actions = GroupActions(self.view, "duplicates", (self.compare, self.keep_selected,
-                                                              self.select_extra, self.link_extra))
+                                                              self.select_extra, self.link_extra,
+                                                              self.scope_button))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
         layout.addLayout(bar)
@@ -413,7 +456,7 @@ class DuplicatesPanel(QWidget):
                 for node in files:
                     if data := photos.thumbnails.get(node):
                         icons[node] = QIcon(QPixmap.fromImage(QImage.fromData(data)))
-        grouped_list.fill(self.model, self.view, groups, self.unit, tips=[tr(f"{self._words}_hint")] * len(groups),
+        grouped_list.fill(self.model, self.view, groups, self.unit, tips=[self._hint] * len(groups),
                           icons=icons)
         self.view.setUniformRowHeights(False)
         self.view.setIconSize(QSize(64, 64))
@@ -447,6 +490,7 @@ class DuplicatesPanel(QWidget):
                           size=format_size(group.size, self.unit), files=format_count(group.files))
                 self.folder_matches.addItem(text)
                 self.folder_matches.item(self.folder_matches.count() - 1).setToolTip(text)
+        self.folder_matches.setMaximumHeight(16777215 if self._folders_only else 110)
         self.folder_matches.setVisible(self.folder_matches.count() > 0)
         self.folder_matches.setToolTip(tr("duplicate_folder_tip"))
 
@@ -458,6 +502,8 @@ class DuplicatesPanel(QWidget):
 
     def _show_result(self, result: DuplicateResult | SimilarPhotoResult) -> None:
         self._photos = result if isinstance(result, SimilarPhotoResult) else None
+        if self._folders_only and isinstance(result, DuplicateResult):
+            result = replace(result, groups=[])
         self._found = result if isinstance(result, DuplicateResult) else None
         self._groups = list(result.groups) if isinstance(result, DuplicateResult) else []
         self._savings = None
@@ -476,15 +522,23 @@ class DuplicatesPanel(QWidget):
 
     def _update(self) -> None:
         running = self._worker is not None
+        self.scope_button.setEnabled(self._root is not None and not self.running)
+        scope = "scope" if self.scope.location == "all" else self.scope.location
+        self.scope_button.setText(tr("dupe_" + scope))
         self.min_size.setEnabled(self._root is not None and not self.running)
+        self.min_size.setVisible(not self._folders_only)
+        self._size_label.setVisible(not self._folders_only)
+        self.view.setVisible(not self._folders_only)
+        self.actions.fit()
         self.kind.setEnabled(not self.running)
         photos = bool(self._heuristic)
         self.view.keeper_controls = not photos and not self.running
         self.view.viewport().update()
         self.distance.setEnabled(not self.running)
-        self.distance.setVisible(photos)
-        self._distance_label.setVisible(photos)
-        self.start_button.setText(tr(f"{self._words}_find") if photos else tr("duplicates_find"))
+        self.distance.setVisible(self._heuristic in _HEURISTICS)
+        self._distance_label.setVisible(self._heuristic in _HEURISTICS)
+        find = "dupe_metadata_find" if self._words == "dupe" else f"{self._words}_find"
+        self.start_button.setText(tr(find if photos else "duplicates_find"))
         self.start_button.setEnabled(self._root is not None and not self.running)
         self.stop_button.setEnabled(self.running)
         self._busy.setVisible(self.running)
@@ -532,7 +586,7 @@ class DuplicatesPanel(QWidget):
 
     def _refresh_group_labels(self) -> None:
         if self._heuristic:
-            labels = [(title, tr(f"{self._words}_hint")) for title, _files in self._photo_groups()]
+            labels = [(title, self._hint) for title, _files in self._photo_groups()]
         else:
             titles = [self._group_title(row, group) for row, group in enumerate(self._groups[:LISTED_GROUPS])]
             labels = [(title, title) for title in titles]
@@ -566,6 +620,13 @@ class DuplicatesPanel(QWidget):
     def _status_text(self) -> str:
         return self._photo_status() if self._heuristic else self._exact_status()
 
+    def _folder_status(self) -> str:
+        text = tr("dupe_folders_summary", groups=format_count(len(self._found.folders)),
+                  skipped=format_count(self._found.skipped))
+        if sum(len(group.folders) - 1 for group in self._found.folders) > LISTED_GROUPS:
+            text += " " + tr("dupe_limit", count=format_count(LISTED_GROUPS))
+        return text
+
     def _exact_status(self) -> str:
         if self._worker is not None:
             progress = self._progress
@@ -577,9 +638,9 @@ class DuplicatesPanel(QWidget):
         if self._stopped:
             return tr("duplicates_stopped")
         if self._found is None:
-            return tr("duplicates_hint")
+            return tr("duplicate_folder_tip" if self._folders_only else "duplicates_hint")
         if not self._groups:
-            return tr("duplicates_none")
+            return self._folder_status() if self._folders_only else tr("duplicates_none")
         extra = sum(group.extra for group in self._groups)
         text = tr("duplicates_summary", groups=format_count(len(self._groups)), extra=format_size(extra, self.unit))
         if len(self._groups) > LISTED_GROUPS:
@@ -595,11 +656,11 @@ class DuplicatesPanel(QWidget):
         if self._stopped:
             return tr("duplicates_stopped")
         if self._photos is None:
-            return tr(f"{self._words}_hint")
+            return self._hint
         result = self._photos
         text = tr(f"{self._words}_summary", groups=format_count(len(result.groups)),
                   read=format_count(result.files_read), skipped=format_count(result.skipped))
-        text += " " + tr(f"{self._words}_hint")
+        text += " " + self._hint
         if result.limited or sum(len(group.files) for group in result.groups) > LISTED_GROUPS:
-            text += " " + tr("photos_limited", count=format_count(LISTED_GROUPS))
+            text += " " + tr("dupe_limit", count=format_count(LISTED_GROUPS))
         return text

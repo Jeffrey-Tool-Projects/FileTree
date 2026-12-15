@@ -34,6 +34,15 @@ class SimilarPhotoGroup:
 
 
 @dataclass(frozen=True, slots=True)
+class MediaQuality:
+    """Display-only evidence for a recommendation. A zero field is unknown."""
+
+    width: int = 0
+    height: int = 0
+    tags: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class SimilarPhotoResult:
     """Heuristic candidates and bounded thumbnails, distinct from verified duplicate decisions."""
 
@@ -43,6 +52,7 @@ class SimilarPhotoResult:
     distance: int
     thumbnails: dict[Node, bytes] = field(default_factory=dict, repr=False)
     limited: bool = False
+    quality: dict[Node, MediaQuality] = field(default_factory=dict, repr=False)
 
 
 def group_similar(signatures: list[PhotoSignature], distance: int = DEFAULT_DISTANCE,

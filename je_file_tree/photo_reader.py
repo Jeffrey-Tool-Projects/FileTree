@@ -13,7 +13,8 @@ from je_file_tree.core.archives import opened
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.similar_photos import (
-    DEFAULT_DISTANCE, PhotoSearchCancelledError, PhotoSignature, SimilarPhotoResult, check_cancel, group_similar,
+    DEFAULT_DISTANCE, MediaQuality, PhotoSearchCancelledError, PhotoSignature, SimilarPhotoResult, check_cancel,
+    group_similar,
 )
 from je_file_tree.core.snapshot import unpack_snapshot
 
@@ -28,7 +29,7 @@ _READ_ERRORS = (OSError, ValueError, UnidentifiedImageError, Image.Decompression
 PhotoProgress = Callable[[int, int], None]
 
 
-def _image(node: Node, cancel: threading.Event | None) -> tuple[int, bytes]:
+def _image(node: Node, cancel: threading.Event | None) -> tuple[int, bytes, MediaQuality]:
     check_cancel(cancel)
     if node.size > MAX_SOURCE_BYTES:
         raise OSError("Image exceeds the 128 MiB source limit")
@@ -40,10 +41,11 @@ def _image(node: Node, cancel: threading.Event | None) -> tuple[int, bytes]:
         raise OSError(f"The image could not be decoded: {error}") from error
 
 
-def _decode(node: Node, cancel: threading.Event | None) -> tuple[int, bytes]:
+def _decode(node: Node, cancel: threading.Event | None) -> tuple[int, bytes, MediaQuality]:
     with opened(node) as stream, Image.open(stream, formats=_FORMATS) as original:
         if original.width * original.height > MAX_PIXELS:
             raise OSError("Image exceeds the 40 million pixel limit")
+        quality = MediaQuality(original.width, original.height, len(original.getexif()))
         original.thumbnail(THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
         image = ImageOps.exif_transpose(original).convert("RGB")
         check_cancel(cancel)
@@ -55,7 +57,7 @@ def _decode(node: Node, cancel: threading.Event | None) -> tuple[int, bytes]:
                 value = (value << 1) | (pixels[row * 9 + column] > pixels[row * 9 + column + 1])
         target = io.BytesIO()
         image.save(target, format="PNG")
-        result = value, target.getvalue()
+        result = value, target.getvalue(), quality
     check_cancel(cancel)
     return result
 
@@ -71,7 +73,7 @@ def find_similar_photos(root: Node, *, min_size: int = 1024 * 1024, distance: in
     group_similar([], distance, cancel=cancel)  # Validate before reading any source.
     if min_size < 1:
         raise ValueError("Minimum image size must be positive")
-    signatures, identities = [], set()
+    signatures, identities, quality = [], set(), {}
     skipped, limited = 0, False
     for node in root.iter_files():
         check_cancel(cancel)
@@ -88,7 +90,7 @@ def find_similar_photos(root: Node, *, min_size: int = 1024 * 1024, distance: in
         else:
             identity = (0, 0)
         try:
-            value, _thumbnail = _image(node, cancel)
+            value, _thumbnail, quality[node] = _image(node, cancel)
         except _READ_ERRORS:
             skipped += 1
         else:
@@ -99,7 +101,7 @@ def find_similar_photos(root: Node, *, min_size: int = 1024 * 1024, distance: in
     groups = group_similar(signatures, distance, cancel=cancel)
     thumbnails, failed = _thumbnails(groups, cancel)
     check_cancel(cancel)
-    return SimilarPhotoResult(groups, len(signatures), skipped + failed, distance, thumbnails, limited)
+    return SimilarPhotoResult(groups, len(signatures), skipped + failed, distance, thumbnails, limited, quality)
 
 
 def _thumbnails(groups, cancel: threading.Event | None) -> tuple[dict[Node, bytes], int]:
@@ -111,7 +113,7 @@ def _thumbnails(groups, cancel: threading.Event | None) -> tuple[dict[Node, byte
                 break
             attempts += 1
             try:
-                _value, thumbnails[node] = _image(node, cancel)
+                _value, thumbnails[node], _quality = _image(node, cancel)
             except _READ_ERRORS:
                 skipped += 1
         if attempts == MAX_THUMBNAILS:

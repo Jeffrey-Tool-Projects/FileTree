@@ -1,0 +1,177 @@
+"""Scoped matching and recommendations never promote metadata to verified duplicate authority."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import threading
+
+import pytest
+from PIL import Image
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDialogButtonBox
+
+from conftest import make_tree
+from test_gui import _wait
+
+from je_file_tree import duplicate_video
+from je_file_tree.core.archives import ArchiveCancelledError
+from je_file_tree.core.duplicates import find_duplicates
+from je_file_tree.core.duplicates_compare import ComparisonScope, METADATA_MODES, metadata_matches, recommend
+from je_file_tree.core.scanner import scan
+from je_file_tree.core.similar_photos import MediaQuality, PhotoSearchCancelledError
+from je_file_tree.duplicate_frame_search import similar_frames
+from je_file_tree.gui.copy_comparison import CopyComparison
+from je_file_tree.gui.duplicate_scope import ScopeDialog
+from je_file_tree.gui.duplicates_panel import DuplicatesPanel
+
+
+def _progress(*_args):
+    return None
+
+
+def _search(panel, mode, qapp):
+    panel.kind.setCurrentIndex(panel.kind.findData(mode))
+    panel.min_size.setCurrentIndex(0)
+    panel.start()
+    _wait(qapp, lambda: not panel.running)
+
+
+def test_name_variants_and_hard_links_do_not_double_count(tmp_path):
+    make_tree(tmp_path, {"a": {"Example.zip": b"x"}, "b": {"EXAMPLE (2).zip": b"y", "other.txt": b"x"}})
+    os.link(tmp_path / "a/Example.zip", tmp_path / "a/alias.zip")
+    root = scan(tmp_path).root
+    cancel = threading.Event()
+    for mode in ("same_size", "same_suffix"):
+        result = metadata_matches(root, mode, 1, cancel, _progress)
+        assert result.files_read == 3 and result.skipped == 1
+        assert len(result.groups) == 1
+    cancel.set()
+    with pytest.raises(PhotoSearchCancelledError):
+        metadata_matches(root, "same_name", 1, cancel, _progress)
+
+
+def test_scoped_search_keeps_proofs_and_never_reads_outside_pair(tmp_path):
+    make_tree(tmp_path, {"a": {"file": b"xx", "only": b"x", "also": b"x"}, "b": {"file": b"xx"},
+                         "c": {"file": b"xx"}})
+    root = scan(tmp_path).root
+    scope = ComparisonScope("two_folders", str(tmp_path / "a"), str(tmp_path / "b"))
+    subset = scope.search_root(root)
+    assert len(list(subset.iter_files())) == 4
+    exact = scope.filter(find_duplicates(subset, min_size=1))
+    assert len(exact.groups) == 1
+    group = exact.groups[0]
+    assert group.kept is None and group.digest and set(group.proofs) == set(group.files)
+    assert {n.parent.name for n in group.files} == {"a", "b"}
+    assert all(n.is_in(root) for n in group.files)
+    assert ComparisonScope("different_folders").accepts(group.files)
+    assert not ComparisonScope("different_drives").accepts(group.files)
+    with pytest.raises(ValueError):
+        ComparisonScope("two_folders", str(tmp_path), str(tmp_path / "b")).search_root(root)
+    with pytest.raises(ValueError):
+        ComparisonScope("two_folders", str(tmp_path / "missing"), str(tmp_path / "b")).search_root(root)
+
+
+def test_scope_dialog_rejects_overlap_and_folder_only_mode_is_read_only(qapp, tmp_path):
+    make_tree(tmp_path, {"a": {"x": b"x"}, "b": {"x": b"x"}, "c": {"y": b"z"}})
+    root = scan(tmp_path).root
+    panel = DuplicatesPanel()
+    panel.set_root(root)
+    dialog = ScopeDialog(root, ComparisonScope("two_folders", str(tmp_path), str(tmp_path / "a")), panel)
+    try:
+        assert not dialog.buttons.button(QDialogButtonBox.Ok).isEnabled()
+        dialog.original.setText(str(tmp_path / "b"))
+        assert dialog.buttons.button(QDialogButtonBox.Ok).isEnabled()
+        panel.scope = dialog.scope
+        _search(panel, "folders", qapp)
+        assert panel.folder_matches.count() == 1 and not panel.groups and not panel.link_groups
+        assert not panel.select_extra.isEnabled()
+        panel.prune()
+        assert panel.folder_matches.count() == 0
+    finally:
+        dialog.close()
+        panel.stop(wait=True)
+        panel.close()
+
+
+def test_metadata_groups_cannot_select_extras_or_choose_keepers(qapp, tmp_path):
+    make_tree(tmp_path, {"a": {"Example.zip": b"x"}, "b": {"Example.zip": b"z", "example (2).zip": b"y"}})
+    panel = DuplicatesPanel()
+    panel.set_root(scan(tmp_path).root)
+    try:
+        for mode in METADATA_MODES:
+            _search(panel, mode, qapp)
+            assert panel.model.rowCount() == 1
+            if mode == "similar_name":
+                assert panel.model.rowCount(panel.model.index(0, 0)) == 3
+            panel.view.setCurrentIndex(panel.model.index(0, 0, panel.model.index(0, 0)))
+            assert panel.compare.isEnabled()
+            assert not any(button.isEnabled() for button in (panel.link_extra, panel.keep_selected, panel.select_extra))
+            assert not panel.groups and not panel.link_groups
+    finally:
+        panel.stop(wait=True)
+        panel.close()
+
+
+def test_quality_suggestion_only_moves_comparison_and_zoom_preserves_choice(qapp, tmp_path):
+    for name, size in (("small.png", 32), ("large.jpg", 128)):
+        Image.new("RGB", (size, size), "yellow").save(tmp_path / name)
+    panel = DuplicatesPanel()
+    panel.set_root(scan(tmp_path).root)
+    try:
+        _search(panel, "photos", qapp)
+        assert panel.model.rowCount() == 1
+        index = panel.model.index(0, 0, panel.model.index(0, 0))
+        dialog = CopyComparison(index, "B", panel, exact=False, quality=panel._photos.quality)
+        dialog.setAttribute(Qt.WA_DontShowOnScreen)
+        dialog.show()
+        qapp.processEvents()
+        dialog.strategy.setCurrentIndex(dialog.strategy.findData("resolution"))
+        dialog.suggest.click()
+        assert "large.jpg" in dialog.left.description.toPlainText()
+        assert "128×128" in dialog.left.description.toPlainText()
+        width = dialog.left.image.pixmap().width()
+        dialog.zoom.setValue(200)
+        assert dialog.left.image.pixmap().width() == 2 * width
+        assert not dialog.choice.isValid() and dialog.left.keep.isHidden()
+        dialog.reject()
+        dialog.shutdown()
+    finally:
+        panel.stop(wait=True)
+        panel.close()
+
+
+def test_suggestions_require_evidence(tmp_path):
+    make_tree(tmp_path, {"one": {"a": b"a"}, "two": {"b": b"b"}})
+    os.utime(tmp_path / "one/a", (1_600_000_000, 1_600_000_000))
+    files = sorted(scan(tmp_path).root.iter_files(), key=lambda node: node.name)
+    assert recommend(files, "oldest", "", {}) is files[0]
+    assert recommend(files, "newest", "", {}) is files[1]
+    assert recommend(files, "folder", str(tmp_path / "two"), {}) is files[1]
+    assert recommend(files, "drive", str(tmp_path.anchor), {}) in files
+    assert recommend(files, "resolution", "", {}) is None
+    assert recommend(files, "metadata", "", {files[1]: MediaQuality(tags=3)}) is files[1]
+
+
+def test_keyframe_previews_cancellation_and_nonexact_video_candidates(tmp_path):
+    program = duplicate_video._program(os.environ.get("PATH", ""))
+    if program is None:
+        pytest.skip("Optional FFmpeg unavailable")
+    for number, codec in enumerate(("mpeg4", "mjpeg")):
+        command = [program, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x96:rate=3:duration=1",
+                   "-threads", "1", "-c:v", codec, "-g", "1", "-f", "avi", "pipe:1"]
+        result = subprocess.run(command, check=True, capture_output=True, timeout=15,  # noqa: S603
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        (tmp_path / f"{number}.avi").write_bytes(result.stdout)
+    root = scan(tmp_path).root
+    cancel = threading.Event()
+    result = similar_frames(root, 1, 8, cancel, _progress)
+    assert result.files_read == 2 and len(result.groups) == 1
+    first = root.children[0]
+    image = duplicate_video.video_thumbnail(first, cancel)
+    assert image and image.startswith(b"\x89PNG")
+    (tmp_path / first.name).write_bytes(b"changed")
+    assert duplicate_video.video_thumbnail(first, cancel) is None
+    cancel.set()
+    with pytest.raises(ArchiveCancelledError):
+        duplicate_video.video_thumbnail(first, cancel)

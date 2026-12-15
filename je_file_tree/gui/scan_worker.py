@@ -24,6 +24,7 @@ from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.capacity import CapacityLedger, capacity_ledger
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetTicket, observe_budgets
 from je_file_tree.core.compare import SavedScan, SavedScanError, compare, load_saved
+from je_file_tree.core.duplicates_compare import ComparisonScope, METADATA_MODES, metadata_matches
 from je_file_tree.core.duplicates import DuplicateProgress, DuplicateSearchCancelledError, find_duplicates
 from je_file_tree.core.similar_media import find_similar_media
 from je_file_tree.core.similar_photos import PhotoSearchCancelledError
@@ -280,14 +281,14 @@ class DuplicatesWorker(QThread):
     PROGRESS_INTERVAL = 0.1  # seconds between two progress signals
 
     def __init__(self, root: Node, min_size: int, parent: QObject | None = None,
-                 *, heuristic: str = "", distance: int = 4) -> None:
+                 *, heuristic: str = "", distance: int = 4, scope: ComparisonScope | None = None) -> None:
         super().__init__(parent)
         self._root = root
         self._min_size = min_size
         self._cancel = threading.Event()
         self._lock = threading.Lock()
         self._last_report = 0.0
-        self._heuristic, self._distance = heuristic, distance
+        self._heuristic, self._distance, self._scope = heuristic, distance, scope or ComparisonScope()
 
     def stop(self) -> None:
         """Ask the search to give up; ``cancelled`` follows."""
@@ -296,15 +297,8 @@ class DuplicatesWorker(QThread):
     def run(self) -> None:
         """Thread body."""
         try:
-            if self._heuristic == "photos":
-                result = self._find_photos()
-            elif self._heuristic == "media":
-                result = find_similar_media(self._root, min_size=self._min_size, seconds=self._distance,
-                                            cancel=self._cancel,
-                                            progress=lambda read, skipped: self._report((read, skipped)))
-            else:
-                result = find_duplicates(self._root, min_size=self._min_size,
-                                         progress=self._report, cancel=self._cancel)
+            root = self._scope.search_root(self._root)
+            result = self._scope.filter(self._search(root))
         except (DuplicateSearchCancelledError, PhotoSearchCancelledError):
             self.cancelled.emit()
             return
@@ -314,11 +308,27 @@ class DuplicatesWorker(QThread):
             return
         self.succeeded.emit(result)
 
-    def _find_photos(self):
-        from je_file_tree.photo_reader import find_similar_photos  # noqa: PLC0415 - lazy image decoder
+    def _search(self, root: Node):
+        def progress(read, skipped):
+            self._report((read, skipped))
 
-        return find_similar_photos(self._root, min_size=self._min_size, distance=self._distance,
-                                  cancel=self._cancel, progress=lambda read, skipped: self._report((read, skipped)))
+        if self._heuristic == "photos":
+            from je_file_tree.photo_reader import find_similar_photos  # noqa: PLC0415 - lazy image decoder
+
+            return find_similar_photos(root, min_size=self._min_size, distance=self._distance,
+                                       cancel=self._cancel, progress=progress)
+        if self._heuristic == "media":
+            return find_similar_media(root, min_size=self._min_size, seconds=self._distance,
+                                      cancel=self._cancel, progress=progress)
+        if self._heuristic == "frames":
+            from je_file_tree.duplicate_frame_search import similar_frames  # noqa: PLC0415 - lazy decoder
+
+            return similar_frames(root, self._min_size, self._distance, self._cancel, progress)
+        if self._heuristic in METADATA_MODES:
+            return metadata_matches(root, self._heuristic, self._min_size, self._cancel, progress)
+        if self._heuristic:
+            raise ValueError("Unknown duplicate search")
+        return find_duplicates(root, min_size=self._min_size, progress=self._report, cancel=self._cancel)
 
     def _report(self, progress: DuplicateProgress | tuple[int, int]) -> None:
         """Called from the reading threads: passes on at most one progress per ``PROGRESS_INTERVAL``."""

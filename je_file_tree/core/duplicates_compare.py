@@ -1,0 +1,166 @@
+"""Read-only file comparisons and keeper recommendations, independent of exact duplicate proofs."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+import os
+import re
+import threading
+import unicodedata
+
+from je_file_tree.core.analysis import extension_of
+from je_file_tree.core.duplicates import DuplicateResult
+from je_file_tree.core.node import Node, folder_holding
+from je_file_tree.core.pacing import give_way
+from je_file_tree.core.similar_photos import MediaQuality, SimilarPhotoGroup, SimilarPhotoResult, check_cancel
+from je_file_tree.core.snapshot import unpack_snapshot
+
+METADATA_MODES = ("same_name", "same_size", "same_suffix", "similar_name")
+LOCATIONS = ("all", "different_folders", "different_drives", "two_folders")
+_COPY = re.compile(r"(?:[\s._-]+(?:copy|副本|複製|复制|コピー|복사본)(?:[\s._-]*\d+)?|\s*\(\d+\))$")
+_MAX_FILES = 250_000
+
+
+def _normalized(path: str) -> str:
+    return os.path.normcase(os.path.normpath(path))
+
+
+def _under(node: Node, path: str) -> bool:
+    if not path or not node.path:
+        return False
+    base = _normalized(path)
+    item = _normalized(node.path)
+    return item == base or item.startswith(base.rstrip(os.sep) + os.sep)
+
+
+def _drive(node: Node) -> int | str | None:
+    if node.snapshot:
+        return unpack_snapshot(node.snapshot).device
+    return os.path.normcase(os.path.splitdrive(node.path or "")[0]) or None
+
+
+@dataclass(frozen=True, slots=True)
+class ComparisonScope:
+    """Only captured, non-overlapping folders may be used as the two sides of a search."""
+
+    location: str = "all"
+    original: str = ""
+    comparison: str = ""
+
+    def search_root(self, root: Node) -> Node:
+        """Restrict reads without modifying parent pointers or granting access to unscanned paths."""
+        if self.location not in LOCATIONS:
+            raise ValueError("Unknown comparison scope")
+        if self.location != "two_folders":
+            return root
+        sides = []
+        for path in (self.original, self.comparison):
+            folder = folder_holding(root, path) if path and os.path.isabs(path) else None
+            if folder is None or not folder.path or folder.error or _normalized(folder.path) != _normalized(path):
+                raise ValueError("Unavailable comparison folder")
+            sides.append(folder)
+        if _under(sides[0], self.comparison) or _under(sides[1], self.original):
+            raise ValueError("Overlapping comparison folders")
+        return Node("", True, children=sides)
+
+    def accepts(self, nodes: Sequence[Node]) -> bool:
+        """A cross-location match has at least one member on each side."""
+        if self.location == "different_folders":
+            return len({node.parent for node in nodes}) > 1
+        if self.location == "different_drives":
+            return len({_drive(node) for node in nodes} - {None}) > 1
+        if self.location == "two_folders":
+            return any(_under(n, self.original) for n in nodes) and any(_under(n, self.comparison) for n in nodes)
+        return True
+
+    def filter(self, result: DuplicateResult | SimilarPhotoResult) -> DuplicateResult | SimilarPhotoResult:
+        """Retain whole matching groups, including their original proofs and representatives."""
+        if self.location == "all":
+            return result
+        groups = [group for group in result.groups if self.accepts(group.files)]
+        if isinstance(result, DuplicateResult):
+            return replace(result, groups=groups, folders=[g for g in result.folders if self.accepts(g.folders)])
+        return replace(result, groups=groups)
+
+
+def _identity_key(node: Node, mode: str) -> str | int:
+    if mode == "same_size":
+        return node.size
+    if mode == "same_suffix":
+        return extension_of(node.name)
+    name = unicodedata.normalize("NFKC", node.name).casefold()
+    if mode == "same_name":
+        return name
+    stem = os.path.splitext(name)[0]
+    return "".join(c for c in _COPY.sub("", stem) if c.isalnum())
+
+
+def metadata_matches(root: Node, mode: str, minimum: int, cancel: threading.Event,
+                     progress: Callable[[int, int], None]) -> SimilarPhotoResult:
+    """Group on scan metadata alone. Never authorize exact-copy operations."""
+    if mode not in METADATA_MODES:
+        raise ValueError("Unknown comparison kind")
+    buckets = defaultdict(list)
+    seen = set()
+    count = skipped = 0
+    limited = False
+    for file in root.iter_files():
+        check_cancel(cancel)
+        give_way()
+        if file.error or file.size < minimum:
+            continue
+        if count >= _MAX_FILES:
+            limited = True
+            break
+        if file.snapshot:
+            identity = unpack_snapshot(file.snapshot).identity
+            if identity[1] and identity in seen:
+                skipped += 1
+                continue
+            seen.add(identity)
+        key = _identity_key(file, mode)
+        if key != "":
+            buckets[key].append(file)
+        count += 1
+        progress(count, skipped)
+    matches = []
+    for nodes in buckets.values():
+        check_cancel(cancel)
+        if len(nodes) > 1:
+            matches.append(SimilarPhotoGroup(nodes, [0] * len(nodes)))
+    matches.sort(key=lambda group: -sum(node.size for node in group.files))
+    return SimilarPhotoResult(matches, count, skipped, 0, limited=limited)
+
+
+def _preferred_drive(nodes: Sequence[Node], path: str) -> Node | None:
+    drive = os.path.normcase(os.path.splitdrive(path)[0])
+    if drive:
+        return next((node for node in nodes
+                     if os.path.normcase(os.path.splitdrive(node.path or "")[0]) == drive), None)
+    # POSIX mount names need not share a prefix with the other aliases of a volume.
+    example = next((node for node in nodes if _under(node, path)), None)
+    if example is not None and (device := _drive(example)) is not None:
+        return next(node for node in nodes if _drive(node) == device)
+    return None
+
+
+def recommend(nodes: Sequence[Node], strategy: str, path: str, quality: dict[Node, MediaQuality]) -> Node | None:
+    """Recommend one visible member for review. Missing evidence never makes a choice."""
+    if strategy in ("oldest", "newest"):
+        dated = [node for node in nodes if node.modified > 0]
+        choose = min if strategy == "oldest" else max
+        return choose(dated, key=lambda node: node.modified, default=None)
+    if strategy in ("folder", "drive"):
+        if not os.path.isabs(path):
+            return None
+        if strategy == "drive":
+            return _preferred_drive(nodes, path)
+        return next((node for node in nodes if _under(node, path)), None)
+    if strategy in ("resolution", "metadata"):
+        def score(node: Node) -> int:
+            facts = quality.get(node, MediaQuality())
+            return facts.width * facts.height if strategy == "resolution" else facts.tags
+        return max((node for node in nodes if score(node)), key=score, default=None)
+    return None

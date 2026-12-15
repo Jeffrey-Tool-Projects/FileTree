@@ -7,22 +7,27 @@ from functools import partial
 import threading
 import time
 
-from PySide6.QtCore import QBuffer, QIODevice, QSignalBlocker, Qt, Signal, QThread
+from PySide6.QtCore import QBuffer, QIODevice, QSignalBlocker, Qt, Signal, QThread, QTimer
 from PySide6.QtGui import QImageReader, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialogButtonBox, QLabel, QPushButton, QTableView, QTabWidget, QWidget,
+    QAbstractItemView, QComboBox, QDialogButtonBox, QLabel, QLineEdit, QPushButton, QTableView,
+    QTabWidget, QWidget,
 )
 
 from je_file_tree.core.analysis import extension_of
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size, format_time
 from je_file_tree.core.media_distribution import (
-    MAX_FILES, MAX_RESOLUTIONS, SIZE_LIMITS, Category, MediaBucket, MediaDistribution, MediaFile, MediaReaders,
+    MAX_FILES, MAX_RESOLUTIONS, SIZE_LIMITS, Category, Issue, MediaBucket, MediaDistribution, MediaFile, MediaReaders,
     media_distribution,
 )
+from je_file_tree.core.media_cache import MediaCache
+from je_file_tree.core.media_readers import reader_count
 from je_file_tree.core.node import Node
-from je_file_tree.gui.dialog_cards import DialogCards, DialogRow, dialog_body
+from je_file_tree.gui import file_actions
+from je_file_tree.gui.media_preview import MediaPreview
+from je_file_tree.gui.dialog_cards import DialogCards, DialogCheckBox, DialogRow, dialog_body
 from je_file_tree.gui.elided_label import ElidedLabel
-from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.i18n import format_duration, tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.tables import Column, _TableModel
@@ -30,7 +35,9 @@ from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.worker_lifecycle import WorkerDialog, after_threads, queue_worker
 from je_file_tree.picture_probe import probe_picture
-from je_file_tree.video_probe import probe_video, refresh_video_probe
+from je_file_tree.video_probe import probe_video_info as probe_video, refresh_video_probe
+
+_CACHE = MediaCache()
 
 
 def _media_size(size: int, unit: str) -> str:
@@ -60,13 +67,26 @@ class MediaWorker(QThread):
         self.cancel = threading.Event()
         self.result: MediaDistribution | None = None
         self._next = 0.0
+        self.use_cache = True
+        self.extended = False
+        self.workers = 0
+        self.total = self.completed = 0
+        self.started_at = time.monotonic()
 
     def run(self) -> None:
         refresh_video_probe()
-        readers = MediaReaders(partial(probe_picture, picture=picture_dimensions), probe_video)
+        self.workers = reader_count(self.root, self.workers)
+        video = partial(probe_video, extended=True) if self.extended else probe_video
+        readers = MediaReaders(partial(probe_picture, picture=picture_dimensions), video,
+                               cache=_CACHE if self.use_cache else None, workers=self.workers,
+                               on_total=self._set_total)
         self.result = media_distribution(self.root, readers, self.cancel, self._progress, previous=self.previous)
 
+    def _set_total(self, count: int) -> None:
+        self.total = count
+
     def _progress(self, counts: Counter[Category]) -> None:
+        self.completed += 1
         now = time.monotonic()
         if not self.cancel.is_set() and now >= self._next:
             self._next = now + .2
@@ -147,6 +167,14 @@ class IssueModel(_TableModel[MediaFile]):
         )
 
 
+def _format(entry: MediaFile) -> str:
+    return extension_of(entry.node.name).lstrip(".").upper()
+
+
+def _duration(entry: MediaFile) -> str:
+    return format_duration(entry.duration) if entry.duration else ""
+
+
 class MediaFilesModel(_TableModel[MediaFile]):
     """Keep the original scanned node attached to the row through every sort."""
 
@@ -159,6 +187,9 @@ class MediaFilesModel(_TableModel[MediaFile]):
             Column("column_path", lambda f: f.node.path or "", lambda f: f.node.path or "", tip=lambda f: f.node.path),
             Column("distribution_reason", lambda f: _reason(f) or tr("distribution_ok"), lambda f: f.issue or "",
                    tip=_reason),
+            Column("media_survey_format", _format, _format),
+            Column("media_survey_duration", _duration, lambda f: f.duration),
+            Column("media_survey_codec", lambda f: f.codec, lambda f: f.codec),
         )
 
 
@@ -192,6 +223,7 @@ class MediaDialog(WorkerDialog):
         self.trash.setEnabled(False)
         self.trash.clicked.connect(self._request_trash)
         self._build_file_table()
+        self._build_controls()
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.hint = QLabel(tr("distribution_hint"))
@@ -213,20 +245,68 @@ class MediaDialog(WorkerDialog):
         self._layout_dialog()
         self._show_details(False)
 
+    def _build_controls(self) -> None:
+        self.all_files = QPushButton(tr("media_survey_all"))
+        self.all_files.clicked.connect(self._open_all)
+        self.all_files.setEnabled(False)
+        self.cache = DialogCheckBox(tr("media_survey_cache"))
+        self.cache.setToolTip(tr("media_survey_cache_tip"))
+        self.cache.setChecked(True)
+        self.extended = DialogCheckBox(tr("media_survey_extended"))
+        self.extended.hide()
+        self.readers = QComboBox()
+        self.readers.setAccessibleName(tr("media_survey_auto"))
+        self.readers.addItem(tr("media_survey_auto"), 0)
+        for n in (1, 2, 4, 8):
+            self.readers.addItem(tr("media_survey_readers", n=n), n)
+        self.reader_row = DialogRow(self.readers, self.cache, self.extended)
+        self.filter = QLineEdit()
+        self.filter.setAccessibleName(tr("media_survey_filter"))
+        self.filter.setPlaceholderText(tr("media_survey_filter"))
+        self.filter.setClearButtonEnabled(True)
+        self.kind = QComboBox()
+        self.kind.setAccessibleName(tr("media_survey_kind"))
+        self.kind.addItem(tr("largest_show_all"), "")
+        for key in ("images", "video"):
+            self.kind.addItem(tr(f"category_{key}"), key)
+        self.filter_row = DialogRow(self.kind, self.filter, stretch=1)
+        self.kind.currentIndexChanged.connect(self._filter_files)
+        self._debounce = QTimer(self)
+        self._debounce.setInterval(180)
+        self._debounce.setSingleShot(True)
+        self._debounce.timeout.connect(self._filter_files)
+        self.filter.textChanged.connect(self._schedule_filter)
+        self._source: list[MediaFile] = []
+        self._filtered: list[MediaFile] = []
+        self._offset = 0
+        self._more = QTimer(self)
+        self._more.setSingleShot(True)
+        self._more.timeout.connect(self._filter_chunk)
+        self.preview = MediaPreview(self)
+        self.inspect_file = QPushButton(tr("preview_show"))
+        self.inspect_file.clicked.connect(self._preview)
+        self.reveal = QPushButton(tr("review_open_folder"))
+        self.reveal.clicked.connect(self._reveal)
+        for button in (self.all_files, self.inspect_file, self.reveal):
+            button.setAutoDefault(False)
+
     def _layout_dialog(self) -> None:
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
         layout = dialog_body(self)
         layout.addWidget(self.hint)
+        layout.addWidget(self.reader_row)
         layout.addWidget(self.issue_filter)
+        layout.addWidget(self.filter_row)
         layout.addWidget(self.tabs, 1)
         layout.addWidget(self.file_table, 1)
+        layout.addWidget(self.preview)
         layout.addWidget(self.status)
         layout.addWidget(self.path)
         layout.addWidget(self.counted)
         layout.addWidget(self.selection)
-        layout.addWidget(DialogRow(self.read, self.retry, self.stop, self.details, self.back, self.trash, close,
-                                   stretch=6))
+        layout.addWidget(DialogRow(self.read, self.retry, self.stop, self.details, self.all_files,
+                                   self.back, self.inspect_file, self.reveal, self.trash, close, stretch=9))
 
     def _build_issues(self) -> None:
         self.issue_groups: list[list[MediaFile]] = []
@@ -263,7 +343,7 @@ class MediaDialog(WorkerDialog):
         self.file_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.file_table.setSortingEnabled(True)
         self.file_table.sortByColumn(1, Qt.SortOrder.DescendingOrder)
-        for column, width in enumerate((220, 110, 130, 160, 420, 340)):
+        for column, width in enumerate((220, 110, 130, 160, 420, 340, 105, 140, 140)):
             self.file_table.setColumnWidth(column, text_scaled(width))
         install_copy(self.file_table)
         self.file_table.selectionModel().selectionChanged.connect(self._selection_changed)
@@ -290,11 +370,12 @@ class MediaDialog(WorkerDialog):
         return model
 
     def _show_details(self, visible: bool) -> None:
-        for widget in (self.tabs, self.status, self.details, self.read):
+        for widget in (self.tabs, self.status, self.details, self.read, self.all_files, self.reader_row):
             widget.setVisible(not visible)
         self.stop.setVisible(not visible and self.worker is not None)
         self.retry.setVisible(not visible and self.distribution is not None and self.distribution.can_retry)
-        for widget in (self.file_table, self.selection, self.back, self.trash):
+        for widget in (self.file_table, self.selection, self.back, self.trash, self.inspect_file, self.reveal,
+                       self.filter_row):
             widget.setVisible(visible)
 
     def _update_details(self) -> None:
@@ -328,31 +409,108 @@ class MediaDialog(WorkerDialog):
         label = f"{tr('category_' + bucket.kind)} · {table.model().label(bucket)}"
         self.hint.setText(tr("details_bucket", label=label,
                              count=format_count(bucket.count), size=_media_size(bucket.size, self.unit)))
-        self.files.set_rows(bucket.files)
+        self._open_source(bucket.files, bucket.kind)
+
+    def _open_all(self) -> None:
+        if self.worker is None and self.distribution is not None:
+            self.hint.setText(tr("media_survey_all"))
+            self._open_source([f for f in self.distribution.entries if f.included], "")
+
+    def _open_source(self, rows: list[MediaFile], kind: str) -> None:
+        self._source = rows
+        with QSignalBlocker(self.kind), QSignalBlocker(self.filter):
+            self.kind.setCurrentIndex(self.kind.findData(kind))
+            self.kind.setVisible(not kind)
+            self.filter.clear()
+        self.issue_filter.hide()
+        self.counted.hide()
         self._show_details(True)
-        self._selection_changed()
+        self._filter_files()
         self.file_table.setFocus()
 
+    def _schedule_filter(self) -> None:
+        # Hidden rows must not remain selected during the debounce interval.
+        self.file_table.clearSelection()
+        self.files.set_rows(())
+        self._more.stop()
+        self._debounce.start()
+
+    def _filter_files(self) -> None:
+        self._debounce.stop()
+        self._more.stop()
+        if not self.filter.text().strip() and (not self.kind.currentData() or self.kind.isHidden()):
+            self.files.set_rows(self._source)
+            self._selection_changed()
+            return
+        self._offset = 0
+        self._filtered = []
+        self.files.set_rows(())
+        self._selection_changed()
+        self._filter_chunk()
+
+    def _filter_chunk(self) -> None:
+        # 100k nested photo paths took 602 ms in one pass. Keep incomplete results non-actionable.
+        kind = self.kind.currentData()
+        text = self.filter.text().strip().casefold()
+        resolution = text.replace("×", "x").replace(" ", "")
+        until = time.monotonic() + .006
+        while self._offset < len(self._source):
+            item = self._source[self._offset]
+            self._offset += 1
+            if (not kind or item.kind == kind) and (
+                    not text or text in (item.node.path or item.node.name).casefold() or text in item.codec.casefold()
+                    or text in _duration(item).casefold()
+                    or resolution in _resolution(item).casefold().replace("×", "x").replace(" ", "")):
+                self._filtered.append(item)
+            if time.monotonic() >= until:
+                self._more.start(1)
+                return
+        self.files.set_rows(self._filtered)
+        self._filtered = []
+        self._selection_changed()
+
+    def _preview(self) -> None:
+        rows = self._selected_files()
+        if len(rows) == 1:
+            self.preview.request(rows[0])
+
+    def _reveal(self) -> None:
+        rows = self._selected_files()
+        if len(rows) == 1 and (path := rows[0].node.path):
+            file_actions.reveal_in_file_manager(path)
+
     def _back(self) -> None:
+        self._debounce.stop()
+        self._more.stop()
+        self._filtered = []
+        self.preview.stop()
+        self._source = []
         self.files.set_rows(())
         self.path.hide()
         self.trash.setEnabled(False)
         self.hint.setText(tr("distribution_hint"))
         self._show_details(False)
-        self.tabs.currentWidget().table.setFocus()
+        self._update_details()
+        current = self.tabs.currentWidget()
+        (current if current is self.issue_table else current.table).setFocus()
 
     def _selected_files(self) -> list[MediaFile]:
         return [self.files.row_at(index.row()) for index in self.file_table.selectionModel().selectedRows()]
 
     def _selection_changed(self) -> None:
         entries = self._selected_files()
+        self.preview.stop()
+        self.inspect_file.setEnabled(len(entries) == 1)
+        self.reveal.setEnabled(len(entries) == 1)
         self.trash.setEnabled(bool(entries) and self.root.path is not None)
         self.path.setVisible(len(entries) == 1)
         if len(entries) == 1:
             entry = entries[0]
             self.path.setText(entry.node.path or entry.node.name)
             self.selection.setText(f"{_resolution(entry)} · {_media_size(entry.node.size, self.unit)}"
-                                   f" · {format_time(entry.node.modified)}")
+                                   f" · {format_time(entry.node.modified)}" + "".join(
+                                       f" · {value}" for value in (_format(entry), entry.codec, _duration(entry))
+                                       if value))
         else:
             total = sum(entry.node.size for entry in entries)
             self.selection.setText(tr("status_selected_many", count=format_count(len(entries)),
@@ -370,11 +528,16 @@ class MediaDialog(WorkerDialog):
             return
         self.details.setEnabled(False)
         self.read.setEnabled(False)
+        self.reader_row.setEnabled(False)
+        self.all_files.setEnabled(False)
         self.stop.setEnabled(True)
         self.stop.show()
         self.retry.hide()
         self.retry.setEnabled(False)
         worker = self.worker = MediaWorker(self.root, self, self.distribution if retry else None)
+        worker.use_cache = self.cache.isChecked()
+        worker.extended = retry and self.extended.isChecked()
+        worker.workers = self.readers.currentData()
         self._progress(Counter())
         worker.progress.connect(self._progress)
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._finish(worker), self))
@@ -387,6 +550,16 @@ class MediaDialog(WorkerDialog):
                       skipped=format_count(counts[Category.SKIP]), failed=format_count(counts[Category.FAILURE]),
                       vectors=format_count(counts[Category.VECTOR]), links=format_count(counts[Category.LINK]),
                       unknown=format_count(counts[Category.UNKNOWN]))
+            elapsed = time.monotonic() - self.worker.started_at
+            count = sum(counts.values())
+            speed = tr("media_survey_speed", files=format_count(count), time=format_duration(elapsed),
+                       rate=format_count(round(count / max(elapsed, .1))))
+            text = f"{text} · {speed}"
+            if count and count < self.worker.total and elapsed >= 1:
+                remaining = elapsed * (self.worker.total - count) / count
+                eta = tr("media_survey_eta", done=format_count(count), total=format_count(self.worker.total),
+                         eta=format_duration(remaining))
+                text = f"{text} · {eta}"
             self.status.setText(f"{tr('distribution_retry')} · {text}" if self.worker.previous else text)
 
     def _stop(self) -> None:
@@ -400,6 +573,7 @@ class MediaDialog(WorkerDialog):
         if self._closed:
             return
         self.read.setEnabled(True)
+        self.reader_row.setEnabled(True)
         self.stop.setEnabled(False)
         result = worker.result
         self.stop.hide()
@@ -407,9 +581,15 @@ class MediaDialog(WorkerDialog):
             self.status.setText(tr("namespace_reason_cancelled" if worker.cancel.is_set() else "distribution_failed"))
         else:
             self._display(result)
+            stats = tr("media_survey_stats", threads=worker.workers, cached=format_count(result.cached),
+                       time=format_duration(time.monotonic() - worker.started_at))
+            self.status.setText(f"{self.status.text()} · {stats}")
+        self.all_files.setEnabled(bool(self.distribution and self.distribution.sizes))
         retry = self.distribution is not None and self.distribution.can_retry
         self.retry.setEnabled(retry)
         self.retry.setVisible(retry)
+        self.extended.setVisible(bool(self.distribution and any(
+            e.issue == Issue.TIMEOUT for e in self.distribution.entries)))
         self._update_details()
 
     def _set_issues(self, entries: tuple[MediaFile, ...]) -> None:
@@ -461,6 +641,9 @@ class MediaDialog(WorkerDialog):
 
     def shutdown(self, *, wait: bool = True) -> None:
         self._closed = True
+        self._debounce.stop()
+        self._more.stop()
+        self.preview.stop(wait=wait)
         self._stop()
         if wait and self.worker is not None:
             wait_for(self.worker)

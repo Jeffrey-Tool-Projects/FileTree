@@ -7,6 +7,7 @@ alternatives, and would decode untrusted media in this process (measured 2026-11
 
 from __future__ import annotations
 
+import re
 import struct
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -35,6 +36,7 @@ class MediaInfo:
     height: int = 0
     title: str = ""
     artist: str = ""
+    codec: str = ""
 
 
 def read_media(stream: BinaryIO, size: int, suffix: str, *, require_duration: bool = True) -> MediaInfo:
@@ -120,30 +122,62 @@ def _track_size(track: bytes) -> tuple[int, int]:
     return width >> 16, height >> 16
 
 
-def _movie_dimensions(stream: BinaryIO, size: int) -> tuple[int, int]:
+def _codec_name(raw: bytes) -> str:
+    """Keep only short printable codec identifiers, never arbitrary metadata or control characters."""
+    return raw.decode("ascii").strip() if re.fullmatch(rb"[ -~]{1,48}", raw) else ""
+
+
+def _movie_codec(stream: BinaryIO, left: int, right: int, budget: Iterator[int]) -> str:
+    for expected in (b"mdia", b"minf", b"stbl", b"stsd"):
+        for kind, start, end in _stream_boxes(stream, left, right, budget):
+            if kind == expected:
+                left, right = start, end
+                break
+        else:
+            return ""
+    # stsd full-box flags, entry count, then the first sample entry size and fourcc.
+    return _codec_name(_at(stream, left + 12, 4)) if right - left >= 16 else ""  # noqa: PLR2004
+
+
+def _movie_header(stream: BinaryIO, size: int) -> MediaInfo:
     budget = iter(range(_MAX_BOXES))
     start, end = _movie_bounds(stream, size, budget)
     width = height = 0
+    duration = 0.0
+    codec = ""
     for kind, left, right in _stream_boxes(stream, start, end, budget):
-        if kind != b"trak":
-            continue
-        for child, pos, stop in _stream_boxes(stream, left, right, budget):
-            if child == b"tkhd":
-                w, h = _track_size(_at(stream, pos, min(stop - pos, 96)))
-                if w * h > width * height:
-                    width, height = w, h
-                break
-    return width, height
+        if kind == b"mvhd":
+            try:
+                duration = _scaled(_at(stream, left, min(32, right - left)))
+            except (IndexError, struct.error, ZeroDivisionError):
+                duration = 0.0
+        elif kind == b"trak":
+            for child, pos, stop in _stream_boxes(stream, left, right, budget):
+                if child == b"tkhd":
+                    w, h = _track_size(_at(stream, pos, min(stop - pos, 96)))
+                    if w * h > width * height:
+                        width, height = w, h
+                        try:
+                            codec = _movie_codec(stream, left, right, budget)
+                        except (MediaError, struct.error):
+                            codec = ""
+                    break
+    return MediaInfo(VIDEO, duration, width, height, codec=codec)
+
+
+def video_header(stream: BinaryIO, size: int, suffix: str) -> MediaInfo:
+    """Read dimensions, optional duration and codec without loading large MP4 sample tables."""
+    if _READERS.get(suffix) is _mp4:
+        try:
+            return _movie_header(stream, size)
+        except (IndexError, struct.error) as exc:
+            raise MediaError("damaged track header") from exc
+    return read_media(stream, size, suffix, require_duration=False)
 
 
 def video_dimensions(stream: BinaryIO, size: int, suffix: str) -> tuple[int, int]:
-    """The size survey needs neither duration nor metadata tags from a movie."""
-    if _READERS.get(suffix) is _mp4:
-        try:
-            return _movie_dimensions(stream, size)
-        except (IndexError, struct.error) as exc:
-            raise MediaError("damaged track header") from exc
-    info = read_media(stream, size, suffix, require_duration=False)
+    """Return dimensions even for streams with an unknown duration."""
+    info = video_header(stream, size, suffix)
     return info.width, info.height
 
 
@@ -232,6 +266,7 @@ def _has_cluster(data: bytes) -> bool:
 
 def _matroska(stream: BinaryIO, size: int) -> MediaInfo:
     data = _video_header(stream, size, _has_cluster)
+    codec = ""
     scale, length, width, height, title = 1_000_000, 0.0, 0, 0, ""
     for kind, segment in _elements(data):
         if kind != 0x18538067:  # noqa: PLR2004 - element numbers are the format's own
@@ -246,21 +281,26 @@ def _matroska(stream: BinaryIO, size: int) -> MediaInfo:
                     elif name == 0x7BA9:  # noqa: PLR2004
                         title = _text(value)
             elif part == 0x1654AE6B:  # noqa: PLR2004
-                width, height = _matroska_picture(body)
+                width, height, codec = _matroska_picture(body)
             elif part == 0x1F43B675:  # noqa: PLR2004 - the first cluster: the headers are over
                 break
-    return MediaInfo(VIDEO if width and height else AUDIO, length * scale / 1e9, width, height, title)
+    return MediaInfo(VIDEO if width and height else AUDIO, length * scale / 1e9, width, height, title, codec=codec)
 
 
-def _matroska_picture(tracks: bytes) -> tuple[int, int]:
-    best = (0, 0)
+def _matroska_picture(tracks: bytes) -> tuple[int, int, str]:
+    best = (0, 0, "")
     for _kind, track in _elements(tracks):
+        codec = ""
+        found = (0, 0)
         for name, video in _elements(track):
+            if name == 0x86:  # noqa: PLR2004 - Matroska CodecID
+                codec = _codec_name(video)
             if name != 0xE0:  # noqa: PLR2004
                 continue
             sizes = {part: int.from_bytes(value, "big") for part, value in _elements(video) if part in (0xB0, 0xBA)}
             found = sizes.get(0xB0, 0), sizes.get(0xBA, 0)
-            best = max(best, found, key=lambda pair: pair[0] * pair[1])
+        if found[0] * found[1] > best[0] * best[1]:
+            best = (*found, codec)
     return best
 
 
@@ -289,6 +329,15 @@ def _has_avi_header(data: bytes) -> bool:
     return False
 
 
+def _avi_codec(header: bytes) -> str:
+    for kind, _length, body in _chunks(header):
+        if kind == b"LIST" and body[:4] == b"strl":
+            for key, _size, value in _chunks(body[4:]):
+                if key == b"strh" and value[:4] == b"vids":
+                    return _codec_name(value[4:8])
+    return ""
+
+
 def _avi(stream: BinaryIO, size: int) -> MediaInfo:
     data = _video_header(stream, size, _has_avi_header)
     for kind, _size, body in _chunks(_riff(data, b"AVI ")):
@@ -297,7 +346,7 @@ def _avi(stream: BinaryIO, size: int) -> MediaInfo:
                 if inner == b"avih":
                     frame, frames = struct.unpack_from("<I", header)[0], struct.unpack_from("<I", header, 16)[0]
                     width, height = struct.unpack_from("<II", header, 32)
-                    return MediaInfo(VIDEO, frame * frames / 1e6, width, height)
+                    return MediaInfo(VIDEO, frame * frames / 1e6, width, height, codec=_avi_codec(body[4:]))
     raise MediaError("no header")
 
 

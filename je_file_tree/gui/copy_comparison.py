@@ -3,16 +3,45 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
+    QComboBox, QFileDialog, QLineEdit,
     QDialogButtonBox, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
+from je_file_tree.core.duplicates_compare import recommend
+from je_file_tree.core.node import Node
+from je_file_tree.core.similar_photos import MediaQuality
+from je_file_tree.gui.dialog_cards import DialogRow
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.preview_pane import PreviewPane
 from je_file_tree.gui.tree_model import NODE_ROLE
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
+
+
+def _scaled(pixmap: QPixmap, percent: int) -> QPixmap:
+    return pixmap.scaledToWidth(max(1, pixmap.width() * percent // 100), Qt.SmoothTransformation)
+
+
+class _ZoomPreview(PreviewPane):
+    def __init__(self):
+        super().__init__()
+        self.percent = 100
+        self.original = QPixmap()
+
+    def _ready(self, worker, preview, image):
+        if worker is not self._current:
+            return
+        super()._ready(worker, preview, image)
+        if image is not None:
+            self.original = QPixmap.fromImage(image)
+            self.scale_picture(self.percent)
+
+    def scale_picture(self, percent: int) -> None:
+        self.percent = percent
+        if not self.original.isNull() and not self.picture.pixmap().isNull():
+            self.picture.setPixmap(_scaled(self.original, percent))
 
 
 class _Member(QWidget):
@@ -32,7 +61,7 @@ class _Member(QWidget):
         self.description.setMinimumHeight(150)
         self.image = QLabel()
         self.image.setAlignment(Qt.AlignCenter)
-        self.preview = PreviewPane()
+        self.preview = _ZoomPreview()
         self.preview.unit = dialog.unit
         self.keep = QPushButton(tr("duplicates_keep_selected"))
         self.keep.setAutoDefault(False)
@@ -59,21 +88,34 @@ class _Member(QWidget):
                   f"{tr('column_modified')}  {index.siblingAtColumn(3).data()}"]
         if self.dialog.exact and index.row() == 0 and node.modified > 0:
             values.append(tr("group_suggestion"))
+        facts = self.dialog.quality.get(node)
+        if facts:
+            pixels = f"{facts.width}×{facts.height}" if facts.width and facts.height else tr("size_unknown")
+            values.append(tr("dupe_quality", pixels=pixels, tags=facts.tags))
         self.description.setPlainText("\n".join(values))
+        self.zoom(self.dialog.zoom.value())
+        self.preview.set_node(node, active=True)
+
+    def zoom(self, percent: int) -> None:
+        index = self.index()
         icon = index.data(Qt.DecorationRole)
         self.image.clear()
         if isinstance(icon, QIcon):
-            self.image.setPixmap(icon.pixmap(96, 96))
+            image = icon.pixmap(112, 112)
+            if not image.isNull():
+                self.image.setPixmap(_scaled(image, percent))
         self.image.setVisible(isinstance(icon, QIcon))
-        self.preview.set_node(node, active=True)
+        self.preview.scale_picture(percent)
 
 
 class CopyComparison(WorkerDialog):
     """Only an explicit keeper button can return a decision, and only for an exact match."""
 
-    def __init__(self, index: QModelIndex, unit: str, parent: QWidget, *, exact: bool) -> None:
+    def __init__(self, index: QModelIndex, unit: str, parent: QWidget, *, exact: bool,
+                 quality: dict[Node, MediaQuality] | None = None) -> None:
         super().__init__(parent)
         self.unit, self.exact = unit, exact
+        self.quality = quality or {}
         self.group = QPersistentModelIndex(index.parent())
         self.count = index.model().rowCount(index.parent())
         self.choice = QPersistentModelIndex()
@@ -84,6 +126,7 @@ class CopyComparison(WorkerDialog):
         hint.setTextFormat(Qt.PlainText)
         hint.setWordWrap(True)
         layout.addWidget(hint)
+        self._build_suggestions(layout)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         content = QWidget()
@@ -98,6 +141,58 @@ class CopyComparison(WorkerDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         index.model().modelAboutToBeReset.connect(self.cancel)
+
+    def _build_suggestions(self, layout: QVBoxLayout) -> None:
+        self.strategy = QComboBox()
+        self.strategy.setAccessibleName(tr("dupe_suggest"))
+        for key in ("oldest", "newest", "drive", "folder", "resolution", "metadata"):
+            if key not in ("resolution", "metadata") or self.quality:
+                self.strategy.addItem(tr("dupe_" + key), key)
+        self.suggest = QPushButton(tr("dupe_suggest"))
+        self.suggest.setAutoDefault(False)
+        self.suggest.clicked.connect(self._show_suggestion)
+        self.zoom = QSpinBox()
+        self.zoom.setRange(50, 400)
+        self.zoom.setSingleStep(25)
+        self.zoom.setValue(100)
+        self.zoom.setPrefix(tr("dupe_zoom") + " ")
+        self.zoom.setSuffix("%")
+        self.zoom.valueChanged.connect(lambda value: (self.left.zoom(value), self.right.zoom(value)))
+        layout.addWidget(DialogRow(self.strategy, self.suggest, self.zoom, stretch=0))
+        self.path = QLineEdit()
+        self.pick = QPushButton(tr("choose_folder_title"))
+        self.pick.clicked.connect(self._pick)
+        self.location = DialogRow(self.path, self.pick, stretch=0)
+        layout.addWidget(self.location)
+        self.notice = QLabel(tr("dupe_none"))
+        self.notice.setWordWrap(True)
+        layout.addWidget(self.notice)
+        self.strategy.currentIndexChanged.connect(self._strategy_changed)
+        self._strategy_changed()
+
+    def _strategy_changed(self) -> None:
+        self.location.setVisible(self.strategy.currentData() in ("folder", "drive"))
+        self.path.setAccessibleName(self.strategy.currentText())
+        self.notice.hide()
+
+    def _pick(self) -> None:
+        path = QFileDialog.getExistingDirectory(self, self.strategy.currentText(), self.path.text())
+        if path:
+            self.path.setText(path)
+
+    def _show_suggestion(self) -> None:
+        if not self.group.isValid():
+            return
+        model = self.group.model()
+        files = [model.index(i, 0, self.group).data(NODE_ROLE) for i in range(self.count)]
+        strategy = self.strategy.currentData()
+        selected = recommend(files, strategy, self.path.text(), self.quality)
+        self.notice.setVisible(selected is None)
+        if selected is not None:
+            position = files.index(selected) + 1
+            if self.right.position.value() == position:
+                self.right.position.setValue(1 if position != 1 else 2)
+            self.left.position.setValue(position)
 
     def choose(self, index: QModelIndex) -> None:
         if self.exact and self.group.isValid() and index.parent() == self.group and index.data(NODE_ROLE) is not None:
