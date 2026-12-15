@@ -248,13 +248,15 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 
 - Search cleanup rules, preview paths and size changes, and export your policy. New manual rules cover Teams, Battle.net, Unreal, Unity, Godot, Deno, Gradle and Android build caches.
 
-- Picture and video sizes reuses validated headers during this session. Compare files across folders or drives by content, names, size, suffix or sampled video frames. Frame sampling needs FFmpeg. Similarity is for review only.
+- Media analysis reuses validated headers during this session. Compare files across folders or drives by content, names, size, suffix or sampled video frames. Frame sampling needs FFmpeg. Similarity is for review only.
 
 - The results strip shows disk use, free space, proposals, extra copies and issues. Search and sort suggestions, then use Select for batch changes or Review all to inspect visible items. Adjust table spacing under View and right-click column headers to choose columns.
 
 - Application usage shows storage by source and folder growth between comparable saved scans from the past 24 hours.
 
 - Recent actions shows UTC monthly and batch totals, free space before and after a move, and CSV export. Eligible failed moves can be reviewed again.
+
+- Opt in to daily, weekly or monthly background scans. Set idle and power conditions, alerts for folder budgets or cleanup amounts, and optional local CSV reports. Scans never delete files.
 
 ## Features
 

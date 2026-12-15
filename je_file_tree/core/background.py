@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields
 import hashlib
 import json
 import math
 import os
 import re
+
+from je_file_tree.core.automation import Automation
 
 MAX_ROOTS = 32
 MAX_VOLUMES = 256
@@ -17,8 +19,8 @@ MAX_ATTEMPT_BYTES = 131072
 _MAX_ROOT_LENGTH = 1024
 _MAX_HOURS = 720
 _MAX_THRESHOLD = 50
+_AUTOMATION_VERSION = 2
 _MAX_EPOCH = 253402300799  # 9999-12-31 23:59:59 UTC; never overflow a displayed timestamp.
-_SECONDS_PER_HOUR = 3600
 _FINGERPRINT = re.compile(r"[0-9a-f]{64}\Z")
 _ATTEMPT_STATES = frozenset({"claimed", "complete", "failed", "canceled"})
 
@@ -51,12 +53,15 @@ class MonitorConfig:
     threshold: int = 10
     interval_hours: int = 24
     roots: tuple[str, ...] = ()
+    automation: Automation = Automation()
 
     def __post_init__(self) -> None:
         if (type(self.enabled) is not bool or type(self.threshold) is not int
                 or not 1 <= self.threshold <= _MAX_THRESHOLD or type(self.interval_hours) is not int
                 or not 1 <= self.interval_hours <= _MAX_HOURS):
             raise ValueError("Invalid background monitoring options")
+        if not isinstance(self.automation, Automation):
+            raise ValueError("Invalid schedule metadata")
         if not isinstance(self.roots, tuple) or len(self.roots) > MAX_ROOTS:
             raise ValueError("Background monitoring supports at most 32 selected roots")
         normalized = [_root(path) for path in self.roots]
@@ -69,12 +74,18 @@ class MonitorConfig:
         """Bounded versioned metadata; no executable commands or action permissions are stored."""
         value = {"version": 1, "enabled": self.enabled, "threshold": self.threshold,
                  "interval_hours": self.interval_hours, "roots": self.roots}
+        if self.automation != Automation():
+            value.update(version=_AUTOMATION_VERSION, automation=asdict(self.automation))
         return json.dumps(value, ensure_ascii=True, separators=(",", ":"))
 
     @property
     def schedule_id(self) -> str:
         """Fingerprint the explicit schedule; changing it invalidates old recurring proposals."""
         value = {"version": 1, "interval_hours": self.interval_hours, "roots": [_root(path) for path in self.roots]}
+        scheduling = self.automation
+        if scheduling.cadence != "interval":
+            value.update(cadence=scheduling.cadence, minute=scheduling.minute,
+                         day=scheduling.day if scheduling.cadence != "daily" else 1)
         return hashlib.sha256(json.dumps(value, sort_keys=True).encode("utf-8")).hexdigest()
 
 
@@ -88,11 +99,20 @@ def load_config(text: str) -> MonitorConfig:
         value = json.loads(text, object_pairs_hook=_unique)
     except (RecursionError, UnicodeError) as error:
         raise ValueError("Invalid background configuration encoding/nesting") from error
-    fields = {"version", "enabled", "threshold", "interval_hours", "roots"}
-    if (not isinstance(value, dict) or set(value) != fields or type(value["version"]) is not int
-            or value["version"] != 1 or not isinstance(value["roots"], list)):
+    expected = {"version", "enabled", "threshold", "interval_hours", "roots"}
+    if (not isinstance(value, dict) or type(value.get("version")) is not int
+            or value["version"] not in (1, _AUTOMATION_VERSION) or not isinstance(value.get("roots"), list)):
         raise ValueError("Invalid background configuration document")
-    return MonitorConfig(value["enabled"], value["threshold"], value["interval_hours"], tuple(value["roots"]))
+    schedule = Automation()
+    if value["version"] == _AUTOMATION_VERSION:
+        expected.add("automation")
+        options = value.get("automation")
+        if not isinstance(options, dict) or set(options) != {item.name for item in fields(Automation)}:
+            raise ValueError("Invalid automation options")
+        schedule = Automation(**options)
+    if set(value) != expected:
+        raise ValueError("Invalid background configuration fields")
+    return MonitorConfig(value["enabled"], value["threshold"], value["interval_hours"], tuple(value["roots"]), schedule)
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,11 +176,19 @@ def load_attempts(text: str) -> dict[str, ScanAttempt]:
     return result
 
 
-def due_roots(config: MonitorConfig, attempts: Mapping[str, ScanAttempt], now: float) -> tuple[str, ...]:
+def due_roots(config: MonitorConfig, attempts: Mapping[str, ScanAttempt], now: float,
+              *, monitoring_since: float | None = None) -> tuple[str, ...]:
     """Return each due selected root once; disabled/future-clock/same-period claims cannot run again."""
     _epoch(now)
     if not config.enabled:
         return ()
+    # A condition probe, another root or a foreground operation can defer the first
+    # claim past midnight. Only carry boundaries reached while this schedule was active.
+    first_due = config.automation.first_due(now)
+    if not first_due and monitoring_since is not None and monitoring_since <= now:
+        _epoch(monitoring_since)
+        first_due = (config.automation.first_due(monitoring_since)
+                     or config.automation.next_due(monitoring_since, config.interval_hours) <= now)
     result = []
     for path in config.roots:
         key = _root(path)
@@ -170,9 +198,11 @@ def due_roots(config: MonitorConfig, attempts: Mapping[str, ScanAttempt], now: f
                 raise ValueError("Background receipt does not match its selected root")
             if now < attempt.claimed_at:
                 continue
-            if (attempt.schedule_id == config.schedule_id
-                    and now - attempt.claimed_at < config.interval_hours * _SECONDS_PER_HOUR):
+        if attempt is not None and attempt.schedule_id == config.schedule_id:
+            if now < config.automation.next_due(attempt.claimed_at, config.interval_hours):
                 continue
+        elif not first_due:
+            continue
         result.append(path)
     return tuple(result)
 

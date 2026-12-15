@@ -72,6 +72,7 @@ class FolderBudgetStore(QObject):
     """Serialize every edit and scan publication under one settings lock."""
 
     changed = Signal()
+    crossed = Signal(object)
 
     def __init__(self, settings: QSettings, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -226,7 +227,10 @@ class FolderBudgetStore(QObject):
             if tuple(rows) != self.rows:
                 self._save(tuple(rows), self.sequence)
             return tuple(row for row in rows if row.rule.identity in alerts)
-        return self._transaction(apply)
+        crossed = self._transaction(apply)
+        if crossed:
+            self.crossed.emit(crossed)
+        return crossed
 
 
 def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:

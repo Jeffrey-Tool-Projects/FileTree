@@ -66,7 +66,7 @@ class ActivityDialog(WorkerDialog):
     """Read-only reports for this session and recent or scheduled roots, without rescanning."""
 
     def __init__(self, notices: tuple[Notice, ...], roots: tuple[str, ...], store: ScanHistory | None,
-                 unit: str, parent: QWidget) -> None:
+                 unit: str, parent: QWidget, *, reports: list[tuple[str, ...]] | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("activity_title"))
         self.store, self.roots, self.unit = store, roots, unit
@@ -78,6 +78,11 @@ class ActivityDialog(WorkerDialog):
         self.compare = _table("column_path", "history_logical", "trend_change", "activity_daily",
                               "activity_weekly", "activity_monthly", "trend_start", "trend_end")
         self.tabs.addTab(self.compare, tr("activity_compare"))
+        if reports is not None:
+            self.summaries = _table("history_time", "column_path", "automation_coverage", "history_logical",
+                                    "trend_change", "automation_count", "automation_bytes")
+            _populate(self.summaries, reports)
+            self.tabs.addTab(self.summaries, tr("automation_reports"))
         self.period = QComboBox()
         for days, key in ((7, "dash_week"), (30, "trend_period_30"), (90, "trend_period_90")):
             self.period.addItem(tr(key), days)
@@ -109,7 +114,7 @@ class ActivityDialog(WorkerDialog):
         page = self.tabs.currentWidget()
         self.export.setEnabled(bool(page.rowCount()))
         self.status.setText(tr(self._message) if page is self.compare else
-                            "" if self.events.rowCount() else tr("activity_none"))
+                            "" if page.rowCount() else tr("activity_none"))
 
     def _load(self) -> None:
         self.compare.setRowCount(0)

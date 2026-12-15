@@ -19,12 +19,12 @@ from je_file_tree.core.background import (
 from je_file_tree.core.formatting import format_size
 from je_file_tree.core.cleanup_policy import CleanupPolicy, load_policy
 from je_file_tree.core.recurring import RecurringProposal, binding_status
-from je_file_tree.gui import autostart
+from je_file_tree.gui import autostart, automation_reports
 from je_file_tree.gui.activity import ActivityDialog, Notice
 from je_file_tree.gui.home_dashboard import growth_rows
 from je_file_tree.gui.background_settings import CONFIG_KEY, configuration
 from je_file_tree.gui.background_dialog import BackgroundDialog
-from je_file_tree.gui.background_worker import CapacityWorker, ScheduledWorker
+from je_file_tree.gui.background_worker import CapacityWorker, ConditionsWorker, ScheduledWorker
 from je_file_tree.gui.history import configured_history
 from je_file_tree.gui.icon import app_icon
 from je_file_tree.gui.elided_label import StatusLabel
@@ -63,7 +63,11 @@ class BackgroundMonitor(QObject):
         super().__init__(workspace)
         self.workspace, self.settings = workspace, workspace.settings
         self.config = MonitorConfig()
+        self._monitoring_since: float | None = None
         self.capacity: CapacityWorker | None = None
+        self.conditions: ConditionsWorker | None = None
+        self._cleanup_over: set[str] = set()
+        workspace.budgets.crossed.connect(self._budget_crossed)
         self.scan: ScheduledWorker | None = None
         self.attempt: ScanAttempt | None = None
         self._retiring: dict[ScheduledWorker, ScanAttempt | None] = {}
@@ -114,8 +118,10 @@ class BackgroundMonitor(QObject):
             return
         current = self.workspace.current
         roots = tuple(dict.fromkeys((*self.config.roots, *current._recent()[:10])))
+        reports = (automation_reports.read_reports(self.settings, self.config, current.size_unit)
+                   if self.config.automation.reports else None)
         dialog = ActivityDialog(tuple(self.notices), roots, configured_history(self.settings),
-                                current.size_unit, self.workspace)
+                                current.size_unit, self.workspace, reports=reports)
         try:
             dialog.exec()
         finally:
@@ -161,12 +167,16 @@ class BackgroundMonitor(QObject):
         self.timer.stop()
         self.tray.hide()
         self.settings.setValue(CONFIG_KEY, config.dumps())
+        automation_reports.retain(self.settings, config)
+        self._cleanup_over.clear()
         self.settings.sync()
         if self.settings.status() != QSettings.Status.NoError:
             self.config = replace(self.config, enabled=False)
             self.show_window()
             self._failed("Could not save background monitoring preferences")
             return
+        if not config.enabled or not self.config.enabled or self.config.schedule_id != config.schedule_id:
+            self._monitoring_since = time.time() if config.enabled else None
         self.config = config
         self._retain_reports(config)
         self.error = ""
@@ -206,12 +216,60 @@ class BackgroundMonitor(QObject):
                 self.show_window()
                 self._failed(tr("background_no_tray"))
             return
+        try:
+            self.settings.sync()
+            current = configuration(self.settings)
+        except (OSError, ValueError) as error:
+            self._failed(str(error))
+            return
+        if current != self.config:
+            self.configure(current)
+            return
         if self.capacity is None:
             worker = CapacityWorker(self)
             worker.finished.connect(lambda: after_threads((worker,), lambda: self._capacity_finished(worker), self))
             self.capacity = worker
             worker.start()
+        if self.config.automation.conditional and self.config.roots:
+            if self.conditions is None and (self.scan is not None or self._has_due_scan()):
+                probe = ConditionsWorker(self.config.automation, self)
+                self.conditions = probe
+                probe.finished.connect(lambda: after_threads((probe,), lambda: self._checked(probe), self))
+                probe.start()
+        else:
+            self._dispatch()
+
+    def _has_due_scan(self) -> bool:
+        try:
+            attempts = load_attempts(self.settings.value(ATTEMPTS_KEY, dump_attempts({})))
+            return bool(due_roots(self.config, attempts, time.time(), monitoring_since=self._monitoring_since))
+        except (ValueError, OSError, OverflowError) as error:
+            self._failed(str(error))
+            return False
+
+    def _checked(self, probe: ConditionsWorker) -> None:
+        if probe is not self.conditions:
+            return
+        self.conditions = None
+        probe.deleteLater()
+        if not self.can_hide:
+            return
+        if self.scan is not None:
+            if probe.reason:
+                self.scan.pause.set()
+            elif self.scan.pause.is_set():
+                self.scan.pause.clear()
+                self._set_status("background_scanning", self.scan.root)
+        if probe.reason:
+            self._set_status(probe.reason)
+        elif self.scan is None:
+            if self._status.startswith("automation_"):
+                self._set_status("background_ready")
+            self._dispatch()
+
+    def _dispatch(self) -> None:
         if (self.scan is not None or self._retiring or self.workspace.operations.busy
+                or self.workspace._replacement is not None or not self.workspace.tabs.count()
                 or QApplication.activeModalWidget() is not None
                 or any(window._worker is not None or window._analysers or window._undo.available
                        for window in self.workspace.operations.windows)):
@@ -221,11 +279,11 @@ class BackgroundMonitor(QObject):
     def _start_scan(self) -> None:
         try:
             policy = self._policy()
-            attempt = self._claim()
+            attempt = self._claim(expected=self.config)
             if attempt is None:
                 return
             self.reports.pop(attempt.key, None)
-            config = configuration(self.settings)
+            config = self.config
             self._retain_reports(config)
             history = configured_history(self.settings)
             if history is None:
@@ -243,6 +301,7 @@ class BackgroundMonitor(QObject):
         worker = ScheduledWorker(attempt.root, self.workspace.current._scan_options(), history, self,
                                  proposal_context=(attempt, config.interval_hours), policy=policy,
                                  budget_ticket=ticket)
+        worker.schedule = config.automation
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._scan_finished(worker, attempt), self))
         self.attempt, self.scan = attempt, worker
         self._set_status("background_scanning", attempt.root)
@@ -253,7 +312,7 @@ class BackgroundMonitor(QObject):
         return CleanupPolicy() if text is None else load_policy(text)
 
     def _retain_reports(self, config: MonitorConfig) -> None:
-        selected = {claim_scan(config, root, time.time()).key for root in config.roots}
+        selected = {claim_scan(config, root, time.time()).key for root in config.roots} if config.enabled else set()
         self.reports = {key: report for key, report in self.reports.items() if key in selected}
 
     def report_status(self, report: RecurringProposal) -> str | None:
@@ -305,16 +364,18 @@ class BackgroundMonitor(QObject):
             else:
                 RecurringFlow(self, owner, requested).start()
 
-    def _claim(self) -> ScanAttempt | None:
+    def _claim(self, *, expected: MonitorConfig | None = None) -> ScanAttempt | None:
         lock = _lock(self.settings)
         if not lock.tryLock(0):
             return None
         try:
             self.settings.sync()
             config = configuration(self.settings)
+            if expected is not None and config != expected:
+                return None
             attempts = load_attempts(self.settings.value(ATTEMPTS_KEY, dump_attempts({})))
             now = time.time()
-            due = due_roots(config, attempts, now)
+            due = due_roots(config, attempts, now, monitoring_since=self._monitoring_since)
             if not due:
                 return None
             attempt = claim_scan(config, due[0], now)
@@ -332,7 +393,7 @@ class BackgroundMonitor(QObject):
         if self.settings.status() != QSettings.Status.NoError:
             raise OSError("Could not persist the background scan claim")
 
-    def _finish_attempt(self, attempt: ScanAttempt) -> None:
+    def _finish_attempt(self, attempt: ScanAttempt) -> bool:
         lock = _lock(self.settings)
         if not lock.tryLock(0):
             raise OSError("Background scan receipt is locked by another process")
@@ -344,6 +405,8 @@ class BackgroundMonitor(QObject):
                     attempt.claimed_at, attempt.schedule_id):
                 attempts[attempt.key] = attempt
                 self._save_attempts(attempts)
+                return configuration(self.settings) == self.config
+            return False
         finally:
             lock.unlock()
 
@@ -370,20 +433,26 @@ class BackgroundMonitor(QObject):
         if worker is not self.scan:
             return
         self.scan, self.attempt = None, None
+        try:
+            if self._finish_attempt(replace(attempt, state=worker.state)):
+                self._publish(worker, attempt)
+            else:
+                self._set_status("background_ready")
+        except (OSError, ValueError) as error:
+            self._failed(str(error))
+        finally:
+            worker.deleteLater()
+
+    def _publish(self, worker: ScheduledWorker, attempt: ScanAttempt) -> None:
         if worker.state == "complete" and worker.budget_batch is not None:
             try:
                 self.workspace.budgets.publish(worker.budget_batch)
             except (OSError, ValueError):
                 self.workspace._budget_status()
-        try:
-            self._finish_attempt(replace(attempt, state=worker.state))
-        except (OSError, ValueError) as error:
-            self._failed(str(error))
-            worker.deleteLater()
-            return
         if not self.closing:
             if worker.state == "complete" and worker.entry is not None:
-                self._record_capacity(worker)
+                change = self._record_capacity(worker)
+                self._report(worker, attempt, change)
             if worker.state == "complete" and worker.proposal is not None:
                 self.reports[attempt.key] = worker.proposal
             if worker.error:
@@ -395,9 +464,8 @@ class BackgroundMonitor(QObject):
             else:
                 self._set_status("background_saved_partial" if worker.entry.incomplete else "background_saved",
                                  worker.root)
-        worker.deleteLater()
 
-    def _record_capacity(self, worker: ScheduledWorker) -> None:
+    def _record_capacity(self, worker: ScheduledWorker) -> int | None:
         entry = worker.entry
         rows = growth_rows({worker.root: (worker.previous, entry)}) if worker.previous is not None else ()
         change = rows[0].change if rows else None
@@ -409,8 +477,48 @@ class BackgroundMonitor(QObject):
                 self.tray.showMessage(tr("app_title"), tr(key, detail=f"{worker.root} (+{format_size(change)})"),
                                       QSystemTrayIcon.MessageIcon.Warning)
         self.notices.append(Notice(datetime.now(), key, worker.root, entry.size, change))
+        return change
+
+    def _notify(self, key: str, detail: str) -> None:
+        self.notices.append(Notice(datetime.now(), key, detail))
+        if QSystemTrayIcon.supportsMessages():
+            self.tray.showMessage(tr("app_title"), tr(key, detail=detail), QSystemTrayIcon.MessageIcon.Warning)
+
+    def _budget_crossed(self, rows: tuple) -> None:
+        if not self.can_hide or not self.config.automation.budget_alerts:
+            return
+        for row in rows:
+            detail = f"{row.rule.path} ({format_size(row.observation.bytes)} / {format_size(row.rule.limit)})"
+            self.notices.append(Notice(datetime.now(), "automation_over_budget", detail))
+        if QSystemTrayIcon.supportsMessages():
+            self.tray.showMessage(tr("app_title"), tr("automation_budget_count", count=len(rows)),
+                                  QSystemTrayIcon.MessageIcon.Warning)
+
+    def _report(self, worker: ScheduledWorker, attempt: ScanAttempt, change: int | None) -> None:
+        options = self.config.automation
+        proposal = worker.proposal
+        entry = worker.entry
+        if options.reports:
+            report = automation_reports.Summary(
+                entry.saved, entry.size, change, entry.incomplete,
+                proposal.baseline.candidate_count if proposal else None, proposal.candidate_bytes if proposal else None)
+            report.save(self.settings, worker.root)
+        if not options.cleanup_mib or not proposal or entry.incomplete or not proposal.baseline.complete:
+            return
+        if proposal.candidate_bytes < options.cleanup_mib * (1 << 20):
+            self._cleanup_over.discard(attempt.key)
+        elif attempt.key not in self._cleanup_over:
+            self._cleanup_over.add(attempt.key)
+            self._notify("automation_cleanup_alert", f"{worker.root} ({format_size(proposal.candidate_bytes)})")
 
     def _stop_workers(self, *, wait: bool = True) -> None:
+        probe, self.conditions = self.conditions, None
+        if probe is not None:
+            if wait:
+                wait_for(probe)
+                probe.deleteLater()
+            else:
+                after_threads((probe,), probe.deleteLater, self)
         capacity, self.capacity = self.capacity, None
         if capacity is not None:
             capacity.cancel.set()

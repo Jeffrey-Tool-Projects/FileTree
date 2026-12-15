@@ -9,6 +9,8 @@ import time
 
 from PySide6.QtCore import QObject, QStorageInfo, QThread
 
+from je_file_tree.core.automation import Automation
+from je_file_tree.core.automation_conditions import waiting_reason
 from je_file_tree.core.background import CapacityObservation, MAX_VOLUMES, ScanAttempt
 from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetTicket, observe_budgets
@@ -19,6 +21,19 @@ from je_file_tree.core.recurring import (
 )
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.snapshot import stat_snapshot, unpack_snapshot
+
+
+class ConditionsWorker(QThread):
+    """Check opt-in OS conditions separately so capacity queries cannot hold up scan pauses."""
+
+    def __init__(self, options: Automation, parent: QObject) -> None:
+        super().__init__(parent)
+        self.options = options
+        self.reason = "automation_probe_failed"
+
+    def run(self) -> None:
+        """An unconfirmed condition never starts background work."""
+        self.reason = waiting_reason(self.options)
 
 
 class CapacityWorker(QThread):
@@ -65,6 +80,8 @@ class ScheduledWorker(QThread):
         self.root, self.history = root, history
         self.options = replace(options, gentle=True, workers=1)
         self.cancel = threading.Event()
+        self.schedule = Automation()
+        self.pause = threading.Event()
         self.result: ScanResult | None = None
         self.entry: HistoryEntry | None = None
         self.previous: HistoryEntry | None = None
@@ -81,7 +98,10 @@ class ScheduledWorker(QThread):
             info = unpack_snapshot(stat_snapshot(self.root))
             if info.is_link or info.attributes & 0x400 or not stat.S_ISDIR(info.mode):
                 raise ValueError("Scheduled scan requires an ordinary selected directory")
-            self.result = scan(self.root, options=self.options, cancel=self.cancel)
+            if self.schedule.conditional:
+                self.result = scan(self.root, options=self.options, cancel=self.cancel, pause=self.pause)
+            else:
+                self.result = scan(self.root, options=self.options, cancel=self.cancel)
             if self.proposal_context is not None:
                 self._prepare_proposal()
             if self.budget_ticket is not None and self.budget_ticket.rules:
@@ -116,7 +136,7 @@ class ScheduledWorker(QThread):
                         and previous.policy == policy_version(self.policy)):
                     saved = load_history(entry, cancel=self.cancel)
             attempt, interval = self.proposal_context
-            context = ProposalContext(attempt, interval, time.time())
+            context = ProposalContext(attempt, interval, time.time(), self.schedule)
             self.proposal = prepare(self.result.root, self.policy, context, previous=previous,
                                     saved=saved, cancel=self.cancel)
         except (OSError, ValueError, RecursionError) as error:
