@@ -21,11 +21,12 @@ from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.icon_tile import IconTile
 from je_file_tree.gui.locale_font import emphasise
+from je_file_tree.gui.layout_profiles import HOME as SECTIONS
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.worker_lifecycle import after_threads
 
-SECTIONS = ("welcome_drives", "welcome_places", "welcome_recent", "dash_growth", "dash_review")
+
 LAYOUT_KEY = "home_sections"
 Layout = tuple[tuple[str, bool], ...]
 _DEFAULT = tuple((key, True) for key in SECTIONS)

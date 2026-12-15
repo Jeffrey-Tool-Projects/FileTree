@@ -22,21 +22,41 @@ class Automation:
     cleanup_mib: int = 0
     budget_alerts: bool = False
     reports: bool = False
+    window_start: int = 0
+    window_end: int = 0
+    cpu_limit: int = 0
+    disk_limit: int = 0
+    defer_fullscreen: bool = False
+    export_reports: bool = False
 
     def __post_init__(self) -> None:
         if self.cadence not in CADENCES:
             raise ValueError("Invalid recurrence")
         limits = ((self.minute, 0, 1439), (self.day, 1, 7 if self.cadence == "weekly" else 31),
+                  (self.window_start, 0, 1439), (self.window_end, 0, 1439),
+                  (self.cpu_limit, 0, 100), (self.disk_limit, 0, 100),
                   (self.idle_minutes, 0, 240), (self.cleanup_mib, 0, _MAX_CLEANUP_MIB))
         if any(type(value) is not int or not low <= value <= high for value, low, high in limits):
             raise ValueError("Invalid schedule or warning limit")
-        if any(type(v) is not bool for v in (self.defer_battery, self.budget_alerts, self.reports)):
+        flags = (self.defer_battery, self.budget_alerts, self.reports, self.defer_fullscreen, self.export_reports)
+        if any(type(v) is not bool for v in flags):
             raise ValueError("Invalid automation preferences")
 
     @property
     def conditional(self) -> bool:
         """Whether a worker must verify the environment before claiming a period."""
-        return bool(self.idle_minutes or self.defer_battery)
+        return bool(self.idle_minutes or self.defer_battery or self.cpu_limit or self.disk_limit
+                    or self.defer_fullscreen or self.window_start != self.window_end)
+
+    def in_window(self, now: float) -> bool:
+        """A half-open local time range. Equal endpoints mean unrestricted, including legacy schedules."""
+        if self.window_start == self.window_end:
+            return True
+        moment = datetime.fromtimestamp(now)
+        minute = moment.hour * 60 + moment.minute
+        if self.window_start < self.window_end:
+            return self.window_start <= minute < self.window_end
+        return minute >= self.window_start or minute < self.window_end
 
     def _boundary(self, today: date, *, advance: bool = False) -> float:
         if self.cadence == "weekly":

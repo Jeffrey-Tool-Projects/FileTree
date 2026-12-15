@@ -16,6 +16,7 @@ from je_file_tree.core.hard_links import HardLinkPlan
 from je_file_tree.core.node import Node, outermost
 from je_file_tree.core.scanner import DEFAULT_WORKERS, ScanOptions
 from je_file_tree.gui import folder_refresh
+from je_file_tree.gui import portable
 from je_file_tree.gui.elevation_dialog import ElevationDialog
 from je_file_tree.gui.folder_budget_store import display_error
 from je_file_tree.gui.history import configured_history
@@ -537,6 +538,8 @@ class ScanControls:
         except ValueError as error:
             self.statusBar().showMessage(tr("elevate_failed", reason=str(error)), STATUS_TIMEOUT_MS)
             return
+        if portable.enabled():
+            arguments = ["--portable", *arguments]
         dialog = ElevationDialog(arguments, self)
         self._settings_dialogs.add(dialog)
         self._update_actions()

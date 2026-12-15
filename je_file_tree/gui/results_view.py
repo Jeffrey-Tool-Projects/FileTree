@@ -73,6 +73,7 @@ from je_file_tree.core.type_locations import TypeMatches
 from je_file_tree.gui import advice_text, elevation
 from je_file_tree.gui.changes_panel import ChangesPanel
 from je_file_tree.gui.capacity_panel import CapacityPanel
+from je_file_tree.gui.layout_profiles import PAGES as _TAB_ICONS
 from je_file_tree.gui.cards import CardSwitch, remember_card_modes
 from je_file_tree.gui.age_colours import AGE_COLOURS, UNKNOWN_AGE_COLOUR
 from je_file_tree.gui.change_colours import CHANGE_COLOURS, SAME
@@ -156,8 +157,7 @@ _SPLITTER_MARKER = 0xFF  # the first word of every state ``QSplitter.saveState``
 CONTENTS_TAB = 0  # the open folder's entries, shown first like a file manager's list
 CHART_TAB, LARGEST_TAB, SEARCH_TAB, CLEANUP_TAB, TYPES_TAB, AGE_TAB, CHANGES_TAB, PROBLEMS_TAB = range(1, 9)
 USERS_TAB, PROGRAMS_TAB, AI_TAB, GIT_TAB, DASHBOARD_TAB = 9, 10, 11, 12, 13
-_TAB_ICONS = ("folder", "chart", "largest", "search", "cleanup", "types", "age", "changes", "problems", "users",
-              "programs", "ai", "git", "home")
+
 # The first split of the left (tree and views), middle (contents or a view) and right (details) panes.
 _PANE_SHARES = (.24, .54, .22)
 _TREE_PANE_SLACK = 24  # the tree's frame and vertical scroll bar beside its name and size columns

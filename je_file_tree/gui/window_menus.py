@@ -9,7 +9,8 @@ from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import QLineEdit, QPushButton, QToolBar
 
 from je_file_tree.core.trash_size import TrashUsage
-from je_file_tree.gui import elevation, shell_integration
+from je_file_tree.gui import elevation, layout_profiles, shell_integration
+from je_file_tree.gui.layout_dialog import manage_layouts
 from je_file_tree.gui.bin_labels import bin_key
 from je_file_tree.gui.change_watch import supported as follow_supported
 from je_file_tree.gui.fluent_icons import palette_icon
@@ -151,16 +152,10 @@ class WindowMenus:
         """Mirror existing commands without changing their permissions or file-operation scope."""
         results = self.results
         bar = results.quick_actions
-        extras = ("problem_files", "projects", "dev_tools", "virtual_disks", "special_files")
-        technical = ("cleanup_policy", "tasks", "file_times", "history", "disks")
-        for key in (*extras, *technical, "media_distribution"):
+        for key in layout_profiles.TOOLS:
             bar.removeAction(self._actions[key])
-        bar.addAction(self._actions["media_distribution"])
-        if mode != "simple":
-            for key in extras:
-                bar.addAction(self._actions[key])
-        if mode == "advanced":
-            for key in technical:
+        for key, visible in layout_profiles.tools(self.settings.value("quick_tools", ""), mode):
+            if visible:
                 bar.addAction(self._actions[key])
         for toolbar in (bar, results.dashboard.commands):
             for action in toolbar.actions():
@@ -203,6 +198,14 @@ class WindowMenus:
         self._actions["ask_admin"].setVisible(elevation.supported())
         self._actions["shell_integration"].setVisible(shell_integration.supported())
         self._actions["programs"].setVisible(elevation.supported())
+
+    def _appearance(self, view_menu):
+        self.theme_menu, self.text_size_menu = (ThemeMenu(view_menu, self.settings),
+                                                TextSizeMenu(view_menu, self.settings, self))
+        self.interface_menu = self.results.navigation.mode_menu(view_menu)
+        self.layout_action = view_menu.addAction("")
+        self.layout_action.triggered.connect(lambda: manage_layouts(self))
+        self.density_menu = DensityMenu(view_menu, self.settings)
 
     def _build_menus(self) -> None:
         bar = self.menuBar()
@@ -250,10 +253,7 @@ class WindowMenus:
             action.triggered.connect(lambda _checked=False, chosen=code: self.change_language(chosen))
             self._language_actions[code] = action
         view_menu.addSeparator()
-        self.theme_menu, self.text_size_menu = (ThemeMenu(view_menu, self.settings),
-                                                TextSizeMenu(view_menu, self.settings, self))
-        self.interface_menu = self.results.navigation.mode_menu(view_menu)
-        self.density_menu = DensityMenu(view_menu, self.settings)
+        self._appearance(view_menu)
         view_menu.addAction(self._actions["hidden"])
         view_menu.addAction(self._actions["exclusions"])
         view_menu.addAction(self._actions["ask_admin"])

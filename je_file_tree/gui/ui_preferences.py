@@ -6,12 +6,13 @@ from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, QSortFilterPr
 from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import QApplication, QDialog, QHeaderView, QMenu, QTableView, QTreeView
 
+from je_file_tree.gui.layout_profiles import DENSITIES as _DENSITIES
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import fit_rows, set_density, text_scale
 
 _GEOMETRY_LIMIT = 1024
 _MIN_WIDTH, _MAX_WIDTH = 16, 4000
-_DENSITIES = ("compact", "standard", "roomy")
+
 
 
 class DensityMenu(QMenu):

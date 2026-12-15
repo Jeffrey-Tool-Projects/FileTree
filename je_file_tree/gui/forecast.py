@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
+from je_file_tree.gui import portable
 from PySide6.QtCore import QPointF, QSettings, QStandardPaths, Qt
 from PySide6.QtGui import QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
@@ -25,7 +26,7 @@ _YEAR_DAYS = 365
 
 def forecast_file() -> Path | None:
     """The observation file in FileTree's local application data, or None when the OS reports no location."""
-    location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
+    location = portable.location(QStandardPaths.StandardLocation.AppLocalDataLocation)
     return Path(location) / "forecast" / "volumes.json" if location else None
 
 

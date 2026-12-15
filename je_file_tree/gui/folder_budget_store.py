@@ -9,6 +9,7 @@ from datetime import datetime
 from dataclasses import dataclass
 from pathlib import Path
 
+from je_file_tree.gui import portable
 from PySide6.QtCore import QLockFile, QObject, QSettings, QStandardPaths, Signal
 
 from je_file_tree.core.folder_budgets import (
@@ -89,7 +90,7 @@ class FolderBudgetStore(QObject):
         if self.settings.format() == QSettings.Format.IniFormat:
             target = Path(self.settings.fileName()).with_suffix(".folder-budgets.lock")
         else:
-            location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
+            location = portable.location(QStandardPaths.StandardLocation.AppLocalDataLocation)
             if not location:
                 raise OSError("Folder budget data location is unavailable")
             target = Path(location) / "folder-budgets.lock"

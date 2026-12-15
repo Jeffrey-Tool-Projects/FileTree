@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from PySide6.QtCore import QLocale, QTime, Qt
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLabel, QTimeEdit,
+    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLabel, QLineEdit, QTimeEdit,
     QListWidget, QMessageBox, QPushButton, QSpinBox, QWidget,
 )
 
 from je_file_tree.core.automation import CADENCES, Automation
-from je_file_tree.core.background import MAX_ROOTS, MonitorConfig
+from je_file_tree.core.background import MAX_ADDITIONAL, MAX_CONFIG_BYTES, MAX_NAME, MAX_ROOTS, MonitorConfig
+from je_file_tree.core.cleanup_policy import load_policy
 from je_file_tree.gui.autostart import Registration
 from je_file_tree.gui.dialog_cards import DialogCheckBox, DialogRow, dialog_body
 from je_file_tree.gui.i18n import current_language, tr
@@ -22,10 +24,16 @@ class BackgroundDialog(QDialog):
     """Review monitoring and a separate native login choice; cancel has no native effects."""
 
     def __init__(self, config: MonitorConfig, parent: QWidget, *, startup: Registration | None = None,
-                 startup_error: str = "") -> None:
+                 startup_error: str = "", named: bool = False) -> None:
         super().__init__(parent)
-        self.setWindowTitle(tr("action_background_monitor"))
-        self.enabled = DialogCheckBox(tr("background_enable"))
+        self.named = named
+        self.setWindowTitle(tr("auto_plan_title" if named else "action_background_monitor"))
+        self._basic(config, startup, startup_error)
+        self._layout(config)
+        fit_window(self, 690, 690)
+
+    def _basic(self, config: MonitorConfig, startup: Registration | None, startup_error: str) -> None:
+        self.enabled = DialogCheckBox(tr("auto_plan_enable" if self.named else "background_enable"))
         self.enabled.setChecked(config.enabled)
         self.startup = DialogCheckBox(tr("background_startup"))
         self.startup.setChecked(startup is not None and startup.installed)
@@ -47,6 +55,14 @@ class BackgroundDialog(QDialog):
 
         self.roots = QListWidget()
         self.roots.addItems(config.roots)
+        self.name = QLineEdit(config.name)
+        self.name.setMaxLength(MAX_NAME)
+        self.policy = config.policy
+        self.schedules = list(config.schedules)
+        self.remember = DialogCheckBox(tr("auto_remember"))
+        self.remember.setChecked(config.remember_notices)
+
+    def _layout(self, config: MonitorConfig) -> None:
         add = QPushButton(tr("background_add"))
         remove = QPushButton(tr("background_remove"))
         add.clicked.connect(self._add)
@@ -57,23 +73,27 @@ class BackgroundDialog(QDialog):
         layout = QFormLayout()
         layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         dialog_body(self).addLayout(layout)
-        layout.addRow(hint)
-        layout.addRow(self.enabled)
-        layout.addRow(self.startup)
-        layout.addRow(self.startup_detail)
-        layout.addRow(tr("background_threshold"), self.threshold)
+        if self.named:
+            layout.addRow(tr("auto_name"), self.name)
+            layout.addRow(self.enabled)
+        else:
+            layout.addRow(hint)
+            layout.addRow(self.enabled)
+            layout.addRow(self.startup)
+            layout.addRow(self.startup_detail)
+            layout.addRow(tr("background_threshold"), self.threshold)
+            layout.addRow(self.remember)
+            self._plans(layout)
         self._automation(layout, config.automation)
-        growth_label = QLabel(tr("activity_limit"))
-        growth_label.setWordWrap(True)
-        growth_label.setBuddy(self.growth)
-        layout.addRow(growth_label, self.growth)
+        self._conditions(layout, config.automation)
+        if not self.named:
+            self._line(layout, "activity_limit", self.growth)
         layout.addRow(tr("background_roots"), self.roots)
         layout.addRow(controls)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
         layout.addRow(buttons)
-        fit_window(self, 600, 540)
 
     def _automation(self, layout: QFormLayout, options: Automation) -> None:
         self.form = layout
@@ -107,14 +127,127 @@ class BackgroundDialog(QDialog):
                              ("automation_time", self.time), ("automation_weekday", self.weekday),
                              ("automation_monthday", self.monthday), ("automation_idle", self.idle),
                              ("automation_cleanup", self.cleanup)):
-            label = QLabel(tr(key))
-            label.setWordWrap(True)
-            label.setBuddy(control)
-            layout.addRow(label, control)
+            self._line(layout, key, control)
         for check in (self.battery, self.budgets, self.reports):
             layout.addRow(check)
         self.cadence.currentIndexChanged.connect(self._schedule_changed)
         self._schedule_changed()
+
+    @staticmethod
+    def _line(layout, key, control):
+        label = QLabel(tr(key))
+        label.setWordWrap(True)
+        label.setBuddy(control)
+        layout.addRow(label, control)
+
+    def _conditions(self, form: QFormLayout, options: Automation) -> None:
+        self.begin = QTimeEdit(QTime(*divmod(options.window_start, 60)))
+        self.end = QTimeEdit(QTime(*divmod(options.window_end, 60)))
+        for field in (self.begin, self.end):
+            field.setDisplayFormat("HH:mm")
+        self._line(form, "auto_start", self.begin)
+        self._line(form, "auto_end", self.end)
+        self.cpu = QSpinBox()
+        self.disk = QSpinBox()
+        for field, key, value in ((self.cpu, "auto_cpu", options.cpu_limit),
+                                  (self.disk, "auto_disk", options.disk_limit)):
+            field.setRange(0, 100)
+            field.setSuffix(" %")
+            field.setValue(value)
+            self._line(form, key, field)
+        self.fullscreen = DialogCheckBox(tr("auto_fullscreen"))
+        self.fullscreen.setChecked(options.defer_fullscreen)
+        self.export_reports = DialogCheckBox(tr("auto_files"))
+        self.export_reports.setChecked(options.export_reports)
+        form.addRow(self.fullscreen)
+        explanation = QLabel(tr("auto_conditions"))
+        explanation.setWordWrap(True)
+        form.addRow(explanation)
+        form.addRow(self.export_reports)
+        self.restore = QPushButton(tr("auto_shared"))
+        self.restore.setEnabled(self.policy is not None)
+        self.restore.clicked.connect(self._shared_policy)
+        load = QPushButton(tr("auto_policy"))
+        load.clicked.connect(self._load_policy)
+        form.addRow(DialogRow(load, self.restore))
+        self.policy_status = QLabel()
+        self.policy_status.setWordWrap(True)
+        form.addRow(self.policy_status)
+        self._policy_status()
+
+    def _policy_status(self) -> None:
+        self.restore.setEnabled(self.policy is not None)
+        self.policy_status.setText(tr("auto_policy_saved" if self.policy is not None else "auto_policy_shared"))
+
+    def _shared_policy(self) -> None:
+        self.policy = None
+        self._policy_status()
+
+    def _load_policy(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, tr("auto_policy"), "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            with Path(path).open("rb") as stream:
+                data = stream.read(MAX_CONFIG_BYTES + 1)
+            if len(data) > MAX_CONFIG_BYTES:
+                raise ValueError(tr("auto_policy_invalid"))
+            value = load_policy(data.decode("utf-8-sig"))
+            if value.custom:
+                raise ValueError(tr("auto_policy_invalid"))
+            self.policy = value
+            self._policy_status()
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, self.windowTitle(), tr("background_error", detail=str(error)))
+
+    def _plans(self, form: QFormLayout) -> None:
+        self.plans = QComboBox()
+        self.plans.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.plans.setMinimumContentsLength(12)
+        self.plans.currentTextChanged.connect(self.plans.setToolTip)
+        self._line(form, "auto_additional", self.plans)
+        self.add_plan = QPushButton(tr("auto_add"))
+        self.edit_plan = QPushButton(tr("auto_edit"))
+        self.remove_plan = QPushButton(tr("auto_remove"))
+        self.add_plan.clicked.connect(lambda: self._edit(None))
+        self.edit_plan.clicked.connect(lambda: self._edit(self.plans.currentIndex()))
+        self.remove_plan.clicked.connect(self._remove_plan)
+        form.addRow(DialogRow(self.add_plan, self.edit_plan, self.remove_plan))
+        self._reload_plans(0)
+        label = QLabel(tr("auto_primary"))
+        label.setWordWrap(True)
+        form.addRow(label)
+
+    def _reload_plans(self, selected: int) -> None:
+        self.plans.clear()
+        for plan in self.schedules:
+            mode = tr("automation_" + plan.automation.cadence) if plan.enabled else tr("background_off")
+            self.plans.addItem(f"{plan.name} · {mode} · {len(plan.roots)}")
+        self.plans.setCurrentIndex(min(selected, len(self.schedules) - 1))
+        self.add_plan.setEnabled(len(self.schedules) < MAX_ADDITIONAL)
+        self.edit_plan.setEnabled(bool(self.schedules))
+        self.remove_plan.setEnabled(bool(self.schedules))
+
+    def _edit(self, row: int | None) -> None:
+        config = MonitorConfig(True) if row is None else self.schedules[row]
+        dialog = BackgroundDialog(config, self, named=True)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                selected = dialog.configuration()
+                if row is None:
+                    row = len(self.schedules)
+                    self.schedules.append(selected)
+                else:
+                    self.schedules[row] = selected
+                self._reload_plans(row)
+        finally:
+            dialog.deleteLater()
+
+    def _remove_plan(self) -> None:
+        row = self.plans.currentIndex()
+        if row >= 0:
+            self.schedules.pop(row)
+            self._reload_plans(row)
 
     def _schedule_changed(self) -> None:
         mode = self.cadence.currentData()
@@ -131,12 +264,19 @@ class BackgroundDialog(QDialog):
         """Freeze the explicit choices; no filesystem traversal or command execution is performed."""
         mode = self.cadence.currentData()
         day = self.weekday.currentData() if mode == "weekly" else self.monthday.value()
+        if self.named and not self.name.text().strip():
+            raise ValueError(tr("auto_name_required"))
         moment = self.time.time()
+        begin, end = self.begin.time(), self.end.time()
         options = Automation(mode, moment.hour() * 60 + moment.minute(), day, self.idle.value(),
                              self.battery.isChecked(), self.cleanup.value(), self.budgets.isChecked(),
-                             self.reports.isChecked())
+                             self.reports.isChecked(), window_start=begin.hour() * 60 + begin.minute(),
+                             window_end=end.hour() * 60 + end.minute(), cpu_limit=self.cpu.value(),
+                             disk_limit=self.disk.value(), defer_fullscreen=self.fullscreen.isChecked(),
+                             export_reports=self.export_reports.isChecked())
         return MonitorConfig(self.enabled.isChecked(), self.threshold.value(), self.interval.value(),
-                             tuple(self.roots.item(index).text() for index in range(self.roots.count())), options)
+                             tuple(self.roots.item(index).text() for index in range(self.roots.count())), options,
+                             self.name.text().strip(), self.policy, tuple(self.schedules), self.remember.isChecked())
 
     def _add(self) -> None:
         if self.roots.count() >= MAX_ROOTS:

@@ -38,6 +38,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - In Physical disks, optionally keep 90 health readings per device profile. Drive overview flags sudden growth. Hover over a forecast to see remaining days and trend consistency.
 - Compare identical bytes across extensions, rotated or centre-cropped photos, audio fingerprints and folder layouts. Similarity and sharpness are review hints only.
 - Combine `size:>1GB ext:mp4,mkv modified:30d` in Search. Media, duplicate and cleanup filters need completed analyses. Copy files or move by year, month or extension after preview, then export results as CSV.
+- Use View → Layouts and quick actions to save up to 12 layouts. Launch with `--portable` to keep settings and history in FileTreeData beside the executable (source builds use the package folder). Up to eight opt-in scan schedules can export HTML and CSV reports. They never delete files.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

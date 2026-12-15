@@ -19,6 +19,7 @@ from PySide6.QtCore import QSettings
 from je_file_tree.core.formatting import AUTO_UNIT, SIZE_UNITS
 from je_file_tree.core.scanner import DEFAULT_WORKERS, MAX_SCAN_WORKERS
 from je_file_tree.gui.chart_palette import PALETTES, STANDARD
+from je_file_tree.gui import layout_profiles as layouts
 from je_file_tree.gui.i18n import LANGUAGES
 from je_file_tree.gui.text_scale import AUTO_TEXT_SIZE, TEXT_CHOICES, read_text_choice
 from je_file_tree.gui.themes import THEMES, valid_accent
@@ -59,7 +60,27 @@ def _patterns(value: object) -> bool:
                     for item in value))
 
 
+def _valid_library(raw: object) -> bool:
+    if not isinstance(raw, str) or len(raw) > layouts.MAX_LIBRARY:
+        return False
+    try:
+        library = json.loads(raw, object_pairs_hook=_unique)
+        return (isinstance(library, dict) and len(library) <= layouts.LIMIT
+                and all(layouts.valid_name(name) and isinstance(values, dict) and values.keys() == set(layouts.KEYS)
+                        and all(SETTINGS[key].valid(value) for key, value in values.items())
+                        for name, values in library.items()))
+    except (ValueError, RecursionError, TypeError):
+        return False
+
+
 SETTINGS: dict[str, Setting] = {
+    "layout_library": Setting("{}", _valid_library),
+    "interface_mode": _choice(layouts.MODES, "standard"),
+    "table_density": _choice(layouts.DENSITIES, "standard"),
+    "home_sections": Setting("", lambda raw: layouts.valid_rows(raw, layouts.HOME)),
+    "quick_tools": Setting("", lambda raw: layouts.valid_rows(raw, layouts.TOOLS)),
+    **{"navigation/" + mode: Setting("", lambda raw: layouts.valid_rows(raw, layouts.PAGES))
+       for mode in layouts.MODES},
     "language": _choice(tuple(LANGUAGES), "en"),
     "theme": _choice(THEMES, "system"),
     "accent": Setting("", lambda value: isinstance(value, str) and value == valid_accent(value)),

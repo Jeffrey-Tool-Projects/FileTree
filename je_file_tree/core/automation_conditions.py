@@ -8,8 +8,10 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 from je_file_tree.core.automation import Automation
+from je_file_tree.core.automation_load import cpu_busy, disk_busy, fullscreen
 
 
 class _Input(ctypes.Structure):
@@ -102,19 +104,46 @@ def external_power() -> bool | None:
     return None
 
 
+_MAX_PERCENT = 100
+
+
+def _load_reason(options: Automation) -> str:
+    for threshold, probe, reason in ((options.cpu_limit, cpu_busy, "automation_cpu_wait"),
+                                     (options.disk_limit, disk_busy, "automation_disk_wait")):
+        if threshold:
+            value = probe()
+            if value is None or not 0 <= value <= _MAX_PERCENT:
+                return "automation_probe_failed"
+            if value >= threshold:
+                return reason
+    return ""
+
+
+def _presence(options: Automation) -> str:
+    if options.defer_fullscreen:
+        active = fullscreen()
+        if active is not False:
+            return "automation_fullscreen_wait" if active is True else "automation_probe_failed"
+    if options.defer_battery:
+        powered = external_power()
+        if powered is not True:
+            return "automation_battery_wait" if powered is False else "automation_power_unknown"
+    return ""
+
+
 def waiting_reason(options: Automation) -> str:
     """Empty means that every enabled prerequisite was independently satisfied."""
     try:
-        if options.defer_battery:
-            powered = external_power()
-            if powered is not True:
-                return "automation_battery_wait" if powered is False else "automation_power_unknown"
+        if not options.in_window(time.time()):
+            return "automation_window_wait"
+        if reason := _presence(options):
+            return reason
         if options.idle_minutes:
             elapsed = idle_seconds()
             if elapsed is None:
                 return "automation_idle_unknown"
             if elapsed < options.idle_minutes * 60:
                 return "automation_idle_wait"
-    except (OSError, AttributeError, UnicodeError, subprocess.SubprocessError):
+        return _load_reason(options)
+    except (OSError, AttributeError, ValueError, OverflowError, subprocess.SubprocessError):
         return "automation_probe_failed"
-    return ""

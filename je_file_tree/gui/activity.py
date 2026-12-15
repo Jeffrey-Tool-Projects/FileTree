@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 from datetime import datetime
 
-from PySide6.QtCore import QDate
+from PySide6.QtCore import QDate, QSettings, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog, QLabel, QMessageBox, QPushButton,
     QTableWidget, QTableWidgetItem, QTabWidget, QWidget,
@@ -37,6 +38,51 @@ class Notice:
                 format_change(self.change, unit) if self.change is not None else "—")
 
 
+MAX_NOTICES = 200
+_MAX_DETAIL = 1024
+_MAX_ARCHIVE = 2_000_000
+_ARCHIVE = "background_notices_v1"
+_KINDS = {"background_error", "background_warning", "background_canceled", "background_saved_partial",
+          "background_saved", "activity_growth", "automation_over_budget", "automation_cleanup_alert"}
+
+
+def save_notices(settings: QSettings, notices: tuple[Notice, ...]) -> None:
+    """Persist only the latest bounded events when explicitly requested."""
+    if not notices:
+        settings.remove(_ARCHIVE)
+        return
+    rows = [(n.when.isoformat(), n.key, n.detail[:_MAX_DETAIL], n.size, n.change)
+            for n in notices[-MAX_NOTICES:] if n.key in _KINDS]
+    data = json.dumps(rows)
+    while len(data) > _MAX_ARCHIVE:
+        rows = rows[1:]
+        data = json.dumps(rows)
+    settings.setValue(_ARCHIVE, data)
+
+
+def read_notices(settings: QSettings) -> tuple[Notice, ...]:
+    """Treat history as display data. Unknown keys and malformed records cannot affect scheduling."""
+    data = settings.value(_ARCHIVE, "[]")
+    if not isinstance(data, str) or len(data) > _MAX_ARCHIVE:
+        return ()
+    try:
+        rows = json.loads(data)
+        if not isinstance(rows, list) or len(rows) > MAX_NOTICES:
+            return ()
+        result = []
+        for row in rows:
+            if not isinstance(row, list):
+                return ()
+            stamp, key, detail, size, change = row
+            if (key not in _KINDS or not isinstance(detail, str) or len(detail) > _MAX_DETAIL
+                    or any(v is not None and (type(v) is not int or abs(v) >= 2**96) for v in (size, change))):
+                return ()
+            result.append(Notice(datetime.fromisoformat(stamp), key, detail, size, change))
+        return tuple(result)
+    except (ValueError, TypeError, RecursionError, OverflowError):
+        return ()
+
+
 def _table(*keys: str) -> QTableWidget:
     table = QTableWidget(0, len(keys))
     table.setHorizontalHeaderLabels([tr(key) for key in keys])
@@ -65,6 +111,8 @@ def _populate(table: QTableWidget, rows: list[tuple[str, ...]]) -> None:
 class ActivityDialog(WorkerDialog):
     """Read-only reports for this session and recent or scheduled roots, without rescanning."""
 
+    cleared = Signal()
+
     def __init__(self, notices: tuple[Notice, ...], roots: tuple[str, ...], store: ScanHistory | None,
                  unit: str, parent: QWidget, *, reports: list[tuple[str, ...]] | None = None) -> None:
         super().__init__(parent)
@@ -90,6 +138,13 @@ class ActivityDialog(WorkerDialog):
         self.period.currentIndexChanged.connect(self._load)
         self.export = QPushButton(tr("activity_export"))
         self.export.clicked.connect(self._export)
+        self.clear_events = QPushButton(tr("auto_clear"))
+        self.clear_events.clicked.connect(self._clear)
+        self.output = QLabel()
+        self.output.setTextFormat(Qt.PlainText)
+        self.output.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.output.setWordWrap(True)
+        self.output.hide()
         self.status = QLabel()
         self.status.setWordWrap(True)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
@@ -97,11 +152,18 @@ class ActivityDialog(WorkerDialog):
         layout = dialog_body(self)
         layout.addWidget(self.tabs)
         layout.addWidget(self.status)
-        layout.addWidget(DialogRow(self.period, self.export, buttons, stretch=2))
+        layout.addWidget(self.output)
+        layout.addWidget(DialogRow(self.period, self.export, self.clear_events, buttons, stretch=3))
         self.tabs.currentChanged.connect(self._page)
         self._message = "dash_empty"
         self._page()
         fit_window(self, 1060, 560)
+
+    def _clear(self) -> None:
+        if QMessageBox.question(self, tr("auto_clear"), tr("auto_clear_prompt")) == QMessageBox.Yes:
+            self.cleared.emit()
+            self.events.setRowCount(0)
+            self._status()
 
     def _page(self) -> None:
         comparing = self.tabs.currentWidget() is self.compare
@@ -113,6 +175,7 @@ class ActivityDialog(WorkerDialog):
     def _status(self) -> None:
         page = self.tabs.currentWidget()
         self.export.setEnabled(bool(page.rowCount()))
+        self.clear_events.setVisible(page is self.events and bool(page.rowCount()))
         self.status.setText(tr(self._message) if page is self.compare else
                             "" if page.rowCount() else tr("activity_none"))
 

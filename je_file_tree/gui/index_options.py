@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from je_file_tree.gui import portable
 from PySide6.QtCore import QObject, QSettings, QStandardPaths, Qt
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QMessageBox, QPushButton, QSpinBox,
@@ -14,7 +15,7 @@ from je_file_tree.gui.i18n import tr
 
 
 def _path() -> Path:
-    folder = QStandardPaths.writableLocation(QStandardPaths.CacheLocation)
+    folder = portable.location(QStandardPaths.CacheLocation)
     if not folder or not Path(folder).is_absolute():
         raise OSError("No application cache directory")
     return Path(folder) / "analysis-v1" / "index.sqlite"

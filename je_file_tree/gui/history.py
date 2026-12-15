@@ -7,6 +7,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 import threading
 
+from je_file_tree.gui import portable
 from PySide6.QtCore import QPointF, QRect, QSettings, QStandardPaths, QThread, Qt, Signal
 from PySide6.QtGui import QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
@@ -40,7 +41,7 @@ _CHILD_CHANGE_COLUMN = 3
 
 def history_folder() -> Path:
     """Application-owned local metadata, outside the user's selected export locations."""
-    return Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)) / "history"
+    return Path(portable.location(QStandardPaths.StandardLocation.AppLocalDataLocation)) / "history"
 
 
 def history_limit(settings: QSettings) -> int:

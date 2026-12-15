@@ -1129,6 +1129,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.retranslate()
         self.theme_menu.retranslate()
         self.text_size_menu.retranslate()
+        self.layout_action.setText(tr("layout_manage"))
         self.density_menu.retranslate()
         self.interface_menu.setTitle(tr("interface_mode"))
         self.analysis_status.refresh()

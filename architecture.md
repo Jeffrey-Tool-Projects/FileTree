@@ -2412,3 +2412,5 @@ Physical disk samples are grouped by device address, bus, model and size. No ser
 Audio fingerprints sample up to 12 seconds from an 8 MiB prefix using optional FFmpeg. Folder structure, photo variants and spectral similarity never establish byte equality or recoverable space.
 
 Search predicates are conjunctive. GUI observation predicates require completed analyses for the active root. CLI rejects unavailable predicates. Copy plans keep the source and recheck space and identity before writing.
+
+Portable mode selects an explicit INI and storage directory before starting Qt services. Layout imports validate known identifiers independently of local roots and operation approvals. Each scan schedule owns its receipts. Expired windows cancel paused scans, and an invalid receipt disables just its plan.

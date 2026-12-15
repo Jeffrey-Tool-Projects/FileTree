@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from je_file_tree.gui import portable
 from PySide6.QtCore import QStandardPaths, QThread, QTimer, Qt, Signal
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
@@ -36,7 +37,7 @@ _HEADERS = ("journal_time", "journal_source", "journal_identity", "review_reason
 
 def journal_folder() -> Path:
     """Only this application's data directory owns journal retention files."""
-    return Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)) / "journal"
+    return Path(portable.location(QStandardPaths.StandardLocation.AppLocalDataLocation)) / "journal"
 
 
 class JournalWorker(QThread):

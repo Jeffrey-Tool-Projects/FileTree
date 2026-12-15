@@ -25,7 +25,9 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.formatting import format_size
-from je_file_tree.gui import settings_file
+from je_file_tree.gui import settings_file, layout_profiles
+from je_file_tree.gui.welcome import WelcomePage
+from je_file_tree.gui.home_dashboard import read_layout
 from je_file_tree.gui.cards import Tile, paint_tile, tile_size
 from je_file_tree.gui.chart_palette import CATEGORY_COLOURS, COLOUR_BLIND, palette_controller
 from je_file_tree.gui.dialog_cards import DialogCheckBox, DialogRow, dialog_body
@@ -331,12 +333,29 @@ class SettingsDialog(QDialog):
             self.accept()  # the texts, sizes and boxes on screen belong to the settings before
 
 
+def _apply_layout(window: MainWindow, values: dict[str, settings_file.Value]) -> None:
+    if "table_density" in values:
+        window.density_menu.apply(str(values["table_density"]))
+    if "home_sections" in values:
+        for page in window.window().findChildren(WelcomePage):
+            if page.settings is window.settings:
+                page._apply_layout(read_layout(window.settings))
+    if any(key in values for key in ("quick_tools", "interface_mode", *("navigation/" + mode
+                                                                       for mode in layout_profiles.MODES))):
+        mode = window.settings.value("interface_mode", "standard")
+        window.results.navigation.choose_mode(mode)
+        for sibling in {window, *window.window().findChildren(type(window))}:
+            if sibling.settings is window.settings:
+                sibling._apply_interface(sibling.results.navigation.profile.mode)
+
+
 def apply_settings(window: MainWindow, values: dict[str, settings_file.Value]) -> None:
     """Use validated settings now and remember them, as choosing each in its menu would."""
     for key, value in values.items():
         window.settings.setValue(key, value)
         if key in _FLAGS:
             window._actions[_FLAGS[key]].setChecked(bool(value))
+    _apply_layout(window, values)
     if "scan_workers" in values:
         window.set_workers(int(values["scan_workers"]))
     if "exclusions" in values:

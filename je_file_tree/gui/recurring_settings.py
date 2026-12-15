@@ -7,8 +7,7 @@ import time
 
 from PySide6.QtCore import QSettings
 
-from je_file_tree.core.background import MonitorConfig, dump_attempts, load_attempts, load_config
-from je_file_tree.core.cleanup_policy import CleanupPolicy, load_policy
+from je_file_tree.gui.background_settings import configuration, read_attempts, schedule_policy
 from je_file_tree.core.recurring import RecurringProposal, binding_status
 
 
@@ -41,10 +40,11 @@ class ProposalSettings:
         if settings.status() != QSettings.Status.NoError:
             return "unavailable"
         try:
-            attempts = load_attempts(settings.value("background_attempts", dump_attempts({})))
-            policy_text, config_text = settings.value("cleanup_policy", None), settings.value("background_config", None)
-            policy = CleanupPolicy() if policy_text is None else load_policy(policy_text)
-            config = MonitorConfig() if config_text is None else load_config(config_text)
-            return binding_status(report, policy, config, attempts.get(report.context.attempt.key), time.time())
+            config = configuration(settings).selected(report.context.attempt.schedule_id)
+            if config is None:
+                return "schedule_changed"
+            attempts = read_attempts(settings, config)
+            return binding_status(report, schedule_policy(settings, config), config,
+                                  attempts.get(report.context.attempt.key), time.time())
         except (OSError, ValueError):
             return "unavailable"
