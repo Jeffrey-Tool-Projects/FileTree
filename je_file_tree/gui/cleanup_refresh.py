@@ -56,10 +56,11 @@ class CleanupRefresh:
                 view.selectionModel().setCurrentIndex(parent, flags.NoUpdate)
             if self.selected or self.current:
                 self._restore_group(view, group, parent, selection)
-        view.selectionModel().select(selection, flags.ClearAndSelect | flags.Rows)
+        view.selectionModel().select(selection, flags.ClearAndSelect)
         view.verticalScrollBar().setValue(self.scroll)
 
     def _restore_group(self, view, group, parent, selection):
+        last = view.model().columnCount() - 1
         start = None
         for row, node in enumerate(group.nodes):
             key = _key(node)
@@ -70,7 +71,8 @@ class CleanupRefresh:
                 if start is None:
                     start = row
             elif start is not None:
-                selection.select(view.model().index(start, 0, parent), view.model().index(row - 1, 0, parent))
+                selection.select(view.model().index(start, 0, parent), view.model().index(row - 1, last, parent))
                 start = None
         if start is not None:
-            selection.select(view.model().index(start, 0, parent), view.model().index(len(group.nodes) - 1, 0, parent))
+            selection.select(view.model().index(start, 0, parent),
+                             view.model().index(len(group.nodes) - 1, last, parent))

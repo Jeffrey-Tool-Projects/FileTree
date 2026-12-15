@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, QModelIndex, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QModelIndex, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QIcon, QKeyEvent, QMouseEvent, QPainter, QPalette, QResizeEvent
 from PySide6.QtWidgets import (
     QButtonGroup, QHBoxLayout, QMenu, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
@@ -28,6 +28,7 @@ class GroupTree(QTreeView):
     cards = False
     risks: tuple[str, ...] = ()
     keeper_controls = False
+    cleanup_checks = False
     keeper_requested = Signal()
 
     def set_cards(self, enabled: bool) -> None:
@@ -72,8 +73,35 @@ class GroupTree(QTreeView):
                 return True
         return super().viewportEvent(event)
 
+    def _toggle_check(self, index: QModelIndex) -> None:
+        if not self.model().nodes_available:
+            return
+        flags = QItemSelectionModel.SelectionFlag
+        if index.parent().isValid():
+            self.selectionModel().setCurrentIndex(index, flags.Toggle | flags.Rows)
+            return
+        count = self.model().rowCount(index)
+        if not count:
+            return
+        rows = QItemSelection(self.model().index(0, 0, index), self.model().index(count - 1, 0, index))
+        choice = flags.Deselect if index.data(Qt.CheckStateRole) == Qt.Checked else flags.Select
+        self.selectionModel().setCurrentIndex(index, flags.NoUpdate)
+        self.selectionModel().select(rows, choice | flags.Rows)
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
         position = event.position().toPoint()
+        if self.cleanup_checks and event.button() == Qt.LeftButton and not event.modifiers():
+            item = self.indexAt(position).siblingAtColumn(0)
+            if item.isValid():
+                rect = self.visualRect(item)
+                box = self._check_box(rect)
+                if self.cards and not item.parent().isValid():
+                    box.translate(box.width() + 6, 0)
+                elif not self.cards:
+                    box.moveLeft(rect.left())
+                if box.contains(position):
+                    self._toggle_check(item)
+                    return
         if self.cards and event.button() == Qt.LeftButton and not event.modifiers():
             index = self.indexAt(position)
             rect = self.visualRect(index)
@@ -94,6 +122,9 @@ class GroupTree(QTreeView):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         current = self.currentIndex()
+        if self.cleanup_checks and current.isValid() and event.key() == Qt.Key_Space and not event.modifiers():
+            self._toggle_check(current.siblingAtColumn(0))
+            return
         if self.cards and event.key() == Qt.Key_Space and not event.modifiers() and current.parent().isValid():
             if not self.model().is_keeper(current):
                 self.selectionModel().select(current, QItemSelectionModel.Toggle | QItemSelectionModel.Rows)
@@ -126,6 +157,14 @@ class GroupTree(QTreeView):
         symbol = QStyle.PE_IndicatorArrowDown if self.isExpanded(index) else QStyle.PE_IndicatorArrowRight
         self.style().drawPrimitive(symbol, arrow, painter, self)
         text = rect.adjusted(arrow.rect.right() + 4, 4, -10, -4)
+        if self.cleanup_checks:
+            check = QStyleOptionButton()
+            check.initFrom(self)
+            check.rect = arrow.rect.translated(arrow.rect.width() + 6, 0)
+            check.state |= {Qt.Checked: QStyle.State_On, Qt.PartiallyChecked: QStyle.State_NoChange,
+                            Qt.Unchecked: QStyle.State_Off}[index.data(Qt.CheckStateRole)]
+            self.style().drawPrimitive(QStyle.PE_IndicatorCheckBox, check, painter, self)
+            text.setLeft(check.rect.right() + 6)
         painter.setFont(option.font)
         caption = str(index.data())
         if index.row() < len(self.risks):

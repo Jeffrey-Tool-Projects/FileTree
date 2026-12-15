@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer
 from PySide6.QtWidgets import (
-    QApplication, QColorDialog, QDialog, QInputDialog, QLayout, QMessageBox, QTextEdit,
+    QApplication, QColorDialog, QDialog, QHeaderView, QInputDialog, QLayout, QMessageBox, QTextEdit,
 )
+
+from je_file_tree.gui.ui_preferences import bind_columns, remember_dialog
 
 QWIDGETSIZE_MAX = (1 << 24) - 1  # Qt widget limit, not exported by PySide6
 
@@ -20,9 +22,13 @@ def install_dialog_windows(app: QApplication) -> None:
 
 class _DialogWindows(QObject):
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt
+        if event.type() == QEvent.Type.Show and isinstance(watched, QHeaderView):
+            bind_columns(watched)
         if not isinstance(watched, QDialog):
             return False
         kind = event.type()
+        if kind in (QEvent.Type.Show, QEvent.Type.Hide):
+            remember_dialog(watched, kind == QEvent.Type.Show)
         if kind == QEvent.Type.Polish and not watched.isVisible():
             # ChildAdded can occur in a Qt constructor, before changing the frame is safe.
             _title_bar(watched)

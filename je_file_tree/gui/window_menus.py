@@ -18,6 +18,7 @@ from je_file_tree.gui.i18n import LANGUAGES
 from je_file_tree.gui.list_transfer import ListCapture
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import TextSizeMenu
+from je_file_tree.gui.ui_preferences import DensityMenu
 from je_file_tree.gui.task_center import show_tasks
 from je_file_tree.gui.themes import ThemeMenu
 from je_file_tree.gui.updates import UpdateNotice
@@ -225,6 +226,7 @@ class WindowMenus:
         view_menu.addSeparator()
         self.theme_menu, self.text_size_menu = (ThemeMenu(view_menu, self.settings),
                                                 TextSizeMenu(view_menu, self.settings, self))
+        self.density_menu = DensityMenu(view_menu, self.settings)
         view_menu.addAction(self._actions["hidden"])
         view_menu.addAction(self._actions["exclusions"])
         view_menu.addAction(self._actions["ask_admin"])

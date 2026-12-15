@@ -45,7 +45,7 @@ def unchanged_listing(folder: Node, fresh: Node) -> bool:
         if old is None or old.error or child.is_link or old.is_link or old.is_dir != child.is_dir:
             return False
         if child.is_dir:
-            if child.error != KEPT or not _identity(old) or _identity(child) != _identity(old):
+            if child.error != KEPT or not old.snapshot or old.snapshot != child.snapshot or old.owner != child.owner:
                 return False
         elif (child.error or not old.snapshot or old.snapshot != child.snapshot
               or (old.size, old.allocated, old.modified, old.owner) !=
@@ -74,6 +74,12 @@ def refill(folder: Node, fresh: Node) -> frozenset[str] | None:
         swaps.append((index, old))
     children = fresh.children
     for index, old in swaps:
+        entry = children[index]
+        if old.snapshot != entry.snapshot:
+            old.snapshot = entry.snapshot
+            own_time = unpack_snapshot(entry.snapshot).modified_ns / 1e9
+            old.modified = max([own_time, *(node.modified for node in old.children)])
+        old.owner = entry.owner
         children[index] = old
     kept = {id(old) for _, old in swaps}
     for child in folder.children:

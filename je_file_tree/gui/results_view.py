@@ -1047,6 +1047,7 @@ class ResultsView(QWidget):
         layout.addWidget(self.scan_bar)
         layout.addWidget(self.refresh_notice)
         layout.addWidget(self.completion)
+        self._assemble_metrics(layout)
         self.quick_actions = QToolBar()
         self.quick_actions.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.smart_cleanup = self.quick_actions.addAction("")
@@ -1056,6 +1057,15 @@ class ResultsView(QWidget):
         self.quick_actions.hide()
         layout.addWidget(self.quick_actions)
         self._assemble_navigation(layout)
+
+    def _assemble_metrics(self, layout: QVBoxLayout) -> None:
+        self.metrics = QLabel()
+        self.metrics.setWordWrap(True)
+        self.metrics.setTextFormat(Qt.PlainText)
+        self.metrics.hide()
+        layout.addWidget(self.metrics)
+        self.cleanup.summary_changed.connect(self._update_metrics)
+        self.duplicates.summary_changed.connect(self._update_metrics)
 
     def _assemble_lazy_tabs(self) -> None:
         """The tabs that read only while shown: Users, Programs, AI and Git."""
@@ -1187,6 +1197,7 @@ class ResultsView(QWidget):
         details.setChecked(self._pane_choices.get(details, room >= info_width + handle))
 
     def _update_overview(self) -> None:
+        self._update_metrics()
         outcome = self._outcome
         root = outcome.result.root if outcome is not None else self.tree_model.root
         if outcome is not None:
@@ -1202,6 +1213,24 @@ class ResultsView(QWidget):
         files = tuple(outcome.largest[:_HIGHLIGHT_FILES]) if outcome is not None else ()
         self.highlights.show_files(files, self._adviser)
         self._analysis_hint.setText(tr("overview_live_hint" if outcome is None else "overview_result_hint"))
+
+    def _update_metrics(self) -> None:
+        """Keep logical proposals and duplicates distinct from volume capacity."""
+        outcome = self._outcome
+        self.metrics.setVisible(outcome is not None)
+        if outcome is None:
+            return
+        capacity = outcome.capacity
+        proposals = self.cleanup.display_summary
+
+        def amount(value: int | None) -> str:
+            return format_size(value, self._unit) if value is not None else "—"
+
+        self.metrics.setText(tr("clean_metrics", used=amount(capacity.used if capacity else None),
+                                free=amount(capacity.free if capacity else None),
+                                cleanup=amount(proposals[1] if proposals else None),
+                                copies=amount(self.duplicates.extra_bytes),
+                                errors=format_count(len(outcome.result.errors))))
 
     def _refresh_advice(self) -> None:
         """Answer *can it go?* again once the clean-up suggestions of the scan on screen changed.
@@ -1335,7 +1364,8 @@ class ResultsView(QWidget):
         Those lists hold FileTree's suggestions; permanent deletion is never offered from them.
         """
         lists = (self.cleanup.view, self.duplicates.view)
-        return self.menu_source in lists or self.cleanup_pages.isAncestorOf(QApplication.focusWidget())
+        return (self.menu_source in lists or any(view.hasFocus() for view in lists)
+                or self.cleanup_pages.isAncestorOf(QApplication.focusWidget()))
 
     def _emit_menu(self, node: Node | None, point: QPoint) -> None:
         if node is not None:

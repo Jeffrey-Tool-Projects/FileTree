@@ -19,6 +19,8 @@ from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.formatting import format_count, format_size, format_time
 from je_file_tree.core.node import Node
 from je_file_tree.docker_usage import docker_build_cache
+from je_file_tree.gui.storage_breakdown import AttributionWorker, StorageBreakdown
+from je_file_tree.gui.history import configured_history
 from je_file_tree.gui.cleanup_text import explanation, title
 from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
 from je_file_tree.gui.elided_label import ElidedLabel
@@ -94,6 +96,9 @@ class CacheReportDialog(WorkerDialog):
         self.setWindowTitle(tr("cache_report"))
         fit_window(self, 940, 540)
         self._unit = unit
+        self.partial = partial
+        self.requested: list[Node] = []
+        self.focus_node: Node | None = None
         self._details = {group.key: group.details for group in groups}
         self._rows: list[StorageRow] = []
         self.worker = StorageWorker(root, groups, policy, self)
@@ -137,6 +142,10 @@ class CacheReportDialog(WorkerDialog):
         self.worker.start()
 
     def _layout(self, partial: bool) -> None:
+        self.breakdown = QPushButton(tr("storage_report"))
+        self.breakdown.setAutoDefault(False)
+        self.breakdown.setEnabled(False)
+        self.breakdown.clicked.connect(self._breakdown)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
         layout = dialog_body(self)
@@ -144,7 +153,7 @@ class CacheReportDialog(WorkerDialog):
         hint.setWordWrap(True)
         layout.addWidget(hint)
         self.apps.setMinimumContentsLength(14)
-        layout.addWidget(DialogRow(self.apps, self.search, stretch=1))
+        layout.addWidget(DialogRow(self.apps, self.search, self.breakdown, stretch=1))
         layout.addWidget(DialogRow(QLabel(tr("policy_age")), self.days, QLabel(tr("cache_min")), self.minimum))
         self.excess = QLabel()
         self.excess.setWordWrap(True)
@@ -197,6 +206,7 @@ class CacheReportDialog(WorkerDialog):
         if self.worker.cancel.is_set() or self.worker.rows is None:
             return
         self._rows = self.worker.rows
+        self.breakdown.setEnabled(True)
         totals = Counter()
         for row in self._rows:
             totals[_app(row)] += row.node.accounted_size
@@ -209,6 +219,23 @@ class CacheReportDialog(WorkerDialog):
         self.minimum.valueChanged.connect(self._filter)
         self.limit.valueChanged.connect(self._budget)
         self._filter()
+
+    def _breakdown(self) -> None:
+        settings = getattr(self.parent(), "settings", None)
+        store = configured_history(settings) if settings is not None else None
+        panel = getattr(getattr(self.parent(), "results", None), "programs", None)
+        programs = tuple(panel.model.rows()) if panel is not None and not panel.busy else ()
+        worker = AttributionWorker(self.worker.root, self._rows, self.worker.policy, store, self, programs=programs)
+        dialog = StorageBreakdown(worker, self._unit, self.partial, self)
+        try:
+            accepted = dialog.exec() == dialog.DialogCode.Accepted
+        finally:
+            dialog.shutdown()
+            dialog.deleteLater()
+        if accepted and (dialog.focus_node is not None or dialog.requested):
+            self.focus_node = dialog.focus_node
+            self.requested = dialog.requested
+            self.accept()
 
     def _filter(self) -> None:
         app = self.apps.currentData()
@@ -258,7 +285,7 @@ class CacheReportDialog(WorkerDialog):
                                        if self.docker.size else tr("cache_unavailable"))
 
     def shutdown(self, *, wait: bool = True) -> None:
-        for worker in (self.worker, self.docker):
+        for worker in (self.worker, self.docker, *self.findChildren(AttributionWorker)):
             worker.cancel.set()
             if wait:
                 wait_for(worker)

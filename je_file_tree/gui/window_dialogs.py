@@ -121,12 +121,21 @@ class DialogActions:
         self._path_dialogs.add(dialog)
         self._update_actions()
         try:
-            dialog.exec()
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
         finally:
             dialog.shutdown()
             self._path_dialogs.discard(dialog)
             dialog.deleteLater()
             self._update_actions()
+
+        if not accepted or self._closing or self.results.outcome is not outcome:
+            return
+        if dialog.focus_node is not None and dialog.focus_node.is_in(outcome.result.root):
+            self.results.select_node(dialog.focus_node)
+        elif dialog.requested and not panel.busy:
+            visible = {node for group in panel.groups for node in group.nodes}
+            if all(node in visible and node.is_in(outcome.result.root) for node in dialog.requested):
+                self.move_to_trash(dialog.requested)
 
     def show_media_distribution(self) -> None:
         """Keep the scanned tree stable until the opt-in header reader has stopped."""

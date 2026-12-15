@@ -250,6 +250,10 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 
 - Picture and video sizes reuses validated headers during this session. Compare files across folders or drives by content, names, size, suffix or sampled video frames. Frame sampling needs FFmpeg. Similarity is for review only.
 
+- The results strip shows disk use, free space, proposals, extra copies and issues. Search and sort suggestions, then use Select for batch changes or Review all to inspect visible items. Adjust table spacing under View and right-click column headers to choose columns.
+
+- Application usage shows storage by source and folder growth between comparable saved scans from the past 24 hours.
+
 ## Features
 
 The welcome page groups folder/drive scanning, drive cards with a drive icon, drive tools, **Quick access** cards for your common folders (Home, Desktop, Documents, Downloads, Pictures, Music, Videos) and recent folders as icon cards in a scrollable layout; one click scans any of them. The path toolbar has an explicit **Scan path** button; Enter uses the same enabled action, and empty input cannot start a scan. Results show four counters for logical size, recorded allocation, files and folders, with an explicit live/finished/incomplete state and a shortcut to unreadable entries. Recorded allocation may be estimated or shared; it is not a savings estimate. Scan exclusions and mount boundaries still apply after completion. Choose an analysis in the list under the folder tree, or the dropdown in a narrow window; keyboard navigation and existing menu shortcuts select the same views. The selected-folder list scope remains available above the views. During scanning, elapsed feedback continues between worker replies; Pause stops the activity animation, while Stop explains that current filesystem calls may need to finish before partial results appear. Full current paths remain in tooltips. New labels follow all five languages, size units and System/Light/Dark palettes. The page has three panes like File Explorer: the folder tree and the views on the left, Folder contents or the chosen view in the middle, and the totals, highlights and Details on the right. The saved split is restored when reopening (a two-pane split saved by earlier versions is ignored); first-display defaults do not replace it, and no pane can be collapsed. Folder columns keep the nearest folders when a path is shortened, and empty lists say why (a complete scan with no unreadable entries, or nothing matching a filter). Drive rows show their root in native form and the used share in the bar’s tooltip, and the bar turns red below the configured free-space threshold (10% by default). See the [UI and UX design](ui-ux.md).
@@ -493,7 +497,7 @@ open (Windows Restart Manager or Linux `/proc`). No program is closed automatica
 cover at most 256 scanned files; inaccessible processes, directory handles and other failure causes
 may remain unknown, and an observed holder is not proof of why the move failed.
 
-Clean-up group selection and *Select all* open one review queue before the existing confirmations. Every
+Clean-up group selection and *Review all* open one review queue before the existing confirmations. Every
 path has its rule, reason, date, logical/allocated size, protection and consequence; the selected row's
 full explanation appears below the table. Uncheck entries to keep them or open their containing folder.
 Parent/child selections collapse to the outermost entry. The background estimate counts shared hard-link

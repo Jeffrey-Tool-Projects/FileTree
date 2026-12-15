@@ -138,3 +138,19 @@ def test_removing_project_marker_withdraws_sibling_shader_cache(tmp_path):
     after = analyse_cleanup(root, None, cancel, previous=before, changed=(folder,))
     _check(after)
     assert not any(group.key == "game_cache" for group in after.groups)
+
+
+def test_shallow_refresh_withdraws_recently_touched_empty_child(tmp_path):
+    from je_file_tree.core.refresh import kept_subfolders, unchanged_listing
+    from je_file_tree.core.scanner import ScanOptions
+
+    child = tmp_path / "empty"
+    child.mkdir()
+    age_tree(tmp_path)
+    root = scan(tmp_path).root
+    assert cleanup.find_cleanup(root)
+    os.utime(child)
+    fresh = scan(tmp_path, options=ScanOptions(keep=kept_subfolders(root))).root
+    assert not unchanged_listing(root, fresh)
+    assert refill(root, fresh) == {"empty"}
+    assert not cleanup.find_cleanup(root)

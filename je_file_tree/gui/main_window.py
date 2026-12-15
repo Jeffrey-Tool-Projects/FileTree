@@ -1117,6 +1117,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.retranslate()
         self.theme_menu.retranslate()
         self.text_size_menu.retranslate()
+        self.density_menu.retranslate()
         self._undo.retranslate()
         self._progress.retranslate()
         self._updates.retranslate()

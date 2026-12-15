@@ -67,9 +67,14 @@ def scaled_font(font: QFont, factor: float) -> QFont:
     return scaled
 
 
+def set_density(mode: str) -> None:
+    """Change table padding without shrinking the text."""
+    _state["padding"] = {"compact": 2, "standard": _ROW_PADDING, "roomy": 14}[mode]
+
+
 def line_height(table: QTableView) -> int:
     """The height of a row of ``table`` holding one line of text."""
-    return table.fontMetrics().height() + _ROW_PADDING
+    return table.fontMetrics().height() + _state.get("padding", _ROW_PADDING)
 
 
 def compact_rows(table: QTableView) -> None:

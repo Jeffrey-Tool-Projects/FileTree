@@ -37,6 +37,15 @@ def _search(panel, mode, qapp):
     _wait(qapp, lambda: not panel.running)
 
 
+def test_truncated_groups_keep_both_sides_and_never_show_singletons(tmp_path):
+    make_tree(tmp_path, {"a": {"1.jpg": b"1", "2.jpg": b"2", "3.jpg": b"3"}, "b": {"4.jpg": b"4"}})
+    scope = ComparisonScope("two_folders", str(tmp_path / "a"), str(tmp_path / "b"))
+    nodes = sorted(scan(tmp_path).root.iter_files(), key=lambda n: n.name)
+    assert scope.accepts(scope.sample(nodes, 2))
+    assert len(scope.sample(nodes, 3)) == 3
+    assert not scope.sample(nodes, 1)
+
+
 def test_name_variants_and_hard_links_do_not_double_count(tmp_path):
     make_tree(tmp_path, {"a": {"Example.zip": b"x"}, "b": {"EXAMPLE (2).zip": b"y", "other.txt": b"x"}})
     os.link(tmp_path / "a/Example.zip", tmp_path / "a/alias.zip")
@@ -175,3 +184,21 @@ def test_keyframe_previews_cancellation_and_nonexact_video_candidates(tmp_path):
     cancel.set()
     with pytest.raises(ArchiveCancelledError):
         duplicate_video.video_thumbnail(first, cancel)
+
+
+def test_prune_removes_one_sided_exact_match(qapp, tmp_path):
+    make_tree(tmp_path, {"a": {"file": b"ab", "extra": b"ab"}, "b": {"file": b"ab"}})
+    root = scan(tmp_path).root
+    panel = DuplicatesPanel()
+    panel.set_root(root)
+    panel.scope = ComparisonScope("two_folders", str(tmp_path / "a"), str(tmp_path / "b"))
+    try:
+        panel._found = panel.scope.filter(find_duplicates(root, min_size=1))
+        panel._groups = panel._found.groups
+        assert len(panel.groups) == 1
+        next(node for node in root.children if node.name == "b").parent = None
+        panel.prune()
+        assert not panel.groups and not panel.select_extra.isEnabled()
+    finally:
+        panel.stop(wait=True)
+        panel.deleteLater()

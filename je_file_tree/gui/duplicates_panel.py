@@ -82,6 +82,7 @@ class DuplicatesPanel(QWidget):
     """
 
     link_requested = Signal(object)
+    summary_changed = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -263,7 +264,7 @@ class DuplicatesPanel(QWidget):
         kept = []
         for group in self._groups:
             files = [node for node in group.files if node.is_in(root)]
-            if len(files) > 1:
+            if len(files) > 1 and self.scope.accepts(files):
                 kept.append(replace(group, files=files, kept=group.kept if group.kept in files else None,
                                     proofs={node: group.proofs[node] for node in files if node in group.proofs}))
         self._groups = kept
@@ -468,7 +469,7 @@ class DuplicatesPanel(QWidget):
         groups, remaining = [], LISTED_GROUPS
         if photos is not None:
             for group in photos.groups[:LISTED_GROUPS]:
-                files = group.files[:remaining]
+                files = self.scope.sample(group.files, remaining)
                 if not files:
                     break
                 title = tr(f"{self._words}_group", count=format_count(len(group.files)), distance=photos.distance)
@@ -552,6 +553,14 @@ class DuplicatesPanel(QWidget):
         self.status.setText(self._status_text())
         self.estimate.setVisible(bool(self._groups) and not running and not photos)
         self.estimate.setText(self._estimate_text())
+        self.summary_changed.emit()
+
+    @property
+    def extra_bytes(self) -> int | None:
+        """Only report proven duplicate bytes, never heuristic matches or folder sums."""
+        if self._found is None or self._folders_only or self._worker is not None:
+            return None
+        return sum(group.extra for group in self._groups)
 
     def _keeper_button(self) -> None:
         index = self.view.currentIndex()

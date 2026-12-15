@@ -336,6 +336,9 @@ def build_view(model: GroupedListModel) -> GroupTree:
     view.setItemDelegateForColumn(_FOLDER_COLUMN, PathTailDelegate(view))
     view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
     view.header().setStretchLastSection(False)
+    for column, width in _COLUMN_WIDTHS.items():
+        view.setColumnWidth(column, text_scaled(width))
+    view.header().setSectionResizeMode(_FOLDER_COLUMN, QHeaderView.ResizeMode.Stretch)
     # Qt 6.9+: repaint the bounded viewport instead of inspecting every changed row (U-20261017-23).
     if set_threshold := getattr(view, "setUpdateThreshold", None):
         set_threshold(0)
@@ -377,9 +380,6 @@ def fill(model: GroupedListModel, view: QTreeView, groups: Sequence[tuple[str, S
     model.set_groups(groups, unit, tips=tips, keepers=keepers, icons=icons)
     for row in range(model.rowCount()):
         view.setFirstColumnSpanned(row, QModelIndex(), True)  # a group's line runs across the columns
-    for column, width in _COLUMN_WIDTHS.items():
-        view.setColumnWidth(column, text_scaled(width))
-    view.header().setSectionResizeMode(_FOLDER_COLUMN, QHeaderView.ResizeMode.Stretch)
     waiting = view.findChild(_ExpandWhenShown)
     if waiting is not None:
         waiting.pending, waiting.icons = not view.isVisible(), icons is not None

@@ -2390,3 +2390,7 @@ TaskCenter samples the owning tab without joining workers. AnalysisQueue admits 
 Policy previews compare entries by node identity before and after each rule change. Project evidence gates engine caches. Changes beneath ProjectSettings invalidate the sibling Library branch when a Unity project is the scan root.
 
 MediaCache retains up to 100,000 snapshot, suffix and parser-version keyed records in memory. Source checks bracket lookups. ComparisonScope filters groups without authorizing changes. Metadata matches cap at 250,000 files. Optional FFmpeg samples at most three keyframes from an 8 MiB prefix for up to 10,000 videos over guarded pipes.
+
+CleanupTools filters a presentation list distinct from policy reasons. CleanupModel derives check states and selected sizes from row ranges. Only visible entries reach Review all. Qt restores application dialog geometry and remembers supported column widths, visibility and sort order per view schema.
+
+Storage attribution uses the most specific known program or path classification. Growth compares direct folder bytes from complete compatible observations. Only current policy-eligible suggestions can enter review.

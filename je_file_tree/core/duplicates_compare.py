@@ -21,6 +21,7 @@ METADATA_MODES = ("same_name", "same_size", "same_suffix", "similar_name")
 LOCATIONS = ("all", "different_folders", "different_drives", "two_folders")
 _COPY = re.compile(r"(?:[\s._-]+(?:copy|副本|複製|复制|コピー|복사본)(?:[\s._-]*\d+)?|\s*\(\d+\))$")
 _MAX_FILES = 250_000
+_MIN_PAIR = 2
 
 
 def _normalized(path: str) -> str:
@@ -83,6 +84,22 @@ class ComparisonScope:
         if isinstance(result, DuplicateResult):
             return replace(result, groups=groups, folders=[g for g in result.folders if self.accepts(g.folders)])
         return replace(result, groups=groups)
+
+    def sample(self, nodes: list[Node], limit: int) -> list[Node]:
+        """Keep a witness from each side when a large comparison exceeds the display limit."""
+        if limit < _MIN_PAIR:
+            return []
+        shown = nodes[:limit]
+        if len(shown) == len(nodes) or self.accepts(shown):
+            return shown
+        first = next((node for node in nodes if self.location != "different_drives" or _drive(node) is not None),
+                     None)
+        if first is None:
+            return []
+        other = next((node for node in nodes if self.accepts((first, node))), None)
+        if other is None:
+            return []
+        return [first, other, *[node for node in shown if node is not first and node is not other][:limit - 2]]
 
 
 def _identity_key(node: Node, mode: str) -> str | int:
