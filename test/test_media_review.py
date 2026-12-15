@@ -86,3 +86,32 @@ def test_variant_distance_independent_of_threshold():
     signatures = [PhotoSignature(Node("a", False), 0, (1,)), PhotoSignature(Node("b", False), 1)]
     for distance in (0, 1, 4):
         assert group_similar(signatures, distance)[0].distances == [0, 0]
+
+
+def test_repaint_after_reset_queues_replacement_while_cancelled_thumbnail_drains(qapp, monkeypatch):
+    parent = QWidget()
+    parent.file_table = QTableView(parent)
+    parent.files = MediaFilesModel(parent)
+    parent.file_table.setModel(parent.files)
+    grid = Gallery(parent)
+    entry = MediaFile(Node("kept.png", False))
+    parent.files.set_rows([entry])
+    monkeypatch.setattr(grid, "isVisible", lambda: True)
+    monkeypatch.setattr(grid, "_next", lambda: None)
+    worker = SimpleNamespace(entry=entry, image=None, cancel=threading.Event(), deleteLater=lambda: None)
+    try:
+        grid._active = worker
+        grid.icon(entry, parent.files.index(0, 0))
+        assert not grid._pending
+        parent.files.set_rows([])
+        assert worker.cancel.is_set()
+        parent.files.set_rows([entry])
+        for _ in range(2):
+            grid.icon(entry, parent.files.index(0, 0))
+        grid._ready(worker)
+        assert not grid._icons
+        assert list(grid._pending) == [entry]
+        assert grid._pending[entry].isValid()
+    finally:
+        grid.stop()
+        parent.deleteLater()

@@ -278,7 +278,7 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 
 - Protected paths are excluded from scheduled and CLI cleanup suggestions. Large galleries refresh individual thumbnails, and an expired scan window releases the queue.
 
-- On repeat media analyses, FileTree loads header hints in batches and checks each file before showing its cached dimensions.
+- On repeat media analyses, FileTree loads header hints in batches and checks each file before showing its cached dimensions. Thumbnails reload when you quickly clear a filter.
 
 ## Features
 

@@ -122,9 +122,10 @@ class Gallery(QListView):
         if entry in self._icons:
             self._icons.move_to_end(entry)
             return self._icons[entry]
-        if self.isVisible() and (not self._active or self._active.entry is not entry):
-            if entry in self._pending:
-                return QIcon()
+        # A repaint can arrive after a filter reset but before the cancelled worker finishes.
+        if self._active and self._active.entry is entry and not self._active.cancel.is_set():
+            return QIcon()
+        if self.isVisible() and entry not in self._pending:
             self._pending[entry] = QPersistentModelIndex(index)
             if len(self._pending) > max(_MAX_PENDING, self._visible_capacity()):
                 self._pending.popitem(last=False)
