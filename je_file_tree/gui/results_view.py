@@ -266,8 +266,9 @@ class ResultsView(QWidget):
         is refused, so the first display divides the page afresh.
         """
         restored = _pane_count(state) == len(_PANE_SHARES) and self.splitter.restoreState(state)
-        if restored:
-            self._splitter_initialized = True
+        # Applied again at the first display: the hidden page has no real width yet, and the responsive
+        # minimums set when it is shown would otherwise move the saved divider.
+        self._restored_splitter = QByteArray(state) if restored else None
         self.splitter.setChildrenCollapsible(False)
         return restored
 
@@ -1105,6 +1106,7 @@ class ResultsView(QWidget):
         for pane, stretch in enumerate((0, 1, 0)):  # a wider window widens the open folder's list
             splitter.setStretchFactor(pane, stretch)
         self._splitter_initialized = False
+        self._restored_splitter: QByteArray | None = None
         self.splitter = splitter
         column = QVBoxLayout(center)
         column.setContentsMargins(0, 0, 0, 0)
@@ -1660,6 +1662,11 @@ class ResultsView(QWidget):
         if self._splitter_initialized or not self.isVisible():
             return
         self._splitter_initialized = True
+        if self._restored_splitter is not None:
+            self.splitter.restoreState(self._restored_splitter)
+            self.splitter.setChildrenCollapsible(False)
+            self._restored_splitter = None
+            return
         width = self.splitter.width()
         # The tree keeps its names and sizes readable; the open folder's tiles take what is left.
         readable = self.tree.columnWidth(0) + self.tree.columnWidth(SIZE) + text_scaled(_TREE_PANE_SLACK)
