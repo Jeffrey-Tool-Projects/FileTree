@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261215-03 | 2026-12-15 | 清理規則管理與專案快取辨識 | #done #cleanup | [2026-12](2026-12.md) |
 | U-20261215-02 | 2026-12-15 | 背景工作與跟隨變更控制 | #done #ui | [2026-12](2026-12.md) |
 | U-20261215-01 | 2026-12-15 | 智慧清理增量分析 | #done #cleanup | [2026-12](2026-12.md) |
 | U-20261214-17 | 2026-12-14 | 手動審查可全部選取與取消全選 | #done #cleanup #ui | [2026-12](2026-12.md) |

@@ -49,7 +49,7 @@ _SETUP_PY = "setup.py"
 
 @dataclass(frozen=True, slots=True)
 class RuleDetails:
-    """Stable explanation keys, minimum age and risk; manual rules never permit bulk selection."""
+    """Stable explanation keys, minimum age and risk. Manual rules are never prechecked."""
 
     category: str = "temporary"
     minimum_age: float = 0
@@ -85,6 +85,9 @@ DETAILS = {
     "thumbnails": RuleDetails("cache", 7, "low", "thumbnails", "thumbnails", True),
     "crash_dumps": RuleDetails("application_state", 30, "manual", "crash_dumps", "crash_dumps"),
     "unity_upm": RuleDetails("cache", 30, "manual", "unity_upm", "unity_upm", True),
+    "teams_web": RuleDetails("cache", 30, "manual", "teams_web", "teams_web", True),
+    "game_cache": RuleDetails("cache", 30, "manual", "game_cache", "game_cache", True),
+    "compiler_cache": RuleDetails("cache", 30, "manual", "compiler_cache", "compiler_cache", True),
     "package_caches": RuleDetails("cache", 30, "low", "package_caches", "package_caches", True),
     "app_caches": RuleDetails("cache", 7, "low", "app_caches", "app_caches", True),
     "shader_caches": RuleDetails("cache", 7, "low", "shader_caches", "shader_caches", True),
@@ -181,6 +184,17 @@ RULES: tuple[Rule, ...] = (
          files=("*.dmp",)),
     Rule("unity_upm", details=DETAILS["unity_upm"], folders=(
         "AppData/Local/Unity/cache/upm/db", "Library/Caches/Unity/upm/db", ".cache/Unity/upm/db")),
+    Rule("teams_web", details=DETAILS["teams_web"], folders=tuple(
+        "AppData/Local/Packages/MSTeams_8wekyb3d8bbwe/LocalCache/Microsoft/MSTeams/EBWebView/WV2Profile_tfw/"
+        + cache for cache in ("Code Cache", "GPUCache", "Cache/Cache_Data"))),
+    Rule("game_cache", details=DETAILS["game_cache"], folders=(
+        "AppData/Local/UnrealEngine/Common/DerivedDataCache", "ProgramData/Blizzard Entertainment/Battle.net/Cache",
+        "Library/ShaderCache", ".godot/imported")),
+    Rule("compiler_cache", details=DETAILS["compiler_cache"], folders=(
+        ".cache/deno/gen", "Library/Caches/deno/gen", "AppData/Local/deno/gen",
+        ".gradle/caches/transforms-3", ".gradle/caches/transforms-4")),
+    Rule("compiler_cache", details=DETAILS["compiler_cache"], folders=(".cxx",),
+         beside=("build.gradle", "build.gradle.kts")),
     Rule("package_caches", details=DETAILS["package_caches"], folders=(
         "AppData/Local/pip/Cache", ".cache/pip", "Library/Caches/pip", "AppData/Local/npm-cache",
         "AppData/Roaming/npm-cache", ".npm/_cacache", "AppData/Local/Yarn/Cache", ".cache/yarn",
@@ -804,7 +818,7 @@ class RebuildableMatcher:
 
 def _has_evidence(node: Node, rule: Rule) -> bool:
     if rule.key != "build_output":
-        return True
+        return rule.key != "game_cache" or _game_cache_evidence(node)
     if node.name.casefold() == "__pycache__":
         return bool(node.children) and all(not child.is_dir and not child.is_link and child.error is None
                                           and child.name.casefold().endswith(".pyc")
@@ -817,6 +831,21 @@ def _has_evidence(node: Node, rule: Rule) -> bool:
         return any(child.name == "conda-meta" and child.is_dir and not child.is_link and child.error is None
                    for child in node.children)
     return True  # Other build rules require a sibling project manifest and remain manual review.
+
+
+def _game_cache_evidence(node: Node) -> bool:
+    """Never infer a project just from a folder named Library or .godot."""
+    name = node.name.casefold()
+    if name not in ("shadercache", "imported"):
+        return True
+    project = node.parent.parent if node.parent is not None else None
+    if project is None:
+        return False
+    if name == "imported":
+        return "project.godot" in _regular_names(project)
+    return any(child.name.casefold() == "projectsettings" and child.is_dir and not child.is_link
+               and child.error is None and "projectversion.txt" in _regular_names(child)
+               for child in project.children)
 
 
 def _ends_with(parts: tuple[str, ...], pattern: tuple[str, ...], anchored: bool) -> bool:

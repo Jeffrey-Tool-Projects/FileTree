@@ -117,3 +117,24 @@ def test_noop_listing_requires_unchanged_file_identity(tmp_path):
     assert not unchanged_listing(old, fresh)
     path.write_bytes(b"new!")
     assert not unchanged_listing(old, scan(tmp_path).root)
+
+
+def test_removing_project_marker_withdraws_sibling_shader_cache(tmp_path):
+    shader = tmp_path / "Library/ShaderCache"
+    shader.mkdir(parents=True)
+    (shader / "data").write_bytes(b"compiled")
+    settings = tmp_path / "ProjectSettings"
+    settings.mkdir()
+    marker = settings / "ProjectVersion.txt"
+    marker.touch()
+    age_tree(tmp_path)
+    root = scan(tmp_path).root
+    cancel = threading.Event()
+    before = analyse_cleanup(root, None, cancel)
+    assert any(group.key == "game_cache" for group in before.groups)
+    marker.unlink()
+    folder = _child(root, settings.name)
+    refill(folder, scan(settings).root)
+    after = analyse_cleanup(root, None, cancel, previous=before, changed=(folder,))
+    _check(after)
+    assert not any(group.key == "game_cache" for group in after.groups)

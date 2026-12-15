@@ -43,6 +43,9 @@ def _reusable(root, policy, previous, changed, now):
     dirty = {_branch(root, folder) for folder in changed}
     if any(branch.parent is not root for branch in dirty):
         return {}
+    # A Unity project scanned as the root has its version evidence outside Library.
+    if any(branch.name.casefold() == "projectsettings" for branch in dirty):
+        dirty.update(child for child in root.children if child.name.casefold() == "library")
     return {branch: data for branch, data in previous.branches.items()
             if branch not in dirty and branch.parent is root}
 

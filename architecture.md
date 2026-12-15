@@ -2386,3 +2386,5 @@ analysisId gate, the live PR gate and current GitHub checks before merge.
 CleanupWorker publishes a CleanupAnalysis only for an accepted generation. Successful refills invalidate affected top-level branches. A root projection preserves direct file evidence and original parent chains. Coverage includes all branches. Rule expiry, clock rollback and unknown changes invalidate reuse.
 
 TaskCenter samples the owning tab without joining workers. AnalysisQueue admits two concurrent inventories across tabs, preferring queued user actions. FollowChanges coalesces for 0.1, 0.5 or 30 seconds and retains pending batches across manual and paused states. An explicit drain still respects operation and dialog guards.
+
+Policy previews compare entries by node identity before and after each rule change. Project evidence gates engine caches. Changes beneath ProjectSettings invalidate the sibling Library branch when a Unity project is the scan root.
