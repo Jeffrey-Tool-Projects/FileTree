@@ -34,6 +34,10 @@ class _DialogWindows(QObject):
             _title_bar(watched)
             if isinstance(watched, QMessageBox):
                 _MessageSize(watched)
+        elif kind == QEvent.Type.ParentChange and watched.isWindow() and not watched.isVisible():
+            # On macOS QDialog.open() re-parents a hidden dialog as Qt.Sheet, replacing every frame flag; a
+            # dialog polished earlier (QFileDialog, CalendarDialog) would otherwise lose its title-bar buttons.
+            _title_bar(watched)
         elif kind == QEvent.Type.Show and isinstance(watched, (QInputDialog, QColorDialog)):
             layout = watched.layout()
             if layout is not None:
