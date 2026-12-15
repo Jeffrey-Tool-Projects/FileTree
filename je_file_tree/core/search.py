@@ -9,13 +9,14 @@ import re
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 from je_file_tree.core.analysis import category_of, extension_of
 from je_file_tree.core.name_regex import name_regex
 from je_file_tree.core.node import Node
 from je_file_tree.core.owner_id import OwnerID, owner_identifier, owner_name
 from je_file_tree.core.pacing import give_way
+from je_file_tree.core.search_terms import Observations, compile_terms
 
 WILDCARDS = frozenset("*?[")
 ANY, FILES, FOLDERS = "any", "files", "folders"
@@ -52,6 +53,7 @@ class Query:
     owner: str = ""
     min_depth: int | None = None
     max_depth: int | None = None
+    observations: Observations = field(default_factory=Observations, compare=False, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,11 +92,11 @@ def search(root: Node, query: Query | str, limit: int = 1000,
     folder). ``now`` (a POSIX time) is what the age conditions count back from.
     """
     query = Query(text=query) if isinstance(query, str) else query
-    if query == Query(text=query.text):  # a name alone: test the names directly, the common and fastest case
+    if ":" not in query.text and query == Query(text=query.text):  # common simple name path
         matcher = name_matcher(query.text)
         collected = None if matcher is None else _collect(root, matcher, cancel, by_name=True)
     else:
-        test = accepts(query, time.time() if now is None else now)
+        test = accepts(query, time.time() if now is None else now, cancel=cancel)
         bounds = _Bounds(name_matcher(query.exclude), query.min_depth, query.max_depth)
         collected = None if test is None else _collect(root, test, cancel, by_name=False, bounds=bounds)
     if collected is None:
@@ -157,14 +159,18 @@ def _collect(root: Node, test: Callable[..., object], cancel: threading.Event | 
     return found, size
 
 
-def accepts(query: Query, now: float) -> Callable[[Node], bool] | None:
+def accepts(query: Query, now: float, *, cancel: threading.Event | None = None) -> Callable[[Node], bool] | None:
     """The test of an entry against every condition of ``query``; None when it has no condition at all."""
+    fields = []
+    if not query.regex and ":" in query.text:
+        text, fields = compile_terms(query.text, now, query.observations, cancel)
+        query = replace(query, text=text)
     name = _name_test(query)
     kind = _kind_test(query)
     kept = _kept_by_size_and_age(query, now)
     owned = _owner_test(query.owner)
-    if (name is None and kind is None and kept is None and owned is None and name_matcher(query.exclude) is None
-            and query.min_depth is None and query.max_depth is None):
+    if (not fields and name is None and kind is None and kept is None and owned is None
+            and name_matcher(query.exclude) is None and query.min_depth is None and query.max_depth is None):
         return None
 
     def test(node: Node) -> bool:
@@ -174,7 +180,9 @@ def accepts(query: Query, now: float) -> Callable[[Node], bool] | None:
             return False
         if kind is not None and not kind(node):
             return False
-        return kept is None or kept(node)
+        if kept is not None and not kept(node):
+            return False
+        return not fields or all(condition(node) for condition in fields)
 
     return test
 

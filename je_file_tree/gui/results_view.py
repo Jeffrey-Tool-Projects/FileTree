@@ -1081,6 +1081,11 @@ class ResultsView(QWidget):
         self.metrics.setTextFormat(Qt.PlainText)
         self.metrics.hide()
         layout.addWidget(self.metrics)
+        self.cleanup.summary_changed.connect(lambda: self.search.observed(
+            "cleanup", self.cleanup.groups if self.cleanup.proposal_summary is not None else None))
+        self.duplicates.summary_changed.connect(lambda: self.search.observed(
+            "duplicates", self.duplicates.groups if self.duplicates.kind.currentData() == "exact"
+            and self.duplicates.extra_bytes is not None else None))
         self.cleanup.summary_changed.connect(self._update_metrics)
         self.duplicates.summary_changed.connect(self._update_metrics)
 

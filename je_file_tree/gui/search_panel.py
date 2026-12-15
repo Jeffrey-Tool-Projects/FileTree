@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from PySide6.QtCore import QTimer, Qt, Signal
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QMenu,
     QPushButton,
     QScrollArea,
     QTableView,
@@ -24,6 +26,7 @@ from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.name_regex import NameRegexError
 from je_file_tree.core.node import Node
 from je_file_tree.core.search import Query, SearchResult, accepts
+from je_file_tree.core.search_terms import Observations, TermError, dependencies
 from je_file_tree.gui.cards import CardSwitch
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import SearchWorker, wait_for
@@ -69,6 +72,8 @@ class SearchPanel(QWidget):
         self.conditions_view.reset_requested.connect(self.clear_conditions)
         self.summary = QLabel()
         self.summary.setWordWrap(True)
+        self.observations = Observations()
+        self._term_error = False
         self._root: Node | None = None
         self._current: SearchWorker | None = None
         self._running: set[SearchWorker] = set()
@@ -100,7 +105,13 @@ class SearchPanel(QWidget):
         controls = QWidget()
         controls_layout = QVBoxLayout(controls)
         controls_layout.setContentsMargins(0, 0, 0, 0)
-        controls_layout.addWidget(self.box)
+        row = QHBoxLayout()
+        self.presets = QPushButton(tr("inline_add"))
+        self.presets.setMenu(QMenu(self.presets))
+        self._fill_presets()
+        row.addWidget(self.box, 1)
+        row.addWidget(self.presets)
+        controls_layout.addLayout(row)
         controls_layout.addWidget(self.filters)
         controls_layout.addLayout(saved_row)
         self.controls_scroll = QScrollArea()
@@ -110,6 +121,20 @@ class SearchPanel(QWidget):
         self.controls_scroll.setMaximumHeight(160)
         self.controls_scroll.setWidget(controls)
         return self.controls_scroll
+
+    def _fill_presets(self) -> None:
+        self.presets.setText(tr("inline_add"))
+        menu = self.presets.menu()
+        menu.clear()
+        labels = {"empty:true": tr("inline_empty"), "longpath:true": tr("inline_long")}
+        for term in tr("inline_examples").split():
+            label = f"{labels[term]} · {term}" if term in labels else term
+            menu.addAction(label).triggered.connect(lambda _checked=False, value=term: self._append_term(value))
+
+    def _append_term(self, value: str) -> None:
+        self.box.setText((self.box.text().rstrip() + " " + value).strip())
+        self.box.setFocus()
+        self.rerun()
 
     def _show_controls(self, visible: bool) -> None:
         self.conditions_view.scroll.setMinimumHeight(60 if visible else 132)
@@ -133,6 +158,7 @@ class SearchPanel(QWidget):
 
     def set_root(self, root: Node | None) -> None:
         """Search beneath ``root`` from now on (None: there is no scan to search, the box is disabled)."""
+        self.observations = Observations()
         self._root = root
         for widget in (self.box, self.filters, self.saved, self._save_button, self._delete_button):
             widget.setEnabled(root is not None)
@@ -158,9 +184,17 @@ class SearchPanel(QWidget):
         self.filters.apply({})
         self.conditions_view.edit.setFocus()
 
+    def observed(self, source: str, rows) -> None:
+        """Rerun dependent queries only when a different set of observations becomes available."""
+        if self._root is None or getattr(self.observations, source) is rows:
+            return
+        self.observations = replace(self.observations, **{source: rows})
+        if source in dependencies(self.box.text()) and not self.filters.state().get("regex"):
+            self.rerun()
+
     def query(self) -> Query:
         """What the box and the conditions ask for."""
-        return Query(text=self.box.text(), **self.filters.conditions())
+        return Query(text=self.box.text(), observations=self.observations, **self.filters.conditions())
 
     def set_saved(self, searches: Mapping[str, Any]) -> None:
         """Offer these saved searches (name: state); entries that are not a name and a mapping are left out."""
@@ -196,10 +230,14 @@ class SearchPanel(QWidget):
         self.stop()
         self._result = None
         self.model.set_rows([])
-        self._validation_error = False
+        self._validation_error = self._term_error = False
         try:
             query = self.query()
             searchable = accepts(query, time.time()) is not None
+        except TermError:
+            self._validation_error = self._term_error = True
+            self._update_summary()
+            return
         except NameRegexError:
             self._validation_error = self._regex_error = True
             self._update_summary()
@@ -209,7 +247,8 @@ class SearchPanel(QWidget):
             self._validation_error = True
             self._update_summary()
             return
-        if self._root is None or not searchable:
+        if (self._root is None or not searchable or
+                (not query.regex and any(getattr(self.observations, key) is None for key in dependencies(query.text)))):
             self._result = None
             self.model.set_rows([])
             self._update_summary()
@@ -241,7 +280,10 @@ class SearchPanel(QWidget):
 
     def retranslate(self) -> None:
         """Re-read every translated text (and the sizes, after a change of unit)."""
+        self._fill_presets()
         self.box.setPlaceholderText(tr("search_placeholder"))
+        self.box.setToolTip(tr("inline_examples"))
+        self.box.setAccessibleDescription(tr("inline_examples"))
         self.filters.retranslate()
         self._saved_label.setText(tr("search_saved"))
         self._save_button.setText(tr("search_save"))
@@ -283,11 +325,22 @@ class SearchPanel(QWidget):
 
     def _update_summary(self) -> None:
         self._save_button.setEnabled(self._root is not None and not self._validation_error)
-        self.summary.setText(self._summary_text())
+        self.presets.setEnabled(self._root is not None and not self.filters.state().get("regex"))
+        summary = self._summary_text()
+        if not self._validation_error and not self.filters.state().get("regex"):
+            needed = dependencies(self.box.text())
+            missing = [tr("inline_" + key) for key in sorted(needed) if getattr(self.observations, key) is None]
+            if missing:
+                summary = tr("inline_missing", sources=", ".join(missing))
+            elif needed:
+                summary += " " + tr("inline_scope")
+        self.summary.setText(summary)
         self.conditions_view.update_conditions(self.box.text(), self.filters.state(), self._root, self.model.unit)
 
     def _summary_text(self) -> str:
         if self._validation_error:
+            if self._term_error:
+                return tr("inline_invalid") + " " + tr("inline_examples")
             return tr("search_regex_invalid" if self._regex_error else "search_range_invalid")
         if self._current is not None:
             return tr("search_running")

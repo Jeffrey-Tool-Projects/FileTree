@@ -2410,3 +2410,5 @@ CleanupIndex caches per-directory listings, coverage inputs, inactive decisions 
 Physical disk samples are grouped by device address, bus, model and size. No serial numbers are collected. OS write counters can reset and do not measure lifetime SSD writes. See [Windows raw performance data](https://learn.microsoft.com/en-us/previous-versions/aa394308%28v%3Dvs.85%29) and [Linux block statistics](https://docs.kernel.org/block/stat.html). The forecast tooltip describes fit consistency, a heuristic based on elapsed coverage and residuals, without asserting probability.
 
 Audio fingerprints sample up to 12 seconds from an 8 MiB prefix using optional FFmpeg. Folder structure, photo variants and spectral similarity never establish byte equality or recoverable space.
+
+Search predicates are conjunctive. GUI observation predicates require completed analyses for the active root. CLI rejects unavailable predicates. Copy plans keep the source and recheck space and identity before writing.

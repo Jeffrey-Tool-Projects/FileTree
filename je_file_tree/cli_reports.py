@@ -21,6 +21,7 @@ from je_file_tree.core.coverage import Coverage
 from je_file_tree.core.duplicates import DuplicateSearchCancelledError, find_duplicates
 from je_file_tree.core.folder_budgets import BudgetRule, BudgetTicket, observe_budgets
 from je_file_tree.core.node import Node
+from je_file_tree.core.search_terms import dependencies
 from je_file_tree.core.search import KINDS, Query, accepts, search
 from je_file_tree.core.size_input import parse_bytes
 
@@ -98,6 +99,8 @@ def search_query(args: argparse.Namespace) -> Query:
                   changed_within=args.changed_within, unchanged_for=args.unchanged_for, category=args.type,
                   kind=args.kind, regex=args.regex, exclude=args.exclude_names, owner=args.owner,
                   min_depth=args.min_depth, max_depth=args.max_depth)
+    if not query.regex and dependencies(query.text):
+        raise ValueError("Media, cleanup and duplicate fields require completed analyses in the graphical interface")
     if accepts(query, time.time()) is None:
         raise ValueError("search needs at least one condition")
     return query

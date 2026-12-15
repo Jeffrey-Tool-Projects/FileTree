@@ -23,7 +23,8 @@ class CopyApproval:
     def matches(self, root: Node, nodes: Sequence[Node]) -> bool:
         """Refuse unrelated trees, duplicated proofs or different selected source paths."""
         return (bool(self.proofs) and len({proof.item.node for proof in self.proofs}) == len(self.proofs)
-                and all(proof.plan.root is root and proof.item.source == proof.item.node.path
+                and all(not proof.plan.copy_only and proof.item.node.is_dir and proof.plan.root is root
+                        and proof.item.source == proof.item.node.path
                         for proof in self.proofs)
                 and set(nodes) == {proof.item.node for proof in self.proofs})
 

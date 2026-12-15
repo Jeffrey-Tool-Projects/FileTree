@@ -154,6 +154,10 @@ class DialogActions:
             dialog.deleteLater()
             self._update_actions()
 
+        distribution = getattr(dialog, "distribution", None)
+        if distribution is not None and not self._closing and self.results.tree_model.root is dialog.root:
+            self.results.search.observed("media", distribution.entries)
+
         # Release the source reader before the normal protection review and confirmation.
         if accepted and dialog.requested_trash and not self._closing and self.results.tree_model.root is dialog.root:
             self.move_to_trash(dialog.requested_trash)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from je_file_tree.gui.strings import (
+    search_next,
     dupe_next,
     cleanup_next, gallery_next, index_next, interface_next, live_next, storage_next,
     trend_next,
@@ -17,7 +18,7 @@ from je_file_tree.gui.strings.zh_cn import ZH_CN
 from je_file_tree.gui.strings.zh_tw import ZH_TW
 
 STRINGS: dict[str, dict[str, str]] = {"en": EN, "zh-TW": ZH_TW, "zh-CN": ZH_CN, "ja": JA, "ko": KO}
-for feature in (dupe_next,
+for feature in (search_next,dupe_next,
     cleanup_next, gallery_next, index_next, interface_next, live_next, storage_next,
     trend_next,
     activity_features, automation_expansion, cleanup_tools, dashboard_features, dialog_features,

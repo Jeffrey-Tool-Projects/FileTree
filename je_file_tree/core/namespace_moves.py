@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 import os
 from pathlib import Path
 import re
@@ -40,6 +41,7 @@ class NamespaceItem:
     target_ancestors: tuple[DirectoryStamp, ...]
     reason: str = ""
     detail: str = ""
+    create_group: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +51,7 @@ class NamespacePlan:
     root: Node
     items: tuple[NamespaceItem, ...]
     places: tuple[Protection, ...]
+    copy_only: bool = False
 
 
 @dataclass(slots=True)
@@ -59,6 +62,7 @@ class NamespaceResult:
     skipped: list[tuple[NamespaceItem, str]] = field(default_factory=list)
     failed: list[tuple[NamespaceItem, str]] = field(default_factory=list)
     parents: set[str] = field(default_factory=set)
+    created: dict[str, tuple[DirectoryStamp, ...]] = field(default_factory=dict)
     canceled: bool = False
 
 
@@ -131,9 +135,24 @@ def _source_reason(node: Node, root: Node, places: Sequence[Protection], cancel:
     return revalidate(node, root, places=places, cancel=cancel, snapshot_overrides=overrides) or ""
 
 
+def _group_name(node: Node, group_by: str) -> str:
+    if group_by == "extension":
+        name = Path(node.name).suffix[1:].lower() or "_no_extension"
+    else:
+        if node.modified <= 0:
+            raise ValueError("Missing modification date")
+        try:
+            date = datetime.fromtimestamp(node.modified)
+        except OverflowError as exc:
+            raise ValueError("Invalid modification date") from exc
+        name = date.strftime("%Y-%m" if group_by == "month" else "%Y")
+    _valid_name(name)
+    return name
+
+
 def _prepare_item(root: Node, node: Node, fields: tuple[str | None, str | None, str, int],
                   context: tuple[Sequence[Node], tuple[Protection, ...], set[str]],
-                  cancel: threading.Event | None) -> NamespaceItem:
+                  cancel: threading.Event | None, group_by: str = "") -> NamespaceItem:
     directory, pattern, collision, number = fields
     sources, places, reserved = context
     source, target, ancestors, target_ancestors = node.path, "", (), ()
@@ -141,14 +160,22 @@ def _prepare_item(root: Node, node: Node, fields: tuple[str | None, str | None, 
         name = _name(pattern, node, number)
         _valid_name(name)
         parent = os.path.abspath(directory) if directory is not None else os.path.dirname(source)
+        if group_by and node.is_dir:
+            return NamespaceItem(node, source, target, node.snapshot, (), (), "file_required")
+        base = parent
+        if group_by:
+            parent = os.path.join(base, _group_name(node, group_by))
+        create = bool(group_by) and not os.path.lexists(parent)
+        ancestors = directory_stamps(os.path.dirname(source))
+        target_ancestors = directory_stamps(base if create else parent)
         target = _destination(parent, name, collision, reserved, cancel)
-        ancestors, target_ancestors = directory_stamps(os.path.dirname(source)), directory_stamps(parent)
         reason = _source_reason(node, root, places, cancel)
         if not reason:
             reason = _target_reason(source, target, node, sources, places, reserved, target_ancestors)
         if not reason:
             reserved.add(os.path.normcase(target))
-        return NamespaceItem(node, source, target, node.snapshot, ancestors, target_ancestors, reason)
+        return NamespaceItem(node, source, target, node.snapshot, ancestors, target_ancestors, reason,
+                             create_group=create)
     except (OSError, ValueError) as exc:
         return NamespaceItem(node, source, target, node.snapshot, ancestors, target_ancestors, "error", str(exc))
 
@@ -169,7 +196,7 @@ def _target_reason(source: str, target: str, node: Node, sources: Sequence[Node]
 
 
 def prepare_namespace(root: Node, nodes: Sequence[Node], *, directory: str | None = None,
-                      pattern: str | None = None, collision: str = "skip",
+                      pattern: str | None = None, collision: str = "skip", group_by: str = "",
                       cancel: threading.Event | None = None) -> NamespacePlan | None:
     """Build a read-only worker preview of every outermost source/destination, with bounded literal tokens.
 
@@ -180,6 +207,8 @@ def prepare_namespace(root: Node, nodes: Sequence[Node], *, directory: str | Non
     """
     if (directory is None) == (pattern is None) or collision not in ("skip", "rename"):
         raise ValueError("Choose one move-directory or rename-pattern and a supported collision choice")
+    if directory == "" or group_by not in ("", "year", "month", "extension") or (group_by and not directory):
+        raise ValueError("Choose an existing directory and a supported grouping")
     if not nodes or len(nodes) > MAX_ITEMS:
         raise ValueError("Review 1–1000 selected scan entries")
     sources, places, reserved = outermost(nodes), tuple(protected_places()), set()
@@ -188,9 +217,33 @@ def prepare_namespace(root: Node, nodes: Sequence[Node], *, directory: str | Non
         if cancel is not None and cancel.is_set():
             return None
         give_way()
-        item = _prepare_item(root, node, (directory, pattern, collision, number), (sources, places, reserved), cancel)
+        item = _prepare_item(root, node, (directory, pattern, collision, number), (sources, places, reserved),
+                             cancel, group_by)
         items.append(item)
     return None if cancel is not None and cancel.is_set() else NamespacePlan(root, tuple(items), places)
+
+
+def _ensure_group(plan: NamespacePlan, item: NamespaceItem, cancel: threading.Event | None,
+                  overrides: dict[tuple[int, int], bytes], result: NamespaceResult) -> NamespaceItem:
+    """Only reuse directories created by this batch, preserving their observed identities."""
+    folder = os.path.dirname(item.destination)
+    base = item.target_ancestors[-1].path
+    if os.path.dirname(folder) != base or item.node.path != item.source or item.node.snapshot != item.snapshot:
+        raise ValueError("Grouping paths changed")
+    if folder not in result.created:
+        with anchored_directory(item.ancestors), anchored_directory(item.target_ancestors) as descriptor:
+            reason = _source_reason(item.node, plan.root, plan.places, cancel, overrides) or _target_reason(
+                item.source, item.destination, item.node, (item.node,), plan.places, set(), item.target_ancestors)
+            if reason:
+                raise ValueError(reason)
+            if cancel is not None and cancel.is_set():
+                raise InterruptedError("Operation canceled")
+            if descriptor is None:
+                os.mkdir(folder)
+            else:
+                os.mkdir(os.path.basename(folder), mode=0o700, dir_fd=descriptor)
+            result.created[folder] = item.target_ancestors + (directory_stamps(folder)[-1],)
+    return replace(item, target_ancestors=result.created[folder], create_group=False)
 
 
 def _operate(plan: NamespacePlan, item: NamespaceItem, cancel: threading.Event | None,
@@ -242,6 +295,8 @@ def execute_namespace(plan: NamespacePlan, *, cancel: threading.Event | None = N
     Parent anchors pin identities, not all filesystem activity: concurrent source renames are not an OS
     transaction with observation. GUI must report actual paths and rescan both affected parents.
     """
+    if plan.copy_only:
+        raise ValueError("A copy-only review cannot authorize a move")
     result = NamespaceResult()
     overrides: dict[tuple[int, int], bytes] = {}
     for number, item in enumerate(plan.items, 1):
@@ -253,7 +308,8 @@ def execute_namespace(plan: NamespacePlan, *, cancel: threading.Event | None = N
             result.skipped.append((item, item.reason))
         else:
             try:
-                _operate(plan, item, cancel, overrides)
+                ready = _ensure_group(plan, item, cancel, overrides, result) if item.create_group else item
+                _operate(plan, ready, cancel, overrides)
                 result.moved.append(item)
                 result.parents.update((os.path.dirname(item.source), os.path.dirname(item.destination)))
             except (OSError, ValueError) as exc:

@@ -22,6 +22,7 @@ class NamespaceRequest:
     directory: str | None
     pattern: str | None
     collision: str
+    group_by: str = ""
 
 
 class NamespacePreviewWorker(QThread):
@@ -47,7 +48,8 @@ class NamespacePreviewWorker(QThread):
 
     def _prepare(self, request: NamespaceRequest) -> NamespacePlan | None:
         return prepare_namespace(request.root, request.nodes, directory=request.directory,
-                                 pattern=request.pattern, collision=request.collision, cancel=self.cancel)
+                                 pattern=request.pattern, collision=request.collision, group_by=request.group_by,
+                                 cancel=self.cancel)
 
 
 class NamespaceOperationWorker(QThread):

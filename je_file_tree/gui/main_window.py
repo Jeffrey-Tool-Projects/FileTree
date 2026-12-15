@@ -372,6 +372,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
     def _add_move_entries(self, menu: QMenu, picked: Sequence[Node], movable: Sequence[Node]) -> None:
         menu.addAction(tr("menu_move_folder")).triggered.connect(lambda: self.show_namespace(picked))
+        menu.addAction(tr("batch_copy")).triggered.connect(lambda: self.show_copy(picked, copy_only=True))
         menu.addAction(tr("menu_rename")).triggered.connect(lambda: self.show_namespace(picked, rename=True))
         if any(entry.is_dir and not entry.is_link for entry in movable):
             menu.addAction(tr("menu_move_drive")).triggered.connect(lambda: self.show_copy(picked))
@@ -441,7 +442,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if holder is not None:  # last: with Follow changes on, this reads the folder again
             self._mark_changed([holder])
 
-    def show_copy(self, nodes: Sequence[Node]) -> None:
+    def show_copy(self, nodes: Sequence[Node], *, copy_only: bool = False) -> None:
         """Review copied folders, join the copy worker, then use ordinary protected-folder Trash approval."""
         outcome = self.results.outcome
         if (outcome is None or self._path_dialogs or self._worker is not None or self.operation_busy
@@ -451,7 +452,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         root = outcome.result.root
         if root.path is None:
             return
-        dialog = CopyDialog(root, nodes, self._unit, self)
+        dialog = (CopyDialog(root, nodes, self._unit, self, copy_only=True) if copy_only
+                  else CopyDialog(root, nodes, self._unit, self))
         self._undo.expire()
         self._path_dialogs.add(dialog)
         self._update_actions()
@@ -468,7 +470,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._analyser = None
         self.results.clear_capacity()
         self._bin_labels.refresh()
-        if dialog.finish_requested and dialog.approval is not None:
+        if not copy_only and dialog.finish_requested and dialog.approval is not None:
             self.move_to_trash([proof.item.node for proof in dialog.approval.proofs], copies=dialog.approval)
         self._mark_changed([root])
 

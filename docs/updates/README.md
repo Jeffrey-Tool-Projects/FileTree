@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261215-15 | 2026-12-15 | 組合搜尋與批次分類 | #done #search | [2026-12](2026-12.md) |
 | U-20261215-14 | 2026-12-15 | 跨格式重複與相似檔案審核 | #done #duplicates | [2026-12](2026-12.md) |
 | U-20261215-13 | 2026-12-15 | 磁碟健康歷史與容量異常提醒 | #done #storage | [2026-12](2026-12.md) |
 | U-20261215-12 | 2026-12-15 | 即時清理細分更新、四級風險與掃描總覽 | #done #ui | [2026-12](2026-12.md) |

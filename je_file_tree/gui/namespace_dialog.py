@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableView, QVBoxLayout, QWidget,
 )
 
+from je_file_tree.core.export import export_table_csv
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.namespace_moves import NamespaceItem, NamespacePlan, NamespaceResult
 from je_file_tree.core.node import Node
@@ -25,6 +26,8 @@ from je_file_tree.gui.window_fit import fit_window
 
 def namespace_reason(item: NamespaceItem) -> str:
     """Translate stable refusal keys; preserve literal bounded OS error details."""
+    if item.create_group and not item.reason:
+        return tr("batch_new_group")
     return item.detail if item.reason == "error" else tr("namespace_reason_" + (item.reason or "ready"))
 
 
@@ -88,6 +91,12 @@ class NamespaceDialog(WorkerDialog):
         self.fields = QHBoxLayout()
         self.fields.addWidget(self.destination, 1)
         self.fields.addWidget(self.browse)
+        self.group_by = QComboBox()
+        for key in ("none", "year", "month", "extension"):
+            self.group_by.addItem(tr("batch_group_" + key), "" if key == "none" else key)
+        self.group_by.currentIndexChanged.connect(self._invalidate)
+        self.group_by.setVisible(not self.rename)
+        self.fields.addWidget(self.group_by)
         self.collision = QComboBox()
         for value in ("skip", "rename"):
             self.collision.addItem(tr("namespace_collision_" + value), value)
@@ -101,6 +110,10 @@ class NamespaceDialog(WorkerDialog):
         self.stop_button.clicked.connect(self.stop)
         self.close_buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.close_buttons.rejected.connect(self.reject)
+        self.records: list[tuple[str, str, str]] = []
+        self.save_results = self.close_buttons.addButton(tr("batch_export"), QDialogButtonBox.ButtonRole.ActionRole)
+        self.save_results.hide()
+        self.save_results.clicked.connect(self._export)
         self.status = QLabel(tr("namespace_reading"))
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
@@ -152,7 +165,8 @@ class NamespaceDialog(WorkerDialog):
         self.stop_button.setEnabled(True)
         value = self.destination.text()
         request = NamespaceRequest(self.root, self.nodes, None if self.rename else value,
-                                   value if self.rename else None, self.collision.currentData())
+                                   value if self.rename else None, self.collision.currentData(),
+                                   self.group_by.currentData())
         worker = self._preview_worker(request)
         self.worker = worker
         worker.ready.connect(lambda plan: self.worker is worker and self._show(plan))
@@ -191,7 +205,8 @@ class NamespaceDialog(WorkerDialog):
         self.changed = True
         worker = self._operation_worker(plan)
         self.operation = worker
-        for control in (self.destination, self.browse, self.collision, self.preview_button, self.apply_button):
+        for control in (self.destination, self.browse, self.collision, self.group_by,
+                        self.preview_button, self.apply_button):
             control.setEnabled(False)
         self.stop_button.setEnabled(True)
         worker.progressed.connect(lambda done, total: not self._closed and self.status.setText(
@@ -220,8 +235,8 @@ class NamespaceDialog(WorkerDialog):
         self.status.setText(tr("namespace_done", moved=format_count(len(result.moved)),
                                skipped=format_count(len(result.skipped)), failed=format_count(len(result.failed)))
                             + ("\n" + tr("scan_cancelled") if result.canceled else ""))
-        lines = [f"{item.source}\n→ {item.destination}\n{reason}" for item, reason in result.failed]
-        lines += [f"{item.source}\n→ {item.destination}\n{namespace_reason(item)}" for item, _ in result.skipped]
+        lines = self._records(result.moved, result)
+        lines += [f"{tr('batch_created')} {path}" for path in result.created]
         lines += [tr("namespace_refreshed", path=path, files=format_count(files), errors=format_count(errors))
                   for path, files, errors in self.operation.refreshed]
         lines += [tr("namespace_refresh_failed", path=path, reason=reason)
@@ -229,6 +244,24 @@ class NamespaceDialog(WorkerDialog):
         if lines:
             self.output.setPlainText("\n\n".join(lines))
             self.output.show()
+
+    def _records(self, successful: Sequence[NamespaceItem], result) -> list[str]:
+        outcomes = {item.node: tr("batch_success") for item in successful}
+        outcomes.update((item.node, reason) for item, reason in result.failed)
+        outcomes.update((item.node, namespace_reason(item)) for item, _ in result.skipped)
+        self.records = [(item.source, item.destination, outcomes.get(item.node, tr("batch_pending")))
+                        for item in self.operation.plan.items]
+        self.save_results.show()
+        return [f"{source}\n→ {target}\n{status}" for source, target, status in self.records]
+
+    def _export(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, tr("batch_export"), "FileTree-results.csv", tr("csv_filter"))
+        if path:
+            try:
+                columns = [tr("namespace_" + key) for key in ("source", "destination", "status")]
+                export_table_csv(columns, self.records, path)
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(self, self.windowTitle(), tr("export_failed", reason=str(exc)))
 
     def _failed(self, reason: str) -> None:
         if not self._closed:

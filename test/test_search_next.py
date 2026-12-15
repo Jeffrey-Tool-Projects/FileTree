@@ -1,0 +1,211 @@
+"""Combined predicates and preview-first batches on disposable local data only."""
+
+import csv
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QTableView, QWidget
+
+from test_gui import _wait
+from je_file_tree.core import namespace_moves as moves
+from je_file_tree.core import verified_copy as copies
+from je_file_tree.core.cleanup import CleanupGroup, RuleDetails
+from je_file_tree.core.copy_approval import CopyApproval
+from je_file_tree.core.duplicates import DuplicateGroup
+from je_file_tree.core.media_distribution import Issue, MediaFile
+from je_file_tree.core.node import Node
+from je_file_tree.core.scanner import scan
+from je_file_tree.core.search import Query, search
+from je_file_tree.core.search_terms import Observations, TermError
+from je_file_tree.gui.copy_dialog import CopyDialog
+from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.namespace_dialog import NamespaceDialog
+from je_file_tree.gui.search_panel import SearchPanel
+from je_file_tree.gui.tables import LargestFilesModel
+
+
+def test_inline_combo():
+    now = 10**9
+    first = Node("Dog.MKV", False, size=2**30 + 1, modified=now - 30 * 86400)
+    other = Node("Dog.mp4", False, size=2**30, modified=now)
+    root = Node("root", True, children=[first, other])
+    query = "Dog size:>1GB ext:mp4,mkv modified:30d"
+    assert search(root, query, now=now).matches == [first]
+    assert search(root, query.replace(">", ">="), now=now).matches == [first, other]
+    assert not search(root, query, now=now + 1).matches
+    data = Observations(
+        media=[MediaFile(first, (3840, 2160), duration=3601), MediaFile(other, (1920, 1080), duration=3600)],
+        cleanup=[CleanupGroup("cache", [first], first.size, RuleDetails(category="cache", risk="low"))],
+        duplicates=[DuplicateGroup(1, [first, other])],
+    )
+    terms = "width:>=3840 duration:>60m duplicate:true cleanup:low cache:true"
+    assert search(root, Query(terms, observations=data)).matches == [first]
+    assert search(root, Query("duplicate:true", observations=data)).matches == [first, other]
+    assert not search(root, terms).matches
+    stale = Observations(media=[MediaFile(first, (3840, 2160), issue=Issue.CHANGED)])
+    assert not search(root, Query("width:>=3840", observations=stale)).matches
+    assert not search(Node("root", True, children=[Node("Dog.MKV", False)]), Query(terms, observations=data)).matches
+
+
+@pytest.mark.parametrize("term", ["width:0.1", "duration:>m", "modified:3x", "size:>1XY", "ext:a,",
+                                  "cache:false", "duplicate:", "cleanup:unknown", "empty:true " * 33])
+def test_bad_syntax(term):
+    with pytest.raises(TermError):
+        search(Node("root", True), term)
+
+
+def test_inspection():
+    empty = Node("folder", True)
+    long = Node("😊" * 130, False)
+    literal = Node("ext:mp4", False)
+    root = Node("root", True, children=[empty, long, literal, Node("link", True, is_link=True),
+                                        Node("partial", True, error="denied")])
+    assert search(root, "empty:true").matches == [empty]
+    assert search(root, "longpath:true").matches == [long]
+    assert search(root, Query("ext:mp4", regex=True)).matches == [literal]
+
+
+def test_gui_observations_and_saved(qapp):
+    panel = SearchPanel(QTableView(), LargestFilesModel())
+    node = Node("file", False)
+    panel.set_root(Node("root", True, children=[node]))
+    try:
+        panel.box.setText("width:>")
+        panel.rerun()
+        assert not panel._save_button.isEnabled()
+        panel.clear_conditions()
+        next(a for a in panel.presets.menu().actions() if a.text().startswith("width:")).trigger()
+        assert tr("inline_media") in panel.summary.text() and not panel.busy
+        panel.save("wide")
+        panel.clear_conditions()
+        panel._load_saved()
+        assert panel.box.text() == "width:>=3840"
+        panel.observed("media", [MediaFile(node, (3840, 2160))])
+        _wait(qapp, lambda: not panel.busy)
+        assert panel.model.rowCount() == 1
+        panel.set_root(Node("another", True))
+        assert panel.model.rowCount() == 0 and tr("inline_media") in panel.summary.text()
+    finally:
+        panel.stop(wait=True)
+        panel.close()
+
+
+@pytest.fixture
+def files(tmp_path, monkeypatch):
+    source, target = tmp_path.resolve() / "source", tmp_path.resolve() / "target"
+    source.mkdir()
+    target.mkdir()
+    for name in ("item.TXT", "other.txt"):
+        (source / name).write_bytes(name.encode())
+    monkeypatch.setattr(copies, "protected_places", lambda: ())
+    monkeypatch.setattr(moves, "protected_places", lambda: ())
+    return scan(source).root, target
+
+
+@pytest.mark.parametrize("key", ["month", "year", "extension"])
+def test_grouped_move(files, key):
+    root, target = files
+    plan = moves.prepare_namespace(root, root.children, directory=str(target), group_by=key)
+    date = datetime.fromtimestamp(root.children[0].modified)
+    group = {"month": date.strftime("%Y-%m"), "year": date.strftime("%Y"), "extension": "txt"}[key]
+    assert all(Path(item.destination).parent == target / group and item.create_group for item in plan.items)
+    assert not list(target.iterdir())
+    result = moves.execute_namespace(plan)
+    assert len(result.moved) == 2 and not result.failed
+    for node in root.children:
+        assert (target / group / node.name).read_bytes() == node.name.encode()
+
+
+def test_arrival_and_conflict(files):
+    root, target = files
+    plan = moves.prepare_namespace(root, root.children, directory=str(target), group_by="extension")
+    (target / "txt").mkdir()
+    item = target / "txt" / root.children[0].name
+    item.write_bytes(b"arrival")
+    result = moves.execute_namespace(plan)
+    assert len(result.failed) == 2 and not result.moved
+    assert item.read_bytes() == b"arrival"
+    plan = moves.prepare_namespace(root, root.children, directory=str(target), group_by="extension")
+    assert plan.items[0].reason == "collision"
+
+
+def test_space_rechecked(files, monkeypatch):
+    root, target = files
+    plan = copies.prepare_copy(root, root.children, str(target), copy_only=True)
+    assert all(not item.reason for item in plan.items)
+    with pytest.raises(ValueError, match="copy-only"):
+        moves.execute_namespace(plan)
+    monkeypatch.setattr(copies.shutil, "disk_usage", lambda _: SimpleNamespace(free=0))
+    assert copies.copy_folders(plan).failed and not list(target.iterdir())
+    plan = copies.prepare_copy(root, root.children, str(target), copy_only=True)
+    assert all(item.reason == "space" for item in plan.items)
+
+
+def test_group_invalidates_approval(qapp, files):
+    root, target = files
+    parent = QWidget()
+    dialog = NamespaceDialog(root, root.children, "auto", parent, rename=False)
+    try:
+        dialog.destination.setText(str(target))
+        dialog._query()
+        _wait(qapp, lambda: dialog.plan is not None)
+        assert dialog.apply_button.isEnabled()
+        dialog.group_by.setCurrentIndex(1)
+        assert dialog.plan is None and not dialog.apply_button.isEnabled()
+    finally:
+        dialog.shutdown()
+        dialog.reject()
+
+
+def test_batch_copy_keep_and_csv(qapp, files, monkeypatch):
+    root, target = files
+    parent = QWidget()
+    dialog = CopyDialog(root, root.children, "auto", parent, copy_only=True)
+    try:
+        dialog.destination.setText(str(target))
+        dialog._query()
+        _wait(qapp, lambda: dialog.plan is not None)
+        assert dialog.apply_button.isEnabled() and not list(target.iterdir())
+        monkeypatch.setattr(QMessageBox, "exec", lambda _: QMessageBox.StandardButton.Yes)
+        dialog._apply()
+        _wait(qapp, lambda: dialog._reported)
+        assert dialog.finish_button.isHidden() and dialog.approval is None
+        assert len(dialog.operation.result.verified) == 2
+        assert not CopyApproval(tuple(dialog.operation.result.verified)).matches(root, root.children)
+        for node in root.children:
+            assert (target / node.name).read_bytes() == Path(node.path).read_bytes()
+        output = target / "report.csv"
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(output), ""))
+        dialog._export()
+        with output.open(encoding="utf-8-sig", newline="") as stream:
+            rows = list(csv.reader(stream))
+        assert len(rows) == 3 and rows[1][-1] == tr("batch_success")
+    finally:
+        dialog.shutdown()
+        dialog.reject()
+
+
+def test_copy_arriving_file_not_claimed_as_partial(files, monkeypatch):
+    root, target = files
+    plan = copies.prepare_copy(root, root.children, str(target), copy_only=True)
+
+    def arrival(_source, destination, *_args, **_kwargs):
+        Path(destination).write_bytes(b"concurrent")
+        raise FileExistsError(destination)
+
+    monkeypatch.setattr(copies, "copy_file", arrival)
+    result = copies.copy_folders(plan)
+    assert result.failed and not result.partial
+    assert Path(plan.items[0].destination).read_bytes() == b"concurrent"
+    assert all(Path(node.path).read_bytes() == node.name.encode() for node in root.children)
+
+
+def test_changed_file_prevents_new_directory(files):
+    root, target = files
+    node = root.children[0]
+    plan = moves.prepare_namespace(root, [node], directory=str(target), group_by="extension")
+    Path(node.path).write_bytes(b"replacement")
+    assert moves.execute_namespace(plan).failed
+    assert not list(target.iterdir())
