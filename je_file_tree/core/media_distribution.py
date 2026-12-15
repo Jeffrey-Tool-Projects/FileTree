@@ -80,6 +80,7 @@ class MediaReaders:
     version: int = PARSER_VERSION
     on_total: Callable[[int], None] | None = None
     on_limit: Callable[[int], None] | None = None
+    animation: Callable[[BinaryIO, str], bool] | None = None
 
 
 class PictureHeaderLimitError(ValueError):
@@ -124,6 +125,7 @@ class MediaFile:
     duration: float = 0.0
     codec: str = ""
     cached: bool = field(default=False, compare=False)
+    animated: bool = False
 
     @property
     def kind(self) -> str:
@@ -247,7 +249,8 @@ def _probe(stream: BinaryIO, node: Node, readers: MediaReaders, cancel: threadin
             missing = Issue.FFPROBE
         if size is not None and min(size) <= 0:
             raise ValueError("Invalid dimensions")
-        return MediaFile(node, issue=missing) if size is None else MediaFile(node, size)
+        animated = bool(size and readers.animation and suffix in _PICTURES and readers.animation(stream, suffix))
+        return MediaFile(node, size, issue=missing if size is None else None, animated=animated)
     except TimeoutError:
         if suffix in _PICTURES:
             raise
@@ -265,12 +268,14 @@ def _measure(node: Node, readers: MediaReaders, cancel: threading.Event, retry: 
         with opened(node) as stream:
             if cache is not None and not retry and (stored := cache.lookup(node, readers.version)):
                 entry = MediaFile(node, stored.resolution, stored.issue, stored.canvas,
-                                  duration=stored.duration, codec=stored.codec, cached=True)
+                                  duration=stored.duration, codec=stored.codec, cached=True,
+                                  animated=stored.animated)
             else:
                 entry = _probe(stream, node, readers, cancel)
         if (cache is not None and not entry.cached and not cancel.is_set()
                 and entry.issue not in (Issue.TIMEOUT, Issue.FFPROBE)):
-            header = Header(entry.resolution, entry.issue, entry.canvas, entry.duration, entry.codec)
+            header = Header(entry.resolution, entry.issue, entry.canvas, entry.duration, entry.codec,
+                            entry.animated)
             cache.store(node, readers.version, header)
         return entry
     except (SnapshotChangedError, SourceChangedError):

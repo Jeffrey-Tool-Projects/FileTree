@@ -245,3 +245,29 @@ def probe_picture(stream: BinaryIO, size: int, suffix: str, cancel: threading.Ev
         if len(data) >= size:
             raise UnrecognizedImageError("Unrecognized picture header")
     raise PictureHeaderLimitError("Picture header exceeds the read budget")
+
+
+def animation_hint(stream: BinaryIO, suffix: str) -> bool:
+    """Detect explicit animation markers in bounded headers without decoding frames."""
+    if suffix not in (".png", ".apng", ".gif", ".webp"):
+        return False
+    try:
+        stream.seek(0)
+        data = stream.read(_PREFIXES[0])
+        if suffix == ".webp":
+            return data[8:16] == b"WEBPVP8X" and bool(data[20] & 2)
+        if suffix == ".gif":
+            with Image.open(io.BytesIO(data), formats=("GIF",)) as image:
+                return image.is_animated
+        # Only inspect PNG chunk headers before the first image. Compressed data can contain arbitrary bytes.
+        offset = 8
+        while offset + 12 <= len(data):
+            length, kind = struct.unpack_from(">I4s", data, offset)
+            if kind == b"IDAT":
+                break
+            if kind == b"acTL":
+                return length == struct.calcsize(">II") and int.from_bytes(data[offset + 8:offset + 12], "big") > 1
+            offset += length + 12
+    except Exception:  # noqa: BLE001 - optional header hint must not discard a valid measured size
+        return False
+    return False

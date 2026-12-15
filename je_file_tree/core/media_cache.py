@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from je_file_tree.core.media_distribution import Issue, Resolution, VectorCanvas
 
 _CODEC_LIMIT = 128
-PARSER_VERSION = 1
+PARSER_VERSION = 2
 _Key = tuple[int, bytes, str]
 
 
@@ -31,6 +31,7 @@ class Header:
     canvas: VectorCanvas | None
     duration: float
     codec: str
+    animated: bool = False
 
 
 class MediaCache:
@@ -89,14 +90,15 @@ class IndexedMediaCache(MediaCache):
             values = json.loads(raw)
             if not isinstance(values, list):
                 return None
-            width, height, duration, codec = values
-            if (not all(type(n) is int and 0 < n < 2**31 for n in (width, height))
+            width, height, duration, codec, animated = values
+            if (not isinstance(animated, bool)
+                    or not all(type(n) is int and 0 < n < 2**31 for n in (width, height))
                     or type(duration) not in (int, float) or duration < 0 or not math.isfinite(duration)
                     or not isinstance(codec, str) or len(codec) > _CODEC_LIMIT or not codec.isprintable()):
                 return None
         except (ValueError, OverflowError, RecursionError):
             return None
-        header = Header((width, height), None, None, duration, codec)
+        header = Header((width, height), None, None, duration, codec, animated)
         self.memory.store(node, version, header)
         return header
 
@@ -104,5 +106,5 @@ class IndexedMediaCache(MediaCache):
         """Do not carry temporary failures across application restarts."""
         self.memory.store(node, version, header)
         if header.resolution and not header.issue and not header.canvas:
-            data = json.dumps([*header.resolution, header.duration, header.codec]).encode()
+            data = json.dumps([*header.resolution, header.duration, header.codec, header.animated]).encode()
             self.index.put(self._disk_key(node, version), data)

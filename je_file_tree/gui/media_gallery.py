@@ -1,0 +1,200 @@
+"""A thumbnail view of the filtered media model with bounded, cancellable thumbnail reads."""
+
+from __future__ import annotations
+
+from collections import OrderedDict
+import threading
+
+from PySide6.QtCore import QSize, Qt, QThread, QTimer
+from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtWidgets import (
+    QAbstractItemView, QLabel, QListView, QPushButton, QStyledItemDelegate, QStyleOptionViewItem,
+)
+
+from je_file_tree.core.archives import ArchiveCancelledError
+from je_file_tree.core.formatting import format_size
+from je_file_tree.gui.dialog_cards import DialogRow
+from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.media_preview import _Thumbnail
+from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.worker_lifecycle import after_threads
+from je_file_tree.media_properties import properties
+
+_MAX_ICONS = 128
+_MAX_PENDING = 64
+
+
+class _Details(QThread):
+    def __init__(self, rows, parent):
+        super().__init__(parent)
+        self.rows = rows
+        self.cancel = threading.Event()
+        self.values = []
+
+    def run(self):
+        for entry in self.rows:
+            if self.cancel.is_set():
+                return
+            try:
+                self.values.append(properties(entry, self.cancel))
+            except ArchiveCancelledError:
+                return
+            except Exception:  # noqa: BLE001 - arbitrary image plugins can reject truncated metadata
+                self.values.append({})
+
+
+class _Tile(QStyledItemDelegate):
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        view = self.parent()
+        entry = index.model().row_at(index.row())
+        if entry is None:
+            return
+        option.features |= QStyleOptionViewItem.HasDecoration
+        option.icon = view.icon(entry)
+        option.decorationSize = view.iconSize()
+        shape = "×".join(map(str, entry.resolution)) if entry.resolution else "—"
+        size = format_size(entry.node.size, index.model().unit)
+        name = option.fontMetrics.elidedText(entry.node.name, Qt.ElideMiddle, view.gridSize().width() - 12)
+        option.text = f"{name}\n{shape} · {size}"
+
+    def sizeHint(self, option, index):
+        return self.parent().gridSize()
+
+
+class Gallery(QListView):
+    """Use the table's row order and selection. Only paint requests can enqueue source reads."""
+
+    def __init__(self, dialog):
+        super().__init__(dialog)
+        self._icons = OrderedDict()
+        self._pending = OrderedDict()
+        self._active = None
+        self._details = None
+        self._dispatch = QTimer(self)
+        self._dispatch.setSingleShot(True)
+        self._dispatch.timeout.connect(self._next)
+        self.setAccessibleName(tr("gallery_grid"))
+        self.setModel(dialog.files)
+        self.setSelectionModel(dialog.file_table.selectionModel())
+        self.setViewMode(QListView.IconMode)
+        self.setMovement(QListView.Static)
+        self.setResizeMode(QListView.Adjust)
+        self.setLayoutMode(QListView.Batched)
+        self.setUniformItemSizes(True)
+        self.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.setItemDelegate(_Tile(self))
+        self.setIconSize(QSize(text_scaled(164), text_scaled(100)))
+        self.setGridSize(QSize(text_scaled(206), text_scaled(166)))
+        self.toggle = QPushButton(tr("gallery_grid"))
+        self.toggle.setCheckable(True)
+        self.toggle.toggled.connect(self._switch)
+        self.info = QPushButton(tr("gallery_details"))
+        self.info.clicked.connect(self.inspect)
+        self.info.setEnabled(False)
+        self.check = QPushButton(tr("cleanup_select_all"))
+        self.check.clicked.connect(dialog.file_table.selectAll)
+        self.clear_checks = QPushButton(tr("review_deselect_all"))
+        self.clear_checks.clicked.connect(dialog.file_table.clearSelection)
+        self.controls = DialogRow(self.toggle, self.info, self.check, self.clear_checks)
+        self.caption = QLabel()
+        self.caption.setWordWrap(True)
+        self.caption.setTextFormat(Qt.PlainText)
+        self.caption.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.caption.hide()
+        self.table = dialog.file_table
+        self.model().modelAboutToBeReset.connect(self.stop)
+        self.hide()
+
+    def icon(self, entry) -> QIcon:
+        """Deduplicate repeated paints. A failed read stays cached until the next model reset."""
+        if entry in self._icons:
+            self._icons.move_to_end(entry)
+            return self._icons[entry]
+        if self.isVisible() and (not self._active or self._active.entry is not entry):
+            self._pending[entry] = None
+            if len(self._pending) > _MAX_PENDING:
+                self._pending.popitem(last=False)
+            if not self._active and not self._dispatch.isActive():
+                self._dispatch.start(0)
+        return QIcon()
+
+    def _next(self):
+        if not self._pending or not self.isVisible() or self._active:
+            return
+        entry, _ = self._pending.popitem(last=False)
+        worker = self._active = _Thumbnail(entry, self)
+        worker.finished.connect(lambda: after_threads((worker,), lambda: self._ready(worker), self))
+        worker.start()
+
+    def _ready(self, worker):
+        worker.deleteLater()
+        if worker is not self._active:
+            return
+        self._active = None
+        if not worker.cancel.is_set() and self.isVisible():
+            icon = QIcon()
+            if worker.image is not None:
+                icon = QIcon(QPixmap.fromImage(worker.image.scaled(self.iconSize(), Qt.KeepAspectRatio,
+                                                                  Qt.SmoothTransformation)))
+            self._icons[worker.entry] = icon
+            if len(self._icons) > _MAX_ICONS:
+                self._icons.popitem(last=False)
+            self.viewport().update()
+        self._next()
+
+    def _switch(self, grid):
+        self.toggle.setText(tr("gallery_table" if grid else "gallery_grid"))
+        self.table.setVisible(not grid)
+        self.setVisible(grid)
+        if not grid:
+            self.stop()
+        target = self if grid else self.table
+        target.setFocus()
+        if target.currentIndex().isValid():
+            target.scrollTo(target.currentIndex())
+
+    def selection_changed(self, count):
+        """Prevent earlier comparisons from being shown for the new selection."""
+        if self._details:
+            self._details.cancel.set()
+        self.caption.hide()
+        self.info.setEnabled(count in (1, 2) and not self._details)
+
+    def inspect(self):
+        """Read properties for one item or compare two selected items."""
+        rows = [self.model().row_at(i.row()) for i in self.selectionModel().selectedRows()]
+        if len(rows) not in (1, 2) or self._details:
+            return
+        self.info.setEnabled(False)
+        self.caption.setText(tr("preview_reading"))
+        self.caption.show()
+        worker = self._details = _Details(rows, self)
+        worker.finished.connect(lambda: after_threads((worker,), lambda: self._show_properties(worker), self))
+        worker.start()
+
+    def _show_properties(self, worker):
+        worker.deleteLater()
+        self._details = None
+        self.info.setEnabled(len(self.selectionModel().selectedRows()) in (1, 2))
+        if worker.cancel.is_set():
+            return
+        lines = []
+        for entry, values in zip(worker.rows, worker.values, strict=True):
+            details = " · ".join(f"{tr('property_' + key)} {value}" for key, value in values.items())
+            lines.append(f"{entry.node.name} — {details or tr('preview_failed')}")
+        self.caption.setText("\n".join(lines))
+
+    def stop(self, *, wait=False):
+        """Invalidate all replies on re-filter or close, even when a replacement shares the filename."""
+        self._dispatch.stop()
+        self._pending.clear()
+        self._icons.clear()
+        self.caption.hide()
+        for worker in (self._active, self._details):
+            if worker:
+                worker.cancel.set()
+                if wait:
+                    wait_for(worker)

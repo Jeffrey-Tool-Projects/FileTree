@@ -62,14 +62,18 @@ def _program(path: str) -> str | None:
     return None
 
 
-def _run(program: str, data: bytes, cancel: threading.Event, *, timeout: float | None = None) -> bytes:
+def _run(program: str, data: bytes, cancel: threading.Event, *, timeout: float | None = None,
+         inspect: bool = False) -> bytes:
     # Never give FFprobe a scanned path or allow playlists, external files or network protocols.
     fields = (["-show_entries", "stream=width,height,codec_name,duration:format=duration", "-of", "json"]
               if timeout is not None else ["-show_entries", "stream=width,height", "-of", "csv=p=0:s=x"])
+    if inspect:
+        fields = ["-show_entries", "stream=codec_type,codec_name,width,height,avg_frame_rate,bit_rate,"
+                  "color_space,color_transfer,color_primaries,duration:format=duration,bit_rate", "-of", "json"]
     command = [
         program, "-v", "quiet", "-protocol_whitelist", "pipe", "-format_whitelist", _FORMATS,
         "-max_alloc", str(64 << 20), "-max_streams", "64", "-threads", "1",
-        "-probesize", str(_PREFIX), "-analyzeduration", "1000000", "-select_streams", "V:0",
+        "-probesize", str(_PREFIX), "-analyzeduration", "1000000", *(() if inspect else ("-select_streams", "V:0")),
         *fields, "-i", "pipe:0",
     ]
     env = os.environ.copy()
@@ -163,5 +167,23 @@ def _probe(stream: BinaryIO, size: int, cancel: threading.Event, *, timeout: flo
             raise
         except OSError:
             return None
+    finally:
+        _CAPACITY.release()
+
+
+def inspect_streams(stream: BinaryIO, size: int, cancel: threading.Event) -> dict:
+    """Request technical details explicitly, using the same bounded, pipe-only decoder."""
+    program = _program(os.environ.get("PATH", ""))
+    if program is None:
+        return {}
+    while not _CAPACITY.acquire(timeout=_POLL):
+        if cancel.is_set():
+            raise ArchiveCancelledError
+    try:
+        if cancel.is_set():
+            raise ArchiveCancelledError
+        data = stream.read(min(_PREFIX, max(0, size)))
+        result = json.loads(_run(program, data, cancel, timeout=_TIMEOUT, inspect=True))
+        return result if isinstance(result, dict) else {}
     finally:
         _CAPACITY.release()

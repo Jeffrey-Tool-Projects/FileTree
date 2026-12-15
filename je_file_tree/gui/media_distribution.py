@@ -27,6 +27,7 @@ from je_file_tree.core.media_readers import reader_count
 from je_file_tree.core.node import Node
 from je_file_tree.gui import file_actions
 from je_file_tree.gui.media_preview import MediaPreview
+from je_file_tree.gui.media_gallery import Gallery
 from je_file_tree.gui.dialog_cards import DialogCards, DialogCheckBox, DialogRow, dialog_body
 from je_file_tree.gui.elided_label import ElidedLabel
 from je_file_tree.gui.i18n import format_duration, tr
@@ -36,7 +37,7 @@ from je_file_tree.gui.tables import Column, _TableModel
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.worker_lifecycle import WorkerDialog, after_threads, queue_worker
-from je_file_tree.picture_probe import probe_picture
+from je_file_tree.picture_probe import animation_hint, probe_picture
 from je_file_tree.video_probe import probe_video_info as probe_video, refresh_video_probe
 
 _CACHE = MediaCache()
@@ -85,7 +86,8 @@ class MediaWorker(QThread):
             cache = IndexedMediaCache(index, _CACHE) if index else _CACHE
             readers = MediaReaders(partial(probe_picture, picture=picture_dimensions), video,
                                    cache=cache if self.use_cache else None, workers=self.workers,
-                                   on_total=self._set_total, on_limit=self._limit if automatic else None)
+                                   on_total=self._set_total, animation=animation_hint,
+                                   on_limit=self._limit if automatic else None)
             self.result = media_distribution(self.root, readers, self.cancel, self._progress, previous=self.previous)
 
     def _limit(self, limit: int) -> None:
@@ -232,6 +234,7 @@ class MediaDialog(WorkerDialog):
         self.trash.setEnabled(False)
         self.trash.clicked.connect(self._request_trash)
         self._build_file_table()
+        self.gallery = Gallery(self)
         self._build_controls()
         self.status = QLabel()
         self.status.setWordWrap(True)
@@ -278,6 +281,9 @@ class MediaDialog(WorkerDialog):
         self.kind.addItem(tr("largest_show_all"), "")
         for key in ("images", "video"):
             self.kind.addItem(tr(f"category_{key}"), key)
+        self.kind.addItem(tr("gallery_animation"), "animated")
+        self.kind.addItem(tr("distribution_vector"), "vector")
+        self.kind.addItem(tr("distribution_issues"), "issues")
         self.filter_row = DialogRow(self.kind, self.filter, stretch=1)
         self.kind.currentIndexChanged.connect(self._filter_files)
         self._debounce = QTimer(self)
@@ -308,7 +314,10 @@ class MediaDialog(WorkerDialog):
         layout.addWidget(self.issue_filter)
         layout.addWidget(self.filter_row)
         layout.addWidget(self.tabs, 1)
+        layout.addWidget(self.gallery.controls)
         layout.addWidget(self.file_table, 1)
+        layout.addWidget(self.gallery, 1)
+        layout.addWidget(self.gallery.caption)
         layout.addWidget(self.preview)
         layout.addWidget(self.status)
         layout.addWidget(self.path)
@@ -383,8 +392,9 @@ class MediaDialog(WorkerDialog):
             widget.setVisible(not visible)
         self.stop.setVisible(not visible and self.worker is not None)
         self.retry.setVisible(not visible and self.distribution is not None and self.distribution.can_retry)
-        for widget in (self.file_table, self.selection, self.back, self.trash, self.inspect_file, self.reveal,
-                       self.filter_row):
+        self.gallery.toggle.setChecked(False)
+        for widget in (self.file_table, self.gallery.controls, self.selection, self.back, self.trash,
+                       self.inspect_file, self.reveal, self.filter_row):
             widget.setVisible(visible)
 
     def _update_details(self) -> None:
@@ -466,7 +476,9 @@ class MediaDialog(WorkerDialog):
         while self._offset < len(self._source):
             item = self._source[self._offset]
             self._offset += 1
-            if (not kind or item.kind == kind) and (
+            matches = (not kind or item.kind == kind or kind == "animated" and item.animated
+                       or kind == "vector" and item.canvas or kind == "issues" and item.issue)
+            if matches and (
                     not text or text in (item.node.path or item.node.name).casefold() or text in item.codec.casefold()
                     or text in _duration(item).casefold()
                     or resolution in _resolution(item).casefold().replace("×", "x").replace(" ", "")):
@@ -508,6 +520,7 @@ class MediaDialog(WorkerDialog):
 
     def _selection_changed(self) -> None:
         entries = self._selected_files()
+        self.gallery.selection_changed(len(entries))
         self.preview.stop()
         self.inspect_file.setEnabled(len(entries) == 1)
         self.reveal.setEnabled(len(entries) == 1)
@@ -526,7 +539,7 @@ class MediaDialog(WorkerDialog):
                                       size=_media_size(total, self.unit)))
 
     def _request_trash(self) -> None:
-        if self._closed or self.worker is not None or self.file_table.isHidden() or self.root.path is None:
+        if self._closed or self.worker is not None or self.gallery.controls.isHidden() or self.root.path is None:
             return
         self.requested_trash = [entry.node for entry in self._selected_files()]
         if self.requested_trash:
@@ -652,6 +665,7 @@ class MediaDialog(WorkerDialog):
         self._closed = True
         self._debounce.stop()
         self._more.stop()
+        self.gallery.stop(wait=wait)
         self.preview.stop(wait=wait)
         self._stop()
         if wait and self.worker is not None:

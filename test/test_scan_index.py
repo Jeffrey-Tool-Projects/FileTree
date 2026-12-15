@@ -54,7 +54,7 @@ def test_header_restart_and_corruption(tmp_path):
 
     assert not run() and run() == 1
     with open_index(config) as index, index.db:
-        index.db.execute("UPDATE hints SET v=?", (b'[1,2,1e999,""]',))
+        index.db.execute("UPDATE hints SET v=?", (b'[1,2,1e999,"",false]',))
     assert not run()
     path.write_bytes(b"changed")
     assert not run()
