@@ -36,6 +36,7 @@ class ListingWorker(ScanWorker):
     def __init__(self, plans: tuple[Plan, ...], options: ScanOptions, parent: QObject | None = None) -> None:
         super().__init__(plans[0][0], options, parent)
         self.plans = plans
+        self.completed = 0
         self.linked = False  # a file listed has another name: the feed's scope must be captured again
 
     def _run_scan(self) -> None:
@@ -53,6 +54,7 @@ class ListingWorker(ScanWorker):
             except ScanCancelledError:
                 self.cancelled.emit(None)
                 return
+            self.completed = len(results)
         self._scanning = False
         self.succeeded.emit(tuple(results))
 
@@ -107,13 +109,15 @@ def _refreshed(window: MainWindow, chosen: list[tuple[Node, bool]], results: tup
     listings = [(node, result) for (node, _whole), result in zip(chosen, results, strict=True) if result is not None]
     follow = window._follow
     outcome = window.results.outcome
-    if (outcome is not None and len(listings) == len(chosen) and window.results.cleanup.analysis_current
-            and all(not whole for _, whole in chosen)
-            and all(not fresh.errors and unchanged_listing(node, fresh.root) for node, fresh in listings)):
-        follow.refreshed(outcome.result.root, structural=False)
-        window._update_actions()
-        return
-    read = {id(node) for node, _result in listings}
+    if outcome is not None and window.results.cleanup.analysis_current:
+        unchanged = {node for (node, whole), fresh in zip(chosen, results, strict=True)
+                     if not whole and fresh is not None and not fresh.errors and unchanged_listing(node, fresh.root)}
+        if len(unchanged) == len(chosen):
+            follow.refreshed(outcome.result.root, structural=False)
+            window._update_actions()
+            return
+        listings = [(node, fresh) for node, fresh in listings if node not in unchanged]
+    read = {id(node) for (node, _whole), result in zip(chosen, results, strict=True) if result is not None}
     for (node, _whole), result in zip(chosen, results, strict=True):
         if result is None and (node.parent is None or id(node.parent) not in read):  # its folder shows it gone
             follow.request(node.parent.path if node.parent is not None else None)
@@ -122,7 +126,7 @@ def _refreshed(window: MainWindow, chosen: list[tuple[Node, bool]], results: tup
         follow.request(node.path, whole=True)  # a kept subfolder was replaced meanwhile: read it all
     # The feed's scope holds every folder and every file with another name: capture it again only when
     # a listing found, lost or replaced a subfolder, or listed such a file. Otherwise the feed carries on.
-    structural = linked or bool(failed) or len(listings) != len(chosen) or any(
+    structural = linked or bool(failed) or len(read) != len(chosen) or any(
         whole or _subfolders(node) != folders for (node, whole), folders in zip(chosen, before, strict=True))
     window._update_actions()
     root = window.results.tree_model.root

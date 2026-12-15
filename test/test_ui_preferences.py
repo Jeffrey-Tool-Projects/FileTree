@@ -26,7 +26,10 @@ def test_dialog_geometry_columns_and_density(qapp, window, tmp_path):
 
     first = show()
     try:
-        first.resize(730, 510)
+        # A 250% offscreen display can have fewer than 320 logical pixels per dimension.
+        # Choose an on-screen rectangle so Qt need not clamp it during restoreGeometry.
+        room = first.screen().availableGeometry()
+        first.resize(min(730, room.width() - 48), min(510, room.height() - 48))
         first.view.setColumnWidth(2, 211)
         header = first.view.horizontalHeader()
         controls = header.findChild(_Columns)

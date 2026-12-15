@@ -242,7 +242,7 @@ The application opens independent **scan tabs**. Use **New scan tab** or `Ctrl+T
 
 In Folder budgets, arrow keys select a rule and Tab leaves the table for the editor. Opening or expanding search reveals the focused name field even after scrolling. Date calendars keep every week visible; Escape cancels the date draft. Closing search cancels pending text input before it can start another search.
 
-- Live cleanup reuses unchanged top-level folders. It rechecks the whole scan when root entries, age limits or the cleanup policy change.
+- Live cleanup reuses unchanged folders. It rechecks affected folders for built-in rule changes and runs a full analysis when exclusions, custom rules or age thresholds require it.
 
 - Open Options → Background tasks to pause a scan, restart cleanup analysis or choose live, balanced, power saving, manual or paused updates.
 
@@ -263,6 +263,8 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 - In the media file list, switch to Thumbnails or select one or two files to inspect and compare their technical details. Extra video properties require FFprobe.
 
 - Choose 1, 7, 30 or 90 days or custom dates in App storage to rank folder growth by app. Inspect runtime versions and unmatched profiles. Check local Docker image, container, volume and build cache totals on demand.
+
+- View → Interface mode offers Simple, Standard and Advanced layouts with separate navigation preferences. Smart cleanup remembers unchanged checks across filters. Hidden and protected rows stay out of review. Pause active analyses from Background tasks or the media dialog.
 
 ## Features
 

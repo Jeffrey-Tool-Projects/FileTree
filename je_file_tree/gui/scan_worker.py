@@ -23,6 +23,7 @@ from je_file_tree.core.analysis import (
 )
 from je_file_tree.core.incremental_cleanup import CleanupAnalysis, analyse_cleanup
 from je_file_tree.core.cleanup_policy import CleanupPolicy
+from je_file_tree.core.cleanup_risk import CleanupScope, PathDecisions, partition_matches
 from je_file_tree.core.capacity import CapacityLedger, capacity_ledger
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetTicket, observe_budgets
 from je_file_tree.core.compare import SavedScan, SavedScanError, compare, load_saved
@@ -35,7 +36,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.mounts import MountChangedError
 from je_file_tree.core.multi_scan import scan_roots
 from je_file_tree.core.history import HistoryCancelledError, ScanHistory
-from je_file_tree.core.pacing import WINDOW
+from je_file_tree.core.pacing import TaskControl, WINDOW
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.search import Query, search
 from je_file_tree.gui.i18n import tr
@@ -216,8 +217,15 @@ class CleanupWorker(QThread):
         self.queued = True
         self.interactive = False
         self.analysis: CleanupAnalysis | None = None
+        self.scope: CleanupScope | None = None
+        self.decisions: PathDecisions | None = None
         self._policy = policy
-        self._cancel = threading.Event()
+        self.control = self._cancel = TaskControl()
+        self.indexed = 0
+
+    def _indexed(self, count: int) -> None:
+        self.indexed = count
+        self.control.checkpoint()
 
     def stop(self) -> None:
         """Ask the search to give up (checked once per folder); ``done`` is then not emitted."""
@@ -231,13 +239,15 @@ class CleanupWorker(QThread):
             self.queued = False
             try:
                 self.analysis = analyse_cleanup(self._root, self._policy, self._cancel,
-                                                previous=self._previous, changed=self._changed)
+                                                previous=self._previous, changed=self._changed, progress=self._indexed)
+                if self.analysis is not None:
+                    self.scope = partition_matches(self.analysis.groups, self._cancel, previous=self.decisions)
             except Exception as error:  # noqa: BLE001 - retire the failed generation and report it to the panel
                 _LOG.exception("Cleanup analysis failed")
                 self.failed.emit(str(error) or type(error).__name__)
                 return
-        if self.analysis is not None:
-            self.done.emit(self.analysis.groups, self.analysis.coverage)
+        if self.analysis is not None and self.scope is not None:
+            self.done.emit(self.scope.candidates, self.analysis.coverage)
 
 
 class CompareWorker(QThread):
@@ -289,7 +299,7 @@ class DuplicatesWorker(QThread):
         super().__init__(parent)
         self._root = root
         self._min_size = min_size
-        self._cancel = threading.Event()
+        self.control = self._cancel = TaskControl()
         self._lock = threading.Lock()
         self._last_report = 0.0
         self.index_config = configured_index(parent)
@@ -339,6 +349,7 @@ class DuplicatesWorker(QThread):
 
     def _report(self, progress: DuplicateProgress | tuple[int, int]) -> None:
         """Called from the reading threads: passes on at most one progress per ``PROGRESS_INTERVAL``."""
+        self.control.checkpoint()
         now = time.monotonic()
         with self._lock:
             if now - self._last_report < self.PROGRESS_INTERVAL:

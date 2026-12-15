@@ -2404,3 +2404,5 @@ Optional local index (core/scan_index.py). ScanWorker publishes only complete si
 MediaDialog shares the filtered model and selection between list and Gallery. A bounded paint queue processes one thumbnail at a time. Technical properties use guarded opens, a bounded prefix and explicit selection. Metadata probes have no authority to approve moves.
 
 StorageBreakdown assigns direct folder changes to the nearest currently visible app boundary. File-only owners and removed folders have no safe historical app attribution. The manually requested Docker sample uses a single pinned local engine query. Shared sizes are displayed separately.
+
+CleanupIndex caches per-directory listings, coverage inputs, inactive decisions and direct rule matches. Changed branches, ancestor and project dependencies invalidate the relevant rows. Policy exclusions and custom rules force a fresh pass. The published cleanup scope separates protected matches. Only visible candidate rows with a fresh matching identity and rule may re-enter review. Navigation preferences are per interface mode. Cooperative pause checkpoints never block GUI signal polling.

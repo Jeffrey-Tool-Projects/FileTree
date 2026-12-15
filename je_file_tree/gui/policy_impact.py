@@ -67,9 +67,11 @@ def risk_label(key: str, details: RuleDetails, kind: str = "") -> str:
         return tr("policy_grade", grade="E", label=tr("advice_managed"))
     if kind == PROTECTED:
         return tr("policy_grade", grade="D", label=tr("advice_protected"))
+    if details.level == "confirm":
+        return tr("policy_grade", grade="B", label=tr("cleanup_risk_confirm"))
     if details.risk == "manual":
         return tr("policy_grade", grade="C", label=tr("review_risk_manual"))
-    if key in ("browser_cache", "package_caches", "app_caches"):
+    if key in ("browser_cache", "app_caches"):
         return tr("policy_grade", grade="B", label=tr("policy_download"))
     return tr("policy_grade", grade="A", label=tr("review_risk_low"))
 

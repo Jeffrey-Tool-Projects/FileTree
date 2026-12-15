@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSignalBlocker, Qt
 from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QMenu, QToolButton
 
-from je_file_tree.core.cleanup import CleanupGroup
+from je_file_tree.core.cleanup import CleanupGroup, CleanupRisk
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.gui.cleanup_text import title
 from je_file_tree.gui.dialog_cards import DialogRow
@@ -16,10 +16,29 @@ from je_file_tree.gui.grouped_list import GroupedListModel
 from je_file_tree.gui.i18n import tr
 
 _DEFERRED = 3
+_PROTECTED = 5
+_FILTERS = (None, CleanupRisk.LOW, CleanupRisk.MANUAL, None, CleanupRisk.CONFIRM, CleanupRisk.PROTECTED)
+_ORDER = {risk: i for i, risk in enumerate(CleanupRisk)}
 _RISK_ORDER = 2
 
 if TYPE_CHECKING:
+    from je_file_tree.core.node import Node
     from je_file_tree.gui.cleanup_panel import CleanupPanel
+
+
+def _matching(nodes: list[Node], text: str) -> list[Node]:
+    """Reuse parent matches for plain words. Building 100k sibling paths took 130 ms on Windows."""
+    if "/" in text or "\\" in text:
+        return [node for node in nodes if text in (node.path or node.name).casefold()]
+    parents: dict[Node | None, bool] = {None: False}
+    result = []
+    for node in nodes:
+        parent = node.parent
+        if parent not in parents:
+            parents[parent] = text in (parent.path or "").casefold()
+        if parents[parent] or text in node.name.casefold():
+            result.append(node)
+    return result
 
 
 class CleanupModel(GroupedListModel):
@@ -29,6 +48,11 @@ class CleanupModel(GroupedListModel):
         super().__init__(panel)
         self.panel = panel
         self.totals: dict[int, tuple[int, int]] = {}
+
+    def flags(self, index):
+        """Allow keyboard inspection without selecting protected and deferred entries."""
+        flags = super().flags(index)
+        return flags if self.nodes_available else flags & ~Qt.ItemIsSelectable
 
     def data(self, index, role=Qt.DisplayRole):
         """Show a partial check for a partly selected group and the selected logical bytes."""
@@ -43,8 +67,11 @@ class CleanupModel(GroupedListModel):
                 return Qt.Unchecked
             return Qt.Checked if count == self.rowCount(index) else Qt.PartiallyChecked
         value = super().data(index, role)
-        if role == Qt.DisplayRole and not index.internalId() and index.row() in self.totals:
-            return f"{value} · {self.caption(*self.totals[index.row()])}"
+        if role == Qt.DisplayRole and not index.internalId():
+            if not self.panel.view.cards and index.row() < len(self.panel.view.risks):
+                value += " · " + tr(f"cleanup_risk_{self.panel.view.risks[index.row()]}")
+            if index.row() in self.totals:
+                return f"{value} · {self.caption(*self.totals[index.row()])}"
         return value
 
     def caption(self, count: int, size: int) -> str:
@@ -63,6 +90,7 @@ class CleanupTools(DialogRow):
         self.bulk = QToolButton()
         self.bulk.setPopupMode(QToolButton.InstantPopup)
         self.total = QLabel()
+        self.total.setWordWrap(True)
         super().__init__(self.search, self.kind, self.order, self.bulk, stretch=0)
         self.panel = panel
         self.menu = QMenu(self.bulk)
@@ -76,7 +104,8 @@ class CleanupTools(DialogRow):
         self.search.setPlaceholderText(tr("clean_search"))
         self.search.setAccessibleName(tr("clean_search"))
         self.bulk.setText(tr("clean_bulk"))
-        for combo, keys in ((self.kind, ("clean_all", "cleanup_risk_low", "cleanup_risk_manual", "clean_deferred")),
+        for combo, keys in ((self.kind, ("clean_all", "cleanup_risk_low", "cleanup_risk_manual",
+                                        "clean_deferred", "cleanup_risk_confirm", "cleanup_risk_protected")),
                             (self.order, ("clean_order_size", "clean_order_date", "clean_order_risk"))):
             with QSignalBlocker(combo):
                 index = max(0, combo.currentIndex())
@@ -86,6 +115,7 @@ class CleanupTools(DialogRow):
                 combo.setAccessibleName(tr(keys[0]))
         self.menu.clear()
         for key, callback in (("cleanup_select_all", self.check_all), ("review_deselect_all", self.clear),
+                              ("clean_clear_hidden", self.clear_hidden),
                               ("clean_only_low", self.low), ("clean_invert", self.invert),
                               ("clean_open", self.panel.view.expandAll), ("clean_close", self.panel.view.collapseAll),
                               ("clean_excluded", self.panel.policy_requested.emit)):
@@ -97,6 +127,16 @@ class CleanupTools(DialogRow):
         """Deferred rows are read-only until restored."""
         return self.kind.currentIndex() == _DEFERRED
 
+    @property
+    def protected(self) -> bool:
+        """System and account boundaries take precedence over cleanup rules."""
+        return self.kind.currentIndex() == _PROTECTED
+
+    @property
+    def read_only(self) -> bool:
+        """Hide file operation roles when inspecting protected or deferred entries."""
+        return self.deferred or self.protected
+
     def visible(self, groups: list[CleanupGroup]) -> list[CleanupGroup]:
         """Filter paths before bulk selection, keeping every original reason for manual reviews."""
         text = self.search.text().casefold().strip()
@@ -106,25 +146,27 @@ class CleanupTools(DialogRow):
             return groups
         shown = []
         for group in groups:
-            if kind in (1, 2) and group.details.risk != ("low" if kind == 1 else "manual"):
+            if _FILTERS[kind] and group.details.level != _FILTERS[kind]:
                 continue
             nodes = group.nodes
             if self.deferred:
                 nodes = [node for node in nodes if node in self.panel._deferred]
             if text and text not in title(group.key).casefold():
-                nodes = [node for node in nodes if text in (node.path or node.name).casefold()]
+                nodes = _matching(nodes, text)
             if nodes:
                 if order == 1:
                     nodes = sorted(nodes, key=lambda n: n.modified)
                 shown.append(replace(group, nodes=nodes, size=sum(n.size for n in nodes)))
         if order == 1:
             return sorted(shown, key=lambda group: group.nodes[0].modified)
-        return sorted(shown, key=lambda group: (order == _RISK_ORDER and group.details.risk != "low", -group.size))
+        if order == _RISK_ORDER:
+            return sorted(shown, key=lambda group: (_ORDER[group.details.level], -group.size))
+        return sorted(shown, key=lambda group: -group.size)
 
     def selection_changed(self) -> None:
         """Use contiguous ranges for large selections instead of materialising every Qt index."""
         totals = {}
-        for span in self.panel.view.selectionModel().selection():
+        for span in self.panel.view.selectionModel().selection() if not self.read_only else ():
             row = span.parent().row()
             if span.left() or not 0 <= row < len(self.panel._listed):
                 continue
@@ -135,11 +177,14 @@ class CleanupTools(DialogRow):
             totals[row] = (count + span.height(), size + subtotal)
         model = self.panel.model
         model.totals = totals
-        self.total.setText(model.caption(sum(n for n, _ in totals.values()), sum(s for _, s in totals.values())))
+        caption = model.caption(sum(n for n, _ in totals.values()), sum(s for _, s in totals.values()))
+        if self.panel.selection.hidden:
+            caption += " · " + tr("clean_hidden", count=format_count(len(self.panel.selection.hidden)))
+        self.total.setText(caption)
         self.panel.view.viewport().update()
 
     def _select(self, *, low=False, inverse=False) -> None:
-        if self.panel.busy or self.deferred:
+        if self.panel.busy or self.read_only:
             return
         model = self.panel.model
         selection = QItemSelection()
@@ -161,6 +206,12 @@ class CleanupTools(DialogRow):
     def clear(self) -> None:
         """Clear the visible selection."""
         self.panel.view.clearSelection()
+
+    def clear_hidden(self) -> None:
+        """Forget checks outside the current filter without changing visible selections."""
+        if not self.panel.busy:
+            self.panel.selection.hidden.clear()
+            self.selection_changed()
 
     def invert(self) -> None:
         """Toggle visible entries."""

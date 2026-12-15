@@ -7,10 +7,11 @@ from pathlib import Path
 import time
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from je_file_tree.core.cleanup import CleanupGroup
 from je_file_tree.core.cleanup_policy import CleanupPolicy
+from je_file_tree.core.cleanup_risk import PathDecisions
 from je_file_tree.core.coverage import Coverage
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
@@ -19,9 +20,9 @@ from je_file_tree.core.trash_size import TrashUsage
 from je_file_tree.gui import grouped_list
 from je_file_tree.gui.group_cards import GroupActions
 from je_file_tree.gui.i18n import tr
-from je_file_tree.gui.cleanup_refresh import CleanupRefresh
+from je_file_tree.gui.cleanup_refresh import CleanupRefresh, CleanupSelection, selected_entries
 from je_file_tree.gui.cleanup_tools import CleanupModel, CleanupTools
-from je_file_tree.gui.cleanup_text import explanation, title
+from je_file_tree.gui.cleanup_text import candidate_details, explanation, title
 from je_file_tree.gui.bin_labels import bin_caption
 from je_file_tree.gui.scan_worker import CleanupWorker, wait_for
 from je_file_tree.gui.tree_model import NODE_ROLE
@@ -98,6 +99,9 @@ class CleanupPanel(QWidget):
         self._rebuild()
 
     def _assemble(self) -> None:
+        self.selection = CleanupSelection()
+        self._protected: list[CleanupGroup] = []
+        self._decisions: PathDecisions | None = None
         self.tools = CleanupTools(self)
         self.view.cleanup_checks = True
         self.actions = GroupActions(self.view, "cleanup", (self.review, self.select_group, self.select_all,
@@ -115,7 +119,28 @@ class CleanupPanel(QWidget):
         bin_bar.addWidget(self.bin_totals, 1)
         bin_bar.addWidget(self.bin_refresh)
         layout.addLayout(bin_bar)
-        layout.addWidget(self.view, 1)
+        layout.addWidget(self.view, 3)
+        self.details = QPlainTextEdit()
+        self.details.setReadOnly(True)
+        self.details.setTabChangesFocus(True)
+        self.details.setMinimumHeight(0)
+        self.details.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        layout.addWidget(self.details, 1)
+        self.view.selectionModel().currentChanged.connect(self._inspect)
+
+    def _inspect(self) -> None:
+        """Inspect on focus without submitting, checking or opening a source path."""
+        current = self.view.currentIndex()
+        row = current.parent().row()
+        if self.busy or not 0 <= row < len(self._listed) or not 0 <= current.row() < len(self._listed[row].nodes):
+            self.details.clear()
+            self.details.hide()
+            return
+        group = self._listed[row]
+        node = group.nodes[current.row()]
+        self.details.setPlainText(candidate_details(node, group.key, group.details, self.unit))
+        self.details.setMaximumHeight(self.details.fontMetrics().lineSpacing() * 5 + 12)
+        self.details.setVisible(True)
 
     @property
     def groups(self) -> list[CleanupGroup]:
@@ -149,7 +174,7 @@ class CleanupPanel(QWidget):
         """Keep visible rows inert until fresh suggestions replace them."""
         self.stop()
         if self._live is None and self._coverage is not None:
-            self._live = CleanupRefresh(self.view, self._listed, self._deferred)
+            self._live = CleanupRefresh(self.view, self._listed, self.selection, self._deferred, self._groups)
             self.model.nodes_available = False
             self._update_status()
         return self._live is not None
@@ -171,6 +196,9 @@ class CleanupPanel(QWidget):
             self.model.nodes_available = True
             self._original = None
             self._deferred.clear()
+            self.selection = CleanupSelection()
+            self._decisions = None
+            self._protected.clear()
             self._groups = []
             self._coverage = None
             self._rebuild()
@@ -178,6 +206,7 @@ class CleanupPanel(QWidget):
             return
         worker = CleanupWorker(self._root, self, policy=self._policy,
                                previous=previous if changed is not None else None, changed=changed)
+        worker.decisions = self._decisions
         worker.interactive = interactive
         worker.failed.connect(lambda reason: self._failed(worker, reason))
         worker.done.connect(lambda groups, coverage: self._show(worker, groups, coverage))
@@ -196,7 +225,7 @@ class CleanupPanel(QWidget):
     def set_policy(self, policy: CleanupPolicy) -> None:
         """Apply settings only to proposals; the scan and its accounting remain unchanged."""
         self._policy = policy
-        self.refresh()
+        self.refresh(changed=())
 
     def stop(self, *, wait: bool = False) -> None:
         """Stop the searches still running; with ``wait``, until their threads have ended."""
@@ -219,12 +248,15 @@ class CleanupPanel(QWidget):
         self._live = self._coverage = self._analysis = self._original = None
         self.model.nodes_available = True
         self._deferred.clear()
+        self.selection = CleanupSelection()
+        self._decisions = None
+        self._protected.clear()
         self._groups = []
         self._rebuild()
 
     def _selection_actions(self) -> None:
         self.tools.selection_changed()
-        selected = bool(self.model.totals) and not self.tools.deferred
+        selected = bool(self.model.totals) and not self.tools.read_only
         self.review.setEnabled(selected and self._root is not None and self._root.path is not None and not self.busy)
         self.defer.setEnabled(selected and not self.busy)
         self.exclude.setEnabled(not self.busy and selected and any(
@@ -234,8 +266,7 @@ class CleanupPanel(QWidget):
         self.restore.setText(tr("group_restore", count=format_count(len(self._deferred))))
 
     def _selected(self) -> list[Node]:
-        return [node for index in self.view.selectionModel().selectedRows()
-                if (node := index.data(NODE_ROLE)) is not None]
+        return selected_entries(self.view, self._listed)
 
     def _profile_path(self) -> str | None:
         """Derive a profile only from a recognized per-profile cache, never a shared shader cache."""
@@ -243,7 +274,7 @@ class CleanupPanel(QWidget):
         if len(selection) != 1 or selection[0].height() != 1:
             return None
         group = selection[0].parent().row()
-        if not 0 <= group < len(self._listed) or self._listed[group].key != "browser_cache":
+        if not 0 <= group < len(self._listed) or self._listed[group].key not in {"browser_cache", "offline_cache"}:
             return None
         node = selection[0].topLeft().data(NODE_ROLE)
         if node is None or not (path := node.path):
@@ -300,7 +331,7 @@ class CleanupPanel(QWidget):
             if self.tools.deferred:
                 self.tools.kind.setCurrentIndex(0)
             else:
-                self._rebuild()
+                self.refilter()
 
     @property
     def allow_precheck(self) -> bool:
@@ -341,6 +372,7 @@ class CleanupPanel(QWidget):
     def retranslate(self) -> None:
         """Re-read every translated text."""
         self.tools.translate()
+        self.details.setAccessibleName(tr("review_details_label"))
         self.select_all.setText(tr("clean_send_all"))
         self.select_all.setToolTip(tr("cleanup_select_all_tip"))
         self.review.setText(tr("group_review_selection"))
@@ -370,6 +402,8 @@ class CleanupPanel(QWidget):
             return
         self._current = None
         self._analysis = worker.analysis
+        self._protected = worker.scope.protected if worker.scope else []
+        self._decisions = worker.scope.decisions if worker.scope else None
         state, self._live = self._live, None
         self._coverage = coverage
         self.model.nodes_available = True
@@ -377,8 +411,9 @@ class CleanupPanel(QWidget):
             self._deferred = state.deferred_nodes(groups)
             self._original = groups if self._deferred else None
             groups = self._visible_groups(groups)
-            if (not self.tools.deferred and self._groups == groups
-                    and self.tools.visible(groups) == self._listed and state.selection_matches(self.view)):
+            if (not self.tools.read_only and self._groups == groups
+                    and self.tools.visible(groups) == self._listed
+                    and state.selection_matches(self.view, self._listed, self.selection, groups)):
                 self.view.viewport().update()
                 self._update_status()
                 self.live_refresh_finished.emit()
@@ -386,22 +421,28 @@ class CleanupPanel(QWidget):
         self._groups = groups
         self._rebuild()
         if state is not None:
-            state.restore(self.view, self._listed)
+            self._restore_checks(state)
             self.live_refresh_finished.emit()
 
     def refilter(self) -> None:
-        """Keep the selection only where the same proposals remain visible."""
+        """Keep hidden checks separate so no filtered-out row can enter review."""
         if self.busy:
             return
-        state = CleanupRefresh(self.view, self._listed, set())
+        state = CleanupRefresh(self.view, self._listed, self.selection)
         self._rebuild()
-        state.restore(self.view, self._listed)
+        self._restore_checks(state)
+
+    def _restore_checks(self, state: CleanupRefresh) -> None:
+        state.restore(self.view, self._listed, self.selection, self._groups)
+        self._selection_actions()
+        self._inspect()
 
     def _rebuild(self) -> None:
         source = self._original or [] if self.tools.deferred else self._groups
+        if self.tools.protected:
+            source = self._protected
         self._listed = self.tools.visible(source)
-        self.model.nodes_available = not self.tools.deferred and self._live is None
-        self.view.setEnabled(not self.tools.deferred)
+        self.model.nodes_available = not self.tools.read_only and self._live is None
         self.model.totals.clear()
         labels = self._group_labels()
         groups = [(title, group.nodes) for group, (title, _tip) in zip(self._listed, labels, strict=True)]
@@ -409,13 +450,14 @@ class CleanupPanel(QWidget):
         self._update_status()
 
     def _group_labels(self) -> list[tuple[str, str]]:
-        self.view.risks = tuple(group.details.risk for group in self._listed)
+        self.view.risks = tuple(group.details.level for group in self._listed)
         return [(tr("cleanup_group", title=title(group.key), count=format_count(len(group.nodes)),
                     size=format_size(group.size, self.unit)), explanation(group.key, group.details))
                 for group in self._listed]
 
     def _update_status(self) -> None:
         self.tools.setEnabled(not self.busy)
+        self._inspect()
         has_entries = (bool(self._listed) and self.model.nodes_available and not self.busy
                        and self._root is not None and self._root.path is not None)
         self.select_all.setEnabled(has_entries)
@@ -450,6 +492,9 @@ class CleanupPanel(QWidget):
             return tr("cleanup_hint")
         if self._coverage is None:
             return tr("task_cancelled")
+        if self.tools.protected or (self._protected and not self._groups):
+            count = sum(len(group.nodes) for group in self._protected)
+            return tr("clean_protected_count", count=format_count(count))
         if not self._groups:
             return tr("cleanup_none")
         size = format_size(sum(group.size for group in self._groups), self.unit)

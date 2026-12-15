@@ -15,6 +15,7 @@ from je_file_tree.gui.change_watch import supported as follow_supported
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.graphics_export import SVG_MODES
 from je_file_tree.gui.i18n import LANGUAGES
+from je_file_tree.gui.scan_dashboard import AnalysisStatus
 from je_file_tree.gui.list_transfer import ListCapture
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import TextSizeMenu
@@ -136,14 +137,37 @@ class WindowMenus:
         self._reclaim_action = QAction(self)
         self._reclaim_action.triggered.connect(
             lambda _checked=False: self._explain_busy(self._reclaim_action.text()) or self.show_reclaim())
+        self._configure_actions()
         self.results.quick_actions.addAction(self._reclaim_action)
         self.results.quick_actions.addSeparator()
-        for key in ("problem_files", "projects", "dev_tools", "media_distribution", "virtual_disks", "special_files"):
-            self.results.quick_actions.addAction(self._actions[key])
-        for action in self.results.quick_actions.actions():
-            if not action.isSeparator():
-                self.results.quick_actions.widgetForAction(action).setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self._configure_actions()
+        for key in ("media_distribution", "history", "compare", "rescan", "tasks", "recent_actions"):
+            self.results.dashboard.commands.addAction(self._actions[key])
+        self.results.navigation.mode_changed.connect(self._apply_interface)
+        self._apply_interface(self.results.navigation.profile.mode)
+        self.analysis_status = AnalysisStatus(self)
+        self.statusBar().addPermanentWidget(self.analysis_status)
+
+    def _apply_interface(self, mode: str) -> None:
+        """Mirror existing commands without changing their permissions or file-operation scope."""
+        results = self.results
+        bar = results.quick_actions
+        extras = ("problem_files", "projects", "dev_tools", "virtual_disks", "special_files")
+        technical = ("cleanup_policy", "tasks", "file_times", "history", "disks")
+        for key in (*extras, *technical, "media_distribution"):
+            bar.removeAction(self._actions[key])
+        bar.addAction(self._actions["media_distribution"])
+        if mode != "simple":
+            for key in extras:
+                bar.addAction(self._actions[key])
+        if mode == "advanced":
+            for key in technical:
+                bar.addAction(self._actions[key])
+        for toolbar in (bar, results.dashboard.commands):
+            for action in toolbar.actions():
+                if not action.isSeparator():
+                    toolbar.widgetForAction(action).setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        results.tree_columns.apply_mode(mode)
+        results._render_dashboard()
 
     def _configure_actions(self) -> None:
         self._actions["check_updates"].setCheckable(True)
@@ -228,6 +252,7 @@ class WindowMenus:
         view_menu.addSeparator()
         self.theme_menu, self.text_size_menu = (ThemeMenu(view_menu, self.settings),
                                                 TextSizeMenu(view_menu, self.settings, self))
+        self.interface_menu = self.results.navigation.mode_menu(view_menu)
         self.density_menu = DensityMenu(view_menu, self.settings)
         view_menu.addAction(self._actions["hidden"])
         view_menu.addAction(self._actions["exclusions"])

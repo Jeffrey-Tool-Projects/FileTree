@@ -17,12 +17,14 @@ import threading
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
+from enum import StrEnum
 from pathlib import PurePath
 from typing import TYPE_CHECKING
 
+from je_file_tree.core.cleanup_index import CleanupIndex, Decision
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.node import PACE_EVERY, Node, outermost
-from je_file_tree.core.pacing import give_way
+from je_file_tree.core.pacing import give_way, stopped
 
 if TYPE_CHECKING:
     from je_file_tree.core.cleanup_policy import CleanupPolicy
@@ -40,11 +42,20 @@ _WORKTREE_CONTAINERS = frozenset({"worktrees", ".worktrees", "archived-worktrees
 _GIT_NAME_LENGTH = 4
 _AI_DESKTOP_APPS = ("Claude", "Cursor", "Windsurf", "Antigravity", "LM Studio", "Kiro", "Trae", "CherryStudio", "Jan")
 _AI_ELECTRON_CACHES = ("Cache/Cache_Data", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache",
-                       "DawnWebGPUCache", "Service Worker/CacheStorage", "CachedData", "CachedExtensionVSIXs", "logs")
+                       "DawnWebGPUCache", "CachedData", "CachedExtensionVSIXs", "logs")
 _AI_TEMP_PREFIXES = ("claude*", "codex*", "cursor*", "gemini*", "antigravity*", "windsurf*", "aider*", "lmstudio*")
 _PACKAGE_JSON = "package.json"
 _PYPROJECT_TOML = "pyproject.toml"
 _SETUP_PY = "setup.py"
+
+
+class CleanupRisk(StrEnum):
+    """The visible tier. Only LOW may start checked, PROTECTED is inspection only."""
+
+    LOW = "low"
+    CONFIRM = "confirm"
+    MANUAL = "manual"
+    PROTECTED = "protected"
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +68,13 @@ class RuleDetails:
     evidence: str = "manual"
     rebuild: str = "manual"
     rebuildable: bool = False
+
+    @property
+    def level(self) -> CleanupRisk:
+        """Distinguish regenerable compiler and download caches without weakening manual review."""
+        if self.risk == "manual" and self.evidence in {"compiler_cache", "dev_caches", "package_caches"}:
+            return CleanupRisk.CONFIRM
+        return CleanupRisk(self.risk)
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,10 +106,11 @@ DETAILS = {
     "teams_web": RuleDetails("cache", 30, "manual", "teams_web", "teams_web", True),
     "game_cache": RuleDetails("cache", 30, "manual", "game_cache", "game_cache", True),
     "compiler_cache": RuleDetails("cache", 30, "manual", "compiler_cache", "compiler_cache", True),
-    "package_caches": RuleDetails("cache", 30, "low", "package_caches", "package_caches", True),
+    "package_caches": RuleDetails("cache", 30, "manual", "package_caches", "package_caches", True),
+    "offline_cache": RuleDetails("application_state", 30, "manual", "offline_cache", "offline_cache"),
     "app_caches": RuleDetails("cache", 7, "low", "app_caches", "app_caches", True),
     "shader_caches": RuleDetails("cache", 7, "low", "shader_caches", "shader_caches", True),
-    "dev_caches": RuleDetails("cache", 30, "low", "dev_caches", "dev_caches", True),
+    "dev_caches": RuleDetails("cache", 30, "manual", "dev_caches", "dev_caches", True),
     "build_output": RuleDetails("build", 7, "manual", "build_output", "build_output", True),
     "old_installers": RuleDetails("downloads", 90, "manual", "old_installers", "old_installers"),
     EMPTY_FOLDERS: RuleDetails("application_state", 7, "manual", "empty_folders", "empty_folders"),
@@ -144,11 +163,18 @@ RULES: tuple[Rule, ...] = (
         "AppData/Local/*-updater", "Library/Caches/*-updater",
         "AppData/Local/Packages/*/TempState",
         "AppData/Roaming/Code/logs", ".config/Code/logs", "Library/Application Support/Code/logs",
-        "AppData/Local/JetBrains/*/log", "Library/Logs/JetBrains",
+        "AppData/Local/JetBrains/*/log", "Library/Logs/JetBrains", ".cache/JetBrains/*/log",
+        ".cache/Google/AndroidStudio*/log", "Library/Logs/Google/AndroidStudio*",
         ".npm/_logs", "AppData/Roaming/Code - Insiders/logs", ".config/Code - Insiders/logs",
         "Library/Application Support/Code - Insiders/logs", "AppData/Local/Google/AndroidStudio*/log",
         "AppData/Local/Docker/log", "AppData/Local/Android/Sdk/temp",
     )),
+    # Web applications can keep offline content here. Never preselect it as a web cache.
+    Rule("offline_cache", details=DETAILS["offline_cache"], folders=(
+        *(f"AppData/Local/{vendor}User Data/*/Service Worker/CacheStorage" for vendor in ("*/", "*/*/")),
+        *(f"{base}/{vendor}Service Worker/CacheStorage"
+          for base in ("AppData/Roaming", "AppData/Local", "Library/Application Support", ".config")
+          for vendor in ("*/", "*/*/")))),
     Rule("browser_cache", details=DETAILS["browser_cache"], folders=(
         *(f"AppData/Local/{browser}/User Data/{profile}/Shared Dictionary/cache"
           for browser in ("Google/Chrome", "Microsoft/Edge") for profile in ("Default", "Profile *")),
@@ -160,7 +186,7 @@ RULES: tuple[Rule, ...] = (
         "Library/Caches/Firefox/Profiles/*/cache2",
         # Every Chromium-based browser keeps the same profile layout (Vivaldi, Opera, Yandex, Brave…).
         *(f"AppData/Local/{vendor}User Data/{place}" for vendor in ("*/", "*/*/")
-          for place in ("*/Cache", "*/Code Cache", "*/GPUCache", "*/Service Worker/CacheStorage",
+          for place in ("*/Cache", "*/Code Cache", "*/GPUCache",
                         "ShaderCache", "GrShaderCache", "GraphiteDawnCache")),
         *(f"{base}/{profile}/{cache}" for base in (
             ".cache/google-chrome", ".cache/chromium", ".cache/microsoft-edge", ".cache/vivaldi",
@@ -220,7 +246,7 @@ RULES: tuple[Rule, ...] = (
                                                  ".config")
           for vendor in ("*/", "*/*/")
           for place in ("Cache/Cache_Data", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache",
-                        "DawnWebGPUCache", "Service Worker/CacheStorage")),
+                        "DawnWebGPUCache")),
         *(f"{base}/Code - Insiders/{cache}" for base in (
             "AppData/Roaming", ".config", "Library/Application Support",
         ) for cache in ("CachedData", "CachedExtensionVSIXs")),
@@ -249,11 +275,14 @@ RULES: tuple[Rule, ...] = (
     Rule("dev_caches", details=DETAILS["dev_caches"], folders=(
         "Library/Caches/com.apple.dt.Xcode",
         "AppData/Local/JetBrains/*/caches", ".cache/JetBrains/*/caches", "Library/Caches/JetBrains/*/caches",
-        "AppData/Local/Google/AndroidStudio*/caches", "Library/Caches/Google/AndroidStudio*",
+        "AppData/Local/Google/AndroidStudio*/caches", "Library/Caches/Google/AndroidStudio*/caches",
+        "Library/Caches/Google/AndroidStudio*/index",
         "AppData/Local/Microsoft/vscode-cpptools/ipch", ".cache/vscode-cpptools/ipch",
         "Library/Caches/vscode-cpptools/ipch", "Library/Developer/Xcode/DerivedData",
         "Library/Developer/CoreSimulator/Caches", "AppData/Local/go-build", ".cache/go-build",
         "Library/Caches/go-build", "AppData/Local/Microsoft/VisualStudio/*/ComponentModelCache",
+        *(f"{base}/{app}/CachedExtensionVSIXs" for base in (".config", "Library/Application Support")
+          for app in ("Code", "VSCodium")),
         ".cache/bazel", "AppData/Local/bazel", ".cache/sccache", "AppData/Local/Mozilla/sccache", ".cache/ccache",
         ".cache/zig", "AppData/Local/zig", ".android/cache", ".android/build-cache",
         ".cache/cypress", "AppData/Local/Cypress/Cache", "Library/Caches/Cypress",
@@ -317,9 +346,10 @@ class CleanupExpiry:
         self.deadline = min(self.deadline, timestamp)
 
 
-def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | None = None,
+def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | None = None,  # noqa: PLR0913
                  cancel: threading.Event | None = None, coverage: Coverage | None = None,
-                 policy: CleanupPolicy | None = None, expiry: CleanupExpiry | None = None) -> list[CleanupGroup] | None:
+                 policy: CleanupPolicy | None = None, expiry: CleanupExpiry | None = None,
+                 index: CleanupIndex | None = None) -> list[CleanupGroup] | None:
     """The clean-up groups beneath ``root`` (empty folders included), the largest group first.
 
     When captured, a file access within the last day protects its entire candidate.
@@ -328,21 +358,21 @@ def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | No
     rules = rules if policy is None else policy.rules()
     now = time.time() if now is None else now
     matcher = _Matcher(rules, now, policy.guard() if policy is not None else None, expiry)
-    blocked, omitted = _policy_boundaries(root, policy, cancel)
+    blocked, omitted = _policy_boundaries(root, policy, cancel, index)
     coverage = coverage or coverage_of(root, cancel=cancel)
     if coverage is None:
         return None
-    found = _walk(root, matcher, cancel, coverage, blocked, omitted)
+    found = _walk(root, matcher, cancel, coverage, blocked, omitted, index)
     if found is None:
         return None
     claimed = {id(node) for nodes in found.values() for node in nodes}
-    found = _inactive_candidates(found, now - _DAY, cancel, expiry)
+    found = _check_activity(found, now - _DAY, cancel, expiry, index)
     if found is None:
         return None
     empty_setting = policy.setting(EMPTY_FOLDERS) if policy is not None else None
     empty_age = empty_setting.minimum_age if empty_setting else DETAILS[EMPTY_FOLDERS].minimum_age
     empty = [] if empty_setting is not None and not empty_setting.enabled else [
-        folder for folder in empty_folders(root, protect_personal=True)
+        folder for folder in empty_folders(root, protect_personal=True, index=index)
         if folder not in blocked and folder not in omitted
         and id(folder) not in claimed and not _inside(folder, claimed) and matcher.old_enough(folder, empty_age)]
     if cancel is not None and cancel.is_set():
@@ -356,6 +386,28 @@ def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | No
               for key, nodes in found.items()]
     groups.sort(key=lambda group: (-group.size, group.key))
     return groups
+
+
+def _check_activity(found: dict[str, list[Node]], cutoff: float, cancel: threading.Event | None,
+                    expiry: CleanupExpiry | None, index: CleanupIndex | None) -> dict[str, list[Node]] | None:
+    """Recheck all files, but skip the contents of previously verified unchanged directory candidates."""
+    if index is None or not index.inactive:
+        verified = _inactive_candidates(found, cutoff, cancel, expiry)
+    else:
+        pending = {key: [node for node in entries if index.inactive.get(node) != key]
+                   for key, entries in found.items()}
+        checks = _inactive_candidates(pending, cutoff, cancel, expiry)
+        if checks is None:
+            return None
+        approved = {node for entries in checks.values() for node in entries}
+        verified = {}
+        for key, entries in found.items():
+            current = [node for node in entries if node in approved or index.inactive.get(node) == key]
+            if current:
+                verified[key] = current
+    if index is not None and verified is not None:
+        index.inactive = {node: key for key, entries in verified.items() for node in entries if node.is_dir}
+    return verified
 
 
 _PERSONAL = {
@@ -380,6 +432,25 @@ def personal_storage_root(folder: Node) -> str | None:
     return personal_storage(path) if path is not None else None
 
 
+_PRIVATE_FILES = frozenset({"login data", "login data for account", "cookies", "cookies.sqlite",
+                            "logins.json", "key4.db", "bookmarks", "local state", "credentials.json",
+                            "id_rsa", "id_ed25519"})
+_PRIVATE_DIRS = frozenset({".ssh", ".gnupg", "localhistory", "indexeddb"})
+
+
+def private_path(path: str) -> bool:
+    """Keep protected data even when the scan starts below the personal storage boundary."""
+    return (personal_storage(path) is not None
+            or any(part.casefold() in _PRIVATE_DIRS for part in PurePath(path).parts))
+
+
+def _sensitive(entry: Node) -> bool:
+    """Keep a whole candidate if it contains account data, browser stores or IDE local history."""
+    if entry.is_dir:
+        return entry.name.casefold() in _PRIVATE_DIRS or personal_storage_root(entry) is not None
+    return entry.name.casefold() in _PRIVATE_FILES
+
+
 def _inactive_candidates(found: dict[str, list[Node]], cutoff: float,
                          cancel: threading.Event | None, expiry: CleanupExpiry | None) -> dict[str, list[Node]] | None:
     """Matched trees are disjoint. Visit each file at most once, using only the scanned metadata."""
@@ -387,15 +458,16 @@ def _inactive_candidates(found: dict[str, list[Node]], cutoff: float,
     visited = 0
     for key, candidates in found.items():
         for candidate in candidates:
-            if candidate.path and personal_storage(candidate.path):
+            path = candidate.path
+            if path and private_path(path):
                 continue
             for entry in candidate.iter_nodes():
                 if visited % PACE_EVERY == 0:
                     give_way()
-                    if cancel is not None and cancel.is_set():
+                    if stopped(cancel):
                         return None
                 visited += 1
-                if entry.is_dir and personal_storage_root(entry):
+                if _sensitive(entry):
                     break
                 if not entry.is_dir and (accessed := entry.accessed) is not None and accessed > cutoff:
                     if expiry is not None:
@@ -403,7 +475,7 @@ def _inactive_candidates(found: dict[str, list[Node]], cutoff: float,
                     break
             else:
                 inactive[key].append(candidate)
-    return None if cancel is not None and cancel.is_set() else inactive
+    return None if stopped(cancel) else inactive
 
 
 @dataclass(slots=True)
@@ -415,25 +487,50 @@ class _WalkContext:
     coverage: Coverage
     blocked: set[Node]
     omitted: set[Node]
+    files: dict[str, tuple[Node, str | None]] | None = None
+    cancel: threading.Event | None = None
 
 
 def _walk(root: Node, matcher: _Matcher, cancel: threading.Event | None,
-          coverage: Coverage, blocked: set[Node], omitted: set[Node]) -> dict[str, list[Node]] | None:
+          coverage: Coverage, blocked: set[Node], omitted: set[Node],
+          index: CleanupIndex | None) -> dict[str, list[Node]] | None:
     """Every entry beneath ``root`` a rule matches, by group; None when cancelled."""
-    context = _WalkContext(matcher, defaultdict(list), coverage, blocked, omitted)
+    context = _WalkContext(matcher, defaultdict(list), coverage, blocked, omitted, cancel=cancel)
     stack: list[tuple[Node, tuple[str, ...], bool]] = (
         [(child, _parts(child.path), True) for child in root.children
          if child.is_dir and not child.is_link and child.error is None]
         if root.path is None else [(root, _parts(root.path), True)]
     )
     while stack:
-        if cancel is not None and cancel.is_set():
+        if stopped(cancel):
             return None
         give_way()
         folder, parts, is_root = stack.pop()
         if folder not in omitted:
-            stack.extend(_visit(folder, parts, context, is_root))
+            if index is None:
+                stack.extend(_visit(folder, parts, context, is_root))
+            else:
+                stack.extend(_indexed_visit(folder, parts, context, is_root, index))
     return context.found
+
+
+def _indexed_visit(folder: Node, parts: tuple[str, ...], context: _WalkContext,
+                   is_root: bool, index: CleanupIndex) -> list[tuple[Node, tuple[str, ...], bool]]:
+    decision = index.decisions.get(folder)
+    if decision is None:
+        old = index.refresh.pop(folder, None)
+        # A previously claimed worktree may have returned before classifying its files.
+        files = old.files() if old is not None and STALE_WORKTREES not in old.matches else None
+        local = replace(context, found=defaultdict(list), files=files)
+        deeper = _visit(folder, parts, local, is_root)
+        decision = Decision(dict(local.found), tuple(child for child, _, _ in deeper), folder.children)
+        index.decisions[folder] = decision
+    else:
+        index.reused += 1
+        deeper = [(child, (*parts, child.name.casefold()), False) for child in decision.deeper]
+    for key, entries in decision.matches.items():
+        context.found[key].extend(entries)
+    return deeper
 
 
 def _visit(folder: Node, parts: tuple[str, ...], context: _WalkContext,
@@ -446,6 +543,8 @@ def _visit(folder: Node, parts: tuple[str, ...], context: _WalkContext,
     deeper: list[tuple[Node, tuple[str, ...], bool]] = []
     for count, child in enumerate(folder.children):
         if count and count % PACE_EVERY == 0:
+            if stopped(context.cancel):
+                return []
             give_way()  # one folder's 41,610 files took 100 ms to match (U-20261119-07)
         if _skip_child(child, context.omitted):
             continue
@@ -478,6 +577,10 @@ def _visit_child(folder: Node, child: Node, parts: tuple[str, ...], context: _Wa
                  siblings_cache: list[set[str] | None], in_temp: bool,
                  deeper: list[tuple[Node, tuple[str, ...], bool]]) -> str | None:
     if not child.is_dir:
+        if context.files is not None and (old := context.files.get(child.name)):
+            source, key = old
+            if source.snapshot == child.snapshot and source.modified == child.modified and source.size == child.size:
+                return key
         return _file_match(context.matcher, child, parts[-1] if parts else "", in_temp)
     leaf = child.name.casefold()
     can_clean = child not in context.blocked and context.coverage.can_clean(child)
@@ -521,17 +624,20 @@ def _matches_git_pointer(folder: Node, parts: tuple[str, ...], child: Node) -> b
 
 
 def _policy_boundaries(root: Node, policy: CleanupPolicy | None,
-                       cancel: threading.Event | None) -> tuple[set[Node], set[Node]]:
+                       cancel: threading.Event | None,
+                       index: CleanupIndex | None = None) -> tuple[set[Node], set[Node]]:
     blocked: set[Node] = set()
     omitted: set[Node] = set()
     if policy is None or not policy.exclusions:
         return blocked, omitted
-    for node in root.iter_nodes():
+    if index is not None:
+        omitted = index.exclusions(root, policy)
+    for node in omitted if index is not None else root.iter_nodes():
         if cancel is not None and cancel.is_set():
             break
         if node.is_dir:
             give_way()
-        if node.parent in omitted or policy.excludes(node):
+        if index is not None or node.parent in omitted or policy.excludes(node):
             omitted.add(node)
             above = node.parent
             while above is not None and above not in blocked:
@@ -540,7 +646,7 @@ def _policy_boundaries(root: Node, policy: CleanupPolicy | None,
     return blocked, omitted
 
 
-def empty_folders(root: Node, *, protect_personal: bool = False) -> list[Node]:
+def empty_folders(root: Node, *, protect_personal: bool = False, index: CleanupIndex | None = None) -> list[Node]:
     """Folders beneath ``root`` with nothing in them but empty folders, the outermost of each only.
 
     A folder that could not be read, was skipped or holds a link is not known to be empty.
@@ -551,10 +657,11 @@ def empty_folders(root: Node, *, protect_personal: bool = False) -> list[Node]:
     while stack:
         give_way()
         folder = stack.pop()
-        if protect_personal and personal_storage_root(folder):
+        if protect_personal and _sensitive(folder):
             continue
         order.append(folder)
-        stack.extend(child for child in folder.children if child.is_dir and not child.is_link)
+        children = folder.children if index is None else index.entries(folder)
+        stack.extend(child for child in children if child.is_dir and not child.is_link)
     # Both passes below give way too: unpaced, they held the interpreter for 0.3 s after a scan of
     # C:\Windows (172,165 folders) and the folder tree stalled 381 ms while scrolled (U-20261119-06).
     empty: set[int] = set()

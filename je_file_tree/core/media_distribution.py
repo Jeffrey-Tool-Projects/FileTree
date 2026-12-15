@@ -22,7 +22,7 @@ from je_file_tree.core.media_cache import Header, MediaCache, PARSER_VERSION
 from je_file_tree.core.media_info import SUFFIXES, VIDEO, MediaInfo, video_header
 from je_file_tree.core.media_readers import MAX_READERS, ReaderGovernor
 from je_file_tree.core.node import Node
-from je_file_tree.core.pacing import give_way
+from je_file_tree.core.pacing import give_way, stopped
 from je_file_tree.core.preview import decode
 from je_file_tree.core.snapshot import unpack_snapshot
 
@@ -261,7 +261,7 @@ def _probe(stream: BinaryIO, node: Node, readers: MediaReaders, cancel: threadin
 
 
 def _measure(node: Node, readers: MediaReaders, cancel: threading.Event, retry: bool) -> MediaFile:
-    if cancel.is_set():
+    if stopped(cancel):
         raise ArchiveCancelledError
     try:
         cache = readers.cache
@@ -292,7 +292,7 @@ def _measure(node: Node, readers: MediaReaders, cancel: threading.Event, retry: 
 
 def _candidates(root: Node, cancel: threading.Event) -> Iterator[Node]:
     for node in root.iter_nodes():
-        if cancel.is_set():
+        if stopped(cancel):
             return
         if node.is_dir:
             give_way()

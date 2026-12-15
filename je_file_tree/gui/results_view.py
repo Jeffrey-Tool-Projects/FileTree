@@ -92,6 +92,7 @@ from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import format_duration, tr
 from je_file_tree.gui.refresh_notice import RefreshNotice
 from je_file_tree.gui.scan_bar import ScanBar
+from je_file_tree.gui.scan_dashboard import ScanDashboard
 from je_file_tree.gui.result_navigation import AnalysisTabs, ResultNavigation
 from je_file_tree.gui.result_overview import ResultOverview
 from je_file_tree.gui.result_highlights import ResultHighlights
@@ -154,9 +155,9 @@ _SLOW_REASONS = frozenset((MISSING, INCOMPATIBLE, REFUSED, DISABLED, SLOW_OPTION
 _SPLITTER_MARKER = 0xFF  # the first word of every state ``QSplitter.saveState`` writes
 CONTENTS_TAB = 0  # the open folder's entries, shown first like a file manager's list
 CHART_TAB, LARGEST_TAB, SEARCH_TAB, CLEANUP_TAB, TYPES_TAB, AGE_TAB, CHANGES_TAB, PROBLEMS_TAB = range(1, 9)
-USERS_TAB, PROGRAMS_TAB, AI_TAB, GIT_TAB = 9, 10, 11, 12
+USERS_TAB, PROGRAMS_TAB, AI_TAB, GIT_TAB, DASHBOARD_TAB = 9, 10, 11, 12, 13
 _TAB_ICONS = ("folder", "chart", "largest", "search", "cleanup", "types", "age", "changes", "problems", "users",
-              "programs", "ai", "git")
+              "programs", "ai", "git", "home")
 # The first split of the left (tree and views), middle (contents or a view) and right (details) panes.
 _PANE_SHARES = (.24, .54, .22)
 _TREE_PANE_SLACK = 24  # the tree's frame and vertical scroll bar beside its name and size columns
@@ -346,6 +347,9 @@ class ResultsView(QWidget):
         """Show a finished (or stopped) scan; folders opened while it ran stay open."""
         self._stop_scope()
         self._outcome = outcome
+        profile = self.navigation.profile
+        if profile.mode == "simple" and "home" not in profile.hidden and self.tabs.currentIndex() == CONTENTS_TAB:
+            self.tabs.setCurrentIndex(DASHBOARD_TAB)
         self.quick_actions.show()
         self.charts.set_age_reference(outcome.now)
         root = outcome.result.root
@@ -550,6 +554,8 @@ class ResultsView(QWidget):
                      self.cleanup.view, self.ai.view, self.git.view):
             if view.hasFocus():
                 return _selected_in(view)
+        if self.tabs.currentIndex() == DASHBOARD_TAB and not self.tree.hasFocus():
+            return []
         if (self.cleanup_pages.isAncestorOf(QApplication.focusWidget())
                 or self.isVisible() and self._left.isHidden()):
             return []
@@ -685,6 +691,7 @@ class ResultsView(QWidget):
         self.smart_cleanup.setToolTip(tr("highlights_cleanup_hint"))
         self.smart_cleanup.setIcon(palette_icon("cleanup", self.palette()))
         self.show_duplicates.setText(tr("tab_duplicates"))
+        self.show_dashboard.setText(tr("interface_overview"))
         self.completion.retranslate()
         for model in (self.largest_model, self.types_model, self.problems_model, self.age_model):
             model.refresh()
@@ -1036,6 +1043,7 @@ class ResultsView(QWidget):
                       self.ai.cards, self.git.cards):
             cards.menu_requested.connect(self._menu_for)
         self._assemble_lazy_tabs()
+        self._assemble_dashboard()
         for view in (self.tree, self.contents.view, self.contents.tiles, self.largest_table, self.search_table,
                      self.types_table, self.age_table, self.changes_table, self.problems_table, self.cleanup.view,
                      self.duplicates.view, self.type_locations_table):
@@ -1054,9 +1062,18 @@ class ResultsView(QWidget):
         self.smart_cleanup.triggered.connect(self._show_cleanup_highlight)
         self.show_duplicates = self.quick_actions.addAction("")
         self.show_duplicates.triggered.connect(lambda: self._open_cleanup_page(DUPLICATES_PAGE))
+        self.show_dashboard = self.quick_actions.addAction("")
+        self.show_dashboard.triggered.connect(lambda: self.tabs.setCurrentIndex(DASHBOARD_TAB))
         self.quick_actions.hide()
         layout.addWidget(self.quick_actions)
         self._assemble_navigation(layout)
+
+    def _assemble_dashboard(self) -> None:
+        self.dashboard = ScanDashboard(self)
+        self.tabs.addTab(self.dashboard, "")
+        self.dashboard.summary.problems_requested.connect(lambda: self.tabs.setCurrentIndex(PROBLEMS_TAB))
+        self.dashboard.folder_requested.connect(self._dashboard_folder)
+        self.tabs.currentChanged.connect(self._render_dashboard)
 
     def _assemble_metrics(self, layout: QVBoxLayout) -> None:
         self.metrics = QLabel()
@@ -1191,13 +1208,15 @@ class ResultsView(QWidget):
         self._analysis.setMinimumWidth(max(0, min(room - reserved, minimum)))
         room -= max(minimum, self._analysis.widget().minimumSizeHint().width())
         tree_width = text_scaled(_TREE_PANE_MINIMUM) + handle
-        tree.setChecked(self._pane_choices.get(tree, room >= tree_width))
+        dashboard = self.tabs.currentIndex() == DASHBOARD_TAB
+        tree.setChecked(self._pane_choices.get(tree, room >= tree_width and not (dashboard and compact)))
         if tree.isChecked():
             room -= tree_width
-        details.setChecked(self._pane_choices.get(details, room >= info_width + handle))
+        details.setChecked(self._pane_choices.get(details, not dashboard and room >= info_width + handle))
 
     def _update_overview(self) -> None:
         self._update_metrics()
+        self._render_dashboard()
         outcome = self._outcome
         root = outcome.result.root if outcome is not None else self.tree_model.root
         if outcome is not None:
@@ -1213,6 +1232,14 @@ class ResultsView(QWidget):
         files = tuple(outcome.largest[:_HIGHLIGHT_FILES]) if outcome is not None else ()
         self.highlights.show_files(files, self._adviser)
         self._analysis_hint.setText(tr("overview_live_hint" if outcome is None else "overview_result_hint"))
+
+    def _render_dashboard(self) -> None:
+        if self.tabs.currentIndex() == DASHBOARD_TAB:
+            self.dashboard.render()
+
+    def _dashboard_folder(self, folder: Node) -> None:
+        self.tabs.setCurrentIndex(CONTENTS_TAB)
+        self.select_node(folder)
 
     def _update_metrics(self) -> None:
         """Keep logical proposals and duplicates distinct from volume capacity."""
@@ -1320,10 +1347,12 @@ class ResultsView(QWidget):
         self._legend.set_items(self._legend_items())
 
     def _compare_failed(self, reason: str) -> None:
+        self._render_dashboard()
         self._reveal_changes = False  # nothing new is coming to be revealed
         self.compare_failed.emit(reason)
 
     def _changes_shown(self, shown: bool) -> None:
+        self._render_dashboard()
         self.charts.set_changes(self.changes.changes)
         self._legend.set_items(self._legend_items())
         self.tabs.setTabVisible(CHANGES_TAB, shown)
@@ -1574,6 +1603,7 @@ class ResultsView(QWidget):
         self.tabs.setTabText(PROGRAMS_TAB, tr("tab_programs"))
         self.tabs.setTabText(AI_TAB, tr("tab_ai"))
         self.tabs.setTabText(GIT_TAB, tr("tab_git"))
+        self.tabs.setTabText(DASHBOARD_TAB, tr("interface_overview"))
         self.navigation.refresh()
         self._focus_label.setText(tr("largest_focus", what=self._focus_text()) if self._focus else "")
         self._problems_bar.setVisible(bool(errors) and elevation.can_elevate())

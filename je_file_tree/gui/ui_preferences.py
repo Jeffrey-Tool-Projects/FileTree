@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, Qt
+from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, QSortFilterProxyModel, Qt
 from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import QApplication, QDialog, QHeaderView, QMenu, QTableView, QTreeView
 
@@ -85,13 +85,17 @@ def bind_columns(header: QHeaderView) -> None:
     view = header.parentWidget()
     if not isinstance(view, (QTableView, QTreeView)) or view.model() is None:
         return
-    model = type(view.model())
-    if not model.__module__.startswith("je_file_tree.gui."):
+    model = view.model()
+    source = model.sourceModel() if isinstance(model, QSortFilterProxyModel) else model
+    if not type(source).__module__.startswith("je_file_tree.gui."):
         return
     settings = _owner(view)
     if settings is not None:
         header.setProperty("columnPrefs", True)
-        key = f"columns/{type(view.window()).__name__}/{type(view.parentWidget()).__name__}/{model.__name__}"
+        model_key = type(model).__name__
+        if source is not model:
+            model_key += "_" + type(source).__name__
+        key = f"columns/{type(view.window()).__name__}/{type(view.parentWidget()).__name__}/{model_key}"
         _Columns(header, view, settings, key)
 
 
@@ -104,7 +108,10 @@ class _Columns(QObject):
         super().__init__(header)
         self.header, self.view, self.settings = header, view, settings
         self.key = key + "/" + str(header.count())
+        self.default_order = tuple(header.logicalIndex(i) for i in range(header.count()))
         self._restore()
+        header.setSectionsMovable(True)
+        header.setFirstSectionMovable(False)
         if header.contextMenuPolicy() == Qt.DefaultContextMenu:
             header.setContextMenuPolicy(Qt.CustomContextMenu)
             header.customContextMenuRequested.connect(self._choose)
@@ -120,12 +127,24 @@ class _Columns(QObject):
                 header.resizeSection(column, round(int(value) * text_scale()))
             if column and self.settings.value(f"{self.key}/hidden{column}") == "yes":
                 header.hideSection(column)
+        columns = self.settings.value(self.key + "/order", "")
+        if isinstance(columns, str) and len(columns) <= header.count() * 6:
+            values = columns.split(",")
+            if (len(values) == header.count() and (isinstance(self.view, QTableView) or values[0] == "0")
+                    and set(values) == {str(i) for i in range(header.count())}):
+                self._reorder(tuple(map(int, values)))
         order = self.settings.value(self.key + "/sort", "")
         if self.view.isSortingEnabled() and isinstance(order, str):
             col, _, direction = order.partition("/")
-            if col.isdecimal() and len(col) <= len(str(header.count())) and int(col) < header.count() \
-                    and direction in ("0", "1"):
+            if (col.isdecimal() and len(col) <= len(str(header.count())) and int(col) < header.count()
+                    and direction in ("0", "1")):
                 self.view.sortByColumn(int(col), Qt.SortOrder(int(direction)))
+
+    def _reorder(self, order: tuple[int, ...]) -> None:
+        for destination, logical in enumerate(order):
+            start = self.header.visualIndex(logical)
+            if start != destination and start >= 0:
+                self.header.moveSection(start, destination)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         """Save stable logical widths when the table closes or switches to cards."""
@@ -133,6 +152,8 @@ class _Columns(QObject):
             for col in range(watched.count()):
                 if not watched.isSectionHidden(col) and watched.sectionResizeMode(col) == QHeaderView.Interactive:
                     self.settings.setValue(f"{self.key}/width{col}", round(watched.sectionSize(col) / text_scale()))
+            columns = ",".join(str(watched.logicalIndex(i)) for i in range(watched.count()))
+            self.settings.setValue(self.key + "/order", columns)
             if self.view.isSortingEnabled():
                 sort = f"{watched.sortIndicatorSection()}/{watched.sortIndicatorOrder().value}"
                 self.settings.setValue(self.key + "/sort", sort)
@@ -152,6 +173,8 @@ class _Columns(QObject):
             action.setCheckable(True)
             action.setChecked(not self.header.isSectionHidden(col))
             action.triggered.connect(lambda checked, index=col: self._toggle(index, checked))
+        menu.addSeparator()
+        menu.addAction(tr("interface_order"), lambda: self._reorder(self.default_order))
         menu.setAttribute(Qt.WA_DeleteOnClose)
         menu.popup(self.header.mapToGlobal(position))
 

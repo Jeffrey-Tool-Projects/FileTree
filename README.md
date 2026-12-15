@@ -28,12 +28,13 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 ### Background scans and reports
 
 - Open Options → Background tasks to pause a scan, restart cleanup analysis or choose live, balanced, power saving, manual or paused updates.
-- Live cleanup reuses unchanged top-level folders. It rechecks the whole scan when root entries, age limits or the cleanup policy change. The previous summary stays visible while changes are batched for at least five seconds between automatic updates.
+- Live cleanup reuses unchanged folders. It rechecks affected folders for built-in rule changes and runs a full analysis when exclusions, custom rules or age thresholds require it. The previous summary stays visible while changes are batched for at least five seconds between automatic updates.
 - Opt in to daily, weekly or monthly background scans. Set idle and power conditions, alerts for folder budgets or cleanup amounts, and optional local CSV reports. Scans never delete files.
 - Application usage shows storage by source and folder growth between comparable saved scans from the past 24 hours.
 - Options → Local scan index lets you keep media headers and hash hints, set a storage limit, or rescan the last indexed folder at startup. The previous counts remain unverified until a fresh scan.
 - In the media file list, switch to Thumbnails or select one or two files to inspect and compare their technical details. Extra video properties require FFprobe.
 - Choose 1, 7, 30 or 90 days or custom dates in App storage to rank folder growth by app. Inspect runtime versions and unmatched profiles. Check local Docker image, container, volume and build cache totals on demand.
+- View → Interface mode offers Simple, Standard and Advanced layouts with separate navigation preferences. Smart cleanup remembers unchanged checks across filters. Hidden and protected rows stay out of review. Pause active analyses from Background tasks or the media dialog.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

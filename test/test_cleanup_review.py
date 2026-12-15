@@ -132,7 +132,8 @@ def test_select_all_reviews_every_group_and_keeps_manual_unchecked(qapp, tmp_pat
         assert set(selected) == set(requests[0])
         all_dialog = CleanupReview(requests[0], panel.reasons_for(requests[0]), [], "B", root)
         try:
-            assert [node.name for node in all_dialog.selected_nodes()] == ["Cache", "Cache"]
+            assert [node.parent.name for node in all_dialog.selected_nodes()] == ["Default"]
+            assert len(all_dialog.model.nodes) == 3  # The package cache now requires a manual check.
         finally:
             all_dialog.shutdown()
             all_dialog.deleteLater()

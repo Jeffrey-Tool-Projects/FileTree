@@ -95,7 +95,7 @@ def test_preview_select_rule_inspect_all_paths_and_invalidate_on_edit(qapp, tmp_
         row = dialog.table.currentRow()
         assert not dialog.table.isRowHidden(row)
         assert dialog.table.item(row, 1).text() == "Compiler and transform caches"
-        assert dialog.table.item(row, 3).text() == "C · Review manually"
+        assert dialog.table.item(row, 3).text() == "B · Check first · rebuild or download"
         assert not dialog.paths.isEnabled()
         dialog._controls["compiler_cache"][0].setChecked(False)
         dialog.preview()

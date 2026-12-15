@@ -33,6 +33,7 @@ from je_file_tree.gui.trash_retry import TrashRetry
 from je_file_tree.gui.operation_progress import OperationProgress
 from je_file_tree.gui.change_watch import FollowChanges
 from je_file_tree.gui.cleanup_review import CleanupReview
+from je_file_tree.gui.clipboard_copy import copy_selected
 from je_file_tree.gui.compression import CompressionDialog
 from je_file_tree.gui.copy_dialog import CopyDialog
 from je_file_tree.gui.duplicate_link_dialog import DuplicateLinksDialog
@@ -321,6 +322,33 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self._show_in_chart(node)
             return
         menu = QMenu(self)
+        if len(picked) > 1:
+            source = self.results.menu_source
+            if source is not None:
+                menu.addAction(tr("interface_copy_rows")).triggered.connect(lambda: copy_selected(source))
+        else:
+            self._add_single_entries(menu, node)
+        virtual = self.results.outcome is not None and self.results.outcome.result.root.path is None
+        movable = [] if virtual else [entry for entry in _movable(picked) if system_file(entry.path) is None]
+        if movable:
+            menu.addSeparator()
+            if self._worker is None and not self.operation_busy:
+                self._add_move_entries(menu, picked, movable)
+            text = tr("action_trash") if len(movable) == 1 else tr("action_trash_many",
+                                                                    count=format_count(len(movable)))
+            menu.addAction(text).triggered.connect(lambda: self.move_to_trash(movable))
+            if not self.results.in_suggestions():  # never from FileTree's Clean up or duplicate suggestions
+                text = tr("permanent_delete") if len(movable) == 1 else tr("permanent_menu_many",
+                                                                            count=format_count(len(movable)))
+                menu.addAction(text).triggered.connect(lambda: self.delete_permanently(movable))
+        if chart:
+            menu.addSeparator()
+            for key in ("export_chart_png", "export_chart_svg"):
+                menu.addAction(self._actions[key])
+        menu.exec(point)
+        menu.deleteLater()
+
+    def _add_single_entries(self, menu: QMenu, node: Node) -> None:
         path = node.path  # as it is now: a refresh while the menu is open can detach the node, and its path with it
         entries: list[tuple[str, Callable[[], object]]] = [
             ("menu_open_item", lambda: file_actions.open_path(path)),
@@ -341,24 +369,6 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                 entries.append(("menu_compression", lambda: self.show_compression(node)))
         for key, handler in entries:
             menu.addAction(tr(key)).triggered.connect(handler)
-        virtual = self.results.outcome is not None and self.results.outcome.result.root.path is None
-        movable = [] if virtual else [entry for entry in _movable(picked) if system_file(entry.path) is None]
-        if movable:
-            menu.addSeparator()
-            if self._worker is None and not self.operation_busy:
-                self._add_move_entries(menu, picked, movable)
-            text = tr("action_trash") if len(movable) == 1 else tr("action_trash_many",
-                                                                    count=format_count(len(movable)))
-            menu.addAction(text).triggered.connect(lambda: self.move_to_trash(movable))
-            if not self.results.in_suggestions():  # never from FileTree's Clean up or duplicate suggestions
-                text = tr("permanent_delete") if len(movable) == 1 else tr("permanent_menu_many",
-                                                                            count=format_count(len(movable)))
-                menu.addAction(text).triggered.connect(lambda: self.delete_permanently(movable))
-        if chart:
-            menu.addSeparator()
-            for key in ("export_chart_png", "export_chart_svg"):
-                menu.addAction(self._actions[key])
-        menu.exec(point)
 
     def _add_move_entries(self, menu: QMenu, picked: Sequence[Node], movable: Sequence[Node]) -> None:
         menu.addAction(tr("menu_move_folder")).triggered.connect(lambda: self.show_namespace(picked))
@@ -1118,6 +1128,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.theme_menu.retranslate()
         self.text_size_menu.retranslate()
         self.density_menu.retranslate()
+        self.interface_menu.setTitle(tr("interface_mode"))
+        self.analysis_status.refresh()
         self._undo.retranslate()
         self._progress.retranslate()
         self._updates.retranslate()

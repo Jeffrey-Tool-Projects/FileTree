@@ -6,11 +6,12 @@ from collections.abc import Sequence
 
 from PySide6.QtCore import QEasingCurve, QEvent, QSettings, QSize, QSignalBlocker, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QBoxLayout, QComboBox, QListWidget, QStyle, QTabWidget, QToolButton,
+from PySide6.QtWidgets import (QBoxLayout, QComboBox, QListWidget, QMenu, QStyle, QTabWidget, QToolButton,
                                QVBoxLayout, QWidget)
 
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.navigation_profile import MODE_KEY, MODES, NavigationProfile
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
 
@@ -38,6 +39,7 @@ class ResultNavigation(QWidget):
     """Use a sidebar on wide windows and a compact chooser on narrow windows."""
 
     width_changed = Signal()
+    mode_changed = Signal(str)
 
     def __init__(self, tabs: QTabWidget, parent: QWidget | None = None, icons: Sequence[str] = (), *,
                  settings: QSettings | None = None) -> None:
@@ -56,12 +58,19 @@ class ResultNavigation(QWidget):
         self.tree = self._pane_button()
         self.details = self._pane_button()
         self._icon_names = tuple(icons)  # one fluent_icons name per page index, in page order
+        mode = settings.value(MODE_KEY, "standard") if settings is not None else "standard"
+        self.profile = NavigationProfile.read(mode, self._icon_names, settings)
+        self._pages: tuple[int, ...] = ()
         self.list = QListWidget()
         self.list.setIconSize(QSize(_ICON_SIZE, _ICON_SIZE))
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.setObjectName("result_navigation")
         self.combo = QComboBox()
-        self.list.currentRowChanged.connect(tabs.setCurrentIndex)
+        self.list.currentRowChanged.connect(self._choose_row)
+        for widget in (self.list, self.combo):
+            widget.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.list.customContextMenuRequested.connect(self._list_menu)
+        self.combo.customContextMenuRequested.connect(self._combo_menu)
         self.combo.currentIndexChanged.connect(self._choose)
         tabs.currentChanged.connect(self._select)
         self.column = layout = QVBoxLayout(self)
@@ -80,14 +89,15 @@ class ResultNavigation(QWidget):
         with QSignalBlocker(self.list), QSignalBlocker(self.combo):
             self.list.clear()
             self.combo.clear()
-            for index in range(self.tabs.count()):
-                text = self.tabs.tabText(index)
+            self._pages = tuple(self._icon_names.index(key) for key in self.profile.pages())
+            for row, index in enumerate(self._pages):
+                text = self._label(index)
                 self.list.addItem(text)
-                item = self.list.item(index)
+                item = self.list.item(row)
                 item.setIcon(self._icon(index))
-                item.setHidden(not self.tabs.isTabVisible(index))
+                item.setHidden(not self._visible(index))
                 item.setToolTip(text)
-                if self.tabs.isTabVisible(index):
+                if self._visible(index):
                     self.combo.addItem(self._icon(index), text, index)
             self._select(self.tabs.currentIndex())
         self.list.setAccessibleName(tr("overview_navigation"))
@@ -153,7 +163,7 @@ class ResultNavigation(QWidget):
         with QSignalBlocker(self.list):
             for index in range(self.list.count()):
                 item = self.list.item(index)
-                label = self.tabs.tabText(index)
+                label = self._label(self._pages[index])
                 item.setData(Qt.ItemDataRole.AccessibleTextRole, label)
                 item.setText("" if folded else label)
                 width = max(width, self.list.fontMetrics().horizontalAdvance(label) + _ITEM_PADDING + _ICON_SIZE + 8)
@@ -169,7 +179,7 @@ class ResultNavigation(QWidget):
         if event.type() == QEvent.Type.PaletteChange and self._icon_names:
             self._buttons()
             for index in range(self.list.count()):
-                self.list.item(index).setIcon(self._icon(index))
+                self.list.item(index).setIcon(self._icon(self._pages[index]))
             for row in range(self.combo.count()):
                 self.combo.setItemIcon(row, self._icon(self.combo.itemData(row)))
 
@@ -178,6 +188,17 @@ class ResultNavigation(QWidget):
             return QIcon()
         return palette_icon(self._icon_names[index], self.palette())
 
+    def _label(self, index: int) -> str:
+        text = self.tabs.tabText(index)
+        return "★ " + text if self._icon_names[index] in self.profile.pinned else text
+
+    def _visible(self, index: int) -> bool:
+        return self.tabs.isTabVisible(index) and self._icon_names[index] not in self.profile.hidden
+
+    def _choose_row(self, row: int) -> None:
+        if 0 <= row < len(self._pages) and self._visible(self._pages[row]):
+            self.tabs.setCurrentIndex(self._pages[row])
+
     def _choose(self, index: int) -> None:
         page = self.combo.itemData(index)
         if isinstance(page, int):
@@ -185,5 +206,84 @@ class ResultNavigation(QWidget):
 
     def _select(self, index: int) -> None:
         with QSignalBlocker(self.list), QSignalBlocker(self.combo):
-            self.list.setCurrentRow(index)
+            if index not in self._pages:
+                return
+            self.list.setCurrentRow(self._pages.index(index) if self._visible(index) else -1)
+            self.combo.setPlaceholderText(self.tabs.tabText(index))
             self.combo.setCurrentIndex(self.combo.findData(index))
+
+    def choose_mode(self, mode: str) -> None:
+        """Switch profiles without changing scan settings or authorizing any operation."""
+        self.apply_profile(NavigationProfile.read(mode, self._icon_names, self._settings))
+
+    def apply_profile(self, profile: NavigationProfile) -> None:
+        """Keep workspace tabs with the same preferences in sync."""
+        if self._settings is not None:
+            profile.save(self._settings)
+        for nav in self.window().findChildren(ResultNavigation):
+            if nav is not self and self._settings is not None and nav._settings is self._settings:
+                nav._apply(profile)
+        self._apply(profile)
+
+    def _apply(self, profile: NavigationProfile) -> None:
+        previous = self.profile.mode
+        self.profile = profile
+        active = self.tabs.currentIndex()
+        if active >= 0 and self._icon_names[active] in profile.hidden:
+            self.tabs.setCurrentIndex(self._icon_names.index("folder"))
+        self.refresh()
+        if previous != profile.mode:
+            self.mode_changed.emit(profile.mode)
+
+    def _list_menu(self, point) -> None:
+        item = self.list.itemAt(point)
+        if item is not None:
+            self._popup(self._pages[self.list.row(item)], self.list.viewport().mapToGlobal(point))
+
+    def _combo_menu(self, point) -> None:
+        self._popup(self.tabs.currentIndex(), self.combo.mapToGlobal(point))
+
+    def _popup(self, index, position) -> None:
+        if 0 <= index < len(self._icon_names):
+            menu = QMenu(self)
+            menu.setAttribute(Qt.WA_DeleteOnClose)
+            self._commands(menu, self._icon_names[index])
+            menu.popup(position)
+
+    def _commands(self, menu: QMenu, key: str) -> None:
+        current = self.profile
+        pin = "interface_unpin" if key in current.pinned else "interface_pin"
+        for title, change in ((pin, current.toggle_pin(key)),
+                              ("dash_up", current.move(key, -1)), ("dash_down", current.move(key, 1)),
+                              ("interface_show", current.toggle_hidden(key))):
+            action = menu.addAction(tr(title))
+            action.setEnabled(current != change)
+            if title == "interface_show":
+                action.setCheckable(True)
+                action.setChecked(key not in current.hidden)
+            action.triggered.connect(lambda _checked=False, profile=change: self.apply_profile(profile))
+
+    def mode_menu(self, parent: QMenu) -> QMenu:
+        """Expose all pages, including hidden ones, to mouse and keyboard users."""
+        menu = parent.addMenu(tr("interface_mode"))
+        menu.aboutToShow.connect(lambda: self._fill_menu(menu))
+        return menu
+
+    def _fill_menu(self, menu: QMenu) -> None:
+        for action in menu.actions():
+            if action.menu() is not None:
+                action.menu().deleteLater()
+        menu.clear()
+        for mode in MODES:
+            action = menu.addAction(tr("interface_" + mode))
+            action.setCheckable(True)
+            action.setChecked(mode == self.profile.mode)
+            action.triggered.connect(lambda _checked=False, chosen=mode: self.choose_mode(chosen))
+        pages = menu.addMenu(tr("interface_pages"))
+        for key in self.profile.pages():
+            index = self._icon_names.index(key)
+            page = pages.addMenu(self._icon(index), self._label(index))
+            self._commands(page, key)
+        pages.addSeparator()
+        pages.addAction(tr("interface_reset"), lambda: self.apply_profile(
+            NavigationProfile.default(self.profile.mode, self._icon_names)))

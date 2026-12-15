@@ -1,0 +1,175 @@
+"""Post-scan summary rendered from already published results. No new filesystem work."""
+
+from __future__ import annotations
+
+from html import escape
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import QLabel, QProgressBar, QSizePolicy, QToolBar, QToolButton, QVBoxLayout, QWidget
+
+from je_file_tree.core.formatting import format_change, format_count, format_size
+from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.result_highlights import ElidedButton
+from je_file_tree.gui.result_overview import ResultOverview
+
+if TYPE_CHECKING:
+    from je_file_tree.gui.main_window import MainWindow
+    from je_file_tree.gui.results_view import ResultsView
+
+
+def _label() -> QLabel:
+    label = QLabel()
+    label.setTextFormat(Qt.PlainText)
+    label.setWordWrap(True)
+    label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+    return label
+
+
+class ScanDashboard(QWidget):
+    """Bounded snapshots, with explicit partial and unavailable states."""
+
+    folder_requested = Signal(object)
+
+    def __init__(self, results: ResultsView) -> None:
+        super().__init__()
+        self.results = results
+        self.summary = ResultOverview()
+        self.disk = _label()
+        self.usage = QProgressBar()
+        self.usage.setRange(0, 100)
+        self.hint = _label()
+        self.hint.setProperty("role", "notice")
+        self.commands = QToolBar()
+        self.commands.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.title = _label()
+        self.title.setProperty("role", "caption")
+        self.growth = _label()
+        self.trends = _label()
+        self.trends.setProperty("role", "caption")
+        self.diagnostics = _label()
+        self.folders = [ElidedButton() for _ in range(3)]
+        for index, button in enumerate(self.folders):
+            button.clicked.connect(lambda _checked=False, row=index: self._locate(row))
+            button.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            button.setProperty("role", "list")
+        layout = QVBoxLayout(self)
+        for widget in (self.summary, self.disk, self.usage, self.hint, self.commands, self.title,
+                       *self.folders, self.trends, self.growth, self.diagnostics):
+            layout.addWidget(widget)
+        layout.addStretch(1)
+
+    def _locate(self, index: int) -> None:
+        outcome = self.results.outcome
+        if outcome and outcome.top_folders and index < len(outcome.top_folders):
+            folder = outcome.top_folders[index]
+            if folder.parent is outcome.result.root:
+                self.folder_requested.emit(folder)
+
+    def render(self) -> None:
+        """Read at most three folders and three changes from the existing worker-sorted lists."""
+        view = self.results
+        outcome = view.outcome
+        root = outcome.result.root if outcome else None
+        errors = len(outcome.result.errors) if outcome else 0
+        state = ("partial" if errors or outcome.partial else "complete") if outcome else "live"
+        unit = self.summary.unit = view.overview.unit
+        self.summary.show_totals(root, state, errors)
+        self.commands.setAccessibleName(tr("interface_overview"))
+        self.commands.setVisible(outcome is not None)
+        self._capacity(unit)
+        hint = ""
+        if errors:
+            hint = tr("interface_retry")
+        elif outcome is None:
+            hint = tr("overview_live_hint")
+        elif outcome.partial:
+            hint = tr("highlights_partial")
+        elif not root.file_count:
+            hint = tr("interface_empty")
+        self.hint.setText(hint)
+        self.hint.setVisible(bool(hint))
+        self.title.setText(tr("highlights_folders_label"))
+        folders = outcome.top_folders if outcome and outcome.top_folders else ()
+        self.title.setVisible(any(f.parent is root for f in folders[:len(self.folders)]))
+        for i, button in enumerate(self.folders):
+            folder = folders[i] if i < len(folders) else None
+            if folder is None or folder.parent is not root:
+                button.hide()
+                continue
+            text = tr("highlights_folder", name=folder.name, size=format_size(folder.size, unit))
+            button.setText(text.replace("&", "&&"))
+            button.setAccessibleName(text)
+            button.setToolTip(f"<span>{escape(text)}</span>")
+            button.show()
+        self._growth(unit)
+        detail = view.reader_notice.text() if not view.reader_notice.isHidden() else ""
+        self.diagnostics.setVisible(view.navigation.profile.mode == "advanced" and bool(detail))
+        self.diagnostics.setText(detail)
+
+    def _growth(self, unit: str) -> None:
+        panel = self.results.changes
+        self.trends.setText(tr("interface_growth"))
+        if panel.busy:
+            label = tr("changes_running")
+        elif panel.saved is None or self.results.outcome is None:
+            label = tr("interface_compare")
+        else:
+            root_name = self.results.outcome.result.root.name or tr("multi_roots")
+            rows = [f"{format_change(row.change, unit)}   {row.path or root_name}" for row in panel.changes[:3]
+                    if row.change > 0]
+            label = "\n".join(rows) or tr("interface_no_growth")
+        self.growth.setText(label)
+
+    def _capacity(self, unit: str) -> None:
+        outcome = self.results.outcome
+        ledger = outcome.capacity if outcome else None
+        if ledger is None or not ledger.total or ledger.used is None or not 0 <= ledger.used <= ledger.total:
+            self.usage.hide()
+            self.disk.setText(tr("interface_unknown") if outcome else "")
+            return
+        text = tr("interface_capacity", used=format_size(ledger.used, unit), total=format_size(ledger.total, unit))
+        self.disk.setText(text)
+        self.usage.setValue(round(100 * ledger.used / ledger.total))
+        self.usage.setAccessibleName(text)
+        self.usage.show()
+
+
+class AnalysisStatus(QToolButton):
+    """Show a compact count without overriding selection messages or progress controls."""
+
+    def __init__(self, window: MainWindow) -> None:
+        super().__init__(window)
+        self.owner = window
+        self.clicked.connect(window._actions["tasks"].trigger)
+        self.timer = QTimer(self)
+        self.timer.setInterval(1000)
+        self.timer.timeout.connect(self.refresh)
+
+    def showEvent(self, event) -> None:
+        """Sample only for the visible workspace tab."""
+        super().showEvent(event)
+        self.refresh()
+        self.timer.start()
+
+    def hideEvent(self, event) -> None:
+        """Stop sampling inactive tabs."""
+        self.timer.stop()
+        super().hideEvent(event)
+
+    def refresh(self) -> None:
+        """Count the source scan and visible or queued analyses, without probing any worker."""
+        owner = self.owner
+        results = owner.results
+        count = sum((owner._worker is not None, results.cleanup.busy, results.duplicates.running,
+                     results.changes.busy, results.search.busy, results.users.busy, results.programs.busy,
+                     results.ai.busy, results.git.busy))
+        for dialog in owner._path_dialogs:
+            worker = getattr(dialog, "worker", None)
+            if worker is not None and hasattr(worker, "isRunning") and worker.isRunning():
+                count += 1
+        text = tr("interface_jobs", count=format_count(count))
+        hint = tr("interface_jobs_tip", tasks=format_count(count), pending=format_count(owner._follow.pending_count))
+        self.setText(text)
+        self.setToolTip(hint)
+        self.setAccessibleName(hint)

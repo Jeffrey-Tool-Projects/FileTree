@@ -77,11 +77,11 @@ def _full(drive: dict[str, Node], *, kept: Node | None = None) -> ReclaimSources
 def test_lower_risk_comes_first_then_review_then_your_call(drive) -> None:
     plan = build_plan(5 * GB, _full(drive, kept=drive["copy_a"]))
     assert [(step.category, step.key, step.risk) for step in plan.steps] == [
-        (CLEANUP, "browser_cache", LOW), (CLEANUP, "package_caches", LOW),
-        (DUPLICATES, DUPLICATES, REVIEW), (CLEANUP, "crash_dumps", REVIEW)]
-    assert [step.total for step in plan.steps] == [3 * GB, 4 * GB, 8 * GB, 10 * GB]
+        (CLEANUP, "browser_cache", LOW), (DUPLICATES, DUPLICATES, REVIEW),
+        (CLEANUP, "crash_dumps", REVIEW), (CLEANUP, "package_caches", REVIEW)]
+    assert [step.total for step in plan.steps] == [3 * GB, 7 * GB, 9 * GB, 10 * GB]
     assert plan.reached and plan.shortfall == 0 and plan.total == 10 * GB
-    assert [plan.needed(step) for step in plan.steps] == [True, True, True, False]
+    assert [plan.needed(step) for step in plan.steps] == [True, True, False, False]
     assert plan.options is not None and plan.options.category == LARGE_FILES and plan.options.risk == PERSONAL
     assert [entry.node for entry in plan.options.entries] == [drive["movie"]]
     assert plan.options.total == 18 * GB, "the options continue the running total, apart from the steps"

@@ -20,10 +20,17 @@ class AnalysisQueue:
     def __init__(self, slots: int = 2) -> None:
         if slots < 1:
             raise ValueError(slots)
+        self._limit = slots
         self._free = slots
         self._sequence = 0
         self._ready = threading.Condition()
         self._waiting: list[_Request] = []
+
+    @property
+    def counts(self) -> tuple[int, int, int]:
+        """Admitted, maximum simultaneous and queued inventory jobs across all tabs."""
+        with self._ready:
+            return self._limit - self._free, self._limit, len(self._waiting)
 
     @contextmanager
     def slot(self, cancel: threading.Event, *, interactive: bool = False) -> Iterator[bool]:

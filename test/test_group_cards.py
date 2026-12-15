@@ -105,7 +105,8 @@ def test_deferral_updates_proposals_without_losing_manual_review(group_panel):
     panel.review.click()
     assert requests == [[files[2]]]
     panel.restore.click()
-    assert panel.proposal_summary == (12, 504) and not _selected(panel)
+    assert panel.proposal_summary == (12, 504) and _selected(panel) == {files[2]}
+    assert files[0] not in _selected(panel), "Restoring a deferred file must not select it"
     panel.set_root(None)
     assert not panel.groups and not panel.restore.isEnabled()
 

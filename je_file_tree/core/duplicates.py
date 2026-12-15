@@ -27,7 +27,7 @@ from typing import BinaryIO
 from je_file_tree.core.node import Node
 from je_file_tree.core.scan_index import ScanIndex, fingerprint
 from je_file_tree.core.duplicate_folders import DuplicateFolderGroup, find_duplicate_folders
-from je_file_tree.core.pacing import give_way
+from je_file_tree.core.pacing import give_way, stopped
 from je_file_tree.core.savings import Savings, estimate_savings
 from je_file_tree.core.snapshot import pack_snapshot, stable_snapshot, stat_snapshot, unpack_snapshot
 
@@ -93,7 +93,7 @@ def estimate_duplicate_savings(groups: list[DuplicateGroup], root: Node, *, limi
     undecided = False
     for position, group in enumerate(groups):
         give_way()
-        if cancel is not None and cancel.is_set():
+        if stopped(cancel):
             return None
         chosen = group.kept in group.files
         undecided |= not chosen
@@ -162,7 +162,7 @@ def _by_size(root: Node, min_size: int, cancel: threading.Event | None) -> dict[
     for node in root.iter_nodes():
         if node.is_dir:
             give_way()
-            if cancel is not None and cancel.is_set():
+            if stopped(cancel):
                 raise DuplicateSearchCancelledError
         elif not node.is_link and node.size >= min_size and node.error is None:
             sizes[node.size].append(node)
@@ -180,7 +180,7 @@ def _candidates(groups, index: ScanIndex, cancel: threading.Event | None, *, hea
     for files in groups:
         hints = []
         for node in files:
-            if cancel is not None and cancel.is_set():
+            if stopped(cancel):
                 raise DuplicateSearchCancelledError
             digest = index.lookup(_digest_key(node, head=head and node.size > HEAD_BYTES)) if node.snapshot else None
             if not digest or len(digest) != _DIGEST_BYTES:
@@ -275,7 +275,7 @@ class _Reader:
         return read
 
     def _check(self) -> None:
-        if self._cancel is not None and self._cancel.is_set():
+        if stopped(self._cancel):
             raise DuplicateSearchCancelledError
 
 

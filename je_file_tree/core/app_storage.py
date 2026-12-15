@@ -30,7 +30,10 @@ class StorageRow:
     informational: bool = False
 
 
-def _app(node: Node, key: str) -> str:
+def application_hint(node: Node, key: str) -> str:
+    """Infer an application or project from the scanned path, without opening it."""
+    if not node.path:
+        return ""
     parts = PurePath(node.path).parts
     if key == "build_output":
         return str(PurePath(node.path).parent)
@@ -88,7 +91,7 @@ def app_storage(root: Node, groups: list[CleanupGroup], policy: CleanupPolicy,
             rows.append(special)
             continue
         elif key := matched.get(node):
-            rows.append(StorageRow(node, _app(node, key), key))
+            rows.append(StorageRow(node, application_hint(node, key), key))
             continue
         stack.extend(node.children)
     return rows

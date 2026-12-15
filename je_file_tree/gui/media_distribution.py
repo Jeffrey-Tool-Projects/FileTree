@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from functools import partial
-import threading
 import time
 
 from PySide6.QtCore import QBuffer, QIODevice, QSignalBlocker, Qt, Signal, QThread, QTimer
 from PySide6.QtGui import QImageReader, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialogButtonBox, QLabel, QLineEdit, QPushButton, QTableView,
+    QAbstractItemView, QComboBox, QDialogButtonBox, QLabel, QLineEdit, QProgressBar, QPushButton, QTableView,
     QTabWidget, QWidget,
 )
 
@@ -33,6 +32,7 @@ from je_file_tree.gui.elided_label import ElidedLabel
 from je_file_tree.gui.i18n import format_duration, tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.core.pacing import TaskControl
 from je_file_tree.gui.tables import Column, _TableModel
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.window_fit import fit_window
@@ -67,7 +67,7 @@ class MediaWorker(QThread):
         super().__init__(parent)
         self.root = root
         self.previous = previous
-        self.cancel = threading.Event()
+        self.control = self.cancel = TaskControl()
         self.result: MediaDistribution | None = None
         self._next = 0.0
         self.index_config = configured_index(parent)
@@ -75,7 +75,6 @@ class MediaWorker(QThread):
         self.extended = False
         self.workers = 0
         self.total = self.completed = 0
-        self.started_at = time.monotonic()
 
     def run(self) -> None:
         refresh_video_probe()
@@ -94,9 +93,11 @@ class MediaWorker(QThread):
         self.workers = limit
 
     def _set_total(self, count: int) -> None:
+        self.control.checkpoint()
         self.total = count
 
     def _progress(self, counts: Counter[Category]) -> None:
+        self.control.checkpoint()
         self.completed += 1
         now = time.monotonic()
         if not self.cancel.is_set() and now >= self._next:
@@ -254,6 +255,8 @@ class MediaDialog(WorkerDialog):
         self.stop = QPushButton(tr("action_stop"))
         self.stop.setEnabled(False)
         self.stop.clicked.connect(self._stop)
+        self.pause = QPushButton(tr("scan_pause"))
+        self.pause.clicked.connect(self._toggle_pause)
         self._layout_dialog()
         self._show_details(False)
 
@@ -319,12 +322,16 @@ class MediaDialog(WorkerDialog):
         layout.addWidget(self.gallery, 1)
         layout.addWidget(self.gallery.caption)
         layout.addWidget(self.preview)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setAccessibleName(tr("action_media_distribution"))
+        self.progress_bar.hide()
+        layout.addWidget(self.progress_bar)
         layout.addWidget(self.status)
         layout.addWidget(self.path)
         layout.addWidget(self.counted)
         layout.addWidget(self.selection)
-        layout.addWidget(DialogRow(self.read, self.retry, self.stop, self.details, self.all_files,
-                                   self.back, self.inspect_file, self.reveal, self.trash, close, stretch=9))
+        layout.addWidget(DialogRow(self.read, self.retry, self.pause, self.stop, self.details, self.all_files,
+                                   self.back, self.inspect_file, self.reveal, self.trash, close, stretch=10))
 
     def _build_issues(self) -> None:
         self.issue_groups: list[list[MediaFile]] = []
@@ -391,6 +398,7 @@ class MediaDialog(WorkerDialog):
         for widget in (self.tabs, self.status, self.details, self.read, self.all_files, self.reader_row):
             widget.setVisible(not visible)
         self.stop.setVisible(not visible and self.worker is not None)
+        self.pause.setVisible(not visible and self.worker is not None)
         self.retry.setVisible(not visible and self.distribution is not None and self.distribution.can_retry)
         self.gallery.toggle.setChecked(False)
         for widget in (self.file_table, self.gallery.controls, self.selection, self.back, self.trash,
@@ -554,6 +562,10 @@ class MediaDialog(WorkerDialog):
         self.all_files.setEnabled(False)
         self.stop.setEnabled(True)
         self.stop.show()
+        self.pause.setText(tr("scan_pause"))
+        self.pause.setEnabled(True)
+        self.pause.show()
+        self.progress_bar.show()
         self.retry.hide()
         self.retry.setEnabled(False)
         worker = self.worker = MediaWorker(self.root, self, self.distribution if retry else None)
@@ -572,11 +584,16 @@ class MediaDialog(WorkerDialog):
                       skipped=format_count(counts[Category.SKIP]), failed=format_count(counts[Category.FAILURE]),
                       vectors=format_count(counts[Category.VECTOR]), links=format_count(counts[Category.LINK]),
                       unknown=format_count(counts[Category.UNKNOWN]))
-            elapsed = time.monotonic() - self.worker.started_at
+            elapsed = self.worker.control.elapsed
             count = sum(counts.values())
+            self.progress_bar.setRange(0, self.worker.total)
+            self.progress_bar.setValue(count)
+            self.progress_bar.setTextVisible(bool(self.worker.total))
             speed = tr("media_survey_speed", files=format_count(count), time=format_duration(elapsed),
                        rate=format_count(round(count / max(elapsed, .1))))
             text = f"{text} · {speed}"
+            if self.worker.workers:
+                text += " · " + tr("live_limit", count=self.worker.workers)
             if count and count < self.worker.total and elapsed >= 1:
                 remaining = elapsed * (self.worker.total - count) / count
                 eta = tr("media_survey_eta", done=format_count(count), total=format_count(self.worker.total),
@@ -584,9 +601,15 @@ class MediaDialog(WorkerDialog):
                 text = f"{text} · {eta}"
             self.status.setText(f"{tr('distribution_retry')} · {text}" if self.worker.previous else text)
 
+    def _toggle_pause(self) -> None:
+        if self.worker is not None:
+            self.worker.control.toggle()
+            self.pause.setText(tr("scan_resume" if self.worker.control.paused else "scan_pause"))
+
     def _stop(self) -> None:
         if self.worker is not None:
             self.worker.cancel.set()
+            self.pause.setEnabled(False)
             self.stop.setEnabled(False)
 
     def _finish(self, worker: MediaWorker) -> None:
@@ -599,12 +622,14 @@ class MediaDialog(WorkerDialog):
         self.stop.setEnabled(False)
         result = worker.result
         self.stop.hide()
+        self.pause.hide()
+        self.progress_bar.hide()
         if worker.cancel.is_set() or result is None:
             self.status.setText(tr("namespace_reason_cancelled" if worker.cancel.is_set() else "distribution_failed"))
         else:
             self._display(result)
             stats = tr("media_survey_stats", threads=worker.workers, cached=format_count(result.cached),
-                       time=format_duration(time.monotonic() - worker.started_at))
+                       time=format_duration(worker.control.elapsed))
             self.status.setText(f"{self.status.text()} · {stats}")
         self.all_files.setEnabled(bool(self.distribution and self.distribution.sizes))
         retry = self.distribution is not None and self.distribution.can_retry
