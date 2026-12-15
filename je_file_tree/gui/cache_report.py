@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialogButtonBox, QLabel, QLineEdit, QPushButton, QSpinBox, QTableView, QWidget,
 )
 
+from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.app_storage import StorageRow, app_storage
 from je_file_tree.core.cleanup import CleanupGroup
 from je_file_tree.core.cleanup_policy import CleanupPolicy
@@ -66,7 +67,10 @@ class StorageWorker(QThread):
         self.rows: list[StorageRow] | None = None
 
     def run(self) -> None:
-        self.rows = app_storage(self.root, self.groups, self.policy, self.cancel)
+        with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
+            if not admitted:
+                return
+            self.rows = app_storage(self.root, self.groups, self.policy, self.cancel)
 
 
 class DockerWorker(QThread):

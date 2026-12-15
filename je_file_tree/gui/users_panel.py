@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QHeaderView, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QTableView, QVBoxLayout, QWidget,
 )
 
+from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.owners import OwnerInventory, OwnerStat, owner_stats
@@ -64,7 +65,10 @@ class UsersWorker(QThread):
 
     def run(self) -> None:
         """Query recorded ownership and suppress replies canceled during the final account lookup."""
-        result = owner_stats(self.root, cancel=self.cancel)
+        with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
+            if not admitted:
+                return
+            result = owner_stats(self.root, cancel=self.cancel)
         if result is not None and not self.cancel.is_set():
             self.ready.emit(result)
 

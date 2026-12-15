@@ -19,6 +19,7 @@ from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QTableView, QVBoxLayout, QWidget)
 
+from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.programs import (FolderMeasure, Program, Programs, drive_of, installed_programs,
@@ -161,7 +162,10 @@ class ProgramsWorker(QThread):
     def run(self) -> None:
         """Discard canceled inventories and report unexpected OS/metadata failures visibly."""
         try:
-            result = installed_programs(self.root, partial=self.partial, cancel=self.cancel)
+            with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
+                if not admitted:
+                    return
+                result = installed_programs(self.root, partial=self.partial, cancel=self.cancel)
         except (OSError, ValueError) as error:
             if not self.cancel.is_set():
                 self.failed.emit(str(error))

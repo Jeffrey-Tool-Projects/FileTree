@@ -50,6 +50,7 @@ class CleanupPanel(QWidget):
         self.view = grouped_list.build_view(self.model)
         grouped_list.open_groups_when_shown(self.view)  # the tab is usually hidden when suggestions arrive
         self.status = QLabel()
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
         # a long line would otherwise claim its whole width and squeeze the folder tree beside the tabs
         self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -156,7 +157,7 @@ class CleanupPanel(QWidget):
         self.set_bin_metadata("", None)
         self.refresh()
 
-    def refresh(self, *, changed: tuple[Node, ...] | None = None) -> None:
+    def refresh(self, *, changed: tuple[Node, ...] | None = None, interactive: bool = False) -> None:
         """Start a fresh analysis, preserving rows only during a follow-changes publication."""
         self.stop()
         previous, self._analysis = self._analysis, None
@@ -171,6 +172,8 @@ class CleanupPanel(QWidget):
             return
         worker = CleanupWorker(self._root, self, policy=self._policy,
                                previous=previous if changed is not None else None, changed=changed)
+        worker.interactive = interactive
+        worker.failed.connect(lambda reason: self._failed(worker, reason))
         worker.done.connect(lambda groups, coverage: self._show(worker, groups, coverage))
         worker.finished.connect(lambda: self._running.discard(worker))
         worker.finished.connect(worker.deleteLater)
@@ -196,6 +199,22 @@ class CleanupPanel(QWidget):
             worker.stop()
             if wait:
                 wait_for(worker)
+
+    def _failed(self, worker: CleanupWorker, reason: str) -> None:
+        if worker is self._current:
+            self.cancel_analysis()
+            self.status.setText(tr("task_failure", reason=reason))
+
+    def cancel_analysis(self) -> None:
+        """Withdraw provisional results without losing the root needed for a manual restart."""
+        if self._current is None:
+            return
+        self.stop()
+        self._live = self._coverage = self._analysis = self._original = None
+        self.model.nodes_available = True
+        self._deferred.clear()
+        self._groups = []
+        self._rebuild()
 
     def _selection_actions(self) -> None:
         selected = self.view.selectionModel().hasSelection()
@@ -402,6 +421,8 @@ class CleanupPanel(QWidget):
             return tr("cleanup_running")
         if self._root is None:
             return tr("cleanup_hint")
+        if self._coverage is None:
+            return tr("task_cancelled")
         if not self._groups:
             return tr("cleanup_none")
         size = format_size(sum(group.size for group in self._groups), self.unit)

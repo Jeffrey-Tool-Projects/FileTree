@@ -45,6 +45,7 @@ Website: [https://jeffrey-tool-projects.github.io/FileTree/](https://jeffrey-too
 - **Save reports**: export results to CSV, JSON or Excel. Large selected-list copies prepare rows and text in batches; a newer copy in any list replaces the pending one.
 - **Use your language**: switch between English, Traditional Chinese, Simplified Chinese, Japanese and Korean.
 - After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above the results. Smart cleanup also checks WebView2, Gradle and Homebrew caches and generated folders in Swift, Zig and web projects.
+- Open Options → Background tasks to pause a scan, restart cleanup analysis or choose live, balanced, power saving, manual or paused updates.
 - Live cleanup reuses unchanged top-level folders. It rechecks the whole scan when root entries, age limits or the cleanup policy change.
 - In Smart cleanup, review app storage and exclude a selected path or browser profile across scans. App storage totals follow the scan’s hard-link setting. Select all opens all listed suggestions for review. The list stays visible during live updates. After each live update, the previous summary stays visible and changes are grouped for at least five seconds before the next automatic refresh. In the review window, use Select all or Deselect all to change every checkbox before continuing.
 - In **Picture and video sizes**, select a group and choose **View files** to review individual files or move selected items to the Trash. Sizes default to MB.

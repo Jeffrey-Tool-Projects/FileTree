@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QAbstractEventDispatcher, QObject, QThread, Signal
 
+from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.analysis import (
     AgeStat, AnalysisCancelledError, CategoryStat, ExtensionStat, Summary, category_stats, summarise,
 )
@@ -199,12 +200,16 @@ class CleanupWorker(QThread):
     """Looks for clean-up suggestions off the GUI thread; emits ``done(list[CleanupGroup])`` unless stopped."""
 
     done = Signal(object, object)
+    failed = Signal(str)
 
     def __init__(self, root: Node, parent: QObject | None = None, *, policy: CleanupPolicy | None = None,
                  previous: CleanupAnalysis | None = None, changed: tuple[Node, ...] | None = None) -> None:
         super().__init__(parent)
         self._root = root
         self._previous, self._changed = previous, changed
+        self.created = time.monotonic()
+        self.queued = True
+        self.interactive = False
         self.analysis: CleanupAnalysis | None = None
         self._policy = policy
         self._cancel = threading.Event()
@@ -215,8 +220,17 @@ class CleanupWorker(QThread):
 
     def run(self) -> None:
         """Thread body."""
-        self.analysis = analyse_cleanup(self._root, self._policy, self._cancel,
-                                        previous=self._previous, changed=self._changed)
+        with INVENTORIES.slot(self._cancel, interactive=self.interactive) as admitted:
+            if not admitted:
+                return
+            self.queued = False
+            try:
+                self.analysis = analyse_cleanup(self._root, self._policy, self._cancel,
+                                                previous=self._previous, changed=self._changed)
+            except Exception as error:  # noqa: BLE001 - retire the failed generation and report it to the panel
+                _LOG.exception("Cleanup analysis failed")
+                self.failed.emit(str(error) or type(error).__name__)
+                return
         if self.analysis is not None:
             self.done.emit(self.analysis.groups, self.analysis.coverage)
 
