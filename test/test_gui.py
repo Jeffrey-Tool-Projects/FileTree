@@ -52,6 +52,7 @@ from je_file_tree.gui.results_view import (
     CHANGES_TAB,
     CHART_TAB,
     CLEANUP_TAB,
+    CONTENTS_TAB,
     LARGEST_TAB,
     SEARCH_TAB,
     _selected_in,
@@ -612,6 +613,7 @@ def test_several_selected_entries_go_to_the_recycle_bin_after_one_question(
         window: MainWindow, qapp: QApplication, sample_tree: Path, monkeypatch: pytest.MonkeyPatch,
         failed_move_diagnostics) -> None:
     _scanned(window, qapp, sample_tree)
+    window.results.tabs.setCurrentIndex(CONTENTS_TAB)
     root = window.results.tree_model.root
     assert root is not None
     photos = _child(root, "photos")

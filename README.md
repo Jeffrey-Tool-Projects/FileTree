@@ -42,6 +42,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - Type a new name to save a layout, or choose an existing one to load or remove it. Confirm with OK.
 - Protected paths are excluded from scheduled and CLI cleanup suggestions. Large galleries refresh individual thumbnails, and an expired scan window releases the queue.
 - On repeat media analyses, FileTree loads header hints in batches and checks each file before showing its cached dimensions. Thumbnails reload when you quickly clear a filter.
+- Each new scan tab opens the scan dashboard when its first results arrive. Hiding the dashboard or choosing another view takes precedence. Rescans keep your view.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

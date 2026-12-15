@@ -210,6 +210,7 @@ class ResultsView(QWidget):
         self._focus: tuple[str, str] | None = None  # ("type" | "age", value) the largest list shows
         self._categories: list[CategoryStat] = []
         self._outcome: ScanOutcome | None = None
+        self._initial_page_pending = True
 
         self.scan_bar = ScanBar()
         self._live_ticks = 0
@@ -348,8 +349,10 @@ class ResultsView(QWidget):
         self._stop_scope()
         self._outcome = outcome
         profile = self.navigation.profile
-        if profile.mode == "simple" and "home" not in profile.hidden and self.tabs.currentIndex() == CONTENTS_TAB:
-            self.tabs.setCurrentIndex(DASHBOARD_TAB)
+        if self._initial_page_pending:
+            self._initial_page_pending = False
+            if "home" not in profile.hidden and self.tabs.currentIndex() == CONTENTS_TAB:
+                self.tabs.setCurrentIndex(DASHBOARD_TAB)
         self.quick_actions.show()
         self.charts.set_age_reference(outcome.now)
         root = outcome.result.root
@@ -1073,7 +1076,7 @@ class ResultsView(QWidget):
         self.tabs.addTab(self.dashboard, "")
         self.dashboard.summary.problems_requested.connect(lambda: self.tabs.setCurrentIndex(PROBLEMS_TAB))
         self.dashboard.folder_requested.connect(self._dashboard_folder)
-        self.tabs.currentChanged.connect(self._render_dashboard)
+        self.tabs.currentChanged.connect(self._analysis_page_changed)
 
     def _assemble_metrics(self, layout: QVBoxLayout) -> None:
         self.metrics = QLabel()
@@ -1236,6 +1239,11 @@ class ResultsView(QWidget):
         files = tuple(outcome.largest[:_HIGHLIGHT_FILES]) if outcome is not None else ()
         self.highlights.show_files(files, self._adviser)
         self._analysis_hint.setText(tr("overview_live_hint" if outcome is None else "overview_result_hint"))
+
+    def _analysis_page_changed(self) -> None:
+        # Keep a page chosen during the scan, including a return to Contents.
+        self._initial_page_pending = False
+        self._render_dashboard()
 
     def _render_dashboard(self) -> None:
         if self.tabs.currentIndex() == DASHBOARD_TAB:

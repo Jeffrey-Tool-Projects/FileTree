@@ -81,6 +81,7 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
     assert results.tabs.tabBar().isHidden()
     assert navigation.list.item(CHANGES_TAB).isHidden()
     assert navigation.combo.findData(CHANGES_TAB) == -1
+    results.tabs.setCurrentIndex(CONTENTS_TAB)
     active_size = results.tabs.minimumSizeHint()
     search = results.tabs.widget(SEARCH_TAB)
     original_minimum = search.minimumWidth()
@@ -92,7 +93,7 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
     finally:
         search.setMinimumWidth(original_minimum)
     assert results.splitter.sizes()[0] >= results.tree.columnWidth(0) + results.tree.columnWidth(SIZE)
-    assert results.tabs.currentIndex() == CONTENTS_TAB  # the open folder's list comes first
+    assert results.tabs.currentIndex() == CONTENTS_TAB
     QTest.keyClick(navigation.list, Qt.Key.Key_Down)
     assert results.tabs.currentIndex() == CHART_TAB
     QTest.keyClick(navigation.list, Qt.Key.Key_Down)

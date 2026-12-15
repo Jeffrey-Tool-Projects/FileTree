@@ -2420,3 +2420,5 @@ Cleanup catalog data lives in core/cleanup_catalog.py. Protection checks apply t
 The media coordinator prefetches at most 128 advisory headers per SQLite query. Runs of up to eight independent hits share one worker submission. Each source still passes a no-follow path check, descriptor checks before and after use and a final path comparison. Cold probes and explicit retries run independently. Failed validation cannot promote a stale hint in the LRU.
 
 LayoutDialog derives action availability from its pending library and current name. Its editable combo and toolbar list have localized accessible names. Only accepting the dialog writes changes.
+
+Each ResultsView opens the dashboard once on first results in all three modes. A tab change consumes this default so a rescan or follow refresh preserves the selected page.

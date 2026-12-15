@@ -186,10 +186,11 @@ def test_multi_selection_offers_rows_and_omits_single_target_commands(window, sa
     assert captured == [window.results.tree]
 
 
-def test_hiding_simple_dashboard_stays_on_contents_after_rescan(window, sample_tree):
+@pytest.mark.parametrize("mode", ["standard", "simple", "advanced"])
+def test_initial_dashboard_respects_hidden_page_and_rescan(window, sample_tree, mode):
     view = window.results
     nav = view.navigation
-    nav.choose_mode("simple")
+    nav.choose_mode(mode)
     view.show_outcome(analyse(scan(sample_tree)))
     assert view.tabs.currentIndex() == DASHBOARD_TAB
     nav.apply_profile(nav.profile.toggle_hidden("home"))
@@ -198,6 +199,26 @@ def test_hiding_simple_dashboard_stays_on_contents_after_rescan(window, sample_t
     view.show_outcome(analyse(scan(sample_tree)))
     assert view.tabs.currentIndex() == CONTENTS_TAB
     assert nav.combo.findData(DASHBOARD_TAB) == -1
+
+
+def test_initial_dashboard_respects_existing_hidden_setting(window, sample_tree):
+    view = window.results
+    nav = view.navigation
+    nav.apply_profile(nav.profile.toggle_hidden("home"))
+    view.show_outcome(analyse(scan(sample_tree)))
+    assert view.tabs.currentIndex() == CONTENTS_TAB
+
+
+def test_scan_preserves_explicit_navigation_and_follow_refresh(window, sample_tree):
+    view = window.results
+    view.begin_scan()
+    view.tabs.setCurrentIndex(CHART_TAB)
+    view.tabs.setCurrentIndex(CONTENTS_TAB)
+    view.show_outcome(analyse(scan(sample_tree)))
+    assert view.tabs.currentIndex() == CONTENTS_TAB
+    view.begin_scan(keep_cleanup=True)
+    view.show_outcome(analyse(scan(sample_tree)))
+    assert view.tabs.currentIndex() == CONTENTS_TAB
 
 
 def test_dialog_restores_maximized_state_without_granting_confirmation(window, qapp):

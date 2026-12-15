@@ -10,7 +10,7 @@ from test_gui import _wait, window as window  # noqa: PLC0414 - shared pytest fi
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui.cards import DETAILS, TILE_ROLE, TILES, CardSwitch, RowTileDelegate, Tile
 from je_file_tree.gui.main_window import MainWindow
-from je_file_tree.gui.results_view import LARGEST_TAB
+from je_file_tree.gui.results_view import CONTENTS_TAB, LARGEST_TAB
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.tree_model import NODE_ROLE
@@ -136,6 +136,7 @@ def test_narrow_tiles_fit_the_viewport_even_with_large_text(window, sample_tree,
     try:
         results = window.results
         results.show_outcome(analyse(scan(sample_tree)))
+        results.tabs.setCurrentIndex(CONTENTS_TAB)
         tiles = results.contents.tiles
         window.pages.setCurrentIndex(RESULTS_PAGE)
         window.resize(640, 520)

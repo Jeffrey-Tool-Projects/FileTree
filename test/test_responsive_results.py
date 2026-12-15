@@ -34,6 +34,9 @@ def shown(window, sample_tree, qapp):
 def test_side_panes_yield_to_the_active_page_then_return(shown, qapp):
     results = shown.results
     nav = results.navigation
+    assert results.tree.isVisible() and not results.info_pane.isVisible()
+    results.tabs.setCurrentIndex(CONTENTS_TAB)
+    _settle(qapp)
     assert results.tree.isVisible() and results.info_pane.isVisible()
     shown.resize(640, 480)
     _settle(qapp)
