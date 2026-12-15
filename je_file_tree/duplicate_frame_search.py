@@ -17,6 +17,7 @@ from je_file_tree.core.similar_photos import (
 )
 from je_file_tree.core.snapshot import unpack_snapshot
 from je_file_tree.duplicate_video import keyframes
+from je_file_tree.photo_reader import detail_score
 
 _MAX_VIDEOS = 10_000
 _MAX_ICONS = 1000
@@ -36,13 +37,14 @@ def _signature(frames: tuple[Image.Image, ...]) -> int:
     return value
 
 
-def _quality(node: Node) -> MediaQuality:
+def _quality(node: Node, frames: tuple[Image.Image, ...]) -> MediaQuality:
+    detail = round(sum(detail_score(frame) for frame in frames) / len(frames))
     try:
         with opened(node) as stream:
             info = read_media(stream, node.size, extension_of(node.name), require_duration=False)
     except (OSError, MediaError):
-        return MediaQuality()
-    return MediaQuality(info.width, info.height, int(bool(info.title)) + int(bool(info.artist)))
+        return MediaQuality(detail=detail)
+    return MediaQuality(info.width, info.height, int(bool(info.title)) + int(bool(info.artist)), detail)
 
 
 def _frames(node, cancel):
@@ -71,7 +73,7 @@ def similar_frames(root: Node, minimum: int, distance: int, cancel: threading.Ev
         if frames:
             signatures.append(PhotoSignature(node, _signature(frames)))
             identities.add(identity)
-            quality[node] = _quality(node)
+            quality[node] = _quality(node, frames)
         else:
             skipped += 1
         progress(len(signatures), skipped)

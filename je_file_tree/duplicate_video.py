@@ -1,4 +1,4 @@
-"""Optional keyframe samples from guarded, bounded streams. Never supply a pathname to FFmpeg."""
+"""Optional video and audio samples from guarded, bounded streams. Never supply a pathname to FFmpeg."""
 
 from __future__ import annotations
 
@@ -46,14 +46,20 @@ def _program(path: str) -> str | None:
     return None
 
 
-def _run(program: str, data: bytes, cancel: threading.Event) -> bytes:
+def _run(program: str, data: bytes, cancel: threading.Event, *, audio: bool = False) -> bytes:
     scale = f"scale={_SIDE}:{_SIDE}:force_original_aspect_ratio=decrease,pad={_SIDE}:{_SIDE}:(ow-iw)/2:(oh-ih)/2"
+    formats = _FORMATS + ",mp3,wav,flac,ogg,aac" if audio else _FORMATS
     command = [
-        program, "-v", "quiet", "-nostdin", "-protocol_whitelist", "pipe", "-format_whitelist", _FORMATS,
+        program, "-v", "quiet", "-nostdin", "-protocol_whitelist", "pipe", "-format_whitelist", formats,
         "-max_alloc", str(64 << 20), "-max_streams", "64", "-threads", "1", "-filter_threads", "1",
-        "-skip_frame", "nokey", "-i", "pipe:0", "-map", "0:V:0", "-frames:v", str(_LIMIT),
-        "-vf", scale, "-fps_mode", "passthrough", "-threads", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
     ]
+    if audio:
+        command.extend(("-i", "pipe:0", "-map", "0:a:0", "-t", "12", "-vn", "-threads", "1",
+                        "-ac", "1", "-ar", "4000", "-f", "s16le", "-fs", "96000", "pipe:1"))
+    else:
+        command.extend(("-skip_frame", "nokey", "-i", "pipe:0", "-map", "0:V:0", "-frames:v", str(_LIMIT),
+                        "-vf", scale, "-fps_mode", "passthrough", "-threads", "1", "-pix_fmt", "rgb24",
+                        "-f", "rawvideo", "pipe:1"))
     env = os.environ.copy()
     env.pop("FFREPORT", None)
     with subprocess.Popen(  # noqa: S603 # nosec B603 - fixed executable, pipe-only operands
@@ -74,13 +80,12 @@ def _run(program: str, data: bytes, cancel: threading.Event) -> bytes:
         return output
 
 
-def keyframes(node: Node, cancel: threading.Event) -> tuple[Image.Image, ...]:
-    """Decode at most three keyframes within an 8 MiB prefix, or none when unavailable."""
+def _sample(node: Node, cancel: threading.Event, *, audio: bool) -> bytes:
     if cancel.is_set():
         raise ArchiveCancelledError
     program = _program(os.environ.get("PATH", ""))
     if not program:
-        return ()
+        return b""
     while not _CAPACITY.acquire(timeout=0.05):
         if cancel.is_set():
             raise ArchiveCancelledError
@@ -88,13 +93,24 @@ def keyframes(node: Node, cancel: threading.Event) -> tuple[Image.Image, ...]:
         if cancel.is_set():
             raise ArchiveCancelledError
         with opened(node) as source:
-            samples = _run(program, source.read(_PREFIX), cancel)
-        return tuple(Image.frombytes("RGB", (_SIDE, _SIDE), samples[i:i + _FRAME_BYTES])
-                     for i in range(0, len(samples) - _FRAME_BYTES + 1, _FRAME_BYTES))
+            samples = _run(program, source.read(_PREFIX), cancel, audio=audio)
+        return samples
     except OSError:
-        return ()
+        return b""
     finally:
         _CAPACITY.release()
+
+
+def audio_sample(node: Node, cancel: threading.Event) -> bytes:
+    """Up to 12 seconds of mono signed 16-bit PCM at 4 kHz from the first 8 MiB."""
+    return _sample(node, cancel, audio=True)[:96_000]
+
+
+def keyframes(node: Node, cancel: threading.Event) -> tuple[Image.Image, ...]:
+    """Decode at most three keyframes within an 8 MiB prefix, or none when unavailable."""
+    samples = _sample(node, cancel, audio=False)
+    return tuple(Image.frombytes("RGB", (_SIDE, _SIDE), samples[i:i + _FRAME_BYTES])
+                 for i in range(0, len(samples) - _FRAME_BYTES + 1, _FRAME_BYTES))
 
 
 def video_thumbnail(node: Node, cancel: threading.Event) -> bytes | None:

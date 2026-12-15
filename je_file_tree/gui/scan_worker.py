@@ -27,8 +27,13 @@ from je_file_tree.core.cleanup_risk import CleanupScope, PathDecisions, partitio
 from je_file_tree.core.capacity import CapacityLedger, capacity_ledger
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetTicket, observe_budgets
 from je_file_tree.core.compare import SavedScan, SavedScanError, compare, load_saved
-from je_file_tree.core.duplicates_compare import ComparisonScope, METADATA_MODES, metadata_matches
-from je_file_tree.core.duplicates import DuplicateProgress, DuplicateSearchCancelledError, find_duplicates
+from je_file_tree.core.duplicate_folders import find_duplicate_folders
+from je_file_tree.core.duplicates_compare import (
+    ComparisonScope, DriveTotal, METADATA_MODES, different_extensions, drive_totals, metadata_matches,
+)
+from je_file_tree.core.duplicates import (
+    DuplicateProgress, DuplicateResult, DuplicateSearchCancelledError, find_duplicates,
+)
 from je_file_tree.core.similar_media import find_similar_media
 from je_file_tree.core.similar_photos import PhotoSearchCancelledError
 from je_file_tree.core.hard_links import plan_hard_links
@@ -303,6 +308,7 @@ class DuplicatesWorker(QThread):
         self._lock = threading.Lock()
         self._last_report = 0.0
         self.index_config = configured_index(parent)
+        self.drive_totals: tuple[DriveTotal, ...] = ()
         self._heuristic, self._distance, self._scope = heuristic, distance, scope or ComparisonScope()
 
     def stop(self) -> None:
@@ -314,6 +320,8 @@ class DuplicatesWorker(QThread):
         try:
             root = self._scope.search_root(self._root)
             result = self._scope.filter(self._search(root))
+            if self._scope.location == "different_drives" and isinstance(result, DuplicateResult):
+                self.drive_totals = drive_totals(result.groups, self._cancel)
         except (DuplicateSearchCancelledError, PhotoSearchCancelledError):
             self.cancelled.emit()
             return
@@ -327,11 +335,18 @@ class DuplicatesWorker(QThread):
         def progress(read, skipped):
             self._report((read, skipped))
 
-        if self._heuristic == "photos":
+        if self._heuristic in ("", "other_suffix", "layout"):
+            return self._verified_or_folders(root)
+        if self._heuristic == "audio":
+            from je_file_tree.duplicate_audio import similar_audio  # noqa: PLC0415 - lazy decoder
+
+            return similar_audio(root, self._min_size, self._distance, self._cancel, progress)
+        if self._heuristic in ("photos", "variants"):
             from je_file_tree.photo_reader import find_similar_photos  # noqa: PLC0415 - lazy image decoder
 
             return find_similar_photos(root, min_size=self._min_size, distance=self._distance,
-                                       cancel=self._cancel, progress=progress)
+                                       cancel=self._cancel, progress=progress,
+                                       **({"variants": True} if self._heuristic == "variants" else {}))
         if self._heuristic == "media":
             return find_similar_media(root, min_size=self._min_size, seconds=self._distance,
                                       cancel=self._cancel, progress=progress)
@@ -341,11 +356,20 @@ class DuplicatesWorker(QThread):
             return similar_frames(root, self._min_size, self._distance, self._cancel, progress)
         if self._heuristic in METADATA_MODES:
             return metadata_matches(root, self._heuristic, self._min_size, self._cancel, progress)
-        if self._heuristic:
-            raise ValueError("Unknown duplicate search")
+        raise ValueError("Unknown duplicate search")
+
+    def _verified_or_folders(self, root: Node) -> DuplicateResult:
+        if self._heuristic == "layout":
+            matches = find_duplicate_folders(root, [], cancel=self._cancel, layout_only=True)
+            if matches is None:
+                raise DuplicateSearchCancelledError
+            return DuplicateResult([], 0, 0, 0, matches)
         with open_index(self.index_config) as index:
-            return find_duplicates(root, min_size=self._min_size, progress=self._report, cancel=self._cancel,
-                                   index=index)
+            result = find_duplicates(root, min_size=self._min_size, progress=self._report, cancel=self._cancel,
+                                     index=index)
+        if self._heuristic == "other_suffix":
+            return replace(result, groups=[g for g in result.groups if different_extensions(g.files)], folders=[])
+        return result
 
     def _report(self, progress: DuplicateProgress | tuple[int, int]) -> None:
         """Called from the reading threads: passes on at most one progress per ``PROGRESS_INTERVAL``."""

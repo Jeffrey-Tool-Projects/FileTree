@@ -36,6 +36,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - Choose 1, 7, 30 or 90 days or custom dates in App storage to rank folder growth by app. Inspect runtime versions and unmatched profiles. Check local Docker image, container, volume and build cache totals on demand.
 - View → Interface mode offers Simple, Standard and Advanced layouts with separate navigation preferences. Smart cleanup remembers unchanged checks across filters. Hidden and protected rows stay out of review. Pause active analyses from Background tasks or the media dialog.
 - In Physical disks, optionally keep 90 health readings per device profile. Drive overview flags sudden growth. Hover over a forecast to see remaining days and trend consistency.
+- Compare identical bytes across extensions, rotated or centre-cropped photos, audio fingerprints and folder layouts. Similarity and sharpness are review hints only.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

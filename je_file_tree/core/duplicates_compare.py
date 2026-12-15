@@ -11,7 +11,7 @@ import threading
 import unicodedata
 
 from je_file_tree.core.analysis import extension_of
-from je_file_tree.core.duplicates import DuplicateResult
+from je_file_tree.core.duplicates import DuplicateGroup, DuplicateResult
 from je_file_tree.core.node import Node, folder_holding
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.similar_photos import MediaQuality, SimilarPhotoGroup, SimilarPhotoResult, check_cancel
@@ -40,6 +40,42 @@ def _drive(node: Node) -> int | str | None:
     if node.snapshot:
         return unpack_snapshot(node.snapshot).device
     return os.path.normcase(os.path.splitdrive(node.path or "")[0]) or None
+
+
+def different_extensions(nodes: Sequence[Node]) -> bool:
+    """Detect a renamed suffix within an already verified group."""
+    return len({extension_of(node.name) for node in nodes}) > 1
+
+
+@dataclass(frozen=True, slots=True)
+class DriveTotal:
+    """Logical bytes across all participating files, including the eventual keeper."""
+
+    label: str
+    groups: int
+    files: int
+    size: int
+
+
+def drive_totals(groups: Sequence[DuplicateGroup], cancel: threading.Event) -> tuple[DriveTotal, ...]:
+    """Aggregate exact groups already filtered to those spanning devices."""
+    totals: dict[int | str, DriveTotal] = {}
+    for group in groups:
+        counts: dict[int | str, int] = defaultdict(int)
+        for node in group.files:
+            check_cancel(cancel)
+            device = _drive(node)
+            if device is None:
+                continue
+            if device not in totals:
+                volume = os.path.splitdrive(node.path or "")[0]
+                label = f"{volume} (ID {device})" if volume and isinstance(device, int) else volume or f"ID {device}"
+                totals[device] = DriveTotal(label, 0, 0, 0)
+            counts[device] += 1
+        for device, count in counts.items():
+            row = totals[device]
+            totals[device] = DriveTotal(row.label, row.groups + 1, row.files + count, row.size + group.size * count)
+    return tuple(sorted(totals.values(), key=lambda row: (-row.size, row.label)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,19 +201,22 @@ def _preferred_drive(nodes: Sequence[Node], path: str) -> Node | None:
 
 def recommend(nodes: Sequence[Node], strategy: str, path: str, quality: dict[Node, MediaQuality]) -> Node | None:
     """Recommend one visible member for review. Missing evidence never makes a choice."""
-    if strategy in ("oldest", "newest"):
-        dated = [node for node in nodes if node.modified > 0]
-        choose = min if strategy == "oldest" else max
-        return choose(dated, key=lambda node: node.modified, default=None)
+    if strategy in ("created", "oldest", "newest"):
+        def timestamp(node: Node) -> float:
+            return (node.created or 0) if strategy == "created" else node.modified
+        choose = max if strategy == "newest" else min
+        return choose((node for node in nodes if timestamp(node) > 0), key=timestamp, default=None)
     if strategy in ("folder", "drive"):
         if not os.path.isabs(path):
             return None
         if strategy == "drive":
             return _preferred_drive(nodes, path)
         return next((node for node in nodes if _under(node, path)), None)
-    if strategy in ("resolution", "metadata"):
+    if strategy in ("resolution", "metadata", "detail"):
         def score(node: Node) -> int:
             facts = quality.get(node, MediaQuality())
+            if strategy == "detail":
+                return facts.detail
             return facts.width * facts.height if strategy == "resolution" else facts.tags
         return max((node for node in nodes if score(node)), key=score, default=None)
     return None

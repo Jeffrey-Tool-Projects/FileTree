@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 
 from je_file_tree.core.duplicates_compare import recommend
 from je_file_tree.core.node import Node
+from je_file_tree.core.formatting import format_time
 from je_file_tree.core.similar_photos import MediaQuality
 from je_file_tree.gui.dialog_cards import DialogRow
 from je_file_tree.gui.i18n import tr
@@ -88,10 +89,14 @@ class _Member(QWidget):
                   f"{tr('column_modified')}  {index.siblingAtColumn(3).data()}"]
         if self.dialog.exact and index.row() == 0 and node.modified > 0:
             values.append(tr("group_suggestion"))
+        if node.created:
+            values.append(f"{tr('column_created')}  {format_time(node.created)}")
         facts = self.dialog.quality.get(node)
         if facts:
             pixels = f"{facts.width}×{facts.height}" if facts.width and facts.height else tr("size_unknown")
             values.append(tr("dupe_quality", pixels=pixels, tags=facts.tags))
+            if facts.detail:
+                values.append(tr("dupe_detail_score", score=f"{facts.detail / 10:.1f}"))
         self.description.setPlainText("\n".join(values))
         self.zoom(self.dialog.zoom.value())
         self.preview.set_node(node, active=True)
@@ -145,7 +150,9 @@ class CopyComparison(WorkerDialog):
     def _build_suggestions(self, layout: QVBoxLayout) -> None:
         self.strategy = QComboBox()
         self.strategy.setAccessibleName(tr("dupe_suggest"))
-        for key in ("oldest", "newest", "drive", "folder", "resolution", "metadata"):
+        for key in ("oldest", "newest", "drive", "folder", "resolution", "metadata", "created", "detail"):
+            if key == "detail" and not any(q.detail for q in self.quality.values()):
+                continue
             if key not in ("resolution", "metadata") or self.quality:
                 self.strategy.addItem(tr("dupe_" + key), key)
         self.suggest = QPushButton(tr("dupe_suggest"))

@@ -10,6 +10,7 @@ from je_file_tree.core.pacing import give_way
 
 HASH_BITS = 64
 MAX_DISTANCE = 16
+MAX_VARIANT_DISTANCE = 6
 DEFAULT_DISTANCE = 4
 
 
@@ -23,6 +24,7 @@ class PhotoSignature:
 
     node: Node
     value: int
+    variants: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +42,7 @@ class MediaQuality:
     width: int = 0
     height: int = 0
     tags: int = 0
+    detail: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,16 +70,21 @@ def group_similar(signatures: list[PhotoSignature], distance: int = DEFAULT_DIST
         raise ValueError("Image hash distance must be between 0 and 16")
     check_cancel(cancel)
     index = _HashIndex(distance)
+    owners: list[int] = []
     files: list[list[Node]] = []
     distances: list[list[int]] = []
     for signature in signatures:
         check_cancel(cancel)
         give_way()
-        if not 0 <= signature.value < 1 << HASH_BITS:
+        values = (signature.value, *signature.variants)
+        if any(not 0 <= value < 1 << HASH_BITS for value in values):
             raise ValueError("Image signature must contain 64 bits")
-        position, score = index.match(signature.value, distance, cancel)
+        position, score = _best_match(index, owners, values, distance, cancel)
         if position is None:
-            index.add(signature.value, len(files), cancel)
+            # Only the representative enters the index. A matching crop cannot bridge unrelated groups.
+            for value in values:
+                index.add(value, len(owners), cancel)
+                owners.append(len(files))
             files.append([signature.node])
             distances.append([0])
         else:
@@ -87,6 +95,18 @@ def group_similar(signatures: list[PhotoSignature], distance: int = DEFAULT_DIST
     groups.sort(key=lambda group: sum(node.size for node in group.files), reverse=True)
     check_cancel(cancel)
     return groups
+
+
+def _best_match(index, owners, values, distance, cancel):
+    """Prefer a closer variant of the first matching representative over a more distant variant."""
+    best = None
+    for value in values:
+        position, score = index.match(value, distance, cancel)
+        if position is not None:
+            candidate = (owners[position], score)
+            if best is None or candidate < best:
+                best = candidate
+    return best or (None, 0)
 
 
 def check_cancel(cancel: threading.Event | None) -> None:
