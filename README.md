@@ -11,6 +11,30 @@ Website: [https://jeffrey-tool-projects.github.io/FileTree/](https://jeffrey-too
 
 ![FileTree: folder tree and views on the left, the open folder's contents with sizes in the middle, scan totals on the right](docs/images/main_window_en.png)
 
+## After your first scan
+
+After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above the results. Smart cleanup also checks WebView2, Gradle and Homebrew caches and generated folders in Swift, Zig and web projects.
+
+### Select what to review
+
+1. In **Smart cleanup**, filter by path or rule. **Select → Select all** checks the filtered results. Choose **Review selection** for checked items or **Review all** for every filtered suggestion, including unchecked ones.
+2. In the review window, **Select all** includes manual-review items. **Deselect all** clears every check. Moving files still requires confirmation.
+
+- The results strip shows disk use, free space, proposals, extra copies and issues. Adjust table spacing under View and right-click column headers to choose columns.
+- Exclude a path or browser profile across scans. App storage totals follow the scan’s hard-link setting.
+- Search cleanup rules, preview paths and size changes, and export your policy. New manual rules cover Teams, Battle.net, Unreal, Unity, Godot, Deno, Gradle and Android build caches.
+- Media analysis reuses validated headers during this session. Compare files across folders or drives by content, names, size, suffix or sampled video frames. Frame sampling needs FFmpeg. Similarity is for review only.
+
+### Background scans and reports
+
+- Open Options → Background tasks to pause a scan, restart cleanup analysis or choose live, balanced, power saving, manual or paused updates.
+- Live cleanup reuses unchanged top-level folders. It rechecks the whole scan when root entries, age limits or the cleanup policy change. The previous summary stays visible while changes are batched for at least five seconds between automatic updates.
+- Opt in to daily, weekly or monthly background scans. Set idle and power conditions, alerts for folder budgets or cleanup amounts, and optional local CSV reports. Scans never delete files.
+- Application usage shows storage by source and folder growth between comparable saved scans from the past 24 hours.
+- Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
+
+[Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)
+
 ## How FileTree compares
 
 | Tool | What you can do |
@@ -44,16 +68,6 @@ Website: [https://jeffrey-tool-projects.github.io/FileTree/](https://jeffrey-too
 - **Track a folder over time**: choose a loaded folder and a recent or custom period in Scan history. Select chart points or rows to read sizes, signed changes and unknown reasons. In the loaded-folder picker, Enter opens a folder; Use this folder confirms the current folder.
 - **Save reports**: export results to CSV, JSON or Excel. Large selected-list copies prepare rows and text in batches; a newer copy in any list replaces the pending one.
 - **Use your language**: switch between English, Traditional Chinese, Simplified Chinese, Japanese and Korean.
-- After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above the results. Smart cleanup also checks WebView2, Gradle and Homebrew caches and generated folders in Swift, Zig and web projects.
-- Opt in to daily, weekly or monthly background scans. Set idle and power conditions, alerts for folder budgets or cleanup amounts, and optional local CSV reports. Scans never delete files.
-- Recent actions shows UTC monthly and batch totals, free space before and after a move, and CSV export. Eligible failed moves can be reviewed again.
-- Application usage shows storage by source and folder growth between comparable saved scans from the past 24 hours.
-- The results strip shows disk use, free space, proposals, extra copies and issues. Search and sort suggestions, then use Select for batch changes or Review all to inspect visible items. Adjust table spacing under View and right-click column headers to choose columns.
-- Media analysis reuses validated headers during this session. Compare files across folders or drives by content, names, size, suffix or sampled video frames. Frame sampling needs FFmpeg. Similarity is for review only.
-- Search cleanup rules, preview paths and size changes, and export your policy. New manual rules cover Teams, Battle.net, Unreal, Unity, Godot, Deno, Gradle and Android build caches.
-- Open Options → Background tasks to pause a scan, restart cleanup analysis or choose live, balanced, power saving, manual or paused updates.
-- Live cleanup reuses unchanged top-level folders. It rechecks the whole scan when root entries, age limits or the cleanup policy change.
-- In Smart cleanup, review app storage and exclude a selected path or browser profile across scans. App storage totals follow the scan’s hard-link setting. Review all opens all listed suggestions for review. The list stays visible during live updates. After each live update, the previous summary stays visible and changes are grouped for at least five seconds before the next automatic refresh. In the review window, use Select all or Deselect all to change every checkbox before continuing.
 - In **Picture and video sizes**, select a group and choose **View files** to review individual files or move selected items to the Trash. Sizes default to MB.
 - **Media details** — Filter by category, reason or extension. SVG canvases appear separately. Each hard link shows the path counted toward the total.
 - Drag a dialog’s edge to resize it, or use its title bar to minimize, maximize or restore it.
