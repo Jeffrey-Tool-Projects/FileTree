@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
+import shutil
 import threading
 import time
 import uuid
@@ -20,7 +22,10 @@ from je_file_tree.core.operations import move_batch, summarise_moves, validate_t
 from je_file_tree.core.recurring import ProposalContext
 from je_file_tree.core.operations import MoveReceipt, MoveResult
 from je_file_tree.core.windows_trash import recycle_reason
-from je_file_tree.core.operation_journal import JournalApproval, JournalBatch, OperationOutcome, OperationRecord
+from je_file_tree.core.operation_journal import (
+    BatchObservation, JournalApproval, JournalBatch, OperationOutcome, OperationRecord,
+)
+from je_file_tree.core.snapshot import stat_snapshot, unpack_snapshot
 from je_file_tree.core.duplicates import DuplicateGroup
 from je_file_tree.core.duplicate_decisions import check_group
 from je_file_tree.core.protected import Protection
@@ -74,8 +79,13 @@ class TrashWorker(QThread):
 
     def run(self) -> None:
         """Thread body; the GUI changes its model only after receiving the result."""
+        self._audit.retryable = not (self.copy_approval or self.proposal_context or self._decisions)
         if self._audit.begin(self._nodes):
+            before = _free(self._root) if self._audit.approval else None
             result = self._move_checked()
+            after = _free(self._root) if self._audit.approval else None
+            estimate = self.reviewed_estimate.recoverable_max if self.reviewed_estimate else None
+            self._audit.observation = BatchObservation(estimate, before, after)
             self._audit.finish(result)
         else:
             result = MoveResult(skipped=[(node, "journal") for node in self._nodes],
@@ -197,6 +207,21 @@ class TrashWorker(QThread):
                 self.undo_errors.append((path, str(exc)))
 
 
+def _free(root: Node) -> int | None:
+    """Compare the scanned root volume only while the observed physical root still matches."""
+    path = root.path
+    if path is None or root.snapshot is None or root.is_link:
+        return None
+    try:
+        expected = unpack_snapshot(root.snapshot).identity
+        if not all(expected) or unpack_snapshot(stat_snapshot(path)).identity != expected:
+            return None
+        free = shutil.disk_usage(path).free
+        return free if unpack_snapshot(stat_snapshot(path)).identity == expected else None
+    except (OSError, ValueError):
+        return None
+
+
 def _merge(target: MoveResult, source: MoveResult) -> None:
     target.moved.extend(source.moved)
     target.skipped.extend(source.skipped)
@@ -213,23 +238,29 @@ class _AuditBatch:
         self.errors: list[str] = []
         self._outcomes = JournalBatch(approval.journal) if approval is not None else None
         self._waiting: list[str] = []  # paths whose outcome waits in ``_outcomes``
+        self._failures: dict[str, str] = {}
+        self.retryable = False
+        self.observation: BatchObservation | None = None
 
     def begin(self, nodes: list[Node]) -> bool:
         if self.approval is None:
             return True
         batch = uuid.uuid4().hex
-        self.events = {node.path: OperationRecord.approved(batch, node, self.approval.reasons.get(node, "manual"))
-                       for node in nodes}
+        for node in nodes:
+            event = OperationRecord.approved(batch, node, self.approval.reasons.get(node, "manual"))
+            self.events[node.path] = replace(event, retryable=self.retryable)
         return self._append(list(self.events.values()))
 
     def move(self, path: str) -> MoveReceipt:
         try:
             raw = file_actions.trash_receipt(path)
-        except OSError:
+        except OSError as error:
+            self._failures[path] = f"{type(error).__name__} ({error.errno})"
             raw = False
         receipt = raw if isinstance(raw, MoveReceipt) else MoveReceipt(bool(raw))
         if self._outcomes is not None:
-            outcome = OperationOutcome("moved" if receipt.success else "failed", destination=receipt.destination)
+            outcome = OperationOutcome("moved" if receipt.success else "failed", self._failures.get(path, ""),
+                                       receipt.destination)
             self._waiting.append(path)
             if not self._note(self._outcomes.add([self.events[path].finished(outcome)])):
                 self.cancel.set()  # Preserve the observed result, but stop any remaining moves.
@@ -252,10 +283,17 @@ class _AuditBatch:
             self._note(self._outcomes.flush())
         outcomes = {node.path: OperationOutcome("moved", destination=result.destinations.get(node))
                     for node in result.moved}
-        outcomes.update((node.path, OperationOutcome("failed")) for node in result.failed)
+        outcomes.update((node.path, OperationOutcome("failed", self._failures.get(node.path, "")))
+                        for node in result.failed)
         outcomes.update((node.path, OperationOutcome("skipped", reason)) for node, reason in result.skipped)
         pending = [record.finished(outcomes[path]) for path, record in self.events.items()
                    if path not in self.recorded and path in outcomes]
+        if not self.errors and outcomes:
+            # One row holds the batch measurements even if every item was already flushed.
+            if not pending:
+                path = next(iter(outcomes))
+                pending.append(self.events[path].finished(outcomes[path]))
+            pending[0] = replace(pending[0], observation=self.observation)
         self._append(pending)
 
     def _append(self, records: list[OperationRecord]) -> bool:

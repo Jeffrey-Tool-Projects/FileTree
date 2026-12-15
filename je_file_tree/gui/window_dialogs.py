@@ -28,7 +28,7 @@ from je_file_tree.gui.live_compare import LiveCompareDialog
 from je_file_tree.gui.media_distribution import MediaDialog
 from je_file_tree.gui.problem_files import ProblemFilesDialog
 from je_file_tree.gui.projects import ProjectsDialog
-from je_file_tree.gui.recent_actions import RecentActions
+from je_file_tree.gui.recent_actions import RecentActions, dispatch_request
 from je_file_tree.gui.reclaim_dialog import ReclaimDialog, reclaim_sources
 from je_file_tree.gui.remote_scan import RemoteScanDialog
 from je_file_tree.gui.scan_overview import ScanOverviewDialog
@@ -451,10 +451,12 @@ class DialogActions:
         HelpDialog(self, self.text_size_menu).exec()
 
     def show_recent_actions(self) -> None:
-        """Open the retained metadata trail, without proposing or restoring any entry."""
+        """Show retained results. Only an explicit request goes back to the guarded operation path."""
         dialog = RecentActions(self._journal, self)
+        dialog.enable_requests(self)
         try:
-            dialog.exec()
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                dispatch_request(self, dialog)
         finally:
             dialog.shutdown()
             dialog.deleteLater()

@@ -2394,3 +2394,5 @@ MediaCache retains up to 100,000 snapshot, suffix and parser-version keyed recor
 CleanupTools filters a presentation list distinct from policy reasons. CleanupModel derives check states and selected sizes from row ranges. Only visible entries reach Review all. Qt restores application dialog geometry and remembers supported column widths, visibility and sort order per view schema.
 
 Storage attribution uses the most specific known program or path classification. Growth compares direct folder bytes from complete compatible observations. Only current policy-eligible suggestions can enter review.
+
+Journal v2 reads v1 records with unknown sizes. Aggregate all retained outcomes and render up to 500 rows per month. Free-space changes include other disk activity and are never summed. Retry resolves the current identity and requires review. Restore uses the active undo offer.

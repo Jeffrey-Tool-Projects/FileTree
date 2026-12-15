@@ -13,12 +13,12 @@ import time
 import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import BinaryIO
 
-from je_file_tree.core.export import _atomic_file
+from je_file_tree.core.export import _atomic_file, spreadsheet_text
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.snapshot import unpack_snapshot
@@ -35,6 +35,7 @@ _SEGMENT = re.compile(r"actions-(\d{8})-([0-9a-f]{32})\.jsonl\Z")
 _STATUSES = frozenset({"approved", "moved", "restored", "linked", "compacted", "deleted", "partial", "skipped",
                        "failed"})
 _IDENTITY_PARTS = 2
+_VERSION = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +45,20 @@ class OperationOutcome:
     status: str
     detail: str = ""
     destination: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BatchObservation:
+    """A single Trash batch's reviewed ceiling and two root-volume measurements in bytes."""
+
+    estimate: int | None
+    before: int | None
+    after: int | None
+
+    @property
+    def delta(self) -> int | None:
+        """Free-space change including unrelated activity, never summed across overlapping batches."""
+        return None if self.before is None or self.after is None else self.after - self.before
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,12 +72,16 @@ class OperationRecord:
     identity: tuple[int, int] | None
     reason: str
     outcome: OperationOutcome
+    logical: int | None = None
+    retryable: bool = False
+    observation: BatchObservation | None = None
 
     @classmethod
     def approved(cls, batch: str, node: Node, reason: str) -> OperationRecord:
         """Capture the original path/identity before any tree detachment or platform move."""
         identity = unpack_snapshot(node.snapshot).identity if node.snapshot is not None else None
-        return cls(uuid.uuid4().hex, batch, _now(), node.path, identity, reason, OperationOutcome("approved"))
+        return cls(uuid.uuid4().hex, batch, _now(), node.path, identity, reason, OperationOutcome("approved"),
+                   logical=node.size)
 
     def finished(self, outcome: OperationOutcome) -> OperationRecord:
         """Append a new event for the same operation; the approved event is never edited."""
@@ -103,7 +122,7 @@ class OperationJournal:
                 _append_atomic(current, block)
             self._retain()
 
-    def recent(self, *, limit: int = 500) -> JournalRead:
+    def recent(self, *, limit: int | None = 500) -> JournalRead:
         """Read latest outcomes on a worker; an approved-only operation has an unknown final outcome."""
         latest: dict[str, OperationRecord] = {}
         invalid = unavailable = 0
@@ -124,7 +143,7 @@ class OperationJournal:
                             break
                         try:
                             record = _decode(line)
-                        except (ValueError, TypeError, KeyError, RecursionError):
+                        except (ValueError, TypeError, KeyError, RecursionError, OverflowError):
                             invalid += 1
                             continue
                         previous = latest.get(record.id)
@@ -134,7 +153,7 @@ class OperationJournal:
             except (OSError, UnicodeError):
                 unavailable += 1
         records = sorted(latest.values(), key=lambda record: record.timestamp, reverse=True)
-        return JournalRead(records[:max(0, limit)], invalid, unavailable)
+        return JournalRead(records if limit is None else records[:max(0, limit)], invalid, unavailable)
 
     def _segments(self) -> list[Path]:
         if not self.directory.exists():
@@ -162,9 +181,11 @@ def _now() -> str:
 def _encode(record: OperationRecord) -> bytes:
     if record.outcome.status not in _STATUSES:
         raise ValueError("invalid operation outcome")
-    value = {"version": 1, "id": record.id, "batch": record.batch, "time": record.timestamp,
+    value = {"version": _VERSION, "id": record.id, "batch": record.batch, "time": record.timestamp,
              "source": record.source, "identity": list(map(str, record.identity)) if record.identity else None,
              "reason": record.reason, "result": record.outcome.status, "detail": record.outcome.detail,
+             "logical": record.logical, "retryable": record.retryable,
+             "observation": asdict(record.observation) if record.observation else None,
              "destination": record.outcome.destination}
     text = json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
     encoded = text.encode("utf-8", "backslashreplace")  # a lone surrogate in a name becomes its JSON escape
@@ -173,11 +194,29 @@ def _encode(record: OperationRecord) -> bytes:
     return encoded
 
 
+def _bytes(value: object) -> int | None:
+    if value is None or type(value) is int and 0 <= value < 1 << 128:
+        return value
+    raise ValueError("invalid journal byte count")
+
+
+def _observation(value: object) -> BatchObservation | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != {"estimate", "before", "after"}:
+        raise ValueError("invalid batch measurements")
+    return BatchObservation(_bytes(value["estimate"]), _bytes(value["before"]), _bytes(value["after"]))
+
+
 def _decode(line: str) -> OperationRecord:
     value = json.loads(line)
     fields = {"version", "id", "batch", "time", "source", "identity", "reason", "result", "detail", "destination"}
-    if (not isinstance(value, dict) or set(value) != fields
-            or type(value["version"]) is not int or value["version"] != 1):
+    if (not isinstance(value, dict) or type(value.get("version")) is not int
+            or value["version"] not in (1, _VERSION)):
+        raise ValueError("invalid journal version")
+    if value["version"] == _VERSION:
+        fields.update(("logical", "retryable", "observation"))
+    if set(value) != fields or type(value.get("retryable", False)) is not bool:
         raise ValueError("invalid journal record")
     for key in ("id", "batch", "time", "source", "reason", "result", "detail"):
         if not isinstance(value[key], str):
@@ -197,7 +236,9 @@ def _decode(line: str) -> OperationRecord:
     return OperationRecord(value["id"], value["batch"],
                            timestamp.astimezone(UTC).isoformat(timespec="microseconds"),
                            value["source"], identity, value["reason"],
-                           OperationOutcome(value["result"], value["detail"], destination))
+                           OperationOutcome(value["result"], value["detail"], destination),
+                           _bytes(value.get("logical")), value.get("retryable", False),
+                           _observation(value.get("observation")))
 
 
 def _blocks(records: Sequence[OperationRecord], limit: int) -> Iterator[bytes]:
@@ -279,13 +320,16 @@ def export_journal(records: Sequence[OperationRecord], target: str | os.PathLike
     home = os.path.abspath(home or os.path.expanduser("~"))
     with _atomic_file(target, encoding="utf-8-sig") as stream:
         writer = csv.writer(stream)
-        writer.writerow(("time", "original_path", "identity", "reason", "result", "detail", "trash_destination"))
+        writer.writerow(("time", "original_path", "identity", "reason", "result", "detail", "trash_destination",
+                         "batch", "logical_bytes"))
         for record in records:
             status = "unknown" if record.outcome.status == "approved" else record.outcome.status
             detail = "approved only; final outcome unknown" if status == "unknown" else record.outcome.detail
-            writer.writerow((record.timestamp, redact_home(record.source, home), str(record.identity), record.reason,
-                             status, detail,
-                             redact_home(record.outcome.destination, home) if record.outcome.destination else ""))
+            destination = record.outcome.destination
+            cells = (record.timestamp, redact_home(record.source, home), str(record.identity), record.reason,
+                     status, detail, redact_home(destination, home) if destination else "",
+                     record.batch, str(record.logical) if record.logical is not None else "")
+            writer.writerow(spreadsheet_text(cell) for cell in cells)
     return len(records)
 
 
