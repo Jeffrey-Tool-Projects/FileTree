@@ -61,7 +61,13 @@ def forecast_tooltip(result: Forecast | None, *, recording: bool) -> str:
     if result.state is ForecastState.NOT_ENOUGH_DATA:
         return tr("forecast_not_enough_tip", count=format_count(result.samples), days=days,
                   needed=format_count(MIN_SAMPLES), needed_days=f"{MIN_SPAN_DAYS:g}")
-    return tr("forecast_estimate_tip", count=format_count(result.samples), days=days, window=f"{WINDOW_DAYS:g}")
+    lines = [tr("forecast_estimate_tip", count=format_count(result.samples), days=days, window=f"{WINDOW_DAYS:g}"),
+             tr("trend_consistent" if result.consistent else "trend_limited")]
+    if result.remaining_days is not None:
+        lines.append(tr("trend_days", days=f"{result.remaining_days:.1f}"))
+    if result.surge:
+        lines.append(tr("trend_surge"))
+    return "\n".join(lines)
 
 
 def record_tip() -> str:

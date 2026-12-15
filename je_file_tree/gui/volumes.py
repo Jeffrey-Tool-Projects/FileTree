@@ -296,6 +296,9 @@ class VolumesDialog(WorkerDialog):
         self.model.set_rows(rows)
         self.stop_button.setEnabled(False)
         summary = tr("volume_summary", shown=format_count(len(rows)), count=format_count(count))
+        alerts = [row.root for row in rows if row.forecast and row.forecast.surge]
+        if alerts:
+            summary += "\n" + tr("trend_surge") + " · " + ", ".join(alerts)
         notice = self._notice
         self.status.setText(summary if notice is None else f"{summary}\n{tr(notice[0], **notice[1])}")
 

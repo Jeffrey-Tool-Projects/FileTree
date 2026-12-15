@@ -87,6 +87,9 @@ class Forecast:
     full_at: float | None
     samples: int
     span_days: float
+    consistent: bool = False
+    surge: bool = False
+    remaining_days: float | None = None
 
     @property
     def not_soon(self) -> bool:
@@ -125,6 +128,20 @@ def _theil_sen(samples: Sequence[Sample]) -> float | None:
     return statistics.median(slopes) if slopes else None
 
 
+def _quality(series: Sequence[Sample], slope: float) -> tuple[bool, bool]:
+    """Check fit residuals and highlight a recent jump relative to the preceding history."""
+    first, last = series[0], series[-1]
+    errors = [abs(s.used - first.used - slope * (s.when - first.when)) for s in series]
+    tolerance = max(GROWTH_FLOOR, abs(slope) * (last.when - first.when) / 4)
+    consistent = (len(series) >= 2 * MIN_SAMPLES and last.when - first.when >= 7 * DAY
+                  and statistics.median(errors) <= tolerance and errors[-1] <= tolerance)
+    previous = series[-2]
+    increases = [b.used - a.used for a, b in zip(series[:-2], series[1:-1], strict=True)]
+    threshold = max(1 << 30, last.total // 100, 4 * statistics.median(increases))
+    surge = last.when - previous.when <= DAY and last.used - previous.used >= threshold
+    return consistent, surge
+
+
 def forecast(samples: Sequence[Sample], now: float) -> Forecast:
     """Forecast one volume from its samples; ``now`` is the caller's clock (POSIX seconds).
 
@@ -142,13 +159,15 @@ def forecast(samples: Sequence[Sample], now: float) -> Forecast:
     if slope is None or not math.isfinite(slope):
         return Forecast(ForecastState.NOT_ENOUGH_DATA, 0.0, None, len(series), span)
     per_day = slope * DAY
+    consistent, surge = _quality(series, slope)
     if per_day < GROWTH_FLOOR:
-        return Forecast(ForecastState.STABLE_OR_SHRINKING, per_day, None, len(series), span)
+        return Forecast(ForecastState.STABLE_OR_SHRINKING, per_day, None, len(series), span, consistent, surge)
     newest = series[-1]
     full_at = newest.when + max(0, newest.total - newest.used) / slope
     if full_at - now > HORIZON_DAYS * DAY:
-        return Forecast(ForecastState.GROWING, per_day, None, len(series), span)
-    return Forecast(ForecastState.GROWING, per_day, max(full_at, newest.when), len(series), span)
+        return Forecast(ForecastState.GROWING, per_day, None, len(series), span, consistent, surge)
+    return Forecast(ForecastState.GROWING, per_day, max(full_at, newest.when), len(series), span,
+                    consistent, surge, max(0.0, (full_at - now) / DAY))
 
 
 def recent_series(samples: Sequence[Sample], now: float) -> tuple[Sample, ...]:

@@ -218,3 +218,31 @@ def test_partition_bar_ignores_clicks_without_a_disk(qapp) -> None:
     QTest.mouseClick(bar, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(50, 15))
     assert clicked == [] and not bar.grab().isNull()
     bar.deleteLater()
+
+
+def test_health_samples_are_opt_in_and_bounded(window, qapp, monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from je_file_tree.gui import disk_samples
+
+    disk = replace(_SSD, write_bytes=12 * _GB)
+    shown = disks_dialog.DisksDialog("auto", window, provider=_provider(disk))
+    try:
+        _wait(qapp, lambda: shown.survey is not None)
+        assert not disk_samples.samples(window.settings, disk)
+        stamp = 1_800_000_000
+        monkeypatch.setattr(disk_samples, "time", SimpleNamespace(time=lambda: stamp))
+        shown.record.click()
+        assert shown.history.rowCount() == 1
+        assert disk_samples.samples(window.settings, disk)[0][-1] == 12 * _GB
+        for _ in range(100):
+            stamp += 60
+            disk_samples.record(window.settings, disk)
+        assert len(disk_samples.samples(window.settings, disk)) == 90
+        assert not disk_samples.samples(window.settings, replace(disk, model="replacement"))
+        window.settings.setValue(disk_samples._key(disk), "[[false]]")
+        assert not disk_samples.samples(window.settings, disk)
+    finally:
+        shown.shutdown()
+        shown.deleteLater()

@@ -334,3 +334,11 @@ def test_macos_provider_queries_only_validated_whole_disks(monkeypatch) -> None:
     assert [disk.identifier for disk in found] == ["/dev/disk0", "/dev/disk4"]
     monkeypatch.setattr(disks, "_run", lambda command, timeout, cancel: None)
     assert disks._macos(None) is None
+
+
+def test_os_write_counters_preserve_unknown_and_zero(tmp_path):
+    assert disks._write_bytes(str(tmp_path)) is None
+    (tmp_path / "stat").write_text("1 2 3 4 5 6 7 8")
+    assert disks._write_bytes(str(tmp_path)) == 7 * 512
+    assert disks._windows_disk({"WriteBytes": 0}).write_bytes == 0
+    assert disks._windows_disk({"WriteBytes": -1}).write_bytes is None

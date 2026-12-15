@@ -222,3 +222,13 @@ def test_an_unwritable_location_is_reported_not_raised(tmp_path):
     outcome = _store(tmp_path).record([("C", Sample(NOW, GIB, 10 * GIB))])
     assert outcome.error and outcome.volumes["C"][0].used == GIB
     assert blocker.read_text(encoding="utf-8") == "a file where the folder should be"
+
+
+def test_consistency_and_spike_are_separate_from_full_date():
+    samples = _series(10, GIB)
+    normal = forecast(samples, NOW)
+    assert normal.consistent and not normal.surge and normal.remaining_days == pytest.approx(40)
+    samples[-1] = Sample(NOW, 80 * GIB, 100 * GIB)
+    spike = forecast(samples, NOW)
+    assert spike.surge and not spike.consistent
+    assert not forecast(samples[-2:], NOW).surge
