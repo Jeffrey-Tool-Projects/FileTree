@@ -31,6 +31,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - Live cleanup reuses unchanged top-level folders. It rechecks the whole scan when root entries, age limits or the cleanup policy change. The previous summary stays visible while changes are batched for at least five seconds between automatic updates.
 - Opt in to daily, weekly or monthly background scans. Set idle and power conditions, alerts for folder budgets or cleanup amounts, and optional local CSV reports. Scans never delete files.
 - Application usage shows storage by source and folder growth between comparable saved scans from the past 24 hours.
+- Options → Local scan index lets you keep media headers and hash hints, set a storage limit, or rescan the last indexed folder at startup. The previous counts remain unverified until a fresh scan.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

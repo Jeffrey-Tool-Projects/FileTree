@@ -10,7 +10,8 @@ from PySide6.QtCore import QSignalBlocker, QTimer
 from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox
 
 from je_file_tree.core.analysis import Summary
-from je_file_tree.core.formatting import format_size
+from je_file_tree.core.formatting import format_count, format_size
+from je_file_tree.gui.index_options import configured_index
 from je_file_tree.core.hard_links import HardLinkPlan
 from je_file_tree.core.node import Node, outermost
 from je_file_tree.core.scanner import DEFAULT_WORKERS, ScanOptions
@@ -151,6 +152,10 @@ class ScanControls:
                 self.statusBar().showMessage(tr("budget_save_error", reason=display_error(str(error))))
         worker = ScanWorker(path, self._scan_options(exact_allocation=exact_allocation), self,
                             history=configured_history(self.settings), budget_ticket=ticket)
+        worker.index_config = configured_index(self)
+        if worker.index_config:
+            worker.index_preview.connect(lambda data: self._is_current(worker) and self.statusBar().showMessage(
+                tr("index_preview", files=format_count(data.files), size=format_size(data.size)), STATUS_TIMEOUT_MS))
         # Signals of a worker that was replaced (a new scan started while it was
         # stopping) arrive late and must not touch the window any more.
         worker.started.connect(lambda root: self._is_current(worker) and self.results.show_live_root(root))
@@ -258,6 +263,13 @@ class ScanControls:
                 self._remember(source.path)
         self._update_actions()
 
+        if outcome.indexed and root.path and configured_index(self):
+            if self.settings.value("index_resume") == "yes":
+                self.settings.setValue("index_root", root.path)
+            if delta := outcome.index_changes:
+                self.statusBar().showMessage(tr("index_changes", added=format_count(delta.added),
+                                                modified=format_count(delta.modified),
+                                                removed=format_count(delta.removed)), STATUS_TIMEOUT_MS)
         if outcome.result.warnings:
             self.statusBar().showMessage(tr("scan_priority_warning", reason="; ".join(
                 problem_text(reason) for reason in outcome.result.warnings)))

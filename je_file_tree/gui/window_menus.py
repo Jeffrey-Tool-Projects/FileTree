@@ -19,6 +19,7 @@ from je_file_tree.gui.list_transfer import ListCapture
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import TextSizeMenu
 from je_file_tree.gui.ui_preferences import DensityMenu
+from je_file_tree.gui.index_options import configure_index
 from je_file_tree.gui.task_center import show_tasks
 from je_file_tree.gui.themes import ThemeMenu
 from je_file_tree.gui.updates import UpdateNotice
@@ -99,6 +100,7 @@ class WindowMenus:
             ("exact_allocation", None, lambda: None),
             ("count_hard_links", None, lambda: None),
             ("follow_changes", None, lambda: None),
+            ("local_index", None, lambda: configure_index(self)),
             ("tasks", None, lambda: show_tasks(self)),
             ("background_monitor", None, self.configure_background),
             ("folder_budgets", None, self.show_folder_budgets),
@@ -235,7 +237,7 @@ class WindowMenus:
             options_menu.addAction(self._actions[key])
         options_menu.addSeparator()
         for key in ("cleanup_policy", "gentle", "scan_workers", "auto_cpu", "mft_scan", "scan_presets",
-                    "history_settings", "check_updates", "follow_changes", "tasks", "background_monitor",
+                    "history_settings", "local_index", "check_updates", "follow_changes", "tasks", "background_monitor",
                     "capture_file_times", "capture_owners", "exact_allocation", "count_hard_links",
                     "close_with_last_tab", "shell_integration"):
             options_menu.addAction(self._actions[key])

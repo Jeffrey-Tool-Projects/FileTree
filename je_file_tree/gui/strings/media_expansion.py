@@ -5,11 +5,11 @@ _LABELS = {
         "Reuse verified headers", "沿用已驗證檔頭", "复用已验证的文件头",
         "確認済みヘッダーを再利用", "확인된 헤더 재사용"),
     "media_survey_cache_tip": (
-        "Keep metadata in memory until FileTree closes. Turn off to read the headers again.",
-        "僅在 FileTree 開啟期間將中繼資料保留在記憶體。取消勾選可重新讀取檔頭。",
-        "仅在 FileTree 运行时将元数据保留在内存中。取消勾选可重新读取文件头。",
-        "メタデータは FileTree の終了までメモリに保存されます。オフにすると再読み込みします。",
-        "FileTree를 종료할 때까지 메타데이터를 메모리에 보관합니다. 해제하면 헤더를 다시 읽습니다."),
+        "Reuse memory and optional local index entries. Turn off to read the headers again.",
+        "沿用記憶體與已啟用的本機索引。取消勾選可重新讀取檔頭。",
+        "复用内存和已启用的本地索引。取消勾选可重新读取文件头。",
+        "メモリと有効なローカル索引を利用します。オフにすると再読み込みします。",
+        "메모리와 활성화된 로컬 색인을 사용합니다. 해제하면 헤더를 다시 읽습니다."),
     "media_survey_auto": (
         "Readers · automatic", "讀取執行緒 · 自動", "读取线程 · 自动", "読み取り数 · 自動", "읽기 스레드 · 자동"),
     "media_survey_readers": (

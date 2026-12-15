@@ -2398,3 +2398,5 @@ Storage attribution uses the most specific known program or path classification.
 Journal v2 reads v1 records with unknown sizes. Aggregate all retained outcomes and render up to 500 rows per month. Free-space changes include other disk activity and are never summed. Retry resolves the current identity and requires review. Restore uses the active undo offer.
 
 Calendar scheduling uses local wall time and persistent per-root claims under the existing monitor lock. The monitor keeps its start time while the schedule is unchanged so an unclaimed first period can survive a midnight delay. Optional condition probes run off the GUI thread and defer on unknown results. Reports retain summaries only.
+
+Optional local index (core/scan_index.py). ScanWorker publishes only complete single-source file fingerprints in one SQLite transaction. The most recent comparable root provides counts and added, modified and removed file totals. The worker pool batches header and hash hints under a separate lock. Every exact duplicate candidate still requires a new content read. Media readers sample completion time and CPU availability in automatic mode.

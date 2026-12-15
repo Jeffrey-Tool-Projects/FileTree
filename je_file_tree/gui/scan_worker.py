@@ -15,6 +15,8 @@ from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QAbstractEventDispatcher, QObject, QThread, Signal
 
+from je_file_tree.core.scan_index import Changes, IndexConfig, open_index
+from je_file_tree.gui.index_options import configured_index
 from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.analysis import (
     AgeStat, AnalysisCancelledError, CategoryStat, ExtensionStat, Summary, category_stats, summarise,
@@ -57,6 +59,8 @@ class ScanOutcome:
     chart_categories: list[CategoryStat] | None = None
     top_folders: tuple[Node, ...] | None = None
     budget_batch: BudgetBatch | None = None
+    index_changes: Changes | None = None
+    indexed: bool = False
 
 
 def pace_workers(connect: bool = True) -> None:
@@ -288,6 +292,7 @@ class DuplicatesWorker(QThread):
         self._cancel = threading.Event()
         self._lock = threading.Lock()
         self._last_report = 0.0
+        self.index_config = configured_index(parent)
         self._heuristic, self._distance, self._scope = heuristic, distance, scope or ComparisonScope()
 
     def stop(self) -> None:
@@ -328,7 +333,9 @@ class DuplicatesWorker(QThread):
             return metadata_matches(root, self._heuristic, self._min_size, self._cancel, progress)
         if self._heuristic:
             raise ValueError("Unknown duplicate search")
-        return find_duplicates(root, min_size=self._min_size, progress=self._report, cancel=self._cancel)
+        with open_index(self.index_config) as index:
+            return find_duplicates(root, min_size=self._min_size, progress=self._report, cancel=self._cancel,
+                                   index=index)
 
     def _report(self, progress: DuplicateProgress | tuple[int, int]) -> None:
         """Called from the reading threads: passes on at most one progress per ``PROGRESS_INTERVAL``."""
@@ -355,6 +362,7 @@ class ScanWorker(QThread):
     cancelled = Signal(object)
     analysing = Signal()
     history_failed = Signal(str)
+    index_preview = Signal(object)
 
     def __init__(self, path: str | tuple[str, ...], options: ScanOptions, parent: QObject | None = None, *,
                  history: ScanHistory | None = None, budget_ticket: BudgetTicket | None = None) -> None:
@@ -366,6 +374,7 @@ class ScanWorker(QThread):
         self._scanning = True
         self._history = history
         self._budget_ticket = budget_ticket
+        self.index_config: IndexConfig | None = None
 
     def cancel(self) -> None:
         """Ask the scan to stop; ``cancelled`` follows shortly."""
@@ -400,6 +409,10 @@ class ScanWorker(QThread):
         try:
             if not self._validate_path():
                 return
+            if self.index_config and isinstance(self.path, str):
+                with open_index(self.index_config) as index:
+                    if index and (preview := index.preview(os.path.abspath(self.path))):
+                        self.index_preview.emit(preview)
             scanning = scan_roots if isinstance(self.path, tuple) else scan
             result = scanning(self.path, options=self._options, progress=self.progressed.emit,
                           cancel=self._cancel, on_root=self.started.emit, pause=self._pause)
@@ -420,6 +433,16 @@ class ScanWorker(QThread):
         if not self._save_history(outcome):
             self.cancelled.emit(analyse(result, partial=True))
             return
+        if self.index_config and isinstance(self.path, str) and not result.errors and not outcome.partial:
+            with open_index(self.index_config) as index:
+                if index:
+                    options = self._options
+                    scope = repr((options.include_hidden, options.exclude, options.count_hard_links)).encode()
+                    changes = index.publish(result.root, self._cancel, scope)
+                    if self._cancel.is_set():
+                        self.cancelled.emit(replace(outcome, partial=True))
+                        return
+                    outcome = replace(outcome, index_changes=changes, indexed=index.published)
         self.succeeded.emit(outcome)
 
     def _validate_path(self) -> bool:

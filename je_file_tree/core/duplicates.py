@@ -18,18 +18,20 @@ import hashlib
 import os
 import sys
 import threading
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from typing import BinaryIO
 
 from je_file_tree.core.node import Node
+from je_file_tree.core.scan_index import ScanIndex, fingerprint
 from je_file_tree.core.duplicate_folders import DuplicateFolderGroup, find_duplicate_folders
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.savings import Savings, estimate_savings
-from je_file_tree.core.snapshot import pack_snapshot, stat_snapshot, unpack_snapshot
+from je_file_tree.core.snapshot import pack_snapshot, stable_snapshot, stat_snapshot, unpack_snapshot
 
+_DIGEST_BYTES = 16
 HEAD_BYTES = 64 * 1024
 DEFAULT_MIN_SIZE = 1024 * 1024
 DEFAULT_WORKERS = 4
@@ -128,15 +130,17 @@ class DuplicateSearchCancelledError(Exception):
 
 
 def find_duplicates(root: Node, *, min_size: int = DEFAULT_MIN_SIZE, workers: int = DEFAULT_WORKERS,
-                    progress: ProgressCallback | None = None,
+                    progress: ProgressCallback | None = None, index: ScanIndex | None = None,
                     cancel: threading.Event | None = None) -> DuplicateResult:
     """The groups of files with the same content beneath ``root`` (see the module docstring).
 
     ``progress`` is called (from the reading threads) after every file read; ``cancel`` is checked
     before every file and every 1 MB, and ``DuplicateSearchCancelledError`` is raised once it is set.
     """
-    reader = _Reader(progress, cancel)
+    reader = _Reader(progress, cancel, index)
     same_size = [files for files in _by_size(root, max(min_size, 1), cancel).values() if len(files) > 1]
+    if index is not None:
+        same_size = _candidates(same_size, index, cancel, head=True)
     with ThreadPoolExecutor(max_workers=max(workers, 1), thread_name_prefix="file-tree-duplicates") as pool:
         same_head = reader.round(pool, same_size, whole=False)
         groups = [DuplicateGroup(files[0].size, files, digest=reader.digests[files[0]],
@@ -165,10 +169,40 @@ def _by_size(root: Node, min_size: int, cancel: threading.Event | None) -> dict[
     return sizes
 
 
+def _digest_key(node: Node, *, head: bool = False) -> bytes:
+    prefix = b"head64k/v1/" if head else b"blake2b16/v1/"
+    return fingerprint(prefix + stable_snapshot(node.snapshot))
+
+
+def _candidates(groups, index: ScanIndex, cancel: threading.Event | None, *, head: bool):
+    """Skip only known unique files in fully indexed size buckets. Always rehash every proposed match."""
+    result = []
+    for files in groups:
+        hints = []
+        for node in files:
+            if cancel is not None and cancel.is_set():
+                raise DuplicateSearchCancelledError
+            digest = index.lookup(_digest_key(node, head=head and node.size > HEAD_BYTES)) if node.snapshot else None
+            if not digest or len(digest) != _DIGEST_BYTES:
+                result.append(files)
+                break
+            hints.append(digest)
+        else:
+            counts = Counter(hints)
+            matches = [node for node, digest in zip(files, hints, strict=True) if counts[digest] > 1]
+            if matches and head and matches[0].size > HEAD_BYTES:
+                result.extend(_candidates([matches], index, cancel, head=False))
+            elif matches:
+                result.append(matches)
+    return result
+
+
 class _Reader:
     """Hashes files on a thread pool, counting what it read."""
 
-    def __init__(self, progress: ProgressCallback | None, cancel: threading.Event | None) -> None:
+    def __init__(self, progress: ProgressCallback | None, cancel: threading.Event | None,
+                 index: ScanIndex | None = None) -> None:
+        self._index = index
         self._progress = progress
         self._cancel = cancel
         self._lock = threading.Lock()
@@ -199,7 +233,7 @@ class _Reader:
         """``(file identity, hash)`` of ``node``'s head or whole content; None when it cannot be read."""
         self._check()
         give_way()
-        hasher = hashlib.blake2b(digest_size=16)
+        hasher = hashlib.blake2b(digest_size=_DIGEST_BYTES)
         try:
             _check_snapshot(node, stat_snapshot(node.path))
             with open(node.path, "rb") as stream:
@@ -217,6 +251,8 @@ class _Reader:
             with self._lock:
                 self.skipped += 1
             return None
+        if self._index is not None and node.snapshot:
+            self._index.put(_digest_key(node, head=read < node.size), hasher.digest())
         with self._lock:
             self.files_read += 1
             self.bytes_read += read

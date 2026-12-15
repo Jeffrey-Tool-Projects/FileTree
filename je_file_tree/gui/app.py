@@ -99,6 +99,11 @@ def main(argv: Sequence[str]) -> int:
     window = create_workspace(settings, folder)
     if restore is not None:
         restore.restore(window)
+    elif (not folder and not background and settings.value("index_enabled") == "yes"
+          and settings.value("index_resume") == "yes"):
+        root = settings.value("index_root")
+        if isinstance(root, str) and root:
+            window.tabs.widget(0).start_scan(root)
     window.show()
     window.start_services()
     if background and window.background.can_hide:

@@ -12,6 +12,7 @@ import heapq
 from itertools import islice
 import re
 import threading
+import time
 from typing import BinaryIO
 
 from je_file_tree.core.analysis import CATEGORY_EXTENSIONS, extension_of
@@ -19,7 +20,7 @@ from je_file_tree.core.archives import ArchiveCancelledError, ArchiveError, Meta
 from je_file_tree.core.duplicates import SnapshotChangedError, UnsafeSourceError
 from je_file_tree.core.media_cache import Header, MediaCache, PARSER_VERSION
 from je_file_tree.core.media_info import SUFFIXES, VIDEO, MediaInfo, video_header
-from je_file_tree.core.media_readers import MAX_READERS
+from je_file_tree.core.media_readers import MAX_READERS, ReaderGovernor
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.preview import decode
@@ -78,6 +79,7 @@ class MediaReaders:
     workers: int = _READERS
     version: int = PARSER_VERSION
     on_total: Callable[[int], None] | None = None
+    on_limit: Callable[[int], None] | None = None
 
 
 class PictureHeaderLimitError(ValueError):
@@ -344,7 +346,7 @@ def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Even
     """Retry unresolved sources from a previous pass, committing no partial results on cancellation."""
     entries = [] if previous is None else list(previous.entries)
     limited = previous is not None and previous.limited
-    pending: OrderedDict[tuple[int, int], tuple[int, Future[MediaFile]]] = OrderedDict()
+    pending: OrderedDict[tuple[int, int], tuple[int, Future[MediaFile], float]] = OrderedDict()
     successful = {_identity(e.node): e.node for e in entries if e.resolution or e.canvas}
     retry_ids = {_identity(e.node) for e in entries if e.retryable}
     counts = Counter()
@@ -356,8 +358,10 @@ def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Even
             progress(counts)
 
     def collect() -> None:
-        identity, (index, future) = pending.popitem(last=False)
+        identity, (index, future, started) = pending.popitem(last=False)
         entry = future.result()
+        if governor and readers.on_limit:
+            readers.on_limit(governor.observe(started))
         if entry.resolution or entry.canvas:
             successful[identity] = entry.node
         record(index, entry)
@@ -370,6 +374,7 @@ def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Even
         readers.on_total(min(MAX_FILES, len(queued)))
         candidates = iter(queued)
     workers = max(1, min(MAX_READERS, readers.workers))
+    governor = ReaderGovernor(workers) if readers.on_limit else None
     try:
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="media-header") as pool:
             for index, node in candidates:
@@ -381,12 +386,14 @@ def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Even
                 if previous is None:
                     entries.append(MediaFile(node))
                 identity = _identity(node)
-                while len(pending) >= 2 * workers or identity in pending:
+                while len(pending) >= (governor.limit if governor else 2 * workers) or identity in pending:
                     collect()
                 if not identity[1] or identity in successful:
                     record(index, MediaFile(node, issue=Issue.DUPLICATE if identity[1] else Issue.IDENTITY))
                 else:
-                    pending[identity] = index, pool.submit(_measure, node, readers, cancel, previous is not None)
+                    started = time.monotonic()
+                    future = pool.submit(_measure, node, readers, cancel, previous is not None)
+                    pending[identity] = index, future, started
             while pending and not cancel.is_set():
                 collect()
     except ArchiveCancelledError:

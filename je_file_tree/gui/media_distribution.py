@@ -20,7 +20,9 @@ from je_file_tree.core.media_distribution import (
     MAX_FILES, MAX_RESOLUTIONS, SIZE_LIMITS, Category, Issue, MediaBucket, MediaDistribution, MediaFile, MediaReaders,
     media_distribution,
 )
-from je_file_tree.core.media_cache import MediaCache
+from je_file_tree.core.media_cache import IndexedMediaCache, MediaCache
+from je_file_tree.core.scan_index import open_index
+from je_file_tree.gui.index_options import configured_index
 from je_file_tree.core.media_readers import reader_count
 from je_file_tree.core.node import Node
 from je_file_tree.gui import file_actions
@@ -67,6 +69,7 @@ class MediaWorker(QThread):
         self.cancel = threading.Event()
         self.result: MediaDistribution | None = None
         self._next = 0.0
+        self.index_config = configured_index(parent)
         self.use_cache = True
         self.extended = False
         self.workers = 0
@@ -75,12 +78,18 @@ class MediaWorker(QThread):
 
     def run(self) -> None:
         refresh_video_probe()
+        automatic = not self.workers
         self.workers = reader_count(self.root, self.workers)
         video = partial(probe_video, extended=True) if self.extended else probe_video
-        readers = MediaReaders(partial(probe_picture, picture=picture_dimensions), video,
-                               cache=_CACHE if self.use_cache else None, workers=self.workers,
-                               on_total=self._set_total)
-        self.result = media_distribution(self.root, readers, self.cancel, self._progress, previous=self.previous)
+        with open_index(self.index_config if self.use_cache else None) as index:
+            cache = IndexedMediaCache(index, _CACHE) if index else _CACHE
+            readers = MediaReaders(partial(probe_picture, picture=picture_dimensions), video,
+                                   cache=cache if self.use_cache else None, workers=self.workers,
+                                   on_total=self._set_total, on_limit=self._limit if automatic else None)
+            self.result = media_distribution(self.root, readers, self.cancel, self._progress, previous=self.previous)
+
+    def _limit(self, limit: int) -> None:
+        self.workers = limit
 
     def _set_total(self, count: int) -> None:
         self.total = count
