@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261215-11 | 2026-12-15 | 應用程式來源、執行環境與歷史增減 | #done #storage | [2026-12](2026-12.md) |
 | U-20261215-10 | 2026-12-15 | 媒體縮圖與拍攝及串流資訊 | #done #media | [2026-12](2026-12.md) |
 | U-20261215-09 | 2026-12-15 | 本機掃描索引與自適應媒體讀取 | #done #scan | [2026-12](2026-12.md) |
 | U-20261215-08 | 2026-12-15 | 背景排程、條件與通知 | #done #automation | [2026-12](2026-12.md) |

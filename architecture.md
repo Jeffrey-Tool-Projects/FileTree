@@ -2402,3 +2402,5 @@ Calendar scheduling uses local wall time and persistent per-root claims under th
 Optional local index (core/scan_index.py). ScanWorker publishes only complete single-source file fingerprints in one SQLite transaction. The most recent comparable root provides counts and added, modified and removed file totals. The worker pool batches header and hash hints under a separate lock. Every exact duplicate candidate still requires a new content read. Media readers sample completion time and CPU availability in automatic mode.
 
 MediaDialog shares the filtered model and selection between list and Gallery. A bounded paint queue processes one thumbnail at a time. Technical properties use guarded opens, a bounded prefix and explicit selection. Metadata probes have no authority to approve moves.
+
+StorageBreakdown assigns direct folder changes to the nearest currently visible app boundary. File-only owners and removed folders have no safe historical app attribution. The manually requested Docker sample uses a single pinned local engine query. Shared sizes are displayed separately.

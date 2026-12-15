@@ -18,7 +18,7 @@ from je_file_tree.core.history import ScanHistory
 from je_file_tree.core.node import Node
 from je_file_tree.core.programs import Program
 from je_file_tree.core.storage_attribution import AppUsage, StoragePart, attribute_storage
-from je_file_tree.core.storage_growth import Growth, recent_growth
+from je_file_tree.core.storage_growth import Growth, application_changes, recent_growth
 from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
@@ -39,11 +39,26 @@ def _bytes(key: str, attr: str, model: _TableModel) -> Column:
 class AppModel(_TableModel[AppUsage]):
     """Application totals and component columns."""
 
+    def __init__(self, parent):
+        self.changes: dict[str, int] = {}
+        super().__init__(parent)
+
+    def _growth(self, app):
+        return format_change(self.changes[app.app], self.unit) if app.app in self.changes else tr("size_unknown")
+
+    @staticmethod
+    def _path(app):
+        if app.unmatched_profile:
+            return tr("usage_unmatched")
+        return app.installation or tr("size_unknown")
+
     def build_columns(self) -> tuple[Column[AppUsage], ...]:
         return (
             Column("cache_app", lambda r: r.app, lambda r: r.app),
             _bytes("column_size", "size", self),
             *(_bytes("storage_" + key, key, self) for key in ("binary", "cache", "data", "other")),
+            Column("usage_growth", self._growth, lambda r: self.changes.get(r.app, float("-inf")), numeric=True),
+            Column("usage_install", self._path, self._path, tip=self._path),
         )
 
 
@@ -85,6 +100,8 @@ class AttributionWorker(QThread):
         self.cancel = threading.Event()
         self.apps: list[AppUsage] | None = None
         self.growth = None
+        self.changes = {}
+        self.start_at = self.end = None
         self.error = ""
 
     def run(self) -> None:
@@ -96,7 +113,9 @@ class AttributionWorker(QThread):
                 self.apps = attribute_storage(self.root, self.rows, self.policy, self.cancel, programs=self.programs)
                 if self.apps is not None and not self.cancel.is_set():
                     candidates = {row.node for row in self.rows if not row.informational}
-                    self.growth = recent_growth(self.root, self.policy, candidates, self.history, self.cancel)
+                    self.growth = recent_growth(self.root, self.policy, candidates, self.history, self.cancel,
+                                                start=self.start_at, now=self.end)
+                    self.changes = application_changes(self.apps, self.growth, self.cancel)
         except Exception as error:  # noqa: BLE001 - GUI worker terminal boundary
             _LOG.exception("Storage attribution failed")
             self.error = str(error) or type(error).__name__
@@ -122,8 +141,15 @@ class StorageBreakdown(WorkerDialog):
         self.requested: list[Node] = []
         self.tabs = QTabWidget()
         self.summary = _label(tr("history_reading"))
-        self.apps = self._table(AppModel(self), (220, 130, 160, 130, 140, 150))
-        self.tabs.addTab(self.apps, tr("storage_apps"))
+        self.apps = self._table(AppModel(self), (220, 130, 160, 130, 140, 150, 175, 390))
+        app_page = QWidget()
+        app_layout = QVBoxLayout(app_page)
+        self.unmatched = QCheckBox(tr("usage_unmatched_filter"))
+        self.unmatched.toggled.connect(self._filter_apps)
+        app_layout.addWidget(self.unmatched)
+        app_layout.addWidget(_label(tr("usage_app_hint")))
+        app_layout.addWidget(self.apps, 1)
+        self.tabs.addTab(app_page, tr("storage_apps"))
         self.locations = self._table(LocationModel(self), (150, 120, 145, 135, 125, 100, 400))
         self.growth = self._table(GrowthModel(self), (435, 135, 135, 135))
         self.growth.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -208,7 +234,8 @@ class StorageBreakdown(WorkerDialog):
             self.summary.setText(tr("task_failure", reason=self.worker.error))
             self.period.setText(tr("storage_baseline"))
             return
-        self.apps.model().set_rows(apps)
+        self.apps.model().changes = self.worker.changes
+        self._filter_apps()
         self.summary.setText(tr("storage_total", size=format_size(sum(app.size for app in apps), self.unit),
                                 count=format_count(len(apps))))
         self.app.addItem(tr("storage_all"))
@@ -227,6 +254,11 @@ class StorageBreakdown(WorkerDialog):
         else:
             self.period.setText(tr("storage_baseline"))
         self._filter_growth()
+        self._update()
+
+    def _filter_apps(self):
+        apps = self.worker.apps or []
+        self.apps.model().set_rows([a for a in apps if a.unmatched_profile] if self.unmatched.isChecked() else apps)
         self._update()
 
     def _filter(self) -> None:

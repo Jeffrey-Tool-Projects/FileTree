@@ -101,13 +101,15 @@ def _changes(root, policy, candidates, first, last, cancel):
 
 
 def recent_growth(root: Node, policy: CleanupPolicy, candidates: set[Node], history: ScanHistory | None,
-                  cancel: threading.Event, *, now: datetime | None = None) -> GrowthReport | None:
-    """Require two comparable complete observations of the same source within the past day."""
+                  cancel: threading.Event, *, now: datetime | None = None,
+                  start: datetime | None = None) -> GrowthReport | None:
+    """Require two comparable complete observations of the same source in the chosen period."""
     if history is None or root.path is None or not root.snapshot or cancel.is_set():
         return None
     end = now or datetime.now(UTC)
     try:
-        pair = history.endpoints((root.path,), start=end - timedelta(days=1), end=end, cancel=cancel).get(root.path)
+        pair = history.endpoints((root.path,), start=start or end - timedelta(days=1), end=end,
+                                 cancel=cancel).get(root.path)
         if not pair:
             return None
         first, last = pair
@@ -119,3 +121,34 @@ def recent_growth(root: Node, policy: CleanupPolicy, candidates: set[Node], hist
         return _changes(root, policy, candidates, first, last, cancel)
     except (HistoryCancelledError, OSError, UnicodeError, ValueError, RecursionError):
         return None
+
+
+def application_changes(apps, report: GrowthReport | None, cancel: threading.Event) -> dict[str, int]:
+    """Map direct named-byte changes to current, unambiguous folder owners.
+
+    Saved scans do not separate individual disk images within folders. Leave those
+    parents unknown rather than attributing unrelated changes to a virtual machine.
+    """
+    if not report:
+        return {}
+    owners = {}
+    ambiguous = set()
+    totals = {}
+    for app in apps:
+        for part in app.parts:
+            if part.node.is_dir:
+                owners[part.node] = app.app
+                totals.setdefault(app.app, 0)
+            else:
+                ambiguous.add(part.node.parent)
+    for row in report.rows:
+        if cancel.is_set():
+            return {}
+        if row.folder in ambiguous:
+            continue
+        node = row.folder
+        while node is not None and node not in owners:
+            node = node.parent
+        if node is not None:
+            totals[owners[node]] += row.change
+    return totals

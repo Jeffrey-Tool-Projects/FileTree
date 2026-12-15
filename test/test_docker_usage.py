@@ -94,3 +94,12 @@ def test_cancel_or_timeout_reaps_stalled_cli(cli, timeout, monkeypatch):
     assert usage.docker_build_cache(cancel) is None
     process.kill.assert_called_once_with()
     process.communicate.assert_called_with()
+
+
+def test_storage_includes_images_without_adding_shared_layers(cli):
+    start, process, _ = cli
+    process.communicate.return_value = (b"Images\t14GB\nBuild Cache\t1GB\nLocal Volumes\t8MB\n"
+                                        b"Containers\t0B\nImages\tbad\n", None)
+    assert usage.docker_storage(threading.Event()) == {
+        "Images": "14GB", "Build Cache": "1GB", "Local Volumes": "8MB", "Containers": "0B"}
+    assert start.call_count == 1

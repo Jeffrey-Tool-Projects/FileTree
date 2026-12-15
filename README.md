@@ -33,6 +33,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - Application usage shows storage by source and folder growth between comparable saved scans from the past 24 hours.
 - Options → Local scan index lets you keep media headers and hash hints, set a storage limit, or rescan the last indexed folder at startup. The previous counts remain unverified until a fresh scan.
 - In the media file list, switch to Thumbnails or select one or two files to inspect and compare their technical details. Extra video properties require FFprobe.
+- Choose 1, 7, 30 or 90 days or custom dates in App storage to rank folder growth by app. Inspect runtime versions and unmatched profiles. Check local Docker image, container, volume and build cache totals on demand.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

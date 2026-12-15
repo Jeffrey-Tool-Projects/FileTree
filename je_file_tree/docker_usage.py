@@ -12,7 +12,7 @@ import time
 
 _TIMEOUT = 8.0
 _POLL = 0.1
-_BUILD_CACHE = re.compile(rb"Build Cache\t(\d+(?:\.\d+)?[kKMGTPE]?B)")
+_USAGE = re.compile(rb"(Build Cache|Images|Containers|Local Volumes)\t(\d+(?:\.\d+)?[kKMGTPE]?B)")
 
 
 def _program() -> Path | None:
@@ -60,17 +60,20 @@ def _query(program: Path, cancel: threading.Event) -> bytes:
 
 
 def docker_build_cache(cancel: threading.Event) -> str | None:
-    """Return Docker's formatted local Build Cache total or None on cancellation or unavailability."""
+    """Build-cache component of a local usage sample."""
+    return docker_storage(cancel).get("Build Cache")
+
+
+def docker_storage(cancel: threading.Event) -> dict[str, str]:
+    """Return only validated categories from one read-only local engine request, without summing shared data."""
     if cancel.is_set():
-        return None
+        return {}
     try:
         program = _program()
         if program is None or cancel.is_set():
-            return None
+            return {}
         output = _query(program, cancel)
     except (OSError, RuntimeError):
-        return None
-    for line in output.splitlines():
-        if not cancel.is_set() and (match := _BUILD_CACHE.fullmatch(line)):
-            return match[1].decode("ascii")
-    return None
+        return {}
+    return {match[1].decode("ascii"): match[2].decode("ascii")
+            for line in output.splitlines() if not cancel.is_set() and (match := _USAGE.fullmatch(line))}

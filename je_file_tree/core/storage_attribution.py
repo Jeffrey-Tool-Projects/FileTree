@@ -22,6 +22,16 @@ _LOCATIONS = {
         "Xcode": ("library/developer/coresimulator", "xcode.app/contents/developer/platforms"),
         "Rust": (".rustup/toolchains",),
     },
+    "storage_runtime": {
+        ".NET": ("dotnet/shared",),
+        "Java": ("program files/java", "java/javavirtualmachines", "usr/lib/jvm"),
+        "Python": ("appdata/local/programs/python",),
+        "Node.js": (".nvm/versions/node", "appdata/roaming/nvm"),
+    },
+    "storage_game_update": {
+        "Steam": ("steamapps/downloading", "steamapps/temp"),
+        "Epic Games": ("epic games/launcher/vaultcache",),
+    },
     "storage_models": {
         "Ollama": (".ollama/models",), "Hugging Face": (".cache/huggingface/hub",),
         "LM Studio": (".lmstudio/models",), "ComfyUI": ("comfyui/models",),
@@ -32,7 +42,7 @@ _LOCATIONS = {
         "Podman": (".local/share/containers/storage",),
     },
     "storage_games": {
-        "Steam": ("steamapps/common", "steamapps/workshop", "steamapps/downloading", "steamapps/shadercache"),
+        "Steam": ("steamapps/common", "steamapps/workshop", "steamapps/shadercache"),
         "Epic Games": ("program files/epic games",),
         "Xbox": ("xboxgames",),
     },
@@ -95,6 +105,16 @@ class AppUsage:
     parts: list[StoragePart]
 
     @property
+    def installation(self) -> str:
+        """Only show installation paths observed in the scan."""
+        return " · ".join(p.node.path for p in self.parts if p.kind == "storage_binary" and p.node.path)
+
+    @property
+    def unmatched_profile(self) -> bool:
+        """A review hint, never proof that software has been removed."""
+        return not self.installation and any(p.kind == "storage_data" for p in self.parts)
+
+    @property
     def size(self) -> int:
         """Total accounted bytes, excluding any unrecognized paths."""
         return self.binary + self.cache + self.data + self.other
@@ -155,11 +175,13 @@ def _directory(parts: tuple[str, ...], name: str, owner: StoragePart | None) -> 
     for length in _DEPTHS:
         if location := _DIRECT.get(parts[-length:]):
             return location
-    if owner and owner.kind == "storage_system":
-        return None
-    if owner and parts[-1] in _CACHES:
+    if owner and owner.kind in ("storage_runtime", "storage_game_update"):
+        return (owner.app, owner.kind) if len(parts) > 1 and parts[-2] in (
+            "java", "javavirtualmachines", "jvm", "python", "node", "nvm", "downloading", "temp",
+            "microsoft.netcore.app", "microsoft.aspnetcore.app", "microsoft.windowsdesktop.app") else None
+    if owner and parts[-1] in _CACHES and owner.kind != "storage_system":
         return owner.app, "storage_cache"
-    if owner and owner.kind in ("storage_models", "storage_games", "storage_sdk", "storage_docker"):
+    if owner and owner.kind in ("storage_system", "storage_models", "storage_games", "storage_sdk", "storage_docker"):
         if len(parts) > 1 and parts[-2] in ("hub", "common", "sdk", "platforms", "docker", "models", "snapshots"):
             return owner.app, owner.kind
         return None

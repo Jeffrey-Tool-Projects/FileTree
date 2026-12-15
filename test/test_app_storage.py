@@ -83,7 +83,7 @@ def test_inventory_filters_and_optional_docker(tmp_path, window, qapp, monkeypat
 
     def query(cancel):
         calls.append(not cancel.is_set())
-        return "12GB"
+        return {"Build Cache": "12GB", "Images": "8GB"}
 
     def inspect(dialog):
         assert dialog in window._path_dialogs
@@ -114,7 +114,7 @@ def test_inventory_filters_and_optional_docker(tmp_path, window, qapp, monkeypat
         dialog.reject()
         return 0
 
-    monkeypatch.setattr(cache_report, "docker_build_cache", query)
+    monkeypatch.setattr(cache_report, "docker_storage", query)
     monkeypatch.setattr(cache_report.CacheReportDialog, "exec", inspect)
     window.show_cache_report()
     assert calls == [True]

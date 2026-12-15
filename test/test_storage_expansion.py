@@ -218,3 +218,29 @@ def test_breakdown_large_text_and_all_languages(tmp_path, window, qapp):
     finally:
         set_language(original)
         menu.choose(current)
+
+
+def test_runtime_versions_game_updates_and_profiles(tmp_path):
+    for name in ("Program Files/dotnet/shared/Microsoft.NETCore.App/8.0.1/app.dll",
+                 "Program Files/dotnet/shared/Microsoft.NETCore.App/9.0.1/app.dll",
+                 "Games/steamapps/downloading/123/data", "AppData/Roaming/OldTool/config"):
+        _file(tmp_path / name, b"item")
+    apps = _usage(scan(tmp_path).root)
+    assert apps["OldTool"].unmatched_profile
+    assert {p.node.name for p in apps[".NET"].parts if p.size} == {"8.0.1", "9.0.1"}
+    assert {p.kind for p in apps["Steam"].parts} == {"storage_game_update"}
+    assert not any(p.candidate for app in apps.values() for p in app.parts)
+    assert sum(app.size for app in apps.values()) == 16
+
+
+def test_custom_period_and_app_growth(tmp_path):
+    from je_file_tree.core.storage_growth import application_changes
+
+    history, root = _history_fixture(tmp_path)
+    end = datetime.now(UTC) + timedelta(days=3)
+    cancel = threading.Event()
+    report = recent_growth(root, CleanupPolicy(), set(), history, cancel,
+                           now=end, start=end - timedelta(days=7))
+    changes = application_changes(_usage(root).values(), report, cancel)
+    assert changes["pip"] == 11
+    assert not application_changes(_usage(root).values(), None, cancel)

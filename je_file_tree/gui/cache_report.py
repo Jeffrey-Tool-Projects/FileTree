@@ -6,10 +6,12 @@ from collections import Counter
 import sys
 import threading
 import time
+from datetime import UTC, datetime, time as day_time, timedelta
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import QDate, Qt, QThread, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialogButtonBox, QLabel, QLineEdit, QPushButton, QSpinBox, QTableView, QWidget,
+    QAbstractItemView, QComboBox, QDateEdit, QDialogButtonBox, QLabel, QLineEdit, QPushButton, QSpinBox, QTableView,
+    QWidget,
 )
 
 from je_file_tree.gui.task_scheduler import INVENTORIES
@@ -18,7 +20,7 @@ from je_file_tree.core.cleanup import CleanupGroup
 from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.formatting import format_count, format_size, format_time
 from je_file_tree.core.node import Node
-from je_file_tree.docker_usage import docker_build_cache
+from je_file_tree.docker_usage import docker_storage
 from je_file_tree.gui.storage_breakdown import AttributionWorker, StorageBreakdown
 from je_file_tree.gui.history import configured_history
 from je_file_tree.gui.cleanup_text import explanation, title
@@ -79,10 +81,10 @@ class DockerWorker(QThread):
     def __init__(self, parent: QWidget):
         super().__init__(parent)
         self.cancel = threading.Event()
-        self.size: str | None = None
+        self.totals: dict[str, str] = {}
 
     def run(self) -> None:
-        self.size = docker_build_cache(self.cancel)
+        self.totals = docker_storage(self.cancel)
 
 
 class CacheReportDialog(WorkerDialog):
@@ -154,6 +156,7 @@ class CacheReportDialog(WorkerDialog):
         layout.addWidget(hint)
         self.apps.setMinimumContentsLength(14)
         layout.addWidget(DialogRow(self.apps, self.search, self.breakdown, stretch=1))
+        self._period_controls(layout)
         layout.addWidget(DialogRow(QLabel(tr("policy_age")), self.days, QLabel(tr("cache_min")), self.minimum))
         self.excess = QLabel()
         self.excess.setWordWrap(True)
@@ -220,12 +223,44 @@ class CacheReportDialog(WorkerDialog):
         self.limit.valueChanged.connect(self._budget)
         self._filter()
 
+    def _period_controls(self, layout):
+        self.period = QComboBox()
+        self.period.setAccessibleName(tr("usage_period"))
+        for days in (1, 7, 30, 90):
+            self.period.addItem(tr("usage_days", n=days), days)
+        self.period.addItem(tr("usage_custom"), 0)
+        today = QDate.currentDate()
+        self.start_date = QDateEdit(today.addDays(-7))
+        self.end_date = QDateEdit(today)
+        for field, key in ((self.start_date, "usage_from"), (self.end_date, "usage_to")):
+            field.setCalendarPopup(True)
+            field.setAccessibleName(tr(key))
+            field.hide()
+        self.start_date.dateChanged.connect(self.end_date.setMinimumDate)
+        self.end_date.dateChanged.connect(self.start_date.setMaximumDate)
+        self.start_date.setMaximumDate(today)
+        self.end_date.setMinimumDate(self.start_date.date())
+        self.end_date.setMaximumDate(today)
+        self.period.currentIndexChanged.connect(self._date_visibility)
+        layout.addWidget(DialogRow(QLabel(tr("usage_period")), self.period, self.start_date, self.end_date))
+
+    def _date_visibility(self) -> None:
+        for field in (self.start_date, self.end_date):
+            field.setVisible(self.period.currentData() == 0)
+
     def _breakdown(self) -> None:
         settings = getattr(self.parent(), "settings", None)
         store = configured_history(settings) if settings is not None else None
         panel = getattr(getattr(self.parent(), "results", None), "programs", None)
         programs = tuple(panel.model.rows()) if panel is not None and not panel.busy else ()
         worker = AttributionWorker(self.worker.root, self._rows, self.worker.policy, store, self, programs=programs)
+        if days := self.period.currentData():
+            worker.end = datetime.now(UTC)
+            worker.start_at = worker.end - timedelta(days=days)
+        else:
+            worker.start_at = datetime.combine(self.start_date.date().toPython(), day_time.min).astimezone()
+            last = self.end_date.date().toPython()
+            worker.end = datetime.combine(last + timedelta(days=1), day_time.min).astimezone()
         dialog = StorageBreakdown(worker, self._unit, self.partial, self)
         try:
             accepted = dialog.exec() == dialog.DialogCode.Accepted
@@ -281,8 +316,10 @@ class CacheReportDialog(WorkerDialog):
     def _docker_done(self) -> None:
         if not self.docker.cancel.is_set():
             self.query.setEnabled(True)
-            self.docker_status.setText(tr("cache_docker_result", size=self.docker.size)
-                                       if self.docker.size else tr("cache_unavailable"))
+            keys = {"Build Cache": "cache_docker_result", "Images": "usage_images",
+                    "Containers": "usage_containers", "Local Volumes": "usage_volumes"}
+            parts = [tr(keys[key], size=size) for key, size in self.docker.totals.items()]
+            self.docker_status.setText(" · ".join(parts) or tr("cache_unavailable"))
 
     def shutdown(self, *, wait: bool = True) -> None:
         for worker in (self.worker, self.docker, *self.findChildren(AttributionWorker)):
