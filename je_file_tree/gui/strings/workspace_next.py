@@ -51,6 +51,15 @@ _LABELS = {
     "insight_target_age": ("file ages", "檔案時間分布", "文件时间分布", "ファイルの更新時期", "파일 수정 시기"),
     "insight_target_problems": ("the problem list", "異常清單", "异常列表", "問題の一覧", "문제 목록"),
     "insight_target_review": ("the review queue", "待審清單", "待审清单", "確認待ちリスト", "검토 대기 목록"),
+    "media_page_waiting": (
+        "Pictures and videos open here after a scan, when no other scan or file operation is running. "
+        "While this page is open, new scans and file operations wait until you close it.",
+        "掃描完成且沒有其他掃描或檔案操作進行時，圖片影片會在這裡開啟。此頁開啟期間，新的掃描與檔案操作會等到關閉後再進行。",
+        "扫描完成且没有其他扫描或文件操作进行时，图片和视频会在这里打开。此页打开期间，新的扫描与文件操作会等到关闭后再进行。",
+        "スキャンが終わり、ほかのスキャンやファイル操作がないときに、画像と動画がここに開きます。このページを開いている間、"
+        "新しいスキャンとファイル操作は閉じるまで待機します。",
+        "스캔이 끝나고 다른 스캔이나 파일 작업이 없을 때 사진 및 동영상이 여기에 열립니다. "
+        "이 페이지가 열려 있는 동안 새 스캔과 파일 작업은 닫을 때까지 기다립니다."),
 }
 
 STRINGS = {code: {key: values[i] for key, values in _LABELS.items()}

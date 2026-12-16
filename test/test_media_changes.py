@@ -10,9 +10,9 @@ from je_file_tree.core.media_distribution import Issue, MediaReaders, media_dist
 from je_file_tree.core.refresh import refill
 from je_file_tree.core.review_queue import Source
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui import media_distribution as gui
 from je_file_tree.gui.scan_worker import analyse
 from test_gui import _wait, window as window  # noqa: PLC0414
+from test_media_distribution import drive_media
 
 
 def _picture(path, width):
@@ -83,7 +83,7 @@ def test_changed_button_refreshes_listing_and_opens_unselected_results(window, q
             dialog.reject()
         return dialog.result()
 
-    monkeypatch.setattr(gui.MediaDialog, "exec", inspect)
+    drive_media(monkeypatch, window, inspect)
     window.show_media_distribution()
     _wait(qapp, lambda: len(visits) == 2)
     assert visits[1] == ((60, 10), root.children[0], [], [], True, False, 1)

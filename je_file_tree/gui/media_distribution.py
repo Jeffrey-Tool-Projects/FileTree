@@ -8,8 +8,8 @@ from functools import partial
 import threading
 import time
 
-from PySide6.QtCore import QBuffer, QIODevice, QSignalBlocker, Qt, Signal, QThread, QTimer
-from PySide6.QtGui import QImageReader, QKeySequence, QShortcut
+from PySide6.QtCore import QBuffer, QEvent, QIODevice, QObject, QSignalBlocker, Qt, Signal, QThread, QTimer
+from PySide6.QtGui import QImageReader, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog, QLabel, QLineEdit, QMessageBox, QProgressBar,
     QPushButton, QTableView, QTabWidget, QWidget,
@@ -290,6 +290,7 @@ class MediaDialog(WorkerDialog):
 
     def __init__(self, root: Node, unit: str, *, partial: bool, parent: QWidget) -> None:
         super().__init__(parent)
+        self.owner = parent  # the window, also after the workspace hosts this dialog as its media page
         self.setWindowTitle(tr("action_media_distribution"))
         fit_window(self, 880, 560)
         self.root, self.partial = root, partial
@@ -459,7 +460,7 @@ class MediaDialog(WorkerDialog):
     def _queue_files(self) -> None:
         if self._closed or self.worker is not None or self.gallery.controls.isHidden():
             return
-        if (queue := getattr(self.parent(), "review_queue", None)) and (entries := self._selected_files()):
+        if (queue := getattr(self.owner, "review_queue", None)) and (entries := self._selected_files()):
             queue.add([entry.node for entry in entries], Source.MEDIA)
             self.reject()
 
@@ -524,9 +525,9 @@ class MediaDialog(WorkerDialog):
             self.file_table.setColumnWidth(column, text_scaled(width))
         install_copy(self.file_table)
         self.file_table.selectionModel().selectionChanged.connect(self._selection_changed)
-        delete = QShortcut(QKeySequence.StandardKey.Delete, self.file_table)
-        delete.setContext(Qt.ShortcutContext.WidgetShortcut)
-        delete.activated.connect(self.trash.click)
+        # Delete reaches the table as a key, ahead of the window's own Delete action when this dialog is a
+        # page of the workspace (that action would only say the scan is busy).
+        self.file_table.installEventFilter(self)
 
     def _tab(self, key: str) -> DistributionModel:
         model = DistributionModel(key, self.unit, self)
@@ -601,7 +602,7 @@ class MediaDialog(WorkerDialog):
 
     def _show_details(self, visible: bool) -> None:
         self.group_row.setVisible(not visible and self.tabs.currentWidget() is self.group_page)
-        self.queue_button.setVisible(visible and hasattr(self.parent(), "review_queue"))
+        self.queue_button.setVisible(visible and hasattr(self.owner, "review_queue"))
         for widget in (self.tabs, self.status, self.details, self.read, self.all_files, self.reader_row):
             widget.setVisible(not visible)
         self.stop.setVisible(not visible and self.worker is not None)
@@ -981,6 +982,22 @@ class MediaDialog(WorkerDialog):
         self._stop()
         if wait and self.worker is not None:
             wait_for(self.worker)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt override
+        """Delete in the file list asks to move the selected files to the Recycle Bin."""
+        if (watched is self.file_table and isinstance(event, QKeyEvent)
+                and event.type() in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress)
+                and event.matches(QKeySequence.StandardKey.Delete)):
+            event.accept()
+            if event.type() == QEvent.Type.KeyPress:
+                self.trash.click()
+            return True
+        return super().eventFilter(watched, event)
+
+    def pending_source_workers(self) -> tuple[QThread, ...]:
+        """The owning window's readers, also while the dialog is a page inside it."""
+        provider = getattr(self.owner, "pending_source_workers", None)
+        return () if provider is None else provider()
 
     def done(self, result: int) -> None:
         if not self.defer_done(result):

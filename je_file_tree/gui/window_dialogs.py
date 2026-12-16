@@ -39,7 +39,7 @@ from je_file_tree.gui.shell_dialog import ShellIntegrationDialog
 from je_file_tree.gui.special_files import SpecialFilesDialog
 from je_file_tree.gui.virtual_disks import VirtualDisksDialog
 from je_file_tree.gui.volumes import VolumesDialog
-from je_file_tree.gui.window_settings import CLEANUP_POLICY_KEY, STATUS_TIMEOUT_MS
+from je_file_tree.gui.window_settings import CLEANUP_POLICY_KEY, RESULTS_PAGE, STATUS_TIMEOUT_MS
 
 
 class DialogActions:
@@ -144,23 +144,37 @@ class DialogActions:
         self._media_survey()
 
     def _media_survey(self, changes: MediaRefresh | None = None) -> None:
+        """Open the media page. While it is open it holds the scan: new scans and file operations wait."""
         outcome = self.results.outcome
+        if self.results.media_view() is not None:
+            self.pages.setCurrentIndex(RESULTS_PAGE)
+            self.results.tabs.setCurrentWidget(self.results.media_page)
+            return
         if self._closing or self._worker is not None or self.operation_busy or outcome is None:
             return
         partial = outcome.partial or outcome.capacity is None or not outcome.capacity.coverage.complete
         dialog = MediaDialog(outcome.result.root, self._unit, partial=partial, parent=self)
+        dialog.setWindowFlags(Qt.WindowType.Widget)  # a page of the workspace, not a window
         self._path_dialogs.add(dialog)
+        if changes is not None:
+            dialog.resume_changes(changes)
+        dialog.finished.connect(lambda result, dialog=dialog: self._media_closed(dialog, result))
+        self.pages.setCurrentIndex(RESULTS_PAGE)
+        self.results.host_media(dialog)
         self._update_actions()
-        try:
-            if changes is not None:
-                dialog.resume_changes(changes)
-            accepted = dialog.exec() == QDialog.DialogCode.Accepted
-        finally:
-            dialog.shutdown()
-            self._path_dialogs.discard(dialog)
-            dialog.deleteLater()
-            self._update_actions()
 
+    def _media_closed(self, dialog: MediaDialog, result: int) -> None:
+        """The media page was closed: release the scan, then act on what it asked for."""
+        if dialog not in self._path_dialogs:
+            return  # already released
+        accepted = result == QDialog.DialogCode.Accepted
+        dialog.shutdown()
+        self._path_dialogs.discard(dialog)
+        self.results.release_media(dialog)
+        dialog.deleteLater()
+        self._update_actions()
+        if not self._closing and self.results.tabs.currentWidget() is self.results.media_page:
+            self.results.navigation.step(-1)  # Close returns to the last page
         if (plan := getattr(dialog, "requested_changes", None)) and self.results.tree_model.root is dialog.root:
             root = dialog.root
 

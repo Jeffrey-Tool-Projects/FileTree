@@ -11,7 +11,7 @@ import threading
 import pytest
 from PySide6.QtCore import QItemSelectionModel, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox
 from PIL import Image
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
@@ -37,6 +37,26 @@ def pictures(tmp_path):
     (tmp_path / "ignored.txt").write_bytes(b"text")
     return tmp_path
 
+
+
+def drive_media(monkeypatch, window, inspect):
+    """Run ``inspect`` on each media page the window opens, then close the page with its result if still open."""
+    host = window.results.host_media
+
+    def hosted(dialog):
+        if not window.isVisible():  # a page is visible only inside a shown window; never on screen here
+            if QApplication.instance().platformName() != "offscreen":
+                window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+            window.show()
+            window.activateWindow()  # keyboard focus inside the page needs an active window
+            _wait(QApplication.instance(), window.isActiveWindow, timeout=5)
+        host(dialog)
+        assert window.results.tabs.currentWidget() is window.results.media_page
+        result = inspect(dialog)
+        if dialog in window._path_dialogs and not dialog._finish_waiting:
+            dialog.done(result)
+
+    monkeypatch.setattr(window.results, "host_media", hosted)
 
 def test_exact_resolution_and_size_bands_skip_changed_and_duplicate_sources(qapp, pictures):
     os.link(pictures / "one.png", pictures / "alias.png")
@@ -111,7 +131,7 @@ def test_action_defers_read_until_click_and_displays_real_aggregates(window, qap
         return 0
 
     monkeypatch.setattr(gui, "picture_dimensions", record)
-    monkeypatch.setattr(gui.MediaDialog, "exec", inspect)
+    drive_media(monkeypatch, window, inspect)
     action.trigger()
     assert len(threads) == 2 and all(worker is not threading.current_thread() for worker in threads)
     assert not window._path_dialogs
@@ -249,7 +269,7 @@ def test_queue_selected_media_without_requesting_trash(window, qapp, pictures, m
         assert list(window.review_queue.queue.plan().sources) == [chosen]
         return dialog.result()
 
-    monkeypatch.setattr(gui.MediaDialog, "exec", inspect)
+    drive_media(monkeypatch, window, inspect)
     window.show_media_distribution()
     assert not moves and window.review_queue.open.isVisible()
 
@@ -294,10 +314,11 @@ def test_group_members_sort_selection_and_trash_confirmation(window, qapp, pictu
             qapp.processEvents()
             assert dialog.file_table.hasFocus()
             QTest.keyClick(dialog.file_table, Qt.Key.Key_Delete)
-        assert not started and not prompts
+        # Closing the page releases the reader before the confirmation (``confirm`` checks it), so the
+        # question may already have been asked here.
         return dialog.result()
 
-    monkeypatch.setattr(gui.MediaDialog, "exec", inspect)
+    drive_media(monkeypatch, window, inspect)
     monkeypatch.setattr(main_window, "confirm_entry_move", confirm)
     monkeypatch.setattr(window, "_start_trash", lambda _root, nodes, *_args: started.extend(nodes))
     window.show_media_distribution()

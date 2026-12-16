@@ -120,3 +120,30 @@ def test_problems_card_counts_large_temporary_folders(tmp_path):
     card = next(card for card in insights(InsightSources(root=root, temp_folders=len(outcome.temp)), "B", tr)
                 if card.key == "anomalies")
     assert card.value == "1" and tr("insight_temp", count="1") in card.detail
+
+
+def test_media_is_a_workspace_page_that_holds_the_scan_until_closed(window, qapp, tmp_path):
+    from je_file_tree.gui.media_distribution import MediaDialog
+    from je_file_tree.gui.results_view import MEDIA_TAB
+
+    _source(window, tmp_path)
+    results = window.results
+    _wait(qapp, lambda: not results.cleanup.busy)
+    window._update_actions()
+    results.tabs.setCurrentIndex(PAGES.index("largest"))
+    nav = results.navigation
+    assert "media" in PAGES and "media" not in LAUNCHERS
+    nav.list.setCurrentRow(nav._pages.index(MEDIA_TAB))  # the page asks the window to open the survey
+    dialog = results.media_view()
+    assert isinstance(dialog, MediaDialog) and results.tabs.currentWidget() is results.media_page
+    assert not dialog.isWindow() and dialog in window._path_dialogs and window.operation_busy
+    window.start_scan(str(tmp_path))
+    assert window._worker is None, "a new scan waits while the media page holds the scan"
+    results.tabs.setCurrentIndex(PAGES.index("chart"))
+    window.show_media_distribution()  # opening it again shows the same page
+    assert results.media_view() is dialog and results.tabs.currentWidget() is results.media_page
+    dialog.reject()
+    _wait(qapp, lambda: dialog not in window._path_dialogs)
+    assert results.media_view() is None and not window.operation_busy
+    assert results.tabs.currentIndex() == PAGES.index("chart"), "Close returns to the page shown before"
+    assert results.media_waiting.isVisibleTo(results.media_page)
