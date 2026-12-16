@@ -17,6 +17,7 @@ from je_file_tree.core.operation_journal import (
     BatchObservation, JournalApproval, OperationJournal, OperationOutcome, OperationRecord,
 )
 from je_file_tree.core.operations import MoveReceipt
+from je_file_tree.core.review_queue import Source
 from je_file_tree.core.savings import Savings
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui import file_actions, trash_worker
@@ -228,3 +229,20 @@ def test_retained_actions_wrap_at_double_text_in_each_language(window, qapp, tmp
     finally:
         menu.choose(original)
         i18n.set_language(language)
+
+
+def test_mixed_origins_are_strict_and_exported_without_changing_retry_reason(tmp_path):
+    event = replace(_event(), origins=(Source.MEDIA, Source.RECLAIM))
+    encoded = journal_io._encode(event)
+    restored = journal_io._decode(encoded.decode())
+    assert restored.origins == event.origins and restored.reason == "manual"
+    value = json.loads(encoded)
+    assert value["version"] == 3
+    for invalid in (["media", "media"], ["unknown"], "reclaim", [None], [], {}):
+        with pytest.raises(ValueError):
+            journal_io._decode(json.dumps(dict(value, origins=invalid)))
+    target = tmp_path / "mixed.csv"
+    journal_io.export_journal([restored, _event()], target, home=str(tmp_path))
+    with target.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["review_sources"] for row in rows] == ["media|reclaim", ""]

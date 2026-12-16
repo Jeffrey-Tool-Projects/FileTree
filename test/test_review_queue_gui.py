@@ -1,15 +1,23 @@
 """Queue controls hand explicit rows to the ordinary review and confirmation path."""
 
+from contextlib import contextmanager
+from pathlib import Path
+from types import SimpleNamespace
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMenu, QMessageBox
 import pytest
 
+from je_file_tree.core import windows_restore
+from je_file_tree.core.operations import MoveReceipt
 from je_file_tree.core.duplicates import DuplicateGroup
+from je_file_tree.core.operation_journal import OperationJournal
 from je_file_tree.core.review_queue import Source
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui import file_actions, main_window
+from je_file_tree.gui import file_actions, main_window, trash_worker
 from je_file_tree.gui.cleanup_review import CleanupReview
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.recent_actions import _cells
 from je_file_tree.gui.reclaim_dialog import ReclaimDialog
 from test_cleanup import age_tree
 from test_gui import _wait, window as window  # noqa: PLC0414
@@ -169,16 +177,47 @@ def test_nested_arrival_invalidates_only_its_queued_ancestor(window, qapp, tmp_p
     assert list(plan.sources) == [other]
 
 
+def _owned_bin(tmp_path, monkeypatch):
+    moved = []
+    bin_dir = tmp_path / "$Recycle.Bin" / "S-1-fixture"
+    bin_dir.mkdir(parents=True)
+
+    def move(name):
+        moved.append(name)
+        source = Path(name)
+        payload = source.rename(bin_dir / ("$R" + source.name))
+        (bin_dir / ("$I" + source.name)).write_bytes(b"test receipt")
+        return MoveReceipt(True, str(payload))
+
+    @contextmanager
+    def selected(origin, *, actual, cancel):
+        def undelete(**_kwargs):
+            assert not Path(origin.path).exists()
+            Path(actual).rename(origin.path)
+            (bin_dir / ("$I" + Path(origin.path).name)).unlink()
+
+        yield SimpleNamespace(trashed=actual, undelete=undelete)
+
+    monkeypatch.setattr(file_actions, "trash_receipt", move)
+    monkeypatch.setattr(windows_restore, "recycle_item", selected)
+    monkeypatch.setattr(trash_worker, "prepare_undo", lambda origin, actual, cancel:
+                        windows_restore.prepare_windows_restore(origin, actual=actual, cancel=cancel))
+    messages = []
+    monkeypatch.setattr(QMessageBox, "exec", lambda box: messages.append(box.text()) or QMessageBox.StandardButton.Ok)
+    return bin_dir, moved, messages
+
+
 def test_queue_dispatches_each_confirmed_item_once_through_worker(window, qapp, tmp_path, monkeypatch):
     path = _plan_tree(tmp_path)
     root = _scanned_plan(window, qapp, path)
     video = next(node for node in root.children if node.name == "video.bin")
     dump = next(node for node in root.children if node.name == "memory.dmp")
     controller = window.review_queue
+    window._journal = OperationJournal(tmp_path / "journal")
     controller.add([video], Source.MEDIA)
     controller.add([video, dump], Source.RECLAIM)
     controller.add([dump], Source.CLEANUP)
-    moved = []
+    bin_dir, moved, messages = _owned_bin(tmp_path, monkeypatch)
 
     def review(dialog):
         assert not dialog.selected_nodes()
@@ -188,10 +227,34 @@ def test_queue_dispatches_each_confirmed_item_once_through_worker(window, qapp, 
 
     monkeypatch.setattr(CleanupReview, "exec", review)
     monkeypatch.setattr(main_window, "confirm_entry_move", lambda *_: QMessageBox.StandardButton.Yes)
-    monkeypatch.setattr(file_actions, "trash_receipt", lambda name: moved.append(name) or True)
     monkeypatch.setattr(window, "rescan_folder", lambda _node: None)
     controller.review()
     _wait(qapp, lambda: window._trash_worker is None)
     assert sorted(moved) == [str(path / "memory.dmp"), str(path / "video.bin")]
     assert not controller.queue and not controller.open.isVisible()
     assert [node.name for node in root.children] == ["notes.txt"]
+
+    records = OperationJournal(tmp_path / "journal").recent().records
+    assert len(records) == 2
+    by_path = {record.source: record for record in records}
+    movie = by_path[str(path / "video.bin")]
+    assert set(movie.origins) == {Source.MEDIA, Source.RECLAIM}
+    assert set(by_path[str(path / "memory.dmp")].origins) == {Source.CLEANUP, Source.RECLAIM}
+    assert all(record.outcome.status == "moved" for record in records)
+    assert all(tr(source.value).rstrip(".…") in _cells(movie)[3] for source in movie.origins)
+
+    assert window._undo.available and len(window._undo.entries) == 2
+    (path / "video.bin").write_bytes(b"new arrival")
+    window._undo.undo()
+    _wait(qapp, lambda: window._undo.worker is None)
+    assert (path / "video.bin").read_bytes() == b"new arrival"
+    assert (bin_dir / "$Rvideo.bin").read_bytes() == b"v" * 300_000
+    assert (path / "memory.dmp").read_bytes() == b"d" * 200_000
+    assert not (bin_dir / "$Rmemory.dmp").exists()
+    assert any(str(path / "video.bin") in text and "occupied" in text for text in messages)
+    history = OperationJournal(tmp_path / "journal").recent().records
+    assert len(history) == 4
+    inverse = {row.source: row for row in history if row.reason == "undo"}
+    assert inverse[movie.source].outcome.status == "failed"
+    assert inverse[str(path / "memory.dmp")].outcome.status == "restored"
+    assert all(row.origins == by_path[name].origins for name, row in inverse.items())

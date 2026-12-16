@@ -248,7 +248,8 @@ class _AuditBatch:
         batch = uuid.uuid4().hex
         for node in nodes:
             event = OperationRecord.approved(batch, node, self.approval.reasons.get(node, "manual"))
-            self.events[node.path] = replace(event, retryable=self.retryable)
+            origins = self.approval.origins.get(node, ())
+            self.events[node.path] = replace(event, retryable=self.retryable, origins=origins)
         return self._append(list(self.events.values()))
 
     def move(self, path: str) -> MoveReceipt:

@@ -13,7 +13,7 @@ import time
 import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, suppress
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import BinaryIO
@@ -21,6 +21,7 @@ from typing import BinaryIO
 from je_file_tree.core.export import _atomic_file, spreadsheet_text
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
+from je_file_tree.core.review_queue import Source
 from je_file_tree.core.snapshot import unpack_snapshot
 
 if os.name == "nt":
@@ -36,6 +37,8 @@ _STATUSES = frozenset({"approved", "moved", "restored", "linked", "compacted", "
                        "failed"})
 _IDENTITY_PARTS = 2
 _VERSION = 2
+_REVIEW_VERSION = 3
+_ORIGINS = {source.name.lower(): source for source in Source}
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +78,7 @@ class OperationRecord:
     logical: int | None = None
     retryable: bool = False
     observation: BatchObservation | None = None
+    origins: tuple[Source, ...] = ()
 
     @classmethod
     def approved(cls, batch: str, node: Node, reason: str) -> OperationRecord:
@@ -187,6 +191,8 @@ def _encode(record: OperationRecord) -> bytes:
              "logical": record.logical, "retryable": record.retryable,
              "observation": asdict(record.observation) if record.observation else None,
              "destination": record.outcome.destination}
+    if record.origins:
+        value.update(version=_REVIEW_VERSION, origins=[origin.name.lower() for origin in record.origins])
     text = json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
     encoded = text.encode("utf-8", "backslashreplace")  # a lone surrogate in a name becomes its JSON escape
     if len(encoded) > _EVENT_BYTES:
@@ -212,9 +218,18 @@ def _decode(line: str) -> OperationRecord:
     value = json.loads(line)
     fields = {"version", "id", "batch", "time", "source", "identity", "reason", "result", "detail", "destination"}
     if (not isinstance(value, dict) or type(value.get("version")) is not int
-            or value["version"] not in (1, _VERSION)):
+            or value["version"] not in (1, _VERSION, _REVIEW_VERSION)):
         raise ValueError("invalid journal version")
-    if value["version"] == _VERSION:
+    origins = ()
+    if value["version"] == _REVIEW_VERSION:
+        fields.add("origins")
+        names = value.get("origins")
+        if (not isinstance(names, list) or not 1 <= len(names) <= len(_ORIGINS)
+                or any(not isinstance(name, str) or name not in _ORIGINS for name in names)
+                or len(set(names)) != len(names)):
+            raise ValueError("invalid review sources")
+        origins = tuple(_ORIGINS[name] for name in names)
+    if value["version"] >= _VERSION:
         fields.update(("logical", "retryable", "observation"))
     if set(value) != fields or type(value.get("retryable", False)) is not bool:
         raise ValueError("invalid journal record")
@@ -238,7 +253,7 @@ def _decode(line: str) -> OperationRecord:
                            value["source"], identity, value["reason"],
                            OperationOutcome(value["result"], value["detail"], destination),
                            _bytes(value.get("logical")), value.get("retryable", False),
-                           _observation(value.get("observation")))
+                           _observation(value.get("observation")), origins)
 
 
 def _blocks(records: Sequence[OperationRecord], limit: int) -> Iterator[bytes]:
@@ -321,14 +336,15 @@ def export_journal(records: Sequence[OperationRecord], target: str | os.PathLike
     with _atomic_file(target, encoding="utf-8-sig") as stream:
         writer = csv.writer(stream)
         writer.writerow(("time", "original_path", "identity", "reason", "result", "detail", "trash_destination",
-                         "batch", "logical_bytes"))
+                         "batch", "logical_bytes", "review_sources"))
         for record in records:
             status = "unknown" if record.outcome.status == "approved" else record.outcome.status
             detail = "approved only; final outcome unknown" if status == "unknown" else record.outcome.detail
             destination = record.outcome.destination
             cells = (record.timestamp, redact_home(record.source, home), str(record.identity), record.reason,
                      status, detail, redact_home(destination, home) if destination else "",
-                     record.batch, str(record.logical) if record.logical is not None else "")
+                     record.batch, str(record.logical) if record.logical is not None else "",
+                     "|".join(source.name.lower() for source in record.origins))
             writer.writerow(spreadsheet_text(cell) for cell in cells)
     return len(records)
 
@@ -385,3 +401,4 @@ class JournalApproval:
 
     journal: OperationJournal
     reasons: dict[Node, str]
+    origins: dict[Node, tuple[Source, ...]] = field(default_factory=dict)

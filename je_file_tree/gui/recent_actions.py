@@ -258,6 +258,9 @@ def _cells(record: OperationRecord) -> tuple[str, ...]:
                      "journal_reason_duplicates" if record.reason == "duplicates" else "review_manual"))
         status = _record_text(f"journal_status_{outcome.status}", outcome.status)
         detail = _record_text(f"trash_skip_{outcome.detail}", outcome.detail) if outcome.detail else ""
+    if record.origins:
+        labels = " · ".join(tr(source.value).rstrip(".…") for source in record.origins)
+        reason = f"{reason} · {tr('queue_sources', labels=labels)}"
     return (record.timestamp, record.source, str(record.identity), reason, status, detail,
             outcome.destination or tr("size_unknown"), _size(record.logical))
 

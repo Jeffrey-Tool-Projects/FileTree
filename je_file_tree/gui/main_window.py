@@ -610,10 +610,17 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self._show_skipped([(node, "queue_stale" if stale else "outside") for node in chosen])
             return
         if not self._already_removing(chosen):  # another removal of these may have started meanwhile
-            self._start_trash(root, chosen, approvals, reasons, copies, proposal, reviewed[0] if reviewed else None)
+            audit = self._review_audit(chosen, reasons, staged)
+            self._start_trash(root, chosen, approvals, audit, copies, proposal, reviewed[0] if reviewed else None)
+
+    def _review_audit(self, chosen: list[Node], reasons: dict[Node, CleanupGroup],
+                      staged: ReviewPlan | None) -> JournalApproval:
+        explanations = {node: f"cleanup:{reasons[node].key}" for node in chosen if node in reasons}
+        origins = {node: tuple(sorted(staged.sources[node])) for node in chosen} if staged else {}
+        return JournalApproval(self._journal, explanations, origins)
 
     def _start_trash(self, root: Node, chosen: list[Node], approvals: dict[Node, Protection | None],
-                     reasons: dict[Node, CleanupGroup], copies: CopyApproval | None,
+                     audit: JournalApproval, copies: CopyApproval | None,
                      proposal: RecurringReview | None, estimate: Savings | None) -> None:
         """Start the approved Recycle Bin move of ``chosen``, beside any other removal running."""
         if self.results.duplicates.running:
@@ -621,9 +628,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         decisions = self.results.duplicates.decisions_for(chosen)
         # 20k captured duplicate members: repeated selected-list searches took 1.55 s.
         selected = set(chosen)
-        explanations = {node: f"cleanup:{group.key}" for node, group in reasons.items() if node in selected}
-        explanations.update((node, "duplicates") for group in decisions for node in group.files if node in selected)
-        audit = JournalApproval(self._journal, explanations)
+        audit.reasons.update((node, "duplicates") for group in decisions for node in group.files if node in selected)
         worker = TrashWorker(root, chosen, self._protected, approvals, self, decisions=decisions, audit=audit)
         worker.reviewed_estimate = estimate
         if self.results.outcome is not None:
