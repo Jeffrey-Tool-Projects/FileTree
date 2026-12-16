@@ -274,7 +274,7 @@ def test_application_generated_data_is_found_but_never_a_bare_cache_name(tmp_pat
     epic = scan(root).root
     for name in ("AppData", "Local", "EpicGamesLauncher", "Saved", "webcache_4147"):
         epic = next(child for child in epic.children if child.name == name)
-    assert RebuildableMatcher().matches(epic), "a pattern in the last name is recognised too"
+    assert RebuildableMatcher().matches(epic), "the inventory recognizes the same Epic cache as cleanup"
 
 
 def test_stale_git_worktrees_are_found_while_active_worktrees_submodules_and_repos_stay_out(

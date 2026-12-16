@@ -2480,3 +2480,5 @@ CleanupPolicy writes version 3 only for per-product cache ages. Older documents 
 Recurring policy fingerprint format 2 includes sorted per-application retention overrides. Format 1 cannot distinguish schedules that used different retention settings, so their proposals and comparison baselines cannot be reused.
 
 CleanupPanel publishes rule keys and the observation time only for the current complete analysis with reviewable candidates. MainWindow stores one timestamp per built-in rule in local settings across roots. The policy editor snapshots those times on open. The history contains no paths or custom rule names and is excluded from policy exports.
+
+The app_caches rule uses exact Epic cache leaves from [Epic Games Launcher support](https://www.epicgames.com/help/c-32735058/c-36403860/pc-a20673770). The macOS bundle directory resolves to the same product as the Windows launcher for retention and activity checks.

@@ -125,3 +125,26 @@ def test_parent_cannot_claim_a_retained_cache(tmp_path):
     assert any(group.key == "temp" for group in find_cleanup(root, now=now))
     policy = CleanupPolicy(app_days=(("Slack", 120),))
     assert find_cleanup(root, policy=policy, now=now) == []
+
+
+@pytest.mark.parametrize(("base", "approved"), [
+    ("AppData/Local/EpicGamesLauncher/Saved", {"webcache", "webcache_4147", "webcache_4430"}),
+    ("Library/Caches/com.epicgames.EpicGamesLauncher", {"webcache"}),
+])
+def test_epic_uses_only_documented_cache_names(tmp_path, base, approved):
+    from je_file_tree.core.cleanup import RebuildableMatcher
+
+    for name in ("webcache", "webcache_4147", "webcache_4430", "webcache_9999", "webcache-backup", "SaveGames"):
+        folder = tmp_path / base / name
+        folder.mkdir(parents=True)
+        (folder / "content").write_bytes(b"1")
+    age_tree(tmp_path)
+    root = scan(tmp_path).root
+    group, = find_cleanup(root)
+    assert group.key == "app_caches"
+    assert {n.name for n in group.nodes} == approved
+    inventory = RebuildableMatcher()
+    assert {n.name for n in root.iter_nodes() if inventory.matches(n)} == approved
+    policy = CleanupPolicy(app_days=(("Epic Games Launcher", 120),))
+    assert not find_cleanup(root, policy=policy, now=OLD + 90 * 86400)
+    assert all((tmp_path / base / name / "content").is_file() for name in approved)

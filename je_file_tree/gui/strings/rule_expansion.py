@@ -135,18 +135,23 @@ _LABELS = {
                      "{count} 件 · {size}", "{count}개 · {size}"),
     "policy_version": ("Rule updates", "規則更新紀錄", "规则更新记录", "ルールの更新履歴", "규칙 업데이트 내역"),
     "policy_notes": (
+        "2026-12-16 · Epic Games Launcher now matches only documented web cache folders on Windows and macOS.\n"
         "2026-12-16 · Review CUDA and CuPy compilation caches separately.\n"
         "2026-12-15 · Teams, game engines, Battle.net and build caches now have separate manual reviews.\n"
         "2026-12-14 · Added Unity UPM and protected recently accessed files when access times are available.",
+        "2026-12-16 · Epic Games Launcher 僅比對官方列出的 Windows 與 macOS 網頁快取資料夾。\n"
         "2026-12-16 · CUDA 與 CuPy 編譯快取可分別設定保留天數及手動審查。\n"
         "2026-12-15 · Teams、遊戲引擎、Battle.net 和編譯快取新增手動審查分類。\n"
         "2026-12-14 · 新增 Unity UPM，並在有存取紀錄時保護近期存取的檔案。",
+        "2026-12-16 · Epic Games Launcher 仅匹配官方列出的 Windows 和 macOS 网页缓存文件夹。\n"
         "2026-12-16 · CUDA 与 CuPy 编译缓存可分别设置保留天数及手动审核。\n"
         "2026-12-15 · Teams、游戏引擎、Battle.net 和编译缓存新增手动审核分类。\n"
         "2026-12-14 · 新增 Unity UPM，并在有访问记录时保护近期访问的文件。",
+        "2026-12-16 · Epic Games Launcher は Windows と macOS の公式案内にあるウェブキャッシュのみを対象とします。\n"
         "2026-12-16 · CUDA と CuPy のキャッシュを個別に確認し、保持日数を設定できます。\n"
         "2026-12-15 · Teams、ゲームエンジン、Battle.net、ビルドキャッシュに手動確認を追加。\n"
         "2026-12-14 · Unity UPM と、アクセス時刻が記録されている最近のファイルの保護を追加。",
+        "2026-12-16 · Epic Games Launcher는 Windows 및 macOS 공식 안내에 나오는 웹 캐시 폴더만 찾습니다.\n"
         "2026-12-16 · CUDA 및 CuPy 캐시를 별도로 검토하고 보관 기간을 설정할 수 있습니다.\n"
         "2026-12-15 · Teams, 게임 엔진, Battle.net 및 빌드 캐시에 수동 검토를 추가했습니다.\n"
         "2026-12-14 · Unity UPM과 접근 기록이 있는 최근 파일 보호를 추가했습니다."),

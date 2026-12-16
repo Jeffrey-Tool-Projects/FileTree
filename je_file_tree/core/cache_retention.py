@@ -4,6 +4,7 @@ from pathlib import PurePath
 
 CACHE_RULES = ("app_caches", "browser_cache")
 _PRODUCTS = {
+    "com.epicgames.epicgameslauncher": "Epic Games Launcher",
     "discord": "Discord", "slack": "Slack", "steam": "Steam", "epicgameslauncher": "Epic Games Launcher",
     "teams": "Teams", "spotify": "Spotify", "com.spotify.client": "Spotify", "us.zoom.xos": "Zoom",
     "code": "VS Code", "code - insiders": "VS Code Insiders", "vscodium": "VSCodium",

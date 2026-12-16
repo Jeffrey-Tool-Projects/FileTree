@@ -240,7 +240,9 @@ RULES: tuple[Rule, ...] = (
         "AppData/Roaming/Microsoft/Teams/Cache", "AppData/Local/Microsoft/Windows/INetCache",
         "AppData/Local/Packages/*/AC/INetCache", "AppData/Local/Spotify/Data", "Library/Caches/com.spotify.client",
         ".cache/spotify", "AppData/Local/Steam/htmlcache", "Steam/appcache/httpcache",
-        "AppData/Local/EpicGamesLauncher/Saved/webcache*")),
+        *(f"AppData/Local/EpicGamesLauncher/Saved/{cache}"
+          for cache in ("webcache", "webcache_4147", "webcache_4430")),
+        "Library/Caches/com.epicgames.EpicGamesLauncher/webcache")),
     # Compiled graphics shaders; the driver or game compiles them again, so the first start may be slower.
     Rule("shader_caches", details=DETAILS["shader_caches"], folders=(
         "AppData/Local/NVIDIA/DXCache", "AppData/Local/NVIDIA/GLCache",

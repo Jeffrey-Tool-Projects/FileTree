@@ -58,6 +58,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - In Smart Cleanup or review, select a supported cache and check running apps. The timestamped name match leaves selections intact. A missing match does not mean files are idle.
 - In cleanup rules, choose an app or browser cache and set its minimum age in days. Use the lowest setting, “Use rule”, to inherit the category again. Preview before saving. Disabled rules stay disabled.
 - The cleanup rules table shows the last local match across scan locations for each built-in rule. Only complete Smart Cleanup analyses with reviewable items update it. Previews leave it unchanged.
+- Exit Epic Games Launcher before reviewing its web cache. The cache rule matches only the Windows and macOS folders listed by Epic, leaving similarly named backups out.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)
