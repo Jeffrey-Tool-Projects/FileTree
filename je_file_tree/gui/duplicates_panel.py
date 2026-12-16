@@ -43,7 +43,7 @@ from je_file_tree.gui.tree_model import NODE_ROLE
 
 MIN_SIZES = (1, 100 * 1024, DEFAULT_MIN_SIZE, 10 * 1024 * 1024, 100 * 1024 * 1024)
 LISTED_GROUPS = 1000
-_HEURISTICS = {"photos": 4, "media": 1, "frames": 4, "variants": 4, "audio": 4}
+_HEURISTICS = {"photos": 4, "bursts": 4, "media": 1, "frames": 4, "variants": 4, "audio": 4}
 
 
 def oldest_first(files: list[Node]) -> list[Node]:
@@ -169,7 +169,7 @@ class DuplicatesPanel(QWidget):
     def _hint(self) -> str:
         if self._heuristic in METADATA_MODES:
             return tr("dupe_metadata_hint")
-        if self._heuristic in ("frames", "variants", "audio", "archives"):
+        if self._heuristic in ("frames", "variants", "audio", "archives", "bursts"):
             return tr(f"dupe_{self._heuristic}_hint")
         return tr(f"{self._words}_hint")
 
@@ -373,7 +373,7 @@ class DuplicatesPanel(QWidget):
         self.kind.addItem(tr("photos_exact"), "exact")
         self.kind.addItem(tr("photos_similar"), "photos")
         self.kind.addItem(tr("media_similar"), "media")
-        for mode in ("frames", "archives", *METADATA_MODES, "folders", "variants", "audio",
+        for mode in ("bursts", "frames", "archives", *METADATA_MODES, "folders", "variants", "audio",
                      "other_suffix", "layout", "near_folders"):
             self.kind.addItem(tr("dupe_" + mode), mode)
         self.kind.setCurrentIndex(max(0, self.kind.findData(current_kind)))

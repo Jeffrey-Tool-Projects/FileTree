@@ -157,6 +157,12 @@ class _Member(QWidget):
         if facts:
             pixels = f"{facts.width}×{facts.height}" if facts.width and facts.height else tr("size_unknown")
             values.append(tr("dupe_quality", pixels=pixels, tags=facts.tags))
+            if facts.capture:
+                shot = facts.capture
+                taken = str(shot.taken)
+                if shot.taken.microsecond:
+                    taken = taken.rstrip("0")
+                values.insert(1, tr("dupe_capture", camera=shot.camera, taken=f"{taken} {shot.offset}".strip()))
             if facts.image_format:
                 values.append(tr("dupe_decoded", fmt=facts.image_format))
             if facts.video_seconds is not None:
@@ -271,8 +277,12 @@ class CopyComparison(WorkerDialog):
         self.middle.setVisible(visible)
         self.middle.setEnabled(visible)
         if visible:
-            used = {self.left.position.value(), self.right.position.value()}
-            self.middle.display(next(i for i in range(1, _THREE_COLUMNS + 1) if i not in used))
+            left, right = self.left.position.value(), self.right.position.value()
+            if (left, right) == (1, 2) and any(q.capture for q in self.quality.values()):
+                self.right.display(_THREE_COLUMNS)
+                self.middle.display(2)
+            else:
+                self.middle.display(next(i for i in range(1, _THREE_COLUMNS + 1) if i not in (left, right)))
         else:
             self.middle.preview.set_node(None, active=False)
             self.middle.preview.enabled.setChecked(False)

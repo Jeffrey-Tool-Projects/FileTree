@@ -350,12 +350,12 @@ class DuplicatesWorker(QThread):
             from je_file_tree.duplicate_audio import similar_audio  # noqa: PLC0415 - lazy decoder
 
             return similar_audio(root, self._min_size, self._distance, self._cancel, progress)
-        if self._heuristic in ("photos", "variants"):
+        if self._heuristic in ("photos", "variants", "bursts"):
             from je_file_tree.photo_reader import find_similar_photos  # noqa: PLC0415 - lazy image decoder
 
             return find_similar_photos(root, min_size=self._min_size, distance=self._distance,
                                        cancel=self._cancel, progress=progress,
-                                       **({"variants": True} if self._heuristic == "variants" else {}))
+                                       **({self._heuristic: True} if self._heuristic != "photos" else {}))
         if self._heuristic == "media":
             return find_similar_media(root, min_size=self._min_size, seconds=self._distance,
                                       cancel=self._cancel, progress=progress)

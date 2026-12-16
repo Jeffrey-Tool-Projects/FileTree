@@ -68,6 +68,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - Compare video candidates by time or by the first three keyframes. Optional FFmpeg reads only the first 8 MiB of each file, so later frames may be unavailable.
 - Use **Matching ZIP contents** to compare member paths and bytes without extracting files to disk. Empty folders and metadata are ignored. Review matches manually.
 - **Similar folders** finds pairs sharing at least 80% of their combined distinct direct file names, with at least two files each. Open a pair to inspect the scanned trees and verify selected files.
+- **Possible photo bursts** groups similar images from the same camera model taken up to two seconds apart. Photos without an EXIF model or original capture time are skipped. Review each group manually.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

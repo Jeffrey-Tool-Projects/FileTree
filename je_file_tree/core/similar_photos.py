@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
@@ -12,6 +13,7 @@ HASH_BITS = 64
 MAX_DISTANCE = 16
 MAX_VARIANT_DISTANCE = 6
 DEFAULT_DISTANCE = 4
+_BURST_GAP = timedelta(seconds=2)
 
 
 class PhotoSearchCancelledError(Exception):
@@ -36,6 +38,16 @@ class SimilarPhotoGroup:
 
 
 @dataclass(frozen=True, slots=True)
+class Capture:
+    """Camera and local time recorded in the source, with an optional explicit offset."""
+
+    camera: str
+    taken: datetime
+    offset: str
+    body: bytes = field(default=b"", repr=False)
+
+
+@dataclass(frozen=True, slots=True)
 class MediaQuality:
     """Display-only evidence for a recommendation. A zero field is unknown."""
 
@@ -45,6 +57,7 @@ class MediaQuality:
     detail: int = 0
     image_format: str = ""
     video_seconds: float | None = None  # None for non-video, zero for unknown duration
+    capture: Capture | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +71,37 @@ class SimilarPhotoResult:
     thumbnails: dict[Node, bytes] = field(default_factory=dict, repr=False)
     limited: bool = False
     quality: dict[Node, MediaQuality] = field(default_factory=dict, repr=False)
+
+
+def group_bursts(signatures: list[PhotoSignature], quality: dict[Node, MediaQuality], distance: int,
+                 cancel: threading.Event | None) -> list[SimilarPhotoGroup]:
+    """Compare adjacent captures from the same camera model and offset to the first shot."""
+    shots = []
+    for signature in signatures:
+        check_cancel(cancel)
+        capture = quality[signature.node].capture
+        if capture is not None:
+            shots.append(((capture.camera, capture.offset, capture.body), capture.taken, signature))
+    shots.sort(key=lambda shot: shot[:2])
+    groups = []
+    previous = None
+    anchor = 0
+    for source, taken, signature in shots:
+        check_cancel(cancel)
+        give_way()
+        score = (signature.value ^ anchor).bit_count()
+        if (previous is None or previous[0] != source
+                or taken - previous[1] > _BURST_GAP or score > distance):
+            anchor = signature.value
+            current = SimilarPhotoGroup([signature.node], [0])
+        else:
+            if len(current.files) == 1:
+                groups.append(current)
+            current.files.append(signature.node)
+            current.distances.append(score)
+        previous = (source, taken)
+    check_cancel(cancel)
+    return groups
 
 
 def group_similar(signatures: list[PhotoSignature], distance: int = DEFAULT_DISTANCE,

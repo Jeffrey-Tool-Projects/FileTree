@@ -1,6 +1,14 @@
 """Additional duplicate comparison modes and recommendation evidence."""
 
 _LABELS = {
+    "bursts": ("Possible photo bursts", "疑似連拍照片", "疑似连拍照片", "連写の候補", "연속 촬영 후보"),
+    "bursts_hint": (
+        "Similar shots up to 2 s apart with matching EXIF camera model and offset. Review manually.",
+        "相機型號、時區偏移相符，拍攝間隔不超過 2 秒且畫面相似。缺少型號或原始拍攝時間會略過，請人工確認。",
+        "相机型号、时区偏移相符，拍摄间隔不超过 2 秒且画面相似。缺少型号或原始拍摄时间会跳过，请人工确认。",
+        "EXIF の機種と時差が一致し、撮影間隔が 2 秒以内の類似写真です。目視で確認してください。",
+        "EXIF 기종과 시차가 같고 촬영 간격이 2초 이내인 유사 사진입니다. 직접 확인하세요."),
+    "capture": ("{camera} · {taken}",) * 5,
     "variant_dist": ("Hash distance (0–6)", "雜湊距離（0–6）", "哈希距离（0–6）", "ハッシュ距離 (0～6)",
                      "해시 거리(0~6)"),
     "variants": ("Cropped or rotated photos", "裁切或旋轉的圖片", "裁剪或旋转的图片",
