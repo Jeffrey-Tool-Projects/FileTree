@@ -100,7 +100,7 @@ def estimate_duplicate_savings(groups: list[DuplicateGroup], root: Node, *, limi
         extras = [node for node in group.files if node is not group.kept] if chosen else []
         all_extras.extend(extras)
         if position < limit:
-            value = estimate_savings(extras, root=root, cancel=cancel)
+            value = estimate_savings(extras, cancel=cancel, measure_free=False)
             if value is None:
                 return None
             if not chosen:
@@ -109,7 +109,9 @@ def estimate_duplicate_savings(groups: list[DuplicateGroup], root: Node, *, limi
     total = estimate_savings(all_extras, root=root, cancel=cancel)
     if total is not None and undecided:
         total = Savings(sum(group.extra for group in groups), total.allocated, 0, None, total.free_now, True)
-    return DuplicateSavings(total, by_group) if total is not None else None
+    if total is None:
+        return None
+    return DuplicateSavings(total, [replace(value, free_now=total.free_now) for value in by_group])
 
 
 @dataclass(frozen=True, slots=True)

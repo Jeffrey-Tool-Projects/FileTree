@@ -14,6 +14,7 @@ from typing import cast
 _FORMAT = struct.Struct("<Q16sq16s16sIII")
 _TIMES = struct.Struct("<dd")
 _IDENTITY = struct.Struct("<Q16s48xI")  # the first two fields and the last one of ``_FORMAT``
+_ALLOCATION = struct.Struct("<Q16s44xII")  # device, file number, attributes and link count
 NO_FILE_NUMBER = bytes(16)
 _LINK_TAGS = frozenset({0xA0000003, 0xA000000C})
 _LINK_FLAG = 0x10000
@@ -105,6 +106,13 @@ def link_identity(data: bytes) -> tuple[int, bytes, int]:
     if len(data) not in (_FORMAT.size, _FORMAT.size + _TIMES.size):
         raise ValueError("Invalid filesystem snapshot length")
     return _IDENTITY.unpack_from(data)
+
+
+def allocation_identity(data: bytes) -> tuple[int, bytes, int, int]:
+    """Read only the recorded fields needed to estimate shared allocation and cloud files."""
+    if len(data) not in (_FORMAT.size, _FORMAT.size + _TIMES.size):
+        raise ValueError("Invalid filesystem snapshot length")
+    return _ALLOCATION.unpack_from(data)
 
 
 def snapshot_times(data: bytes | None) -> tuple[float | None, float | None]:

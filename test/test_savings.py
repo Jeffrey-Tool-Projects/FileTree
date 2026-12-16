@@ -11,7 +11,18 @@ from types import SimpleNamespace
 from je_file_tree.core.allocation import estimate_savings
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanOptions, scan
-from je_file_tree.core.snapshot import pack_snapshot
+from je_file_tree.core.snapshot import allocation_identity, pack_snapshot, unpack_snapshot
+
+
+def test_allocation_fields_keep_wide_file_numbers_attributes_and_optional_times():
+    source = SimpleNamespace(st_dev=7, st_ino=(1 << 100) + 101, st_size=1024, st_mode=0o100644, st_nlink=3,
+                             st_mtime_ns=24, st_ctime_ns=35, st_file_attributes=0x400000, st_atime=7, st_ctime=8)
+    for capture_times in (False, True):
+        data = pack_snapshot(source, file_times=capture_times)
+        info = unpack_snapshot(data)
+        device, inode, attributes, links = allocation_identity(data)
+        assert (device, int.from_bytes(inode, "little")) == info.identity
+        assert (attributes, links) == (info.attributes, info.links)
 
 
 def test_overlapping_selection_and_hard_links_count_allocation_once(tmp_path: Path) -> None:
@@ -77,3 +88,19 @@ def test_free_space_is_the_os_measurement_and_cancel_has_no_result(tmp_path: Pat
     cancel = threading.Event()
     cancel.set()
     assert estimate_savings(root.children, cancel=cancel) is None
+
+
+def test_cancel_during_disk_query_discards_reply_even_for_empty_selection(tmp_path, monkeypatch):
+    cancel = threading.Event()
+    root = Node(str(tmp_path), True)
+    reads = []
+
+    def usage(path):
+        reads.append(path)
+        cancel.set()
+        return SimpleNamespace(free=10)
+
+    monkeypatch.setattr(shutil, "disk_usage", usage)
+    assert estimate_savings([], root=root, cancel=cancel) is None
+    assert estimate_savings([], root=root, cancel=cancel) is None
+    assert reads == [str(tmp_path)]

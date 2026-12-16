@@ -2446,3 +2446,5 @@ system_files caches compiled Windows namespace prefixes by Windows and ProgramDa
 GroupedListModel checks the captured keeper directly during layout. Immediate expansion spans headers after expanding rows, avoiding a second pass over all children. Batched expansion spans headers first to avoid flushing the scheduled layout.
 
 CleanupReview retains at most two estimate workers so one stale OS disk query does not block a new selection. Later changes are coalesced into a single pending request with no captured list. Shutdown clears the pending request before joining the workers.
+
+Savings calculations read allocation_identity from packed metadata without constructing a full Snapshot. Per-group duplicate estimates skip free-space queries and use the single measurement collected for the whole root. Cancellation before or after this query suppresses the result.
