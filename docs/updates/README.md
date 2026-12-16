@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-20 | 2026-12-17 | 關閉測試的 faulthandler 替身改為接受關鍵字參數 | #incident #ci | [2026-12](2026-12.md) |
 | U-20261217-19 | 2026-12-17 | 修正 Linux 結束時當機，並讓歷程時間在粗略時鐘下仍有先後順序 | #done #ci #history | [2026-12](2026-12.md) |
 | U-20261217-18 | 2026-12-17 | Qt 測試收尾時檢查工作等待結果並保留診斷 | #done #test | [2026-12](2026-12.md) |
 | U-20261217-17 | 2026-12-17 | MSI 驗證測試資料補上原生模組與 Python 執行環境 | #done #ci #distribution | [2026-12](2026-12.md) |
