@@ -3,10 +3,13 @@
 The window shows a made-up home folder built in memory (nothing is read from
 disk), so the pictures are the same on every machine and show no real paths.
 Writes ``docs/images/main_window_<language>.png`` for every language.
+With ``QT_QPA_PLATFORM=offscreen`` (no window at all) on Windows, Qt finds no fonts by itself; the
+tool then points ``QT_QPA_FONTDIR`` at the system font folder so the text is drawn.
 """
 
 from __future__ import annotations
 
+import os
 import random
 import sys
 import tempfile
@@ -15,6 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+if os.environ.get("QT_QPA_PLATFORM") == "offscreen" and sys.platform == "win32":
+    os.environ.setdefault("QT_QPA_FONTDIR", str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"))
 
 from PySide6.QtCore import QSettings, Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402

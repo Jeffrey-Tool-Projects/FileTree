@@ -8,6 +8,9 @@ from je_file_tree.gui.navigation_profile import MODES
 
 PAGES = ("folder", "chart", "largest", "search", "cleanup", "types", "age", "changes", "problems", "users",
          "programs", "ai", "git", "home")
+# Navigation entries that open a tool rather than a result page: duplicates switch to their clean-up
+# sub-page; the others open their window. Their keys share the navigation profile with the pages.
+LAUNCHERS = ("duplicates", "media", "review", "history", "tasks")
 HOME = ("welcome_drives", "welcome_places", "welcome_recent", "dash_growth", "dash_review")
 TOOLS = ("media_distribution", "problem_files", "projects", "dev_tools", "virtual_disks", "special_files",
          "cleanup_policy", "tasks", "file_times", "history", "disks")

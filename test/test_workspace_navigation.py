@@ -1,0 +1,98 @@
+"""Page Back/Forward, tool entries in the navigation and the eight overview cards."""
+
+from __future__ import annotations
+
+import pytest
+
+from test_change_watch_gui import _source
+from test_gui import _wait, window as window  # noqa: PLC0414
+
+from je_file_tree.core.analysis import AgeStat, CategoryStat
+from je_file_tree.core.node import Node
+from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.layout_profiles import LAUNCHERS, PAGES
+from je_file_tree.gui.overview_insights import CARDS, LARGE_FILE, TARGETS, InsightSources, insights
+from je_file_tree.gui.page_history import PageHistory
+from je_file_tree.gui.results_view import CLEANUP_TAB, DASHBOARD_TAB
+
+
+def test_history_drops_forward_pages_on_a_new_visit_and_skips_missing_ones():
+    history = PageHistory(limit=3)
+    for key in ("home", "folder", "chart", "folder"):
+        history.visit(key)
+    assert history.current == "folder" and history.can_back and not history.can_forward
+    assert history.step(-1) == "chart" and history.step(-1, available={"chart"}) is None
+    assert history.current == "chart", "the oldest page fell out of the three-page limit"
+    history.visit("search")
+    assert not history.can_forward and history.step(1) is None
+    history.prune({"folder", "search"})
+    assert history.current == "search" and history.step(-1) == "folder"
+    with pytest.raises(ValueError):
+        PageHistory(limit=0)
+
+
+def test_cards_report_unknown_values_instead_of_zero_and_name_their_targets():
+    empty = insights(InsightSources(), "B", tr)
+    assert [card.key for card in empty] == list(CARDS)
+    assert all(card.target == TARGETS[card.key] for card in empty)
+    assert {card.key for card in empty if not card.known} >= {"capacity", "cleanable", "duplicates", "media"}
+    root = Node("owned-root", True, size=5 << 30, file_count=3, children=[])
+    big = Node("big.iso", False, size=LARGE_FILE, parent=root)
+    small = Node("small.txt", False, size=10, parent=root)
+    cards = {card.key: card for card in insights(InsightSources(
+        root=root, disk_used=50, disk_total=200, cleanable=(4, 2048), duplicate_groups=2, duplicate_extra=4096,
+        categories=[CategoryStat("images", 300, 3), CategoryStat("video", 700, 1), CategoryStat("documents", 9, 9)],
+        largest=[big, small], ages=[AgeStat("month", 1024, 6)], errors=2, partial=True, review=7), "B", tr)}
+    assert cards["capacity"].value == "5,368,709,120 B" and "25.0 %" in cards["capacity"].detail
+    assert cards["cleanable"].value == "2,048 B" and "4" in cards["cleanable"].detail
+    assert cards["duplicates"].value == "4,096 B" and "2" in cards["duplicates"].detail
+    assert cards["media"].value == "1,000 B" and "4" in cards["media"].detail
+    assert cards["large"].value == "1" and cards["recent"].value == "1,024 B"
+    assert cards["anomalies"].value == "2" and cards["anomalies"].detail == tr("insight_partial")
+    assert cards["review"].value == "7"
+    running = insights(InsightSources(root=root, cleanup_running=True), "B", tr)
+    assert next(card for card in running if card.key == "cleanable").detail == tr("insight_running")
+
+
+def test_navigation_lists_tools_and_steps_back_and_forward_between_pages(window, qapp, tmp_path):
+    _source(window, tmp_path)
+    results = window.results
+    nav = results.navigation
+    requested = []
+    results.tool_requested.disconnect(window._open_tool)  # tool windows are not opened here
+    results.tool_requested.connect(requested.append)
+    labels = [nav.list.item(row).text() for row in range(nav.list.count())]
+    assert len(labels) == len(PAGES) + len(LAUNCHERS)
+    results.tabs.setCurrentIndex(PAGES.index("chart"))
+    results.tabs.setCurrentIndex(PAGES.index("largest"))
+    assert nav.back.isEnabled() and not nav.forward.isEnabled()
+    nav.back.click()
+    assert results.tabs.currentIndex() == PAGES.index("chart") and nav.forward.isEnabled()
+    nav.forward.click()
+    assert results.tabs.currentIndex() == PAGES.index("largest")
+    row = nav._pages.index(len(PAGES) + LAUNCHERS.index("duplicates"))
+    nav.list.setCurrentRow(row)
+    assert results.tabs.currentIndex() == CLEANUP_TAB
+    assert results.cleanup_pages.currentWidget() is results.duplicates
+    assert nav.list.currentRow() == nav._pages.index(CLEANUP_TAB), "the list shows the open page"
+    nav.list.setCurrentRow(nav._pages.index(len(PAGES) + LAUNCHERS.index("tasks")))
+    assert requested == ["tasks"] and results.tabs.currentIndex() == CLEANUP_TAB
+
+
+def test_overview_cards_open_their_page_or_tool_in_one_click(window, qapp, tmp_path):
+    _source(window, tmp_path)
+    results = window.results
+    _wait(qapp, lambda: not results.cleanup.busy)
+    results.tabs.setCurrentIndex(DASHBOARD_TAB)
+    cards = results.dashboard.cards
+    results.dashboard.render()
+    assert all(button.isEnabled() for button in cards.buttons.values())
+    assert cards.items["cleanable"].known and cards.items["review"].value == "0"
+    cards.buttons["large"].click()
+    assert results.tabs.currentIndex() == PAGES.index("largest")
+    requested = []
+    results.tool_requested.disconnect(window._open_tool)
+    results.tool_requested.connect(requested.append)
+    cards.buttons["media"].click()
+    cards.buttons["review"].click()
+    assert requested == ["media", "review"]

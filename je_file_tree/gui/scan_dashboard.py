@@ -11,6 +11,8 @@ from PySide6.QtWidgets import QLabel, QProgressBar, QSizePolicy, QToolBar, QTool
 from je_file_tree.core.formatting import format_change, format_count, format_share, format_size
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.result_highlights import ElidedButton
+from je_file_tree.gui.insight_cards import InsightCards
+from je_file_tree.gui.overview_insights import InsightSources
 from je_file_tree.gui.result_overview import ResultOverview
 
 if TYPE_CHECKING:
@@ -35,6 +37,7 @@ class ScanDashboard(QWidget):
         super().__init__()
         self.results = results
         self.summary = ResultOverview(interactive=True)
+        self.cards = InsightCards()
         self.disk = _label()
         self.usage = QProgressBar()
         self.usage.setRange(0, 100)
@@ -55,7 +58,7 @@ class ScanDashboard(QWidget):
             button.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
             button.setProperty("role", "list")
         layout = QVBoxLayout(self)
-        for widget in (self.summary, self.disk, self.usage, self.hint, self.commands, self.title):
+        for widget in (self.summary, self.cards, self.disk, self.usage, self.hint, self.commands, self.title):
             layout.addWidget(widget)
         for button, bar in zip(self.folders, self.shares, strict=True):
             bar.setRange(0, 1000)
@@ -124,9 +127,34 @@ class ScanDashboard(QWidget):
             button.setToolTip(f"<span>{escape(text)}</span>")
             button.show()
         self._growth(unit)
+        self._details(unit)
+
+    def _details(self, unit: str) -> None:
+        view = self.results
+        self.cards.show_insights(self.sources(), unit)
         detail = view.reader_notice.text() if not view.reader_notice.isHidden() else ""
         self.diagnostics.setVisible(view.navigation.profile.mode == "advanced" and bool(detail))
         self.diagnostics.setText(detail)
+
+    def sources(self) -> InsightSources:
+        """Copy what the eight overview cards need from results already on screen."""
+        view = self.results
+        outcome = view.outcome
+        if outcome is None:
+            return InsightSources()
+        ledger = outcome.capacity
+        duplicates = view.duplicates.verified_groups
+        queue = getattr(getattr(self.window(), "review_queue", None), "queue", None)
+        return InsightSources(
+            root=outcome.result.root,
+            disk_used=ledger.used if ledger is not None else None,
+            disk_total=ledger.total if ledger is not None else None,
+            cleanable=view.cleanup.proposal_summary, cleanup_running=view.cleanup.busy,
+            duplicate_groups=len(duplicates) if duplicates is not None else None,
+            duplicate_extra=sum(group.extra for group in duplicates or ()),
+            categories=outcome.categories, largest=outcome.largest, ages=outcome.ages,
+            errors=len(outcome.result.errors), partial=outcome.partial,
+            review=len(queue) if queue is not None else 0)
 
     def _growth(self, unit: str) -> None:
         panel = self.results.changes

@@ -73,7 +73,7 @@ from je_file_tree.core.type_locations import TypeMatches
 from je_file_tree.gui import advice_text, elevation
 from je_file_tree.gui.changes_panel import ChangesPanel
 from je_file_tree.gui.capacity_panel import CapacityPanel
-from je_file_tree.gui.layout_profiles import PAGES as _TAB_ICONS
+from je_file_tree.gui.layout_profiles import LAUNCHERS, PAGES as _TAB_ICONS
 from je_file_tree.gui.cards import CardSwitch, remember_card_modes
 from je_file_tree.gui.age_colours import AGE_COLOURS, UNKNOWN_AGE_COLOUR
 from je_file_tree.gui.change_colours import CHANGE_COLOURS, SAME
@@ -196,6 +196,7 @@ class ResultsView(QWidget):
     compare_failed = Signal(str)
     _unit = AUTO_UNIT
     chart_setting_changed = Signal(str, object)  # a setting key and its new value
+    tool_requested = Signal(str)  # a navigation or overview entry asks for a tool window
     menu_source: QAbstractItemView | None = None  # the list whose context menu is open, while it is
 
     def __init__(self, parent: QWidget | None = None, *, settings: QSettings | None = None) -> None:
@@ -1119,6 +1120,8 @@ class ResultsView(QWidget):
         self.dashboard.summary.problems_requested.connect(lambda: self.tabs.setCurrentIndex(PROBLEMS_TAB))
         self.dashboard.summary.metric_requested.connect(self._open_metric)
         self.dashboard.folder_requested.connect(self._dashboard_folder)
+        self.dashboard.cards.target_requested.connect(self.open_target)
+        self.cleanup.summary_changed.connect(self._render_dashboard)
         self.tabs.currentChanged.connect(self._analysis_page_changed)
 
     def _assemble_metrics(self, layout: QVBoxLayout) -> None:
@@ -1152,7 +1155,9 @@ class ResultsView(QWidget):
         """
         self.tabs.tabBar().hide()
         self.tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS, settings=self._navigation_settings)
+        self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS, settings=self._navigation_settings,
+                                           launchers=LAUNCHERS)
+        self.navigation.launch_requested.connect(self.open_target)
         self._analysis_hint = QLabel()
         self._analysis_hint.setWordWrap(True)
         self._analysis_hint.setTextFormat(Qt.TextFormat.PlainText)
@@ -1327,6 +1332,16 @@ class ResultsView(QWidget):
         elif key == "files":
             self.show_all_largest()
             self.tabs.setCurrentIndex(LARGEST_TAB)
+
+    def open_target(self, key: str) -> None:
+        """Open a result page by key, the duplicate sub-page, or ask the window to open a tool."""
+        if key in _TAB_ICONS:
+            self.tabs.setCurrentIndex(_TAB_ICONS.index(key))
+        elif key == "duplicates":
+            self.tabs.setCurrentIndex(CLEANUP_TAB)
+            self.cleanup_pages.setCurrentWidget(self.duplicates)
+        else:
+            self.tool_requested.emit(key)
 
     def _dashboard_folder(self, folder: Node) -> None:
         self.tabs.setCurrentIndex(CONTENTS_TAB)

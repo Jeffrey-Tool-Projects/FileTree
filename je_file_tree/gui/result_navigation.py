@@ -5,17 +5,23 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from PySide6.QtCore import QEasingCurve, QEvent, QSettings, QSize, QSignalBlocker, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QIcon, QPalette
-from PySide6.QtWidgets import (QBoxLayout, QComboBox, QListWidget, QMenu, QStyle, QTabWidget, QToolButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtGui import QIcon, QKeySequence, QPalette, QShortcut
+from PySide6.QtWidgets import (QBoxLayout, QComboBox, QHBoxLayout, QListWidget, QMenu, QStyle, QTabWidget,
+                               QToolButton, QVBoxLayout, QWidget)
 
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.navigation_profile import MODE_KEY, MODES, NavigationProfile
+from je_file_tree.gui.page_history import PageHistory
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
 
 _ICON_SIZE = 24
+# Icons of the tool entries (``layout_profiles.LAUNCHERS``); page keys are their own icon names.
+_LAUNCHER_ICONS = {"duplicates": "tiles", "media": "image", "review": "details", "history": "changes",
+                   "tasks": "program"}
+_LAUNCHER_LABELS = {"duplicates": "tab_duplicates", "media": "action_media_distribution",
+                    "review": "nav_review", "history": "action_history", "tasks": "action_tasks"}
 _ITEM_PADDING = 34  # the style sheet's 10 px item padding on both sides, 3 px accent bar and slack
 
 
@@ -40,9 +46,10 @@ class ResultNavigation(QWidget):
 
     width_changed = Signal()
     mode_changed = Signal(str)
+    launch_requested = Signal(str)  # a tool entry (``layout_profiles.LAUNCHERS``) was chosen
 
     def __init__(self, tabs: QTabWidget, parent: QWidget | None = None, icons: Sequence[str] = (), *,
-                 settings: QSettings | None = None) -> None:
+                 settings: QSettings | None = None, launchers: Sequence[str] = ()) -> None:
         super().__init__(parent)
         self.tabs = tabs
         self._settings = settings
@@ -58,7 +65,9 @@ class ResultNavigation(QWidget):
         self.fold.clicked.connect(self._fold)
         self.tree = self._pane_button()
         self.details = self._pane_button()
-        self._icon_names = tuple(icons)  # one fluent_icons name per page index, in page order
+        # One key per page index, in page order, then the tool entries (indexes past the last page).
+        self._icon_names = (*icons, *launchers)
+        self._build_steps(tabs)
         mode = settings.value(MODE_KEY, "standard") if settings is not None else "standard"
         self.profile = NavigationProfile.read(mode, self._icon_names, settings)
         self._pages: tuple[int, ...] = ()
@@ -74,9 +83,16 @@ class ResultNavigation(QWidget):
         self.combo.customContextMenuRequested.connect(self._combo_menu)
         self.combo.currentIndexChanged.connect(self._choose)
         tabs.currentChanged.connect(self._select)
+        tabs.currentChanged.connect(self._visited)
         self.column = layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.fold)
+        self.steps = QWidget()
+        steps = QHBoxLayout(self.steps)
+        steps.setContentsMargins(0, 0, 0, 0)
+        steps.addWidget(self.back)
+        steps.addWidget(self.forward)
+        layout.addWidget(self.steps)
         layout.addWidget(self.list, 1)
         layout.addWidget(self.combo, 1)
         layout.addWidget(self.tree)
@@ -108,6 +124,49 @@ class ResultNavigation(QWidget):
 
     def _fit_text(self, _percent: int) -> None:
         self.set_compact(self.compact)
+
+    def _build_steps(self, tabs: QTabWidget) -> None:
+        """Back and Forward between pages: two buttons and Alt+Shift+Left/Right."""
+        self.history = PageHistory()
+        self._stepping = False
+        self.back, self.forward = QToolButton(), QToolButton()
+        for button, arrow, offset in ((self.back, Qt.ArrowType.LeftArrow, -1),
+                                      (self.forward, Qt.ArrowType.RightArrow, 1)):
+            button.setArrowType(arrow)
+            button.setMinimumSize(36, 36)
+            button.clicked.connect(lambda _checked=False, step=offset: self.step(step))
+        for sequence, offset in (("Alt+Shift+Left", -1), ("Alt+Shift+Right", 1)):
+            shortcut = QShortcut(QKeySequence(sequence), tabs)
+            shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+            shortcut.activated.connect(lambda step=offset: self.step(step))
+
+    def is_launcher(self, index: int) -> bool:
+        """Whether ``index`` is a tool entry rather than a result page."""
+        return index >= self.tabs.count()
+
+    def _visited(self, index: int) -> None:
+        if 0 <= index < self.tabs.count() and not self._stepping:
+            self.history.visit(self._icon_names[index])
+        self._update_steps()
+
+    def step(self, offset: int) -> None:
+        """Go back (negative) or forward through the pages opened in this window."""
+        available = {key for i, key in enumerate(self._icon_names) if not self.is_launcher(i) and self._visible(i)}
+        key = self.history.step(offset, available)
+        if key is not None:
+            self._stepping = True
+            try:
+                self.tabs.setCurrentIndex(self._icon_names.index(key))
+            finally:
+                self._stepping = False
+        self._update_steps()
+
+    def _update_steps(self) -> None:
+        self.back.setEnabled(self.history.can_back)
+        self.forward.setEnabled(self.history.can_forward)
+        for button, key in ((self.back, "nav_back"), (self.forward, "nav_forward")):
+            button.setToolTip(tr(key) + (" (Alt+Shift+Left)" if button is self.back else " (Alt+Shift+Right)"))
+            button.setAccessibleName(tr(key))
 
     @staticmethod
     def _pane_button() -> QToolButton:
@@ -159,6 +218,8 @@ class ResultNavigation(QWidget):
         self.combo.setVisible(compact)
         self.fold.setVisible(not compact)
         self._buttons()
+        self.steps.setVisible(not compact)
+        self._update_steps()
         folded = self.fold.isChecked()
         width = text_scaled(200)
         with QSignalBlocker(self.list):
@@ -187,23 +248,33 @@ class ResultNavigation(QWidget):
     def _icon(self, index: int) -> QIcon:
         if not 0 <= index < len(self._icon_names):
             return QIcon()
-        return palette_icon(self._icon_names[index], self.palette())
+        key = self._icon_names[index]
+        return palette_icon(_LAUNCHER_ICONS.get(key, key) if self.is_launcher(index) else key, self.palette())
 
     def _label(self, index: int) -> str:
-        text = self.tabs.tabText(index)
-        return "★ " + text if self._icon_names[index] in self.profile.pinned else text
+        key = self._icon_names[index]
+        text = tr(_LAUNCHER_LABELS[key]).rstrip("….") if self.is_launcher(index) else self.tabs.tabText(index)
+        return "★ " + text if key in self.profile.pinned else text
 
     def _visible(self, index: int) -> bool:
-        return self.tabs.isTabVisible(index) and self._icon_names[index] not in self.profile.hidden
+        shown = True if self.is_launcher(index) else self.tabs.isTabVisible(index)
+        return shown and self._icon_names[index] not in self.profile.hidden
 
     def _choose_row(self, row: int) -> None:
         if 0 <= row < len(self._pages) and self._visible(self._pages[row]):
-            self.tabs.setCurrentIndex(self._pages[row])
+            self._open(self._pages[row])
 
     def _choose(self, index: int) -> None:
         page = self.combo.itemData(index)
         if isinstance(page, int):
-            self.tabs.setCurrentIndex(page)
+            self._open(page)
+
+    def _open(self, index: int) -> None:
+        if not self.is_launcher(index):
+            self.tabs.setCurrentIndex(index)
+            return
+        self._select(self.tabs.currentIndex())  # the list keeps showing the open page
+        self.launch_requested.emit(self._icon_names[index])
 
     def _setup_transition(self, tabs: QTabWidget) -> None:
         self._accent = QWidget(tabs)
@@ -280,7 +351,8 @@ class ResultNavigation(QWidget):
 
     def _commands(self, menu: QMenu, key: str) -> None:
         current = self.profile
-        unavailable = frozenset(name for i, name in enumerate(self._icon_names) if not self.tabs.isTabVisible(i))
+        unavailable = frozenset(name for i, name in enumerate(self._icon_names)
+                                if not self.is_launcher(i) and not self.tabs.isTabVisible(i))
         pin = "interface_unpin" if key in current.pinned else "interface_pin"
         for title, change in ((pin, current.toggle_pin(key)),
                               ("dash_up", current.move(key, -1, unavailable=unavailable)),

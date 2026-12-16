@@ -148,9 +148,17 @@ class WindowMenus:
         for key in ("media_distribution", "history", "compare", "rescan", "tasks", "recent_actions"):
             self.results.dashboard.commands.addAction(self._actions[key])
         self.results.navigation.mode_changed.connect(self._apply_interface)
+        self.results.tool_requested.connect(self._open_tool)
         self._apply_interface(self.results.navigation.profile.mode)
         self.analysis_status = AnalysisStatus(self)
         self.statusBar().addPermanentWidget(self.analysis_status)
+
+    def _open_tool(self, key: str) -> None:
+        """A navigation entry or overview card asked for a tool window; its action keeps every guard."""
+        action = self.review_queue.open if key == "review" else self._actions.get(
+            {"media": "media_distribution"}.get(key, key))
+        if action is not None and action.isEnabled():
+            action.trigger()
 
     def _apply_interface(self, mode: str) -> None:
         """Mirror existing commands without changing their permissions or file-operation scope."""
