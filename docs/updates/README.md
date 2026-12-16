@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-11 | 2026-12-17 | 智慧清理更新時保留已收合的群組 | #done #cleanup | [2026-12](2026-12.md) |
 | U-20261217-10 | 2026-12-17 | 修正 Windows 封裝漏帶原生掃描器的 Python 穩定 ABI 程式庫 | #done #build | [2026-12](2026-12.md) |
 | U-20261217-09 | 2026-12-17 | 量測大型目錄掃描的程序記憶體峰值 | #done #performance | [2026-12](2026-12.md) |
 | U-20261217-08 | 2026-12-17 | 欄位寬度記錄在標題列銷毀時不再拋出例外 | #incident #gui | [2026-12](2026-12.md) |

@@ -70,12 +70,6 @@ class CleanupRefresh:
         self.selected = state.hidden.union(selected_entries(view, groups))
         self.deferred = {_identity(node) for node in deferred or ()}
         self.rules = _rules(available or groups, self.selected) if self.live else {}
-        if view.isVisible():
-            for row, group in enumerate(groups):
-                if view.isExpanded(view.model().index(row, 0)):
-                    state.collapsed.discard(group.key)
-                else:
-                    state.collapsed.add(group.key)
         current = view.currentIndex()
         self.current = None
         self.header = None
@@ -111,8 +105,6 @@ class CleanupRefresh:
         flags = QItemSelectionModel.SelectionFlag
         for i, group in enumerate(groups):
             parent = model.index(i, 0)
-            if group.key in state.collapsed:
-                view.collapse(parent)
             if group.key == self.header:
                 view.selectionModel().setCurrentIndex(parent, flags.NoUpdate)
             if model.nodes_available and (self.selected or self.current):
@@ -126,8 +118,10 @@ class CleanupRefresh:
         start = None
         for row, node in enumerate(group.nodes):
             if self.current and self._key(node) == self.current:
-                view.selectionModel().setCurrentIndex(view.model().index(row, 0, parent),
-                                                      QItemSelectionModel.SelectionFlag.NoUpdate)
+                # Qt scrolls to the current child on show, reopening a closed group.
+                model = view.model()
+                target = model.index(row, 0, parent) if model.initially_expanded(parent.row()) else parent
+                view.selectionModel().setCurrentIndex(target, QItemSelectionModel.SelectionFlag.NoUpdate)
             if node in self.selected:
                 self.selected.remove(node)
                 if start is None:

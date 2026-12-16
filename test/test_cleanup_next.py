@@ -40,6 +40,68 @@ def checks(qapp, tmp_path):
         panel.deleteLater()
 
 
+@pytest.mark.parametrize("hidden", [False, True])
+def test_closed_group_never_reopens_during_filter_refresh(checks, qapp, hidden):
+    panel = checks
+    panel.setAttribute(Qt.WA_DontShowOnScreen)
+    panel.show()
+    qapp.processEvents()
+    view = panel.view
+    group = panel.model.index(0, 0)
+    assert view.isExpanded(group)
+    view.collapse(group)
+    reopened = []
+    view.expanded.connect(lambda index: reopened.append(index.row()))
+    if hidden:
+        panel.hide()
+    panel.tools.search.setText("second.dmp")
+    panel.show()
+    qapp.processEvents()
+    assert not reopened
+    assert not view.isExpanded(panel.model.index(0, 0))
+    requests = []
+    panel.review_requested.connect(requests.append)
+    panel.tools.check_all()
+    panel.review.click()
+    assert [[node.name for node in batch] for batch in requests] == [["second.dmp"]]
+    view.expand(panel.model.index(0, 0))
+    panel.tools.search.clear()
+    assert view.isExpanded(panel.model.index(0, 0))
+    assert [node.name for node in panel._selected()] == ["second.dmp"]
+    panel.close()
+
+
+def test_collapse_all_survives_hidden_follow_refresh(checks, qapp, tmp_path):
+    panel = checks
+    panel.setAttribute(Qt.WA_DontShowOnScreen)
+    panel.show()
+    qapp.processEvents()
+    view = panel.view
+    view.setCurrentIndex(panel.model.index(0, 0, panel.model.index(0, 0)))
+    selected = panel._selected()[0].name
+    view.collapseAll()
+    assert panel.groups[0].key in panel.selection.collapsed
+    panel.hide()
+    assert panel.hold_results()
+    new = tmp_path / "new.dmp"
+    _file(new)
+    os.utime(new, (OLD, OLD))
+    panel.set_root(scan(tmp_path).root)
+    _wait(qapp, lambda: not panel.busy)
+    assert panel.groups[0].key in panel.selection.collapsed
+    panel.show()
+    qapp.processEvents()
+    group = panel.model.index(0, 0)
+    assert panel.model.rowCount(group) == 4
+    assert not view.isExpanded(group)
+    assert view.currentIndex() == group
+    assert [node.name for node in panel._selected()] == [selected]
+    view.expandAll()
+    panel.refilter()
+    assert view.isExpanded(panel.model.index(0, 0))
+    panel.close()
+
+
 def test_hidden_selection_is_restored_but_never_submitted(checks):
     panel = checks
     requests = []

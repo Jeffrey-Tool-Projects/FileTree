@@ -82,6 +82,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - Set a high, normal or low priority for each schedule. Ready schedules of equal priority take turns. Import previews show the priority before you replace the draft.
 - Apply a general, gaming, development, media or advanced preset to edit frequency, priority and report columns. CSV and HTML export remains a separate choice.
 - When you scroll the media gallery, offscreen thumbnails drop out of the queue. Reading resumes on visible items when scrolling stops.
+- Smart Cleanup keeps groups collapsed across filtering and follow-changes updates, even while another tab is open. When a focused file stays inside a closed group, focus returns to its heading and unchanged checks are retained.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

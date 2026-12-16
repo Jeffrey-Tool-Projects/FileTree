@@ -49,6 +49,11 @@ class CleanupModel(GroupedListModel):
         self.panel = panel
         self.totals: dict[int, tuple[int, int]] = {}
 
+    def initially_expanded(self, row: int) -> bool:
+        """Skip layout of closed groups even when expansion was delayed until tab activation."""
+        listed = self.panel._listed
+        return row >= len(listed) or listed[row].key not in self.panel.selection.collapsed
+
     def flags(self, index):
         """Allow keyboard inspection without selecting protected and deferred entries."""
         flags = super().flags(index)

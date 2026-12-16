@@ -110,6 +110,10 @@ class GroupedListModel(QAbstractItemModel):
         self._icons = dict(icons) if icons is not None else {}
         self.endResetModel()
 
+    def initially_expanded(self, row: int) -> bool:
+        """Open groups on fill unless a specialized list remembers a collapsed group."""
+        return True
+
     def set_group_labels(self, labels: Sequence[tuple[str, str | None]]) -> None:
         """Update group titles/tooltips without replacing captured rows or resetting view state."""
         if len(labels) != len(self._groups):
@@ -377,7 +381,7 @@ class _ExpandWhenShown(QObject):
 def fill(model: GroupedListModel, view: QTreeView, groups: Sequence[tuple[str, Sequence[Node]]], unit: str,
          *, tips: Sequence[str] | None = None, keepers: Sequence[Node | None] | None = None,
          icons: Mapping[Node, QIcon] | None = None) -> None:
-    """Show ``groups`` (a title and its entries, in the order given), all opened; ``tips``: one tooltip per group.
+    """Show groups in order using the model's initial expansion state and one tooltip per group.
 
     A view marked with ``open_groups_when_shown`` that is hidden opens its groups when it is next shown.
     """
@@ -403,7 +407,8 @@ def _expand_groups(model: GroupedListModel, view: QTreeView, *, icons: bool) -> 
         _span_headers(model, view)
         view.scheduleDelayedItemsLayout()
     for row in range(model.rowCount()):
-        view.expand(model.index(row, 0))
+        if model.initially_expanded(row):
+            view.expand(model.index(row, 0))
     if not batched:
         # Spanning first makes Qt inspect each child twice during immediate expansion.
         _span_headers(model, view)

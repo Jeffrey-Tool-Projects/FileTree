@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 import time
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QModelIndex, Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from je_file_tree.core.cleanup import CleanupGroup
@@ -101,8 +101,19 @@ class CleanupPanel(QWidget):
         self.retranslate()
         self._rebuild()
 
+    def _remember_expansion(self, index: QModelIndex, expanded: bool) -> None:
+        if not index.isValid() or index.internalId() or index.row() >= len(self._listed):
+            return
+        key = self._listed[index.row()].key
+        if expanded:
+            self.selection.collapsed.discard(key)
+        else:
+            self.selection.collapsed.add(key)
+
     def _assemble(self) -> None:
         self.selection = CleanupSelection()
+        self.view.expanded.connect(lambda index: self._remember_expansion(index, True))
+        self.view.collapsed.connect(lambda index: self._remember_expansion(index, False))
         self._protected: list[CleanupGroup] = []
         self._decisions: PathDecisions | None = None
         self.tools = CleanupTools(self)
