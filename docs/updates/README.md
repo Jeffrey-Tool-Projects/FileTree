@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-13 | 2026-12-17 | 限制掃描時重複檔名的記憶體用量 | #done #performance | [2026-12](2026-12.md) |
 | U-20261217-12 | 2026-12-17 | macOS 開啟 .Trashes 內的垃圾桶時不再同時使用兩種不跟隨連結旗標 | #incident #trash #macos | [2026-12](2026-12.md) |
 | U-20261217-11 | 2026-12-17 | 智慧清理更新時保留已收合的群組 | #done #cleanup | [2026-12](2026-12.md) |
 | U-20261217-10 | 2026-12-17 | 修正 Windows 封裝漏帶原生掃描器的 Python 穩定 ABI 程式庫 | #done #build | [2026-12](2026-12.md) |

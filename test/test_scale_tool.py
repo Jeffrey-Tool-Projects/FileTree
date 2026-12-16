@@ -12,6 +12,7 @@ def test_scale_measurement_reports_scan_and_bounded_layouts(tmp_path: Path) -> N
                      duplicates_seconds=0, gui=False, gentle=False)
     report = measure_scale.measure(args)
     assert report["entries"] == 2
+    assert report["reader"] in {"native", "python", "table"}
     assert report["logical_bytes"] == 5
     assert not report["partial"]
     assert report["json_bytes"] > 0

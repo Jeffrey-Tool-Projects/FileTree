@@ -59,6 +59,8 @@ _Task = TypeVar("_Task")
 
 
 _PAUSE_STEP = 0.05  # s between two looks at ``pause`` while a table walk is paused
+_NAME_BUDGET = 65_536  # split across workers, never retained beyond this scan
+_NAMES_PER_WORKER = 16_384
 
 # The common reasons are worded here instead of taken from the OS, whose text
 # is in the system's language (a Chinese Windows answers 存取被拒。 in an
@@ -408,6 +410,8 @@ class _Crawler:
             self._stop()
 
     def _read_all(self) -> None:
+        names: dict[str, str] = {}
+        limit = min(_NAMES_PER_WORKER, _NAME_BUDGET // self._threads)
         while (task := self._take()) is not None:
             try:
                 give_way()
@@ -415,6 +419,14 @@ class _Crawler:
                     "native": self._native, "cancel": self._cancel}
                 read = _read_folder(task[0], task[1], self._options, self._allocation, self._excluded, self._mounts,
                                     **extra)
+                # Repeated project layouts share only the immutable basename. A wide listing
+                # has distinct names and should not delay cancellation or flush the pool.
+                children = task[0].children
+                if len(children) <= limit and not read.interrupted:
+                    for child in children:
+                        if len(names) == limit:
+                            names.clear()
+                        child.name = names.setdefault(child.name, child.name)
                 self._finish(task[0], task[1], read)
                 del read  # drop a wide folder's work list before blocking on the next directory
             except BaseException as error:  # noqa: BLE001 - handed to the calling thread, which re-raises it

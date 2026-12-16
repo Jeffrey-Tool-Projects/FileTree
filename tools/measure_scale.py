@@ -93,6 +93,7 @@ def measure(args: argparse.Namespace) -> dict[str, Any]:
                               "initial_resident": initial, "scan_resident": resident_bytes(),
                               "budget_mb": args.memory_mb, "logical_bytes": root.size,
                               "allocated_bytes": root.allocated}
+    report["reader"] = result.reader
     report["gentle"] = args.gentle
     report["priority_warnings"] = result.warnings
     report["scan_process_peak_resident"] = scan_peak

@@ -2548,3 +2548,5 @@ The scale probe records the OS process high-water mark at scan completion and af
 Windows folder and one-file builds load tools/filetree.nuitka-package.config.yml to supply python3.dll from sys.base_prefix at the distribution root. The reader imports this stable ABI DLL. The independent compiled-reader gate still rejects a missing DLL or extension.
 
 CleanupPanel records expansion changes by rule key. GroupedListModel.initially_expanded controls both immediate and deferred expansion. CleanupRefresh restores focus to the heading of a collapsed group so Qt cannot scroll the child into view and reopen it. Check restoration still verifies the rule and file identity independently.
+
+Directory workers pool exact basename strings after enumeration and before publishing children. Each pool belongs to one worker and one scan, capped at the smaller of 16,384 and its share of 65,536 keys. Interrupted and oversized listings bypass pooling. No path normalization, snapshot sharing or changes to file-table scans are involved.

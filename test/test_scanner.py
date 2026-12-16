@@ -57,6 +57,20 @@ def test_wide_folder_reads_metadata_as_it_lists_without_publishing_failed_listin
         assert result.root.file_count == 2 and result.root.size == 6 and not result.errors
 
 
+def test_repeated_leaf_names_share_only_exact_spelling(tmp_path: Path) -> None:
+    names = ("Example-long-name.txt", "Example-long-name.txt", "example-long-name.txt")
+    for number, name in enumerate(names):
+        parent = tmp_path / str(number)
+        parent.mkdir()
+        (parent / name).write_bytes(bytes(number + 1))
+    result = scan(tmp_path, options=ScanOptions(workers=1))
+    children = [folder.children[0] for folder in sorted(result.root.children, key=lambda n: n.name)]
+    assert [node.path for node in children] == [str(tmp_path / str(i) / name) for i, name in enumerate(names)]
+    assert [node.size for node in children] == [1, 2, 3]
+    assert children[0].snapshot != children[1].snapshot
+    assert children[0].name is children[1].name
+
+
 @pytest.mark.parametrize("workers", [1, 4])
 def test_totals_add_up(sample_tree: Path, workers: int) -> None:
     result = scan(sample_tree, options=ScanOptions(workers=workers))
