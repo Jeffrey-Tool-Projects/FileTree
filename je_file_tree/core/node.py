@@ -168,6 +168,14 @@ class Node:
             node = node.parent
 
 
+class Outermost(list):
+    """A list its maker already reduced with ``outermost`` (or a subset of one): ``outermost`` returns it as is.
+
+    Building a review of 500,000 selected siblings repeated that pass three times; each one touches every
+    node (about 70 ms on Windows). Only wrap lists whose entries cannot contain each other or repeat.
+    """
+
+
 PACE_EVERY = 256  # entries between two calls of a ``pace`` step: a fraction of a millisecond of work
 
 
@@ -178,6 +186,8 @@ def outermost(nodes: Iterable[Node], *, pace: Callable[[], object] | None = None
     several entries were picked. A worker passes ``pace`` (``pacing.give_way``): called every
     ``PACE_EVERY`` entries, so a long list never holds up the window (U-20261119-06).
     """
+    if isinstance(nodes, Outermost):
+        return list(nodes)
     if pace is None and isinstance(nodes, (list, tuple)) and nodes:
         parent = nodes[0].parent
         # Siblings cannot contain each other. Plain Node uses identity equality and hashing.

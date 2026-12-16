@@ -7,19 +7,20 @@ import json
 from pathlib import Path
 import stat
 from tempfile import TemporaryDirectory
-from time import perf_counter, sleep
+from time import perf_counter
 from types import SimpleNamespace
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QEventLoop, QTimer, Qt
 from PySide6.QtWidgets import QApplication
 
 from je_file_tree.core.cleanup import DETAILS, CleanupGroup
 from je_file_tree.core.coverage import coverage_of
-from je_file_tree.core.node import Node
+from je_file_tree.core.node import Node, Outermost
 from je_file_tree.core.snapshot import pack_snapshot
 from je_file_tree.gui.cleanup_panel import CleanupPanel
 from je_file_tree.gui.cleanup_review import CleanupReview
 from je_file_tree.gui.main_window import _movable, _partition_managed
+from je_file_tree.gui.scan_worker import pace_workers
 
 
 def candidates(path: Path, count: int) -> Node:
@@ -43,12 +44,18 @@ def _panel(root: Node) -> CleanupPanel:
 
 
 def _wait_for_summary(app: QApplication, dialog: CleanupReview) -> None:
+    """Wait in a blocking event loop, as the open dialog does, so paced workers are not held back."""
     deadline = perf_counter() + 120
-    while dialog.estimate is None:
-        if perf_counter() > deadline:
-            raise TimeoutError("Review estimate did not complete")
-        app.processEvents()
-        sleep(.001)
+    loop = QEventLoop()
+    poll = QTimer()
+    poll.setInterval(2)
+    poll.timeout.connect(lambda: loop.quit() if dialog.estimate is not None or perf_counter() > deadline else None)
+    poll.start()
+    if dialog.estimate is None:
+        loop.exec()
+    poll.stop()
+    if dialog.estimate is None:
+        raise TimeoutError("Review estimate did not complete")
     app.processEvents()
 
 
@@ -91,7 +98,8 @@ def measure(app: QApplication, root: Node) -> dict[str, float]:
         mark("managed_ms")
         reasons = panel.reasons_for(chosen)
         mark("reasons_ms")
-        dialog = CleanupReview(chosen, reasons, [], panel.unit, root, panel, precheck=panel.allow_precheck)
+        dialog = CleanupReview(Outermost(chosen), reasons, [], panel.unit, root, panel,
+                               precheck=panel.allow_precheck)
         mark("build_ms")
         dialog.setAttribute(Qt.WA_DontShowOnScreen)
         dialog.show()
@@ -124,6 +132,7 @@ if __name__ == "__main__":
     if min(args.count, args.runs) < 1:
         parser.error("Counts must be positive")
     application = QApplication(["measure_cleanup_review", "-platform", "offscreen"])
+    pace_workers()  # as app.main does: workers give way while the window handles events
     with TemporaryDirectory() as scratch:
         tree = candidates(Path(scratch), args.count)
         for iteration in range(args.runs):

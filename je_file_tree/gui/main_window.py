@@ -19,7 +19,7 @@ from je_file_tree.core.review_queue import ReviewPlan, Source
 from je_file_tree.core.duplicates import DuplicateGroup
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
 from je_file_tree.core.hard_links import HardLinkPlan
-from je_file_tree.core.node import Node, folder_holding, outermost
+from je_file_tree.core.node import Node, Outermost, folder_holding, outermost
 from je_file_tree.core.operation_journal import JournalApproval, OperationJournal
 from je_file_tree.core.operations import MoveResult, MoveSummary
 from je_file_tree.core.permanent_delete import DeleteResult
@@ -861,7 +861,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
     def _review_cleanup(self, nodes: list[Node], reasons: dict[Node, CleanupGroup], root: Node,
                         reviewed: list[Savings], staged: ReviewPlan | None = None) -> list[Node]:
-        dialog = CleanupReview(nodes, reasons, self._protected, self._unit, root, self,
+        # ``nodes`` came from ``_movable`` and the managed-path filter: already outermost.
+        dialog = CleanupReview(Outermost(nodes), reasons, self._protected, self._unit, root, self,
                                precheck=staged is None and self.results.cleanup.allow_precheck)
         if staged is not None:
             dialog.show_queue(staged, self.review_queue.remove)

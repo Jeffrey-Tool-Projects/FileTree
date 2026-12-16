@@ -58,6 +58,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | Batch | Covers |
 |---|---|
+| [2026-12-b](2026-12-b.md) | 2026-12（第 29～38 階段） |
 | [2026-12](2026-12.md) | 2026-12 |
 | [2026-11-b](2026-11-b.md) | 2026-11 |
 | [2026-11](2026-11.md) | 2026-11 |
@@ -72,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-60 | 2026-12-17 | 縮短大量候選項目的送審與摘要時間 | #snapshot #performance | [2026-12-b](2026-12-b.md) |
 | U-20261217-13 | 2026-12-17 | 限制掃描時重複檔名的記憶體用量 | #done #performance | [2026-12](2026-12.md) |
 | U-20261217-12 | 2026-12-17 | macOS 開啟 .Trashes 內的垃圾桶時不再同時使用兩種不跟隨連結旗標 | #incident #trash #macos | [2026-12](2026-12.md) |
 | U-20261217-11 | 2026-12-17 | 智慧清理更新時保留已收合的群組 | #done #cleanup | [2026-12](2026-12.md) |

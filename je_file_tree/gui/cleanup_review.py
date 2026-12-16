@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 
 from je_file_tree.core.formatting import format_count, format_size, format_time
 from je_file_tree.core.cleanup import DETAILS, CleanupGroup
-from je_file_tree.core.node import Node, outermost
+from je_file_tree.core.node import Node, Outermost, outermost
 from je_file_tree.core.review_queue import ReviewPlan
 from je_file_tree.core.protected import REASONS, Protection, protection_of
 from je_file_tree.core.savings import Savings, estimate_savings
@@ -51,10 +51,24 @@ class ReviewModel(QAbstractTableModel):
         self.nodes = outermost(nodes)
         self._reasons = reasons
         self.plan: ReviewPlan | None = None
-        self.checked = {node for node in self.nodes if (rule := self._rule(node)[1]) is None
-                        or rule.risk == "low"} if precheck else set()
+        self.checked = self._prechecked() if precheck else set()
         self._places = places
         self._unit = unit
+
+    def _prechecked(self) -> set[Node]:
+        """Low-risk and unclassified entries, decided once per distinct reason instead of per row.
+
+        500,000 rows of one low-risk rule (``tools/measure_cleanup_review``, Windows, 2026-12-17): building
+        the review fell from 470 to 75 ms together with ``Outermost`` (U-20261217-60).
+        """
+        verdicts: dict[int, bool] = {id(None): True}
+        for reason in {id(value): value for value in self._reasons.values()}.values():
+            details = reason.details if isinstance(reason, CleanupGroup) else DETAILS.get(reason)
+            verdicts[id(reason)] = details is None or details.risk == "low"
+        if all(verdicts.values()):
+            return set(self.nodes)
+        get = self._reasons.get
+        return {node for node in self.nodes if verdicts[id(get(node))]}
 
     def rowCount(self, parent: QModelIndex | None = None) -> int:
         """Qt: number of proposed paths."""
@@ -155,12 +169,12 @@ class ReviewModel(QAbstractTableModel):
         self.selection_changed.emit()
 
     def selected_nodes(self) -> list[Node]:
-        """Checked entries in the displayed order."""
+        """Checked entries in the displayed order (a subset of outermost rows stays outermost)."""
         if not self.checked:
-            return []
+            return Outermost()
         if len(self.checked) == len(self.nodes):
-            return self.nodes.copy()
-        return [node for node in self.nodes if node in self.checked]
+            return Outermost(self.nodes)
+        return Outermost(node for node in self.nodes if node in self.checked)
 
 
 class _EstimateWorker(QThread):

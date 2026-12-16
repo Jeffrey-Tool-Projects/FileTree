@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from je_file_tree.core.allocation import estimate_savings
-from je_file_tree.core.node import Node
+from je_file_tree.core.node import Node, Outermost, outermost
 from je_file_tree.core.scanner import ScanOptions, scan
 from je_file_tree.core.snapshot import allocation_identity, pack_snapshot, unpack_snapshot
 
@@ -104,3 +104,46 @@ def test_cancel_during_disk_query_discards_reply_even_for_empty_selection(tmp_pa
     assert estimate_savings([], root=root, cancel=cancel) is None
     assert estimate_savings([], root=root, cancel=cancel) is None
     assert reads == [str(tmp_path)]
+
+
+def _flat_files(count: int, *, links: int = 1) -> tuple[Node, list[Node]]:
+    root = Node("flat-root", True, children=[])
+    info = SimpleNamespace(st_mode=0o100644, st_dev=1, st_size=1, st_mtime_ns=1, st_ctime_ns=1, st_nlink=links)
+    for number in range(count):
+        info.st_ino = number + 1 if links == 1 else 7
+        root.children.append(Node(f"f{number}", False, size=1, allocated=4096, parent=root,
+                                  snapshot=pack_snapshot(info)))
+    return root, root.children
+
+
+def test_distinct_selection_matches_the_deduplicating_estimate() -> None:
+    root, files = _flat_files(3000)
+    files[5].error = "unreadable"
+    files[6].snapshot = None
+    expected = estimate_savings(files, root=root, measure_free=False)
+    assert estimate_savings(Outermost(files), root=root, measure_free=False) == expected
+    _, shared = _flat_files(4, links=4)
+    assert (estimate_savings(Outermost(shared), measure_free=False)
+            == estimate_savings(shared, measure_free=False))
+
+
+def test_outermost_marker_skips_the_reduction_only_when_given() -> None:
+    root, files = _flat_files(3)
+    nested = Node("folder", True, parent=root, children=[])
+    inner = Node("inner", False, parent=nested)
+    nested.children.append(inner)
+    assert outermost([nested, inner, nested]) == [nested]
+    marked = Outermost(files)
+    assert outermost(marked) == files and outermost(marked) is not marked
+
+
+def test_flat_selection_gives_way_to_the_window_and_stops_when_cancelled(monkeypatch) -> None:
+    from je_file_tree.core import savings
+    _, files = _flat_files(5000)
+    steps = []
+    monkeypatch.setattr(savings, "give_way", lambda: steps.append(1))
+    assert savings.estimate_savings(Outermost(files), measure_free=False).logical == 5000
+    assert len(steps) == 5, "one step per 1,024 selected files even without folders"
+    cancel = threading.Event()
+    monkeypatch.setattr(savings, "give_way", cancel.set)
+    assert savings.estimate_savings(Outermost(files), measure_free=False, cancel=cancel) is None

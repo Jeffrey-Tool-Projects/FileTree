@@ -413,3 +413,18 @@ def test_large_card_review_shows_first_and_last_without_enumerating_offscreen_ro
     finally:
         dialog.shutdown()
         dialog.deleteLater()
+
+
+def test_precheck_decides_once_per_rule_for_groups_keys_and_unclassified_rows(qapp) -> None:
+    from je_file_tree.core.cleanup import DETAILS as RULES, CleanupGroup
+    root = Node("owned-precheck-root", True, children=[])
+    nodes = [Node(f"n{number}", False, size=1, parent=root) for number in range(6)]
+    root.children.extend(nodes)
+    low = CleanupGroup("browser_cache", nodes[:2], 2, RULES["browser_cache"])
+    manual = CleanupGroup("build_output", nodes[2:4], 2, RULES["build_output"])
+    reasons = {nodes[0]: low, nodes[1]: low, nodes[2]: manual, nodes[3]: "build_output", nodes[4]: "browser_cache"}
+    model = ReviewModel(nodes, reasons, [], "B")
+    assert model.selected_nodes() == [nodes[0], nodes[1], nodes[4], nodes[5]]
+    every_low = ReviewModel(nodes, dict.fromkeys(nodes, low), [], "B")
+    assert every_low.selected_nodes() == nodes
+    assert ReviewModel(nodes, reasons, [], "B", precheck=False).selected_nodes() == []
