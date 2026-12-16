@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QTabWidget, QWidget,
 )
 
+from je_file_tree.core.capacity_events import daily_increments, fast_growth
 from je_file_tree.core.compare import SavedScan
 from je_file_tree.core.formatting import format_change, format_count, format_size
 from je_file_tree.core.history import HistoryCancelledError, HistoryEntry, HistoryRead, ScanHistory, load_history
@@ -37,6 +38,7 @@ from je_file_tree.gui.window_fit import fit_window
 _MIB = 1024 * 1024
 _DEFAULT_MIB = 1024
 _MAX_MIB = 16384
+_MAX_DAYS = 36500
 _POINT_CHANGE_COLUMN = 2
 _CHILD_CHANGE_COLUMN = 3
 
@@ -63,7 +65,40 @@ def configured_history(settings: QSettings) -> ScanHistory | None:
     enabled = settings.value("history_enabled", True)
     if enabled is False or str(enabled).lower() == "false":
         return None
-    return ScanHistory(history_folder(), max_bytes=history_limit(settings) * _MIB)
+    return ScanHistory(history_folder(), max_bytes=history_limit(settings) * _MIB, max_days=history_days(settings))
+
+
+def capacity_text(trend: HistoryTrend, unit: str, limit: int = 3) -> str:
+    """The largest daily increase and the fastest-growing direct subfolders with their likely causes."""
+    lines = []
+    days = daily_increments([(datetime.fromisoformat(point.entry.saved), point.size) for point in trend.points
+                             if point.size is not None])
+    if days:
+        top = max(days, key=lambda row: row.change)
+        if top.change > 0:
+            lines.append(tr("capacity_day", change=format_change(top.change, unit), day=top.day.isoformat()))
+    # A folder the user chose reports every growing subfolder; the scan root only the fast ones.
+    children = [(child.folder, child.before, child.after) for child in trend.children if child.folder]
+    growth = fast_growth(children, watched=[folder for folder, _before, _after in children]
+                         if trend.query.folder else [])
+    for row in growth[:limit]:
+        lines.append(tr("capacity_growth", folder=row.folder, change=format_change(row.change, unit),
+                        cause=tr(f"capacity_cause_{row.cause.kind}"), evidence=row.cause.evidence))
+    if not growth:
+        lines.append(tr("capacity_none"))
+    return "\n".join(lines)
+
+
+def history_days(settings: QSettings) -> int:
+    """Read a validated 0–36500 day retention (0 keeps every scan the byte cap allows)."""
+    value = settings.value("history_days", 0)
+    if not isinstance(value, (str, int)) or isinstance(value, bool):
+        return 0
+    try:
+        days = int(value)
+    except ValueError:
+        return 0
+    return days if 0 <= days <= _MAX_DAYS else 0
 
 
 class HistorySettings(QDialog):
@@ -79,7 +114,15 @@ class HistorySettings(QDialog):
         self.limit.setValue(history_limit(settings))
         self.limit.setSuffix(" MiB")
         self.limit.setEnabled(self.enabled.isChecked())
+        self.days = QSpinBox()
+        self.days.setRange(0, _MAX_DAYS)
+        self.days.setValue(history_days(settings))
+        self.days.setSpecialValueText(tr("history_days_keep"))
+        self.days.setSuffix(" " + tr("history_days_unit"))
+        self.days.setToolTip(tr("history_days_tip"))
+        self.days.setEnabled(self.enabled.isChecked())
         self.enabled.toggled.connect(self.limit.setEnabled)
+        self.enabled.toggled.connect(self.days.setEnabled)
         hint = QLabel(tr("history_settings_hint"))
         hint.setWordWrap(True)
         fit_window(self, 600, 340)
@@ -89,6 +132,7 @@ class HistorySettings(QDialog):
         layout.addRow(hint)
         layout.addRow(self.enabled)
         layout.addRow(tr("history_limit"), self.limit)
+        layout.addRow(tr("history_days"), self.days)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -345,7 +389,11 @@ class HistoryDialog(WorkerDialog):
             filters.addRow(label, widget)
         filters.addRow(self.apply_button)
         layout.addLayout(filters)
-        for widget in (hint, self.chart, self.point_details, self.net_label, self.tabs, self.status):
+        self.insights = QLabel()
+        self.insights.setWordWrap(True)
+        self.insights.setTextFormat(Qt.TextFormat.PlainText)
+        self.insights.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        for widget in (hint, self.chart, self.point_details, self.net_label, self.insights, self.tabs, self.status):
             layout.addWidget(widget, 1 if widget is self.tabs else 0)
         layout.addWidget(DialogRow(self.compare_button, self.stop_button, close, stretch=2))
 
@@ -520,6 +568,7 @@ class HistoryDialog(WorkerDialog):
         self.chart.set_trend(result, self.model.unit)
         grid = trend_growth(result)
         self.growth.set_data(growth_data(grid, self.model.unit) if grid.folders else None)
+        self.insights.setText(capacity_text(result, self.model.unit))
         self.net_label.setText(tr("trend_net", change=self._signed(result.net)) if result.net is not None
                                else tr("trend_net_reason", reason=tr("trend_reason_" + result.net_reason.value))
                                if result.net_reason else tr("trend_net_unknown"))

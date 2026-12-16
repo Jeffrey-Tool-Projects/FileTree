@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime, UTC
+from datetime import UTC, datetime, timedelta
 from typing import TextIO
 
 from je_file_tree.core.compare import SavedFolder, SavedScan, folder_key
@@ -36,6 +36,7 @@ _KEY = re.compile(r"[0-9a-f]{64}\Z")
 _NAME = re.compile(r"scan-[0-9]{20}-[0-9a-f]{32}\.json\Z")
 _SUFFIX = ', "root":\n'
 _CHILDREN = ', "children": ['
+_MAX_DAYS = 36500
 
 
 def _folder_json(root: Node, _depth: None) -> Iterator[str]:
@@ -236,10 +237,13 @@ def _windows_directory(path: Path) -> Iterator[None]:
 class ScanHistory:
     """Atomically store folder metadata; enforce a global byte cap only on recognized owned entries."""
 
-    def __init__(self, directory: str | os.PathLike[str], *, max_bytes: int = DEFAULT_LIMIT) -> None:
+    def __init__(self, directory: str | os.PathLike[str], *, max_bytes: int = DEFAULT_LIMIT,
+                 max_days: int = 0) -> None:
         if type(max_bytes) is not int or max_bytes <= 0:
             raise ValueError("History byte limit must be positive")
-        self.directory, self.max_bytes = Path(directory), max_bytes
+        if type(max_days) is not int or not 0 <= max_days <= _MAX_DAYS:
+            raise ValueError("History retention must be 0 (keep) to 36500 days")
+        self.directory, self.max_bytes, self.max_days = Path(directory), max_bytes, max_days
 
     def save(self, root: Node, *, cancel: threading.Event | None = None,
              baseline: Baseline | None = None, options: ScanOptions | None = None,
@@ -387,21 +391,46 @@ class ScanHistory:
         return HistoryPeriod(tuple(matching[-limit:]), len(matching), invalid, len(matching) > limit)
 
     def _retain(self, latest: Path, cancel: threading.Event | None) -> None:
+        """Drop the oldest owned entries over the byte cap, then those older than ``max_days``.
+
+        Age retention always keeps each root's newest entry, so a later scan still has something to compare
+        with; the byte cap may remove even that one, except the entry just saved.
+        """
         entries, _invalid = self._entries(cancel)
         total = sum(entry.disk_bytes for entry in entries)
+        removed: set[Path] = set()
         for entry in sorted(entries, key=HistoryEntry.sort_key):
             _check(cancel)
             if total <= self.max_bytes:
                 break
             if entry.path == latest:
                 continue
-            with (_pinned_directory(self.directory) as root_fd,
-                  _pinned_directory(entry.path.parent, root_fd) as bucket_fd):
-                if _read_entry(entry.path, bucket_fd) != entry:
-                    raise OSError("History entry changed before retention")
-                # Only recognized metadata in the anchored bucket, never its recorded source path.
-                os.unlink(entry.path if bucket_fd is None else entry.path.name, dir_fd=bucket_fd)
+            self._remove(entry)
+            removed.add(entry.path)
             total -= entry.disk_bytes
+        if self.max_days:
+            self._expire([entry for entry in entries if entry.path not in removed], latest, cancel)
+
+    def _expire(self, entries: list[HistoryEntry], latest: Path, cancel: threading.Event | None) -> None:
+        cutoff = datetime.now(UTC) - timedelta(days=self.max_days)
+        newest: dict[Path, HistoryEntry] = {}
+        for entry in entries:
+            kept = newest.get(entry.path.parent)
+            if kept is None or HistoryEntry.sort_key(entry) > HistoryEntry.sort_key(kept):
+                newest[entry.path.parent] = entry
+        for entry in entries:
+            _check(cancel)
+            if (entry.path != latest and newest[entry.path.parent] is not entry
+                    and datetime.fromisoformat(entry.saved) < cutoff):
+                self._remove(entry)
+
+    def _remove(self, entry: HistoryEntry) -> None:
+        with (_pinned_directory(self.directory) as root_fd,
+              _pinned_directory(entry.path.parent, root_fd) as bucket_fd):
+            if _read_entry(entry.path, bucket_fd) != entry:
+                raise OSError("History entry changed before retention")
+            # Only recognized metadata in the anchored bucket, never its recorded source path.
+            os.unlink(entry.path if bucket_fd is None else entry.path.name, dir_fd=bucket_fd)
 
 
 # Characters that would turn one saved name into a path. A backslash is an ordinary name character

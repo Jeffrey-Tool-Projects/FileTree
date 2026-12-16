@@ -102,6 +102,7 @@ SETTINGS: dict[str, Setting] = {
     "scan_workers": _number(1, MAX_SCAN_WORKERS, DEFAULT_WORKERS),
     "history_enabled": _flag(True),
     "history_limit_mib": _number(1, _MAX_HISTORY_MIB, 1024),
+    "history_days": _number(0, 36500, 0),
     "exclusions": Setting([], _patterns),
 }
 

@@ -82,6 +82,7 @@ class DialogActions:
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 self.settings.setValue("history_enabled", dialog.enabled.isChecked())
                 self.settings.setValue("history_limit_mib", dialog.limit.value())
+                self.settings.setValue("history_days", dialog.days.value())
         finally:
             dialog.deleteLater()
 
