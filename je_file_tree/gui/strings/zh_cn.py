@@ -773,8 +773,8 @@ ZH_CN: dict[str, str] = {
     "action_scan_workers_tip": "选择新扫描的并行数，较高不一定较快",
     "workers_prompt": "新扫描线程数（1–32），默认值为 {default}。慢速网络共享可能受益于更多线程；"
                       "过高并行数可能使磁盘／服务器负荷过重。进行中的扫描保留现有线程数，UNC 性能取决于实际共享环境。",
-    "action_auto_cpu": "按 CPU 使用率调整扫描线程",
-    "action_auto_cpu_tip": "其他程序正在使用 CPU 时，新扫描会减少读取线程；CPU 空闲时恢复到设置的线程数",
+    "action_auto_cpu": "按磁盘类型与 CPU 负载调整扫描线程",
+    "action_auto_cpu_tip": "按磁盘类型限制同时读取的文件夹数量，其他程序忙碌时再减少线程",
     "action_mft_scan": "从文件表读取 NTFS 磁盘",
     "action_mft_scan_tip": "以管理员身份运行并扫描 NTFS 磁盘上的文件夹时，直接读取磁盘的主文件表，不逐一列出文件夹；"
                            "其他扫描照旧列出文件夹",

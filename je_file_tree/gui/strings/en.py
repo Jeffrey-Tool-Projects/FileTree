@@ -891,9 +891,8 @@ EN: dict[str, str] = {
     "workers_prompt": "Workers for new scans (1–32). The default is {default}. Slow network shares may benefit "
                       "from more workers; excessive concurrency can overload a disk/server. Running scans retain "
                       "their existing workers. Real UNC performance depends on your share.",
-    "action_auto_cpu": "Adjust scan threads to processor use",
-    "action_auto_cpu_tip": "New scans read with fewer threads while other programs are using the processors, "
-                           "and return to the chosen number when they are free",
+    "action_auto_cpu": "Adjust scan threads to storage and CPU load",
+    "action_auto_cpu_tip": "Limit folder reads by drive type and reduce them further under CPU load",
     "action_mft_scan": "Read NTFS drives from the file table",
     "action_mft_scan_tip": "When FileTree runs as administrator and scans a folder on an NTFS drive, read the drive's "
                            "master file table instead of listing every folder; other scans list folders as before",

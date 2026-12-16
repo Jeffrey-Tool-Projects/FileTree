@@ -38,6 +38,7 @@ from je_file_tree.core.mounts import MOUNT_BOUNDARY, MountChangedError, MountSur
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.priority import background_priority
 from je_file_tree.core.snapshot import link_identity, pack_snapshot, path_metadata, stat_snapshot, unpack_snapshot
+from je_file_tree.core.storage_kind import storage_kind
 
 # Windows reparse tags of links that must not be followed. A junction (and a
 # volume mounted into a folder) is a mount point; ``is_symlink()`` is False for
@@ -51,6 +52,7 @@ _FILE_ATTRIBUTE_HIDDEN = 0x2
 # 62k files; past four the threads mostly wait for the interpreter lock.
 DEFAULT_WORKERS = min(4, os.cpu_count() or 1)
 MAX_SCAN_WORKERS = 32
+_DEVICE_LIMITS = {"hdd": 2, "usb": 2, "removable": 2, "network": 4, "ssd": 4}
 
 
 _PAUSE_STEP = 0.05  # s between two looks at ``pause`` while a table walk is paused
@@ -91,8 +93,8 @@ class ScanOptions:
     """What a scan includes and how many folders it reads at once.
 
     ``count_hard_links`` adds counted totals from recorded identities without changing named bytes.
-    ``adaptive`` makes ``workers`` an upper limit: fewer folders are read at once while other
-    programs are using the processors (see ``core/cpu_load.py``).
+    ``adaptive`` makes ``workers`` an upper limit. Folder scans also respect the storage
+    device limit and back off under CPU load (see ``core/cpu_load.py``).
     """
 
     include_hidden: bool = True
@@ -233,7 +235,12 @@ class _Crawler:
         self._pending: list[tuple[Node, str]] = [(root, root_path)]
         self._busy = 0
         self._threads = max(1, options.workers)
-        self._governor = WorkerGovernor(options.workers) if options.adaptive and self._table is None else None
+        self._governor = None
+        if options.adaptive and self._table is None and not (cancel and cancel.is_set()):
+            device = unpack_snapshot(cast(bytes, root.snapshot)).device
+            kind = storage_kind(root_path, device=device)
+            self._threads = min(self._threads, _DEVICE_LIMITS.get(kind, self._threads))
+            self._governor = WorkerGovernor(self._threads)
         self._limit = self._threads if self._governor is None else self._governor.limit
         self._stopped = False
         self._failure: BaseException | None = None

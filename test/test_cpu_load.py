@@ -82,6 +82,33 @@ def test_unreadable_processor_time_is_no_reading(monkeypatch):
     assert cpu_load.system_times() is None
 
 
+@pytest.mark.parametrize(("kind", "requested", "expected"), [
+    ("network", 8, 4), ("usb", 8, 2), ("removable", 8, 2), ("hdd", 8, 2),
+    ("nvme", 12, 12), ("ssd", 12, 4), ("unknown", 12, 12), ("network", 1, 1),
+])
+def test_adaptive_scan_caps_folder_workers_by_device(tmp_path, monkeypatch, kind, requested, expected):
+    seen = []
+    started = []
+    start = threading.Thread.start
+
+    def identify(path, *, device):
+        seen.append((path, device))
+        return kind
+
+    def record(thread):
+        if thread.name.startswith("file-tree-scan-"):
+            started.append(thread.name)
+        return start(thread)
+
+    monkeypatch.setattr(scanner, "storage_kind", identify)
+    monkeypatch.setattr(threading.Thread, "start", record)
+    (tmp_path / "item").write_bytes(b"abc")
+    result = scan(tmp_path, options=ScanOptions(workers=requested, adaptive=True))
+    assert seen == [(str(tmp_path), tmp_path.stat().st_dev)]
+    assert len(started) == expected
+    assert result.root.size == 3 and not result.errors
+
+
 @pytest.mark.parametrize("limit", [1, 2])
 def test_adaptive_scan_reads_no_more_folders_at_once_than_allowed(tmp_path, monkeypatch, limit):
     for number in range(40):
@@ -110,6 +137,7 @@ def test_adaptive_scan_reads_no_more_folders_at_once_than_allowed(tmp_path, monk
             with lock:
                 reading[0] -= 1
 
+    monkeypatch.setattr(scanner, "storage_kind", lambda *args, **kwargs: "nvme")
     monkeypatch.setattr(scanner, "WorkerGovernor", Governor)
     monkeypatch.setattr(scanner, "_read_folder", counted)
     result = scan(tmp_path, options=ScanOptions(workers=4, adaptive=True))
@@ -146,6 +174,7 @@ def test_allowed_threads_change_while_the_scan_runs(tmp_path, monkeypatch):
             with lock:
                 reading[0] -= 1
 
+    monkeypatch.setattr(scanner, "storage_kind", lambda *args, **kwargs: "nvme")
     monkeypatch.setattr(scanner, "WorkerGovernor", Governor)
     monkeypatch.setattr(scanner, "_read_folder", counted)
     result = scan(tmp_path, options=ScanOptions(workers=4, adaptive=True), progress_interval=0.01)
@@ -153,6 +182,7 @@ def test_allowed_threads_change_while_the_scan_runs(tmp_path, monkeypatch):
 
 
 def test_a_plain_scan_has_no_governor(tmp_path, monkeypatch):
+    monkeypatch.setattr(scanner, "storage_kind", lambda *args, **kwargs: pytest.fail("fixed worker count"))
     monkeypatch.setattr(scanner, "WorkerGovernor", lambda _ceiling: pytest.fail("not asked for"))
     assert scan(tmp_path, options=ScanOptions(workers=2)).root.file_count == 0
 

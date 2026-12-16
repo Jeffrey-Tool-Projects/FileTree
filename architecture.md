@@ -2434,3 +2434,5 @@ DriveWorker publishes capacity before classifying storage. The GUI updates exist
 ResultsView dispatches mouse navigation to the active breadcrumb history. Only explicit pane clicks save panes/tree or panes/details. The context action removes the corresponding override, allowing the existing width and text-size calculation to take over.
 
 ScanWorkspace updates the visible Home page on scan activity and cleanup summary changes. Home stores only the guide preference in home/guide. The standard toolbar shares actions with More tools unless the user has customized it. A media shortcut can open a dialog on completion only in the active workspace tab or a standalone window. Page changes share navigation_motion with the sidebar.
+
+For adaptive folder walks, _Crawler passes the root snapshot device to storage_kind once before creating threads. The CPU governor and thread pool use the same device ceiling bounded by the user's choice. Fixed workers and MFT table reads bypass the device probe.

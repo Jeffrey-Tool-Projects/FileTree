@@ -773,8 +773,8 @@ ZH_TW: dict[str, str] = {
     "workers_prompt": "新掃描執行緒數（1–32），預設為 {default}。慢速網路共用可能受益於較多執行緒；"
                       "過高並行數可能使磁碟／伺服器負荷過重。進行中的掃描保留既有執行緒數，"
                       "UNC 效能取決於實際共用環境。",
-    "action_auto_cpu": "依 CPU 使用量調整掃描執行緒",
-    "action_auto_cpu_tip": "其他程式正在使用 CPU 時，新掃描會減少讀取執行緒；CPU 空閒時恢復到設定的執行緒數",
+    "action_auto_cpu": "依磁碟類型與 CPU 負載調整掃描執行緒",
+    "action_auto_cpu_tip": "依磁碟類型限制同時讀取的資料夾數量，其他程式忙碌時再減少執行緒",
     "action_mft_scan": "從檔案表讀取 NTFS 磁碟",
     "action_mft_scan_tip": "以系統管理員身分執行並掃描 NTFS 磁碟上的資料夾時，直接讀取磁碟的主檔案表，"
                            "不逐一列出資料夾；其他掃描照舊列出資料夾",
