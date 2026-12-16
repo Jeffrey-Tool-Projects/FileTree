@@ -356,6 +356,11 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         menu.exec(point)
         menu.deleteLater()
 
+    def _queue_compared(self, nodes: list[Node]) -> None:
+        """Copies sent from the comparison window; the queue rechecks them against the verified groups."""
+        if self.results.duplicates.verified_groups:
+            self.review_queue.add(nodes, Source.DUPLICATES)
+
     def _add_queue_entry(self, menu: QMenu, nodes: list[Node]) -> None:
         view = self.results.menu_source
         cleanup = self.results.cleanup
@@ -1339,6 +1344,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._undo.timer.timeout.connect(self._update_actions)
         self.welcome.drives_changed.connect(self._update_actions)
         self.results.duplicates.link_requested.connect(self.show_duplicate_links)
+        self.results.duplicates.queue_requested.connect(self._queue_compared)
         self.results.cleanup.review_requested.connect(self.move_to_trash)
         self.results.cleanup.reclaim_requested.connect(self.show_reclaim)
         self.results.cleanup.policy_requested.connect(self.edit_cleanup_policy)

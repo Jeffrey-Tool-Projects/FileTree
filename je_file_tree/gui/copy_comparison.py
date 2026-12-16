@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QSignalBlocker, Qt
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QLineEdit,
     QDialogButtonBox, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy,
@@ -222,6 +222,8 @@ class CopyComparison(WorkerDialog):
                 if node in quality:
                     self.quality[node] = quality[node]
         self.choice = QPersistentModelIndex()
+        self.step = 0  # -1 or 1: the user asked for the previous or next group
+        self.queued: list[Node] = []  # copies the user added to the review queue from here
         self.setWindowTitle(tr("group_compare"))
         fit_window(self, 1020 if self.count >= _THREE_COLUMNS else 820, 680)
         layout = QVBoxLayout(self)
@@ -247,8 +249,49 @@ class CopyComparison(WorkerDialog):
         layout.insertWidget(layout.count() - (1 if self.timeline else 0), self.overlay)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
+        layout.addWidget(self._group_row(index))
         layout.addWidget(buttons)
         index.model().modelAboutToBeReset.connect(self.cancel)
+
+    def _group_row(self, index: QModelIndex) -> QWidget:
+        """Previous/next group (Ctrl+PgUp/PgDown), keep (Alt+K) and queue (Alt+Q) for the right copy."""
+        groups = index.model().rowCount()
+        row = index.parent().row()
+        self.previous_group = QPushButton(tr("compare_previous_group"))
+        self.next_group = QPushButton(tr("compare_next_group"))
+        self.queue_right = QPushButton(tr("compare_queue_right"))
+        self.previous_group.setEnabled(row > 0)
+        self.next_group.setEnabled(0 <= row < groups - 1)
+        self.queue_right.setVisible(self.exact)  # only verified exact copies may enter the review queue
+        self.feedback = QLabel()
+        self.feedback.setTextFormat(Qt.PlainText)
+        for button, sequence, slot in ((self.previous_group, "Ctrl+PgUp", lambda: self._go(-1)),
+                                       (self.next_group, "Ctrl+PgDown", lambda: self._go(1)),
+                                       (self.queue_right, "Alt+Q", self._queue_right)):
+            button.setAutoDefault(False)
+            button.setToolTip(sequence)
+            button.clicked.connect(slot)
+            QShortcut(QKeySequence(sequence), self).activated.connect(slot)
+        QShortcut(QKeySequence("Alt+K"), self).activated.connect(self._keep_right)
+        return DialogRow(self.previous_group, self.next_group, self.queue_right, self.feedback, stretch=3)
+
+    def _go(self, step: int) -> None:
+        button = self.previous_group if step < 0 else self.next_group
+        if button.isEnabled():
+            self.step = step
+            self.accept()
+
+    def _keep_right(self) -> None:
+        if self.exact and not self.right.keep.isHidden() and self.right.keep.isEnabled():
+            self.right.keep.click()
+
+    def _queue_right(self) -> None:
+        node = self.right.index().data(NODE_ROLE)
+        if not self.exact or node is None:
+            return
+        if node not in self.queued:
+            self.queued.append(node)
+        self.feedback.setText(tr("compare_queued", name=node.name, count=len(self.queued)))
 
     def _build_members(self, layout: QVBoxLayout, row: int) -> None:
         scroll = QScrollArea()

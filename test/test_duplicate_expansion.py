@@ -424,3 +424,43 @@ def test_seek_rechecks_file_after_decoder_returns(tmp_path, monkeypatch):
     assert len(calls) == 1 and calls[0].closed
     assert duplicate_video.frame_at(node, threading.Event(), 100) is None
     assert len(calls) == 1
+
+
+def test_comparison_steps_through_groups_queues_and_keeps_from_the_keyboard(qapp, tmp_path, monkeypatch):
+    from je_file_tree.gui.tree_model import NODE_ROLE
+
+    make_tree(tmp_path, {"a": {"one.bin": b"A" * 64, "two.bin": b"A" * 64},
+                         "b": {"one.bin": b"B" * 64, "two.bin": b"B" * 64}})
+    panel = DuplicatesPanel()
+    panel.set_root(scan(tmp_path).root)
+    queued, seen = [], []
+    panel.queue_requested.connect(queued.extend)
+
+    def drive(dialog):
+        seen.append((dialog.group.row(), dialog.previous_group.isEnabled(), dialog.next_group.isEnabled()))
+        if len(seen) == 1:
+            dialog._queue_right()
+            dialog._queue_right()
+            assert len(dialog.queued) == 1, "the same copy is queued once"
+            dialog._go(1)
+        else:
+            dialog._go(1)  # past the last group: ignored
+            dialog._keep_right()
+        return dialog.result()
+
+    monkeypatch.setattr(CopyComparison, "exec", drive)
+    try:
+        _search(panel, "exact", qapp)
+        assert panel.model.rowCount() == 2
+        first = panel.model.index(0, 0, panel.model.index(0, 0))
+        panel.view.setCurrentIndex(first)
+        panel.compare_copies()
+        assert seen == [(0, False, True), (1, True, False)]
+        assert len(queued) == 1 and queued[0] in panel.groups[0].files
+        kept = panel.groups[1].kept
+        assert kept is not None and kept in panel.groups[1].files
+        assert panel.view.currentIndex().parent().row() == 1
+        assert panel.view.currentIndex().data(NODE_ROLE) is kept
+    finally:
+        panel.stop(wait=True)
+        panel.close()

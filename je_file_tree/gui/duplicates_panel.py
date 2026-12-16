@@ -87,6 +87,7 @@ class DuplicatesPanel(QWidget):
     """
 
     link_requested = Signal(object)
+    queue_requested = Signal(object)  # verified duplicate copies the user sent to the review queue
     summary_changed = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -329,17 +330,33 @@ class DuplicatesPanel(QWidget):
         """Use the same keeper validation as the list, with no implicit choice from the preview."""
         if self._comparison is not None or not self.compare.isEnabled():
             return
-        dialog = CopyComparison(self.view.currentIndex(), self.unit, self, exact=not self._heuristic,
-                                quality=self._photos.quality if self._photos is not None else None)
-        self._comparison = dialog
-        try:
-            if dialog.exec() and dialog.choice.isValid() and not self._heuristic and not self.running:
-                self.view.selectionModel().setCurrentIndex(QModelIndex(dialog.choice), QItemSelectionModel.NoUpdate)
-                self.choose_kept_copy()
-        finally:
-            self._comparison = None
-            dialog.shutdown()
-            dialog.deleteLater()
+        index = self.view.currentIndex()
+        while index.isValid():
+            dialog = CopyComparison(index, self.unit, self, exact=not self._heuristic,
+                                    quality=self._photos.quality if self._photos is not None else None)
+            self._comparison = dialog
+            try:
+                if dialog.exec() and dialog.choice.isValid() and not self._heuristic and not self.running:
+                    self.view.selectionModel().setCurrentIndex(QModelIndex(dialog.choice),
+                                                               QItemSelectionModel.NoUpdate)
+                    self.choose_kept_copy()
+                step, queued = dialog.step, list(dialog.queued)
+            finally:
+                self._comparison = None
+                dialog.shutdown()
+                dialog.deleteLater()
+            if queued and not self._heuristic and not self.running:
+                self.queue_requested.emit(queued)
+            index = self._adjacent_member(index, step) if step and not self.running else QModelIndex()
+
+    def _adjacent_member(self, index: QModelIndex, step: int) -> QModelIndex:
+        """The first member of the group ``step`` groups away, made current; invalid past either end."""
+        group = index.parent() if index.parent().isValid() else index
+        target = self.model.index(group.row() + step, 0)
+        member = self.model.index(0, 0, target) if target.isValid() else QModelIndex()
+        if member.isValid():
+            self.view.setCurrentIndex(member)
+        return member
 
     def decisions_for(self, nodes: list[Node]) -> list[DuplicateGroup]:
         """All current duplicate groups touched by an approved file selection, including keeper mistakes."""
