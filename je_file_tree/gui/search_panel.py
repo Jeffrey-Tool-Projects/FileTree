@@ -30,6 +30,7 @@ from je_file_tree.core.search_terms import Observations, TermError, dependencies
 from je_file_tree.gui.cards import CardSwitch
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import SearchWorker, wait_for
+from je_file_tree.gui.search_export import SearchExport
 from je_file_tree.gui.search_filters import SearchFilters
 from je_file_tree.gui.search_conditions import SearchConditions
 from je_file_tree.gui.tables import LargestFilesModel
@@ -86,6 +87,11 @@ class SearchPanel(QWidget):
         self._timer.timeout.connect(self.rerun)
         self.box.textChanged.connect(self._edited)
         self.box.returnPressed.connect(self.rerun)
+        self.export_all = SearchExport()
+        self._build_layout()
+        self.set_root(None)
+
+    def _build_layout(self) -> None:
         saved_row = QHBoxLayout()
         for widget in (self._saved_label, self.saved, self._save_button, self._delete_button):
             saved_row.addWidget(widget)
@@ -96,10 +102,13 @@ class SearchPanel(QWidget):
         self.controls_scroll.hide()
         self.conditions_view.edit_requested.connect(self._show_controls)
         layout.addWidget(self.conditions_view)
-        layout.addWidget(self.summary)
-        self.cards = CardSwitch(table, "search")
+        summary_row = QHBoxLayout()
+        summary_row.addWidget(self.summary, 1)
+        summary_row.addWidget(self.export_all)
+        layout.addLayout(summary_row)
+        layout.addWidget(self.export_all.note)
+        self.cards = CardSwitch(self.table, "search")
         layout.addWidget(self.cards, 1)
-        self.set_root(None)
 
     def _filter_controls(self, saved_row: QHBoxLayout) -> QScrollArea:
         controls = QWidget()
@@ -265,6 +274,7 @@ class SearchPanel(QWidget):
     def stop(self, *, wait: bool = False) -> None:
         """Cancel pending input and stop running searches; ``wait`` joins their threads."""
         self._timer.stop()
+        self.export_all.stop(wait=wait)
         self._current = None
         for worker in list(self._running):
             worker.stop()
@@ -281,6 +291,7 @@ class SearchPanel(QWidget):
     def retranslate(self) -> None:
         """Re-read every translated text (and the sizes, after a change of unit)."""
         self._fill_presets()
+        self.export_all.retranslate()
         self.box.setPlaceholderText(tr("search_placeholder"))
         self.box.setToolTip(tr("inline_examples"))
         self.box.setAccessibleDescription(tr("inline_examples"))
@@ -320,6 +331,7 @@ class SearchPanel(QWidget):
             return  # a newer search is running, or the panel was stopped
         self._current = None
         self._result = result
+        self.export_all.set_result(result)
         self.model.set_rows(result.matches)
         self._update_summary()
 

@@ -57,6 +57,14 @@ class Query:
 
 
 @dataclass(frozen=True, slots=True)
+class MatchRows:
+    """All matched nodes in traversal order, with one byte per row for summary accounting."""
+
+    nodes: list[Node]
+    included: bytearray
+
+
+@dataclass(frozen=True, slots=True)
 class SearchResult:
     """What a search found: the ``limit`` largest matches, and the count and size of all of them.
 
@@ -66,6 +74,7 @@ class SearchResult:
     matches: list[Node]
     count: int
     size: int
+    rows: MatchRows | None = field(default=None, repr=False, compare=False)
 
 
 def name_matcher(query: str) -> Callable[[str], object] | None:
@@ -84,26 +93,30 @@ def name_matcher(query: str) -> Callable[[str], object] | None:
 
 
 def search(root: Node, query: Query | str, limit: int = 1000,
-           cancel: threading.Event | None = None, *, now: float | None = None) -> SearchResult | None:
+           cancel: threading.Event | None = None, *, now: float | None = None,
+           capture: bool = False) -> SearchResult | None:
     """Every entry beneath ``root`` (files and folders, not ``root`` itself) that ``query`` accepts.
 
     A plain string is a name query. The matches are listed largest first; a query with no condition
     finds nothing. Returns None when ``cancel`` is set before the search is done (checked once per
     folder). ``now`` (a POSIX time) is what the age conditions count back from.
+    With capture enabled, retain traversal rows and their contributions for full CSV export.
     """
+    included = bytearray() if capture else None
     query = Query(text=query) if isinstance(query, str) else query
     if ":" not in query.text and query == Query(text=query.text):  # common simple name path
         matcher = name_matcher(query.text)
-        collected = None if matcher is None else _collect(root, matcher, cancel, by_name=True)
+        collected = None if matcher is None else _collect(root, matcher, cancel, by_name=True, included=included)
     else:
         test = accepts(query, time.time() if now is None else now, cancel=cancel)
         bounds = _Bounds(name_matcher(query.exclude), query.min_depth, query.max_depth)
-        collected = None if test is None else _collect(root, test, cancel, by_name=False, bounds=bounds)
+        collected = None if test is None else _collect(root, test, cancel, by_name=False,
+                                                       bounds=bounds, included=included)
     if collected is None:
         return None if cancel is not None and cancel.is_set() else SearchResult([], 0, 0)
     found, size = collected
     largest = heapq.nlargest(limit, found, key=_size) if limit > 0 else []
-    return SearchResult(largest, len(found), size)
+    return SearchResult(largest, len(found), size, MatchRows(found, included) if included is not None else None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +137,8 @@ class _Bounds:
 
 
 def _collect(root: Node, test: Callable[..., object], cancel: threading.Event | None, *,
-             by_name: bool, bounds: _Bounds | None = None) -> tuple[list[Node], int] | None:
+             by_name: bool, bounds: _Bounds | None = None, included: bytearray | None = None,
+             ) -> tuple[list[Node], int] | None:
     """Every entry beneath ``root`` that ``test`` accepts (given its name, or the node), and their size.
 
     The size counts a match inside a matching folder once, with that folder. It is added up on the
@@ -152,6 +166,8 @@ def _collect(root: Node, test: Callable[..., object], cancel: threading.Event | 
             matched = counts and bool(test(child.name if by_name else child))
             if matched:
                 found.append(child)
+                if included is not None:
+                    included.append(not counted)
                 if not counted:
                     size += child.size
             if child.children:

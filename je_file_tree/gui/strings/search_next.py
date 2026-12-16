@@ -1,6 +1,17 @@
 """Search expressions and reviewed batch operations."""
 
 _LABELS = {
+    "search_export_all": (
+        "Export all matches (CSV)…", "匯出全部符合項目（CSV）…", "导出全部匹配项（CSV）…",
+        "一致した全件を出力 (CSV)…", "일치 항목 전체 내보내기 (CSV)…"),
+    "search_export_tip": (
+        "Includes matches beyond the display limit. Sum counted_bytes to match the summary.",
+        "包含超過顯示上限的結果。加總 counted_bytes 欄即可核對摘要容量。",
+        "包含超出显示上限的结果。汇总 counted_bytes 列即可核对摘要容量。",
+        "表示上限を超えた結果も含みます。counted_bytes の合計は検索結果の合計サイズです。",
+        "표시 한도를 초과한 결과도 포함합니다. counted_bytes 합계로 요약 용량을 확인하세요."),
+    "search_export_stopped": ("Export stopped.", "已停止匯出。", "已停止导出。", "出力を停止しました。",
+                              "내보내기를 중지했습니다."),
     "batch_new_group": (
         "Create folder and move",
         "建立資料夾並移動",

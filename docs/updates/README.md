@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-50 | 2026-12-16 | 匯出完整搜尋結果並核對摘要容量 | #done #search | [2026-12](2026-12.md) |
 | U-20261216-49 | 2026-12-16 | 釋放排除與說明對話框，並回報無法停止的 compact.exe | #incident #gui | [2026-12](2026-12.md) |
 | U-20261216-48 | 2026-12-16 | 影片時間軸可讀取前 8 MiB 以外的影格 | #done #duplicates | [2026-12](2026-12.md) |
 | U-20261216-47 | 2026-12-16 | 視窗重試、歷程、狀態列、分析工作與跟隨變更的修正 | #incident #gui | [2026-12](2026-12.md) |

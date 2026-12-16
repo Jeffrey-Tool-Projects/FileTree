@@ -180,7 +180,7 @@ class SearchWorker(QThread):
 
     def run(self) -> None:
         """Thread body."""
-        result = search(self._root, self._query, LARGEST_FILES_LIMIT, self._cancel)
+        result = search(self._root, self._query, LARGEST_FILES_LIMIT, self._cancel, capture=True)
         if result is not None:
             self.found.emit(result)
 
