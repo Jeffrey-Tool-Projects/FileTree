@@ -104,12 +104,20 @@ def _destination(parent: str, name: str, collision: str, reserved: set[str],
     raise ValueError("No free collision name within the preview limit")
 
 
-def _descendant(target: str, sources: Sequence[Node]) -> bool:
+def _descendant(target: str, sources: Sequence[Node], ancestors: Sequence[DirectoryStamp]) -> bool:
+    """Whether ``target`` lies inside a selected source folder.
+
+    Compared by folder identity first: a path in another letter case, an 8.3 short name or a mount
+    alias names the same folder through a different string, which a path comparison alone misses.
+    """
+    inside = {unpack_snapshot(stamp.snapshot).identity for stamp in ancestors}
     for node in sources:
         if node.is_dir:
+            if node.snapshot is not None and unpack_snapshot(node.snapshot).identity in inside:
+                return True
             try:
-                source = os.path.abspath(node.path)
-                if os.path.commonpath((os.path.abspath(target), source)) == source:
+                source = os.path.normcase(os.path.abspath(node.path))
+                if os.path.commonpath((os.path.normcase(os.path.abspath(target)), source)) == source:
                     return True
             except ValueError:  # Different drive letters cannot form a descendant path.
                 continue
@@ -184,7 +192,7 @@ def _target_reason(source: str, target: str, node: Node, sources: Sequence[Node]
                    reserved: set[str], ancestors: tuple[DirectoryStamp, ...]) -> str:
     if os.path.normcase(source) == os.path.normcase(target):
         return "unchanged"
-    if _descendant(target, sources):
+    if _descendant(target, sources, ancestors):
         return "descendant"
     if protection_of(os.path.realpath(target), places) is not None or system_file(os.path.realpath(target)) is not None:
         return "protected_destination"
@@ -241,7 +249,8 @@ def _ensure_group(plan: NamespacePlan, item: NamespaceItem, cancel: threading.Ev
             if descriptor is None:
                 os.mkdir(folder)
             else:
-                os.mkdir(os.path.basename(folder), mode=0o700, dir_fd=descriptor)
+                # Default mode under the umask, as on Windows: a group folder in a shared folder stays readable.
+                os.mkdir(os.path.basename(folder), dir_fd=descriptor)
             result.created[folder] = item.target_ancestors + (directory_stamps(folder)[-1],)
     return replace(item, target_ancestors=result.created[folder], create_group=False)
 

@@ -91,6 +91,28 @@ def test_changed_source_and_replaced_target_parent_are_refused(tmp_path, monkeyp
     assert not list(target.iterdir()) and len(list(source.iterdir())) == 2
 
 
+def test_destination_inside_source_is_found_by_identity_not_spelling(tmp_path, monkeypatch):
+    monkeypatch.setattr(moves, "protected_places", lambda: ())
+    source = tmp_path.resolve()
+    folder = source / "Folder"
+    (folder / "sub").mkdir(parents=True)
+    root = scan(source).root
+    node = root.children[0]
+    alias = source / "elsewhere"
+    alias.mkdir()
+    # Stand-in for a case-variant, 8.3 or mount-alias spelling: a different string naming "Folder/sub".
+    real = no_replace.directory_stamps
+    monkeypatch.setattr(moves, "directory_stamps", lambda path: (
+        real(str(folder / "sub")) if Path(path) == alias else real(path)))
+    plan = moves.prepare_namespace(root, [node], directory=str(alias))
+    assert plan.items[0].reason == "descendant"
+    if os.path.normcase("A") == os.path.normcase("a"):
+        monkeypatch.undo()
+        monkeypatch.setattr(moves, "protected_places", lambda: ())
+        spelled = str(folder / "sub").replace("Folder", "fOLDER")
+        assert moves.prepare_namespace(root, [node], directory=spelled).items[0].reason == "descendant"
+
+
 def test_descendant_protected_and_nested_selection(tmp_path, monkeypatch):
     monkeypatch.setattr(moves, "protected_places", lambda: ())
     source = tmp_path.resolve()

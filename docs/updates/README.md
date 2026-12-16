@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-44 | 2026-12-16 | 以資料夾身分判斷目的地是否位於來源資料夾內 | #incident #safety | [2026-12](2026-12.md) |
 | U-20261216-43 | 2026-12-16 | 大型動態 GIF、相機原始檔尺寸與損毀預測檔的修正 | #incident #media | [2026-12](2026-12.md) |
 | U-20261216-42 | 2026-12-16 | 比對重新壓縮的 ZIP 內容 | #done #duplicates | [2026-12](2026-12.md) |
 | U-20261216-41 | 2026-12-16 | 移除或重新掃描排除資料夾時保持資料夾數正確 | #incident #scanner | [2026-12](2026-12.md) |
