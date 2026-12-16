@@ -35,6 +35,7 @@ class BatchCopyPreviewWorker(NamespacePreviewWorker):
 class CopyOperationWorker(NamespaceOperationWorker):
     """Copy/verify off-thread and retain partial outcomes before publishing any queued result."""
 
+    result_type = CopyResult
     file_progress = Signal(str, int, int)
 
     def _execute(self) -> CopyResult:

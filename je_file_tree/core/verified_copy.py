@@ -176,10 +176,7 @@ def copy_folders(plan: NamespacePlan, *, cancel: threading.Event | None = None,
     anything; the GUI must reverify through its existing MainWindow.move_to_trash approval/worker flow.
     """
     result = CopyResult()
-    for item in plan.items:
-        if cancel is not None and cancel.is_set():
-            result.canceled = True
-            break
+    for _, item in namespace_moves.queued_items(plan, cancel):
         if item.reason:
             result.skipped.append((item, item.reason))
             continue

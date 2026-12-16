@@ -88,9 +88,10 @@ class NamespaceDialog(WorkerDialog):
         for widget in (self.collision, self.preview_button, self.panes, self.status, self.output,
                        self.apply_button, self.stop_button, self.close_buttons):
             layout.addWidget(widget, 1 if widget is self.panes else 0)
-        help_text = QLabel(tr("batch_selection_hint"))
-        help_text.setWordWrap(True)
-        layout.insertWidget(layout.indexOf(self.panes), help_text)
+        self.queue_label = QLabel(tr("batch_selection_hint"))
+        self.queue_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.queue_label.setWordWrap(True)
+        layout.insertWidget(layout.indexOf(self.panes), self.queue_label)
         self._query()
 
     def _build_controls(self) -> None:
@@ -125,7 +126,12 @@ class NamespaceDialog(WorkerDialog):
         self.stop_button = QPushButton(tr("action_stop"))
         self.stop_button.clicked.connect(self.stop)
         self.close_buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        self.close_buttons.button(QDialogButtonBox.StandardButton.Close).setText(tr("budget_close"))
         self.close_buttons.rejected.connect(self.reject)
+        self.pause_button = self.close_buttons.addButton(tr("scan_pause"), QDialogButtonBox.ButtonRole.ActionRole)
+        self.pause_button.setEnabled(False)
+        self.pause_button.hide()
+        self.pause_button.clicked.connect(self._toggle_pause)
         self.records: list[tuple[str, str, str]] = []
         self.save_results = self.close_buttons.addButton(tr("batch_export"), QDialogButtonBox.ButtonRole.ActionRole)
         self.save_results.hide()
@@ -257,8 +263,16 @@ class NamespaceDialog(WorkerDialog):
                         self.preview_button, self.apply_button):
             control.setEnabled(False)
         self.stop_button.setEnabled(True)
+        self.pause_button.show()
+        self.pause_button.setEnabled(True)
+        self._position = 0
+        self._queue_status(0)
+        worker.position.connect(self._queue_status)
         worker.progressed.connect(lambda done, total: not self._closed and self.status.setText(
             tr("namespace_progress", done=format_count(done), total=format_count(total))))
+        worker.ready.connect(self._end_queue)
+        worker.failed.connect(self._end_queue)
+        worker.refreshing.connect(self._end_queue)
         worker.ready.connect(self._completed)
         worker.refreshing.connect(lambda path: not self._closed and self.status.setText(
             tr("namespace_refreshing", path=path)))
@@ -266,6 +280,38 @@ class NamespaceDialog(WorkerDialog):
         worker.finished.connect(lambda: not self._closed and self.stop_button.setEnabled(False))
         queue_worker(worker, lambda: not self._closed and self.operation is worker
                      and self.plan is plan and not worker.cancel.is_set(), self)
+
+    def _toggle_pause(self) -> None:
+        worker = self.operation
+        if self._closed or worker is None or worker.result is not None or worker.cancel.is_set():
+            return
+        worker.cancel.toggle()
+        self.pause_button.setText(tr("scan_resume" if worker.cancel.paused else "scan_pause"))
+        self._queue_status(self._position)
+
+    def _queue_status(self, number: int) -> None:
+        worker = self.operation
+        if self._closed or worker is None or worker.cancel.is_set() or self._reported:
+            return
+        self._position = number
+        state = "batch_waiting" if not number else "batch_running"
+        if worker.cancel.paused:
+            if not number:
+                state = "batch_paused_waiting"
+            else:
+                state = "batch_paused" if worker.cancel.parked.is_set() else "batch_pausing"
+        text = tr(state)
+        if number:
+            item = worker.plan.items[number - 1]
+            text += f"  {number}/{len(worker.plan.items)}  {os.path.basename(item.source)}"
+        self.queue_label.setText(text)
+
+    def _end_queue(self) -> None:
+        self.pause_button.setEnabled(False)
+        self.pause_button.hide()
+        self.stop_button.setEnabled(self.operation.isRunning() and not self.operation.cancel.is_set())
+        self.queue_label.clear()
+        self.queue_label.hide()
 
     def _preview_worker(self, request: NamespaceRequest) -> NamespacePreviewWorker:
         return NamespacePreviewWorker(request, self)
@@ -322,6 +368,11 @@ class NamespaceDialog(WorkerDialog):
         """Cancel the current preview or stop an operation between entries."""
         if self.operation is not None:
             self.operation.cancel.set()
+            self.pause_button.setEnabled(False)
+            self.queue_label.setText(tr("batch_stopping"))
+            # Dispatch and stop both run on the GUI thread. A queued job has no finished signal.
+            if not self._reported and not self.operation.isRunning() and not self.operation.isFinished():
+                self.operation.discard()
         elif self.worker is not None:
             self._stopped = True
             self.worker.cancel.set()

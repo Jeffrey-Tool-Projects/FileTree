@@ -7,7 +7,9 @@ import threading
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import QWidget
 
-from je_file_tree.core.namespace_moves import NamespacePlan, NamespaceResult, execute_namespace, prepare_namespace
+from je_file_tree.core.namespace_moves import (
+    BatchQueue, NamespacePlan, NamespaceResult, execute_namespace, prepare_namespace,
+)
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanCancelledError, scan
 from je_file_tree.core.verified_copy import CopyResult
@@ -57,12 +59,14 @@ class NamespaceOperationWorker(QThread):
 
     ready = Signal(object)
     failed = Signal(str)
+    result_type = NamespaceResult
+    position = Signal(int)
     progressed = Signal(int, int)
     refreshing = Signal(str)
 
     def __init__(self, plan: NamespacePlan, parent: QWidget) -> None:
         super().__init__(parent)
-        self.plan, self.cancel = plan, threading.Event()
+        self.plan, self.cancel = plan, BatchQueue(self.position.emit)
         self.result: NamespaceResult | CopyResult | None = None
         self.refreshed: list[tuple[str, int, int]] = []
         self.refresh_errors: list[tuple[str, str]] = []
@@ -77,6 +81,11 @@ class NamespaceOperationWorker(QThread):
         except (OSError, ValueError) as exc:
             self.error = str(exc)
             self.failed.emit(str(exc))
+
+    def discard(self) -> None:
+        """Publish untouched rows when stopped before the source readers joined."""
+        self.result = self.result_type(canceled=True)
+        self.ready.emit(self.result)
 
     def _refresh_external(self) -> None:
         for parent in sorted(self._external_parents()):

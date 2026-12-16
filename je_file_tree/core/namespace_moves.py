@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 import os
@@ -14,7 +14,7 @@ import threading
 from je_file_tree.core.node import Node, outermost
 from je_file_tree.core.no_replace import DirectoryStamp, anchored_directory, directory_stamps, rename_no_replace
 from je_file_tree.core.operations import revalidate
-from je_file_tree.core.pacing import give_way
+from je_file_tree.core.pacing import TaskControl, give_way
 from je_file_tree.core.protected import Protection, protected_places, protection_of
 from je_file_tree.core.snapshot import renamed, stable_snapshot, stat_snapshot, unpack_snapshot
 from je_file_tree.core.system_files import system_file
@@ -52,6 +52,36 @@ class NamespacePlan:
     items: tuple[NamespaceItem, ...]
     places: tuple[Protection, ...]
     copy_only: bool = False
+
+
+class BatchQueue(TaskControl):
+    """One confirmed batch. Park only before acquiring the next pair's directory handles."""
+
+    def __init__(self, notify: Callable[[int], None]) -> None:
+        super().__init__()
+        self.notify = notify
+        self.parked = threading.Event()
+
+    def enter(self, number: int) -> None:
+        if self.paused:
+            self.parked.set()
+            try:
+                self.notify(number)
+                self.checkpoint()
+            finally:
+                self.parked.clear()
+        if not self.is_set():
+            self.notify(number)
+
+
+def queued_items(plan: NamespacePlan, cancel: threading.Event | None) -> Iterator[tuple[int, NamespaceItem]]:
+    """Preserve approval order and shared batch receipts across pauses."""
+    for number, item in enumerate(plan.items, 1):
+        if isinstance(cancel, BatchQueue):
+            cancel.enter(number)
+        if cancel is not None and cancel.is_set():
+            break
+        yield number, item
 
 
 @dataclass(slots=True)
@@ -308,10 +338,7 @@ def execute_namespace(plan: NamespacePlan, *, cancel: threading.Event | None = N
         raise ValueError("A copy-only review cannot authorize a move")
     result = NamespaceResult()
     overrides: dict[tuple[int, int], bytes] = {}
-    for number, item in enumerate(plan.items, 1):
-        if cancel is not None and cancel.is_set():
-            result.canceled = True
-            break
+    for number, item in queued_items(plan, cancel):
         give_way()
         if item.reason:
             result.skipped.append((item, item.reason))

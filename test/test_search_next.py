@@ -1,12 +1,13 @@
 """Combined predicates and preview-first batches on disposable local data only."""
 
+from concurrent.futures import ThreadPoolExecutor
 import csv
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QThread, Qt
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QTableView, QWidget
 
 from test_gui import _wait
@@ -356,3 +357,92 @@ def test_batch_cancel_before_first_pair_matches_export(qapp, files, monkeypatch)
     finally:
         dialog.shutdown()
         dialog.reject()
+
+
+
+@pytest.mark.parametrize("mode", ["rename", "move", "copy", "stop", "close", "queued_stop"])
+def test_approved_queue_pause_and_stop(qapp, files, monkeypatch, mode):
+    root, target = files
+    parent = QWidget()
+    dialog = (CopyDialog(root, root.children, "auto", parent, copy_only=True) if mode == "copy"
+              else NamespaceDialog(root, root.children, "auto", parent, rename=mode == "rename"))
+    reader = QThread()
+    try:
+        if mode != "rename":
+            dialog.destination.setText(str(target))
+            dialog._query()
+        _wait(qapp, lambda: dialog.plan is not None and not dialog.worker.isRunning())
+        monkeypatch.setattr(QMessageBox, "exec", lambda _: QMessageBox.StandardButton.Yes)
+        reader.start()
+        monkeypatch.setattr(dialog, "pending_source_workers", lambda: (reader,))
+        dialog._apply()
+        assert not dialog.operation.isRunning()
+        if mode == "queued_stop":
+            dialog.stop()
+            assert dialog._reported and reader.isRunning()
+            reader.quit()
+        else:
+            dialog.pause_button.click()
+            assert dialog.queue_label.text() == tr("batch_paused_waiting")
+            reader.quit()
+            _wait(qapp, lambda: dialog.operation.cancel.parked.is_set()
+                  and tr("batch_paused") in dialog.queue_label.text())
+            assert not list(target.iterdir())
+            assert all(Path(node.path).exists() for node in root.children)
+            if mode == "close":
+                dialog.reject()
+                _wait(qapp, lambda: not dialog.operation.isRunning() and not dialog._finish_waiting)
+                assert not list(target.iterdir())
+                return
+            if mode == "stop":
+                dialog.stop_button.click()
+            else:
+                dialog.pause_button.click()
+        _wait(qapp, lambda: dialog._reported and not dialog.operation.isRunning())
+        if mode in ("stop", "queued_stop"):
+            assert dialog.operation.result.canceled
+            assert all(row[2] == tr("batch_pending") for row in dialog.records)
+            assert not list(target.iterdir())
+        else:
+            assert all(row[2] == tr("batch_success") for row in dialog.records)
+            assert all(Path(row[1]).exists() for row in dialog.records)
+        assert not dialog.pause_button.isEnabled()
+    finally:
+        reader.quit()
+        reader.wait()
+        dialog.shutdown()
+        dialog.reject()
+
+
+@pytest.mark.parametrize("mode", ["move", "copy"])
+def test_batch_pause_between_pairs_revalidates_late_collision(files, mode):
+    root, target = files
+    if mode == "copy":
+        plan = copies.prepare_copy(root, root.children, str(target), copy_only=True)
+        perform = copies.copy_folders
+    else:
+        plan = moves.prepare_namespace(root, root.children, directory=str(target))
+        perform = moves.execute_namespace
+    first, second = plan.items
+
+    queue = moves.BatchQueue(lambda _: None)
+
+    def pause(*_):
+        if not queue.paused and not Path(second.destination).exists():
+            queue.toggle()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        task = pool.submit(perform, plan, cancel=queue, progress=pause)
+        try:
+            assert queue.parked.wait(5)
+            assert Path(first.destination).read_bytes() == first.node.name.encode()
+            assert not Path(second.destination).exists()
+            Path(second.destination).write_bytes(b"new arrival")
+            queue.toggle()
+            result = task.result(timeout=5)
+            assert result.failed[0][0] == second
+            assert Path(second.destination).read_bytes() == b"new arrival"
+            assert Path(second.source).read_bytes() == second.node.name.encode()
+            assert len(result.verified if mode == "copy" else result.moved) == 1
+        finally:
+            queue.set()
