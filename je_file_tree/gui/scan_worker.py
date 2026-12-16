@@ -29,6 +29,7 @@ from je_file_tree.core.capacity import CapacityLedger, capacity_ledger
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetTicket, observe_budgets
 from je_file_tree.core.compare import SavedScan, SavedScanError, compare, load_saved
 from je_file_tree.core.duplicate_folders import find_duplicate_folders
+from je_file_tree.core.similar_folders import find_similar_folders
 from je_file_tree.core.duplicates_compare import (
     ComparisonScope, DriveTotal, METADATA_MODES, different_extensions, drive_totals, metadata_matches,
 )
@@ -336,7 +337,7 @@ class DuplicatesWorker(QThread):
         def progress(read, skipped):
             self._report((read, skipped))
 
-        if self._heuristic in ("", "other_suffix", "layout"):
+        if self._heuristic in ("", "other_suffix", "layout", "near_folders"):
             return self._verified_or_folders(root)
         if self._heuristic == "archives":
             return match_archives(root, self._min_size, self._cancel, progress)
@@ -365,6 +366,8 @@ class DuplicatesWorker(QThread):
         raise ValueError("Unknown duplicate search")
 
     def _verified_or_folders(self, root: Node) -> DuplicateResult:
+        if self._heuristic == "near_folders":
+            return find_similar_folders(root, self._scope, self._cancel)
         if self._heuristic == "layout":
             matches = find_duplicate_folders(root, [], cancel=self._cancel, layout_only=True)
             if matches is None:

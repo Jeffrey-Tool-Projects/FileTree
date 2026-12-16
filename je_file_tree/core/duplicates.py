@@ -64,6 +64,7 @@ class DuplicateResult:
     bytes_read: int
     skipped: int
     folders: list[DuplicateFolderGroup] = field(default_factory=list)
+    folders_limited: bool = False
 
     @property
     def extra(self) -> int:

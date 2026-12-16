@@ -17,11 +17,12 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class DuplicateFolderGroup:
-    """Nonempty folder trees with matching structure. Only content mode also verifies size and hash."""
+    """Read-only tree matches or pairs with a direct filename intersection and union."""
 
     folders: list[Node]
     size: int
     files: int
+    overlap: tuple[int, int] | None = None
 
 
 def find_duplicate_folders(root: Node, groups: list[DuplicateGroup], *,
@@ -53,7 +54,7 @@ def find_duplicate_folders(root: Node, groups: list[DuplicateGroup], *,
             matches[signature].append(folder)
     candidates = [sorted(same, key=lambda node: (node.depth, node.path)) for same in matches.values() if len(same) > 1]
     candidates.sort(key=lambda same: (-same[0].size, same[0].depth, same[0].path))
-    return _outer_matches(candidates)
+    return _outer_matches(candidates, cancel)
 
 
 def _signature(folder: Node, signatures: dict[Node, bytes | None], hashes: dict[Node, bytes | None],
@@ -78,14 +79,23 @@ def _signature(folder: Node, signatures: dict[Node, bytes | None], hashes: dict[
     return digest.digest()
 
 
-def _outer_matches(candidates: list[list[Node]]) -> list[DuplicateFolderGroup]:
+def _outer_matches(candidates: list[list[Node]],
+                   cancel: threading.Event | None = None) -> list[DuplicateFolderGroup] | None:
     claimed: set[Node] = set()
     result = []
     for same in candidates:
-        remaining = [folder for folder in same if not _below(folder, claimed)]
-        covered = [folder for folder in same if folder not in remaining]
-        if covered and remaining:
-            remaining.insert(0, covered[0])  # Keep one reference for an uncovered third copy.
+        remaining = []
+        reference = None
+        for folder in same:
+            if cancel is not None and cancel.is_set():
+                return None
+            if _below(folder, claimed):
+                if reference is None:
+                    reference = folder
+            else:
+                remaining.append(folder)
+        if reference is not None and remaining:
+            remaining.insert(0, reference)
         if len(remaining) > 1:
             first = remaining[0]
             result.append(DuplicateFolderGroup(remaining, first.size, first.file_count))

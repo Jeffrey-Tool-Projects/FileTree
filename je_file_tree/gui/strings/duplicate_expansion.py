@@ -1,6 +1,25 @@
 """Search scopes, metadata and video comparison tools."""
 
 _LABELS = {
+    "differences": ("View differences", "查看差異", "查看差异", "差分を表示", "차이 보기"),
+    "find_pairs": ("Find folder pairs", "尋找資料夾配對", "查找文件夹配对", "フォルダーのペアを検索", "폴더 쌍 찾기"),
+    "near_folders": ("Similar folders", "相似資料夾", "相似文件夹", "類似フォルダー", "유사 폴더"),
+    "near_row": ("{left} ↔ {right} · {shared}/{total} · {percent}%",) * 5,
+    "near_summary": ("{count} pairs.", "共 {count} 對。", "共 {count} 对。", "{count} 組。", "{count}쌍."),
+    "near_hint": (
+        "At least 80% of distinct direct file names shared, with two or more files per folder. Contents unchecked.",
+        "各有至少兩個檔案，同層檔名去重後至少 80% 共有。未驗證內容。",
+        "各有至少两个文件，同层文件名去重后至少 80% 共有。未验证内容。",
+        "各フォルダー直下に 2 ファイル以上あり、異なるファイル名の 80% 以上が共通。内容は未確認です。",
+        "각 폴더에 파일이 두 개 이상이며 바로 아래 파일명 중 80% 이상이 공통입니다. 내용은 미확인입니다."),
+    "near_limit": ("Search limit reached. Partial results.", "已達搜尋上限，僅列出部分結果。",
+                   "已达搜索上限，仅列出部分结果。", "検索上限のため一部のみ表示。",
+                   "검색 한도에 도달해 일부만 표시합니다."),
+    "open_pair": ("Double-click a pair or press Enter to compare.", "按兩下配對或按 Enter 查看差異。",
+                  "双击配对或按 Enter 查看差异。", "ダブルクリックまたは Enter で比較。",
+                  "두 번 클릭하거나 Enter 키를 눌러 비교하세요."),
+    "recorded": ("Using the current scan.", "使用目前的掃描結果。", "使用当前扫描结果。",
+                 "現在のスキャン結果を使用します。", "현재 스캔 결과를 사용합니다."),
     "archives": ("Matching ZIP contents", "ZIP 內容相符", "ZIP 内容匹配", "ZIP 内容の一致", "ZIP 내용 일치"),
     "archives_hint": (
         "Compares file paths and decompressed bytes in memory. Empty folders and metadata are ignored. Review only.",
