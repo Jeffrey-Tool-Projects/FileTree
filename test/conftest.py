@@ -234,6 +234,50 @@ def qapp():
 
     app = QApplication.instance() or QApplication([])
     yield app
+    _orderly_shutdown()
+
+
+def _orderly_shutdown() -> None:
+    """Delete what the tests left, one window at a time, while Python and the application still exist.
+
+    Left to interpreter finalization, the Qt objects still alive were destroyed in an arbitrary order, after
+    the application: the Linux CI job crashed once every test had passed, after Qt warned "shared QObject was
+    deleted directly" (2026-12-16, run 49852148525). A window with a running thread is joined first. Should Qt
+    warn again here, the window being deleted and the Python stack are written out to find the owner.
+    """
+    import faulthandler
+    import gc
+    import sys
+
+    import shiboken6
+    from PySide6.QtCore import QCoreApplication, QEvent, QThread, qInstallMessageHandler
+    from PySide6.QtWidgets import QApplication
+
+    current = ["(none)"]
+
+    def report(_mode, _context, message: str) -> None:
+        sys.stderr.write(message + "\n")
+        if "shared QObject" in message:
+            sys.stderr.write(f"while deleting {current[0]}\n")
+            faulthandler.dump_traceback(sys.stderr)
+
+    previous = qInstallMessageHandler(report)
+    try:
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        for widget in QApplication.topLevelWidgets():
+            if not shiboken6.isValid(widget):  # deleted with a window earlier in this loop
+                continue
+            for thread in widget.findChildren(QThread):
+                if thread.isRunning():
+                    thread.wait(5000)
+            current[0] = f"{type(widget).__module__}.{type(widget).__name__}"
+            widget.deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        current[0] = "(garbage collection)"
+        gc.collect()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    finally:
+        qInstallMessageHandler(previous)
 
 
 @pytest.fixture(autouse=True)
