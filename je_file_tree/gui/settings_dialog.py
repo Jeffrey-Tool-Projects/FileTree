@@ -42,14 +42,16 @@ if TYPE_CHECKING:
 
 # (title, checkable actions, actions that open a window of their own)
 _GROUPS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
-    ("settings_scanning", ("hidden", "gentle", "auto_cpu", "mft_scan"), ("exclusions", "scan_workers", "scan_presets")),
+    ("settings_scanning", ("hidden", "gentle", "low_memory", "auto_cpu", "mft_scan"),
+     ("exclusions", "scan_workers", "scan_presets")),
     ("settings_recording", ("capture_file_times", "capture_owners", "exact_allocation", "count_hard_links"), ()),
     ("settings_following", ("follow_changes", "check_updates"), ("background_monitor", "folder_budgets")),
     ("settings_cleaning", (), ("cleanup_policy", "history_settings")),
     ("settings_system", ("ask_admin",), ("shell_integration",)),
     ("settings_window", ("close_with_last_tab",), ()),
 )
-_FLAGS = {"include_hidden": "hidden", "gentle_scan": "gentle", "auto_cpu": "auto_cpu", "mft_scan": "mft_scan",
+_FLAGS = {"include_hidden": "hidden", "gentle_scan": "gentle", "low_memory": "low_memory",
+          "auto_cpu": "auto_cpu", "mft_scan": "mft_scan",
           "capture_file_times": "capture_file_times", "capture_owners": "capture_owners",
           "exact_allocation": "exact_allocation", "count_hard_links": "count_hard_links",
           "follow_changes": "follow_changes", "check_updates": "check_updates", "ask_admin_at_start": "ask_admin",
@@ -296,7 +298,7 @@ class SettingsDialog(QDialog):
         window = self.window_
         values = settings_file.current(window.settings, current_language())
         values.update({key: window._actions[action].isChecked() for key, action in _FLAGS.items()})
-        options = window._scan_options()
+        options = window.chosen_scan_options()
         values.update(unit=window.size_unit, scan_workers=options.workers, exclusions=list(options.exclude))
         return values
 
@@ -356,6 +358,8 @@ def apply_settings(window: MainWindow, values: dict[str, settings_file.Value]) -
         if key in _FLAGS:
             window._actions[_FLAGS[key]].setChecked(bool(value))
     _apply_layout(window, values)
+    if "low_memory" in values:
+        window.set_low_memory(bool(values["low_memory"]))
     if "scan_workers" in values:
         window.set_workers(int(values["scan_workers"]))
     if "exclusions" in values:

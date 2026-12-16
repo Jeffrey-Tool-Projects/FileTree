@@ -13,6 +13,7 @@ from je_file_tree.core.analysis import Summary
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.gui.index_options import configured_index
 from je_file_tree.core.hard_links import HardLinkPlan
+from je_file_tree.core.low_memory import icon_budget, inventory_slots, limit_scan
 from je_file_tree.core.node import Node, outermost
 from je_file_tree.core.scanner import DEFAULT_WORKERS, ScanOptions
 from je_file_tree.gui import folder_refresh
@@ -21,6 +22,7 @@ from je_file_tree.gui.elevation_dialog import ElevationDialog
 from je_file_tree.gui.folder_budget_store import display_error
 from je_file_tree.gui.history import configured_history
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.media_gallery import set_icon_budget
 from je_file_tree.gui.multi_scan import MultiScanDialog
 from je_file_tree.gui.reasons import problem_text
 from je_file_tree.gui.results_view import LARGEST_TAB
@@ -28,8 +30,10 @@ from je_file_tree.gui.scan_preferences import MAX_SCAN_WORKERS as _MAX_SCAN_WORK
 from je_file_tree.gui.scan_presets import ScanPreset
 from je_file_tree.gui.scan_worker import AnalyseWorker, CountWorker, ScanOutcome, ScanWorker, wait_for
 from je_file_tree.gui.startup_state import WorkspaceState
+from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.gui.window_settings import (
     EXCLUSIONS_KEY,
+    LOW_MEMORY_KEY,
     RESULTS_PAGE,
     SCAN_WORKERS_KEY,
     STATUS_TIMEOUT_MS,
@@ -588,7 +592,7 @@ class ScanControls:
         try:
             arguments = (self._restart_arguments() if self._restart_arguments is not None
                          else WorkspaceState((self.capture_restart_scope(),),
-                                             options=(self._scan_options(),)).arguments())
+                                             options=(self.chosen_scan_options(),)).arguments())
         except ValueError as error:
             self.statusBar().showMessage(tr("elevate_failed", reason=str(error)), STATUS_TIMEOUT_MS)
             return
@@ -634,6 +638,17 @@ class ScanControls:
                 self._actions[action].setChecked(getattr(options, field))
 
     def _scan_options(self, *, exact_allocation: bool = False) -> ScanOptions:
+        options = self.chosen_scan_options(exact_allocation=exact_allocation)
+        return limit_scan(options) if self._actions["low_memory"].isChecked() else options
+
+    def set_low_memory(self, enabled: bool) -> None:
+        """Remember low-memory mode and apply it to whole-tree readers and thumbnail caches now."""
+        self.settings.setValue(LOW_MEMORY_KEY, enabled)
+        INVENTORIES.resize(inventory_slots(enabled))
+        set_icon_budget(icon_budget(enabled))
+
+    def chosen_scan_options(self, *, exact_allocation: bool = False) -> ScanOptions:
+        """The user's own scan choices, before low-memory mode limits them; presets and restarts keep these."""
         return ScanOptions(include_hidden=self._actions["hidden"].isChecked(), exclude=tuple(self.exclusions()),
                            gentle=self._actions["gentle"].isChecked(),
                            workers=(self._scan_defaults.workers if self._scan_defaults is not None
@@ -649,7 +664,7 @@ class ScanControls:
         """Persist bounded concurrency for new scans and branch rescans, leaving running workers alone."""
         value, accepted = QInputDialog.getInt(self, tr("action_scan_workers"),
                                              tr("workers_prompt", default=DEFAULT_WORKERS),
-                                             self._scan_options().workers, 1, _MAX_SCAN_WORKERS, 1)
+                                             self.chosen_scan_options().workers, 1, _MAX_SCAN_WORKERS, 1)
         if accepted:
             self.set_workers(value)
 

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from je_file_tree.core.archives import ArchiveCancelledError
 from je_file_tree.core.formatting import format_count, format_size
+from je_file_tree.core.low_memory import ICON_BYTES_NORMAL
 from je_file_tree.gui.dialog_cards import DialogRow
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.media_preview import _Thumbnail
@@ -23,7 +24,20 @@ from je_file_tree.media_properties import properties
 
 _SCROLL_DELAY_MS = 120
 _MAX_ICONS = 128
-MAX_ICON_BYTES = 64 << 20  # decoded thumbnails kept in memory; the oldest go first
+MAX_ICON_BYTES = ICON_BYTES_NORMAL  # decoded thumbnails kept in memory; the oldest go first
+_budget = [MAX_ICON_BYTES]  # the current limit; low-memory mode lowers it (``core/low_memory.py``)
+
+
+def set_icon_budget(limit: int) -> None:
+    """Keep at most ``limit`` bytes of decoded thumbnails per gallery from the next thumbnail on."""
+    if limit < 1:
+        raise ValueError(limit)
+    _budget[0] = limit
+
+
+def icon_budget() -> int:
+    """Bytes of decoded thumbnails a gallery keeps."""
+    return _budget[0]
 _MAX_PENDING = 64
 _MAX_VISIBLE = 1024
 
@@ -190,7 +204,7 @@ class Gallery(QListView):
         self._icons[entry] = icon
         self._icon_bytes[entry] = 0 if icon.isNull() else size.width() * size.height() * 4
         capacity = max(_MAX_ICONS, self._visible_capacity())
-        while self._icons and (len(self._icons) > capacity or sum(self._icon_bytes.values()) > MAX_ICON_BYTES):
+        while self._icons and (len(self._icons) > capacity or sum(self._icon_bytes.values()) > icon_budget()):
             oldest, _icon = self._icons.popitem(last=False)
             self._icon_bytes.pop(oldest, None)
         self._describe_cache()
@@ -209,7 +223,7 @@ class Gallery(QListView):
     def _describe_cache(self) -> None:
         self.clear_thumbnails.setToolTip(tr("gallery_cache", count=format_count(len(self._icons)),
                                             size=format_size(self.cache_bytes()),
-                                            limit=format_size(MAX_ICON_BYTES)))
+                                            limit=format_size(icon_budget())))
 
     def _switch(self, grid):
         self.toggle.setText(tr("gallery_table" if grid else "gallery_grid"))

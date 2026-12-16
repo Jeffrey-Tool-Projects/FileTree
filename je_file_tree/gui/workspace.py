@@ -194,7 +194,7 @@ class ScanWorkspace(QMainWindow):
                    if not self.tabs.widget(index)._closing]
         scopes = tuple(window.capture_restart_scope() for window in windows)
         active = windows.index(self.current) if self.current in windows else 0
-        return WorkspaceState(scopes, active, tuple(window._scan_options() for window in windows)).arguments()
+        return WorkspaceState(scopes, active, tuple(window.chosen_scan_options() for window in windows)).arguments()
 
     def add_tab(self, folder: str | None = None) -> MainWindow | None:
         """Create a separate result/worker owner, bounded to sixteen simultaneous tabs."""
@@ -297,7 +297,7 @@ class ScanWorkspace(QMainWindow):
         """Snapshot visual tab order, edited next inputs and transient scan choices."""
         windows = [self.tabs.widget(index) for index in range(self.tabs.count())]
         return WorkspaceState(tuple(window.capture_scan_scope() for window in windows),
-                              self.tabs.currentIndex(), tuple(window._scan_options() for window in windows))
+                              self.tabs.currentIndex(), tuple(window.chosen_scan_options() for window in windows))
 
     def show_templates(self) -> None:
         """Preview metadata without changing current scans; replacement requires its explicit action."""

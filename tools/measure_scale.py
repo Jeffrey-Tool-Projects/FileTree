@@ -19,6 +19,7 @@ from je_file_tree.core import export, sunburst, treemap  # noqa: E402
 from je_file_tree.core.analysis import summarise  # noqa: E402
 from je_file_tree.core.cleanup import find_cleanup  # noqa: E402
 from je_file_tree.core.duplicates import DuplicateSearchCancelledError, find_duplicates  # noqa: E402
+from je_file_tree.core.low_memory import limit_scan  # noqa: E402
 from je_file_tree.core.node import Node  # noqa: E402
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, scan  # noqa: E402
 from je_file_tree.core.search import search  # noqa: E402
@@ -78,7 +79,8 @@ def measure(args: argparse.Namespace) -> dict[str, Any]:
             cancel.set()
 
     try:
-        result = scan(args.root, options=ScanOptions(workers=args.workers, gentle=args.gentle),
+        options = ScanOptions(workers=args.workers, gentle=args.gentle, file_times=args.file_times)
+        result = scan(args.root, options=limit_scan(options) if args.low_memory else options,
                       cancel=cancel, progress=progress)
     except ScanCancelledError as error:
         if error.partial is None:
@@ -95,6 +97,8 @@ def measure(args: argparse.Namespace) -> dict[str, Any]:
                               "allocated_bytes": root.allocated}
     report["reader"] = result.reader
     report["gentle"] = args.gentle
+    report["low_memory"] = args.low_memory
+    report["file_times"] = args.file_times
     report["priority_warnings"] = result.warnings
     report["scan_process_peak_resident"] = scan_peak
     report["resident_bytes_per_entry"] = (report["scan_resident"] - initial) / report["entries"]
@@ -189,6 +193,8 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, default=180)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--gentle", action="store_true")
+    parser.add_argument("--file-times", action="store_true", help="record access and creation times")
+    parser.add_argument("--low-memory", action="store_true", help="apply low-memory mode (core/low_memory.py)")
     parser.add_argument("--duplicates-seconds", type=float, default=0)
     parser.add_argument("--gui", action="store_true")
     parser.add_argument("--scan-only", action="store_true", help="stop before analysis and exports")

@@ -30,6 +30,15 @@ class AnalysisQueue:
         self._ready = threading.Condition()
         self._waiting: list[_Request] = []
 
+    def resize(self, slots: int) -> None:
+        """Admit at most ``slots`` readers from now on; readers already running keep their slot until they end."""
+        if slots < 1:
+            raise ValueError(slots)
+        with self._ready:
+            self._free += slots - self._limit
+            self._limit = slots
+            self._ready.notify_all()
+
     @property
     def counts(self) -> tuple[int, int, int]:
         """Admitted, maximum simultaneous and queued inventory jobs across all tabs."""
@@ -66,7 +75,7 @@ class AnalysisQueue:
                     limit = reader_limit(self._limit, inventory=True)
                     due = time.monotonic() + 0.5
                 with self._ready:
-                    if self._limit - self._free < limit and min(self._waiting) is ticket:
+                    if self._limit - self._free < min(limit, self._limit) and min(self._waiting) is ticket:
                         if not cancel.is_set():
                             self._free -= 1
                             admitted = True

@@ -122,7 +122,7 @@ def test_thumbnail_memory_is_bounded_and_can_be_cleared(qapp, window, tmp_path, 
     try:
         size = gallery.iconSize()
         per_icon = size.width() * size.height() * 4
-        monkeypatch.setattr(media_gallery, "MAX_ICON_BYTES", per_icon * 3)
+        monkeypatch.setattr(media_gallery, "_budget", [per_icon * 3])
         pixmap = QPixmap(size)
         for number in range(5):
             gallery.remember(f"entry{number}", QIcon(pixmap))

@@ -89,6 +89,7 @@ SETTINGS: dict[str, Setting] = {
     "unit": _choice(UNITS, AUTO_UNIT),
     "include_hidden": _flag(True),
     "gentle_scan": _flag(False),
+    "low_memory": _flag(False),
     "auto_cpu": _flag(True),
     "mft_scan": _flag(True),
     "capture_file_times": _flag(False),

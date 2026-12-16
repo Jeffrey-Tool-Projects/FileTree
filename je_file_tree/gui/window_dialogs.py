@@ -94,7 +94,7 @@ class DialogActions:
         try:
             scope = self.capture_scan_scope()
             dialog = ScanPresetsDialog(self.settings, scope if isinstance(scope, str) else "",
-                                       self._scan_options(), self)
+                                       self.chosen_scan_options(), self)
         except (ValueError, TypeError, RecursionError):
             QMessageBox.warning(self, tr("action_scan_presets"), tr("presets_read_failed"))
             return

@@ -121,6 +121,7 @@ class WindowMenus:
             ("shortcuts", None, self.edit_shortcuts),
             ("palette", "Ctrl+K", self.show_palette),
             ("gentle", None, lambda: self.settings.setValue("gentle_scan", self._actions["gentle"].isChecked())),
+            ("low_memory", None, lambda: self.set_low_memory(self._actions["low_memory"].isChecked())),
             ("scan_workers", None, self.configure_workers),
             ("auto_cpu", None, lambda: self.settings.setValue(AUTO_CPU_KEY, self._actions["auto_cpu"].isChecked())),
             ("mft_scan", None, lambda: self.settings.setValue(MFT_SCAN_KEY, self._actions["mft_scan"].isChecked())),
@@ -203,6 +204,7 @@ class WindowMenus:
         self._actions["ask_admin"].setCheckable(True)
         self._actions["close_with_last_tab"].setCheckable(True)
         self._actions["gentle"].setCheckable(True)
+        self._actions["low_memory"].setCheckable(True)
         self._actions["auto_cpu"].setCheckable(True)
         self._actions["mft_scan"].setCheckable(True)
         self._actions["mft_scan"].setVisible(elevation.supported())
@@ -289,7 +291,7 @@ class WindowMenus:
         for key in ("settings", "shortcuts"):
             options_menu.addAction(self._actions[key])
         options_menu.addSeparator()
-        for key in ("cleanup_policy", "gentle", "scan_workers", "auto_cpu", "mft_scan", "scan_presets",
+        for key in ("cleanup_policy", "gentle", "low_memory", "scan_workers", "auto_cpu", "mft_scan", "scan_presets",
                     "history_settings", "local_index", "check_updates", "follow_changes", "tasks", "background_monitor",
                     "capture_file_times", "capture_owners", "exact_allocation", "count_hard_links",
                     "close_with_last_tab", "shell_integration"):

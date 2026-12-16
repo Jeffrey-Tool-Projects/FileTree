@@ -20,6 +20,7 @@ SEARCHES_KEY = "saved_searches"
 CLEANUP_POLICY_KEY = "cleanup_policy"
 SCAN_WORKERS_KEY = "scan_workers"
 AUTO_CPU_KEY = "auto_cpu"
+LOW_MEMORY_KEY = "low_memory"
 MFT_SCAN_KEY = "mft_scan"
 
 
