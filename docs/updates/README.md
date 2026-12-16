@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-01 | 2026-12-17 | 降低 Windows 跟隨變更的閒置查詢次數 | #done #performance | [2026-12](2026-12.md) |
 | U-20261216-67 | 2026-12-16 | 新增完整主視窗長時間測量工具 | #done #performance | [2026-12](2026-12.md) |
 | U-20261216-66 | 2026-12-16 | 新增五種排程情境及三種匯出報表範本 | #done #automation | [2026-12](2026-12.md) |
 | U-20261216-65 | 2026-12-16 | 背景排程支援三種優先順序 | #done #automation | [2026-12](2026-12.md) |

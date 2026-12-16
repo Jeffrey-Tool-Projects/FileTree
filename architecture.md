@@ -2530,3 +2530,5 @@ A non-default priority selects schedule JSON v4. Versions 1 through 3 default to
 Schedule presets edit the interval, priority and report template in the dialog draft. A non-default template selects schedule JSON v5. Both export formats project the same summary fields and preserve incomplete coverage and unknown values. Local history retains the full summary independently.
 
 The optional tools.measure_workspace_soak harness runs the application workspace offscreen with private settings. Each cycle checks the published scan totals and candidate paths against a controlled mutation and records process samples with psutil. Successful shutdown emits the final completion record.
+
+Windows journal polling still validates the watched directory and journal cursor every cycle. Empty ranges skip the payload read. A monotonic two-second deadline bounds idle mount checks, with immediate validation before resolving hard links or publishing relevant changes.

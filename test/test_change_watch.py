@@ -431,3 +431,46 @@ def test_notification_handle_refuses_only_a_linked_reparse_point():
 
     assert not windows_watch._linked(kernel(_CLOUD), 42)
     assert windows_watch._linked(kernel(_JUNCTION), 42)
+
+
+def test_idle_journal_rechecks_volume_before_delivering_a_change(monkeypatch):
+    folder = change.WatchFolder("C:\\owned", 7, 22)
+    checks, batches, closed = [], [], []
+    kernel = SimpleNamespace(CreateFileW=lambda *_args: 42, CloseHandle=closed.append)
+    cancel = threading.Event()
+
+    def volume(path):
+        return "C:\\", "{other}" if len(checks) >= limit else "{owned}"
+
+    def control(_kernel, _handle, code, data=b""):
+        if code == windows_watch._QUERY_USN:
+            end = 100 if len(checks) < limit else 200
+            return windows_watch._JOURNAL.pack(9, 0, end, 0, 0, 4096, 1024)
+        if len(checks) < limit:
+            pytest.fail("Empty journal should not need a payload read")
+        cancel.set()
+        return _usn()
+
+    limit = 5
+    monkeypatch.setattr(windows_watch, "_control", control)
+    monkeypatch.setattr(windows_watch, "_volume", volume)
+    monkeypatch.setattr(windows_watch, "check_folder", checks.append)
+    monkeypatch.setattr(cancel, "wait", lambda _timeout: False)
+    with pytest.raises(ValueError, match="volume changed"):
+        windows_watch._watch_usn(kernel, (folder,), batches.append, cancel, None, ())
+    assert checks == [folder] * limit and not batches and closed == [42]
+
+
+def test_quiet_mount_check_expires_and_hard_link_requests_bypass_deadline(monkeypatch):
+    calls = []
+    expected = ("C:\\", "{owned}")
+    monkeypatch.setattr(windows_watch, "time", SimpleNamespace(monotonic=lambda: 10.0))
+    monkeypatch.setattr(windows_watch, "_volume", lambda path: calls.append(path) or expected)
+    root = "C:\\owned"
+    empty = change.ChangeBatch()
+    assert windows_watch._verify_mount(root, expected, 11, empty, set()) == 11
+    assert not calls
+    deadline = windows_watch._verify_mount(root, expected, 10, empty, set())
+    assert deadline > 10 and calls == [root]
+    windows_watch._verify_mount(root, expected, deadline, empty, {55})
+    assert calls == [root, root]
