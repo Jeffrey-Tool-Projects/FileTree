@@ -30,8 +30,10 @@ def test_shutdown_warning_keeps_traceback_when_capture_has_no_fileno(qapp, monke
     monkeypatch.setattr(sys, "stderr", captured)
     monkeypatch.setattr(QtCore, "qInstallMessageHandler", install)
     monkeypatch.setattr(QApplication, "topLevelWidgets", windows)
-    monkeypatch.setattr(faulthandler, "dump_traceback", traces.append)
-    _orderly_shutdown()
+    # Only around the shutdown: the CI context plugin dumps every thread with keywords at teardown.
+    with monkeypatch.context() as scoped:
+        scoped.setattr(faulthandler, "dump_traceback", traces.append)
+        _orderly_shutdown()
     assert "shared QObject" in captured.getvalue()
     assert traces == [sys.__stderr__]
     assert handler is None
