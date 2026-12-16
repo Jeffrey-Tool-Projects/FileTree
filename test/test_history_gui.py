@@ -3,7 +3,7 @@
 import threading
 
 import pytest
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QThread, QTimer
 from PySide6.QtWidgets import QDialog
 
 from test_gui import _scanned, _wait, window as window  # noqa: PLC0414
@@ -299,3 +299,36 @@ def test_comparing_works_again_after_a_stop(window, qapp, sample_tree, tmp_path,
     assert dialog.compare_button.isEnabled() and not dialog.stop_button.isEnabled()
     dialog.reject()
     dialog.deleteLater()
+
+
+def test_history_reads_while_an_unrelated_window_worker_runs(window, qapp, sample_tree, tmp_path):
+    class Busy(QThread):
+        def run(self):
+            release.wait(20)
+
+    _scanned(window, qapp, sample_tree)
+    store = ScanHistory(tmp_path / "history")
+    store.save(scan(sample_tree).root, options=ScanOptions())
+    release = threading.Event()
+    busy = Busy(window.results.duplicates)  # stands in for a running duplicate search or clean-up analysis
+    busy.start()
+    try:
+        dialog = HistoryDialog(store, str(sample_tree), "auto", window)
+        _wait(qapp, lambda: not dialog._running, timeout=5)
+        assert dialog.model.rowCount() >= 1, "the history list is shown without waiting for the search"
+        dialog.reject()
+        _wait(qapp, lambda: not dialog._finish_waiting)
+    finally:
+        release.set()
+        busy.wait()
+
+
+def test_a_history_save_failure_stays_on_the_status_line_after_the_results_appear(
+        window, qapp, sample_tree, monkeypatch):
+    def failing(*_args, **_options):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(ScanHistory, "save", failing)
+    _scanned(window, qapp, sample_tree)
+    _wait(qapp, lambda: window._worker is None)
+    assert "disk full" in window.statusBar().currentMessage()

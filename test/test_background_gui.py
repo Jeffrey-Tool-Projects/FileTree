@@ -543,3 +543,19 @@ def test_growth_alert_needs_a_threshold_and_comparable_complete_scans(monitored,
     worker.previous = replace(first, incomplete=True)
     monitor._record_capacity(worker)
     assert monitor.notices[-1].change is None and len(monitor.tray.messages) == 1
+
+
+def test_an_unexpected_scheduled_scan_error_is_reported_as_a_failure(monitored, tmp_path, monkeypatch):
+    source = tmp_path / "owned-source"
+    source.mkdir()
+    store = ScanHistory(tmp_path / "private-history")
+    worker = workers.ScheduledWorker(str(source), monitored.current._scan_options(), store, monitored)
+
+    def broken(*_args, **_kwargs):
+        raise KeyError("unexpected")
+
+    monkeypatch.setattr(workers, "scan", broken)
+    worker.start()
+    wait_for(worker)
+    assert worker.state == "failed" and "unexpected" in worker.error and worker.entry is None
+    worker.deleteLater()

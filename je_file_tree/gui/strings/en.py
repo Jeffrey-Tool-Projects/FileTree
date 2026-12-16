@@ -392,6 +392,7 @@ EN: dict[str, str] = {
     'background_scanning': 'Scheduled scan: {detail}',
     'background_saved': 'Scheduled history saved: {detail}',
     'background_saved_partial': 'Scheduled history saved with unread scopes: {detail}',
+    'background_not_saved': 'Scheduled scan ended without saving history: {detail}',
     'background_canceled': 'Scheduled scan canceled; partial source coverage was not saved: {detail}',
     'background_warning': '{detail}',
     'background_low_space': 'Low available space on {root}: {free} ({percent}%)',

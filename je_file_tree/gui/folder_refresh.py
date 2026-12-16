@@ -102,7 +102,7 @@ def refresh_folders(window: MainWindow, chosen: list[tuple[Node, bool]], *,
         return
     paused = window._background_pause(wait=False) if window._background_pause is not None else ()
     window._undo.expire()
-    window._analyser = None
+    window._drop_analysis()
     plans = tuple((node.path, frozenset() if whole else kept_subfolders(node)) for node, whole in chosen)
     # Listed, never taken from the file table, which can be a few seconds behind; hard links are counted
     # again over the whole tree afterwards, as after a folder rescan.

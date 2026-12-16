@@ -320,6 +320,7 @@ ZH_CN: dict[str, str] = {
     'background_scanning': '定期扫描：{detail}',
     'background_saved': '已保存定期历史：{detail}',
     'background_saved_partial': '已保存包含未读取范围的定期历史：{detail}',
+    'background_not_saved': '定期扫描已结束，但未保存历史：{detail}',
     'background_canceled': '定期扫描已取消，未保存部分来源记录：{detail}',
     'background_warning': '{detail}',
     'background_low_space': '{root} 可用空间不足：{free}（{percent}%）',

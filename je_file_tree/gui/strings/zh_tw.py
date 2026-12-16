@@ -320,6 +320,7 @@ ZH_TW: dict[str, str] = {
     'background_scanning': '排程掃描：{detail}',
     'background_saved': '已儲存排程歷史：{detail}',
     'background_saved_partial': '已儲存含未讀取範圍的排程歷史：{detail}',
+    'background_not_saved': '排程掃描結束，但未儲存歷史：{detail}',
     'background_canceled': '排程掃描已取消，未儲存部分來源記錄：{detail}',
     'background_warning': '{detail}',
     'background_low_space': '{root} 可用空間不足：{free}（{percent}%）',

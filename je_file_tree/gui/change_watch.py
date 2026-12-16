@@ -148,6 +148,7 @@ class FollowChanges(QObject):
         self._operating = False  # a source operation runs (``quiesce``): a lost feed counts as its gap
         self._stale = False  # the scope was not captured again since an operation: capture it when idle
         self._handoff: Position | None = None  # where the next journal feed reads on from
+        self._gap_feed: ChangeWorker | None = None  # armed after a time nothing watched: read its folders again
         self._since = 0.0
         self._review_until = 0.0
         saved = window.settings.value("follow_mode", "balanced")
@@ -402,6 +403,9 @@ class FollowChanges(QObject):
             elif worker.backend:
                 if self._previous is not None:
                     self._handed_over(self._previous, worker)
+                if worker is self._gap_feed:
+                    self._gap_feed = None
+                    self._merge(changed({folder.path for folder in worker.scope.folders}))
                 self._set_status("follow_active", worker.backend)
         if (self._stale and self.root is not None and not self.window.operation_busy
                 and self.window._worker is None):
@@ -429,15 +433,22 @@ class FollowChanges(QObject):
     def _arm_alone(self, failed: ChangeWorker) -> None:
         """The new feed could not run beside the old one (an inotify watch limit): stop that one first."""
         previous, root = self._previous, self.root
+        if previous is None:
+            self._previous = self.worker = None
+            self._retire(failed)
+            return
+        self.hold()  # before the feeds are let go: the position is read from them
         self._previous = self.worker = None
         self._retire(failed)
-        if previous is None:
-            return
-        self.hold()
 
         def rearm() -> None:
             if self.enabled and not self._closing and self.root is root and self.worker is None:
+                # Nothing watched between the old feed's stop and the new one's start. A journal feed reads
+                # on from the held position; a feed without one (inotify) reads its folders again once armed.
+                self._handoff = self._handoff or previous.position  # its last read, now it has joined
+                gap = self._handoff is None
                 self._arm(failed.scope)
+                self._gap_feed = self.worker if gap else None
 
         self._retire(previous, rearm)
 

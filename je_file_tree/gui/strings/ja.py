@@ -391,6 +391,7 @@ JA: dict[str, str] = {
     'background_scanning': 'スケジュールされたスキャン: {detail}',
     'background_saved': '保存されたスケジュールされた履歴: {detail}',
     'background_saved_partial': '未読スコープで保存されたスケジュールされた履歴: {detail}',
+    'background_not_saved': '定期スキャンは終了しましたが、履歴を保存していません: {detail}',
     'background_canceled': "定期スキャンをキャンセルしました。途中までのスキャン結果は保存していません: {detail}",
     'background_warning': '{detail}',
     'background_low_space': '{root} の空き容量が少ない: {free} ({percent}%)',

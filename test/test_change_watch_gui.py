@@ -476,6 +476,44 @@ def test_a_feed_replaced_without_a_held_position_is_read_on_from(window, qapp, t
     assert controller.worker.since == (9, 100) and controller._handoff is None
 
 
+def test_a_feed_armed_alone_reads_on_from_the_old_feeds_position(window, qapp, tmp_path, monkeypatch):
+    _source(window, tmp_path)
+    controller = _enable(window, qapp, monkeypatch)
+    old = controller.worker
+    old.position = (9, 120)
+    controller._arm(old.scope)  # the new feed starts beside the old one ...
+    failed = controller.worker
+    failed.error = "watch limit"  # ... and could not run beside it
+    controller._arm_alone(failed)
+    assert controller._handoff == (9, 120), "held before the feeds were let go"
+    _wait(qapp, lambda: controller.worker is not None and controller.worker is not failed)
+    assert controller.worker.since == (9, 120) and controller._gap_feed is None
+
+
+def test_an_inotify_feed_armed_alone_reads_its_folders_again(window, qapp, tmp_path, monkeypatch):
+    source, _root = _source(window, tmp_path)
+
+    def watch(_scope, _changed, cancel, *, ready, **_feed):
+        ready("inotify")
+        cancel.wait()
+
+    monkeypatch.setattr(following, "watch_scope", watch)
+    monkeypatch.setattr(following, "supported", lambda: True)
+    window._actions["follow_changes"].setChecked(True)
+    controller = window._follow
+    _wait(qapp, lambda: controller.worker is not None and bool(controller.worker.backend))
+    controller.tick()
+    old = controller.worker
+    controller._arm(old.scope)
+    failed = controller.worker
+    failed.error = "watch limit"
+    controller._arm_alone(failed)
+    _wait(qapp, lambda: controller.worker is not None and controller.worker is not failed
+          and bool(controller.worker.backend))
+    controller.tick()  # armed after a time nothing watched: every folder it watches is read again
+    assert str(source / "資料") in controller._pending.folders and controller._gap_feed is None
+
+
 def test_continuous_changes_leave_time_to_review_then_flush_once(window, qapp, tmp_path, monkeypatch):
     source, root = _source(window, tmp_path)
     controller = _enable(window, qapp, monkeypatch)

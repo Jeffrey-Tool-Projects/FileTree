@@ -373,6 +373,7 @@ KO: dict[str, str] = {
     'background_scanning': '예약된 검사: {detail}',
     'background_saved': '저장된 예약 내역: {detail}',
     'background_saved_partial': '읽지 않은 범위와 함께 저장된 예약 내역: {detail}',
+    'background_not_saved': '예약 스캔이 끝났지만 내역을 저장하지 않았습니다: {detail}',
     'background_canceled': "예약 스캔이 취소되었습니다. 일부만 스캔된 결과는 저장하지 않았습니다: {detail}",
     'background_warning': '{detail}',
     'background_low_space': '{root}의 사용 가능한 공간 부족: {free} ({percent}%)',

@@ -547,6 +547,8 @@ class BackgroundMonitor(QObject):
                 self._set_status("background_canceled", worker.root)
             elif worker.proposal_error:
                 self._failed(tr("recurring_prepare_failed", detail=worker.proposal_error))
+            elif worker.entry is None:  # ended without saving and without saying why: never "saved"
+                self._failed(tr("background_not_saved", detail=worker.root))
             else:
                 self._set_status("background_saved_partial" if worker.entry.incomplete else "background_saved",
                                  worker.root)

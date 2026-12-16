@@ -114,7 +114,7 @@ class TrashUndo(QObject):
             self.report(result)
             return
         window.results.setEnabled(True)
-        window._analyser = None
+        window._drop_analysis()
         window.results.clear_capacity()
         window.refresh_bin_labels()
         window._update_actions()

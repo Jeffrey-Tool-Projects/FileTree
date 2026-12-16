@@ -423,7 +423,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             dialog.deleteLater()
             QTimer.singleShot(0, self._rescan_after_trash)
         if not self._closing and dialog.changed and self.results.outcome is outcome:
-            self._analyser = None
+            self._drop_analysis()
             self.results.clear_capacity()
             self._bin_labels.refresh()
             self._mark_changed([root])
@@ -483,7 +483,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             QTimer.singleShot(0, self._rescan_after_trash)
         if self._closing or not dialog.changed or self.results.outcome is not outcome:
             return
-        self._analyser = None
+        self._drop_analysis()
         self.results.clear_capacity()
         self._bin_labels.refresh()
         if not copy_only and dialog.finish_requested and dialog.approval is not None:
@@ -516,7 +516,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             dialog.deleteLater()
             QTimer.singleShot(0, self._rescan_after_trash)
         if not self._closing and dialog.changed and self.results.outcome is outcome:
-            self._analyser = None
+            self._drop_analysis()
             self.results.clear_capacity()
             self._bin_labels.refresh()
             self._mark_changed([root])
@@ -805,7 +805,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         A scan counting hard links needs the worker's plan too: a name left alone of its group counts in
         full again. Its counted chart categories then follow from a summary on a worker.
         """
-        self._analyser = None
+        self._drop_analysis()
         outcome = self.results.outcome
         counting = outcome is not None and outcome.result.hard_links is not None
         if outcome is None or removed is None or removed.now != outcome.now or (counting and counted is None):
@@ -1287,6 +1287,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if not wait:
             return
         for worker in self._analysers.copy():
+            worker.stop()  # read-only and its answer is no longer wanted: a closing window only joins it
             wait_for(worker)
         for worker in self._exports.copy():  # a file being written is finished, never left half-written
             wait_for(worker)

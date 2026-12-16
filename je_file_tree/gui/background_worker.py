@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import logging
 import stat
 import threading
 import time
@@ -22,6 +23,8 @@ from je_file_tree.core.recurring import (
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.snapshot import stat_snapshot, unpack_snapshot
 
+
+_LOG = logging.getLogger(__name__)
 
 class ConditionsWorker(QThread):
     """Check opt-in OS conditions separately so capacity queries cannot hold up scan pauses."""
@@ -135,6 +138,9 @@ class ScheduledWorker(QThread):
             self.state = "canceled"
         except (OSError, ValueError, RecursionError) as error:
             self.state, self.error = "failed", str(error)
+        except Exception as error:  # noqa: BLE001 - terminal GUI boundary; the attempt must not stay "claimed"
+            _LOG.exception("Unexpected scheduled scan failure")
+            self.state, self.error = "failed", str(error) or type(error).__name__
 
     def _checkpoint(self) -> None:
         while self.pause.is_set() and not self.cancel.wait(0.1):

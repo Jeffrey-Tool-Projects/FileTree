@@ -63,7 +63,7 @@ class DialogActions:
             dialog.deleteLater()
             self._update_actions()
         if not self._closing and dialog.changed and self.results.outcome is outcome:
-            self._analyser = None
+            self._drop_analysis()
             self.results.clear_capacity()
             self._bin_labels.refresh()
             self._mark_changed([outcome.result.root])
@@ -238,7 +238,7 @@ class DialogActions:
             self.start_scan(requested[-1])
 
     def _bin_emptied(self, _root: str) -> None:
-        self._analyser = None
+        self._drop_analysis()
         self.results.clear_capacity()
 
     def show_volumes(self) -> None:

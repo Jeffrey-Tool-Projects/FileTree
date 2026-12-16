@@ -139,20 +139,25 @@ class ScanControls:
         self._forget_changed()
         previous = self._worker
         if previous is not None:
+            # A scan displaced here never reports back (its signals no longer reach the window), so a pending
+            # *Rescan and try again* waiting for it ends now instead of acting after this unrelated scan.
+            # A retry starts its own whole scans only while no worker runs (``rescan_folder``).
+            self._retry_rescanned(succeeded=False)
             previous.cancel()
             if previous is self._pending_scan:
                 previous.deleteLater()
         self._bin_labels.stop()
-        self._analyser = None
+        self._drop_analysis()
         self._last_roots = path if isinstance(path, tuple) else ()
         self._last_path = path if isinstance(path, str) else ""
         self.prepare_scan_scope(path)
+        self._scan_problems = []
         ticket = None
         if self._budget_store is not None:
             try:
                 ticket = self._budget_store.ticket()
             except (OSError, ValueError) as error:
-                self.statusBar().showMessage(tr("budget_save_error", reason=display_error(str(error))))
+                self._scan_problem(tr("budget_save_error", reason=display_error(str(error))))
         worker = ScanWorker(path, self._scan_options(exact_allocation=exact_allocation), self,
                             history=configured_history(self.settings), budget_ticket=ticket)
         worker.index_config = configured_index(self)
@@ -169,7 +174,7 @@ class ScanControls:
         worker.cancelled.connect(lambda outcome: self._is_current(worker) and self._scan_cancelled(outcome))
         worker.analysing.connect(lambda: self._is_current(worker) and self.results.scan_bar.analysing())
         worker.history_failed.connect(lambda reason: self._is_current(worker) and not self._closing
-                                      and self.statusBar().showMessage(tr("history_save_failed", reason=reason)))
+                                      and self._scan_problem(tr("history_save_failed", reason=reason)))
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._release_scan(worker), self))
         self._worker = worker
         self._pending_scan = worker
@@ -257,7 +262,7 @@ class ScanControls:
             try:
                 self._budget_store.publish(outcome.budget_batch)
             except (OSError, ValueError) as error:
-                self.statusBar().showMessage(tr("budget_save_error", reason=display_error(str(error))))
+                self._scan_problem(tr("budget_save_error", reason=display_error(str(error))))
         self.results.show_outcome(outcome)
         self.scan_activity_changed.emit()
         self.pages.setCurrentIndex(RESULTS_PAGE)
@@ -267,16 +272,7 @@ class ScanControls:
                 self._remember(source.path)
         self._update_actions()
 
-        if outcome.indexed and root.path and configured_index(self):
-            if self.settings.value("index_resume") == "yes":
-                self.settings.setValue("index_root", root.path)
-            if delta := outcome.index_changes:
-                self.statusBar().showMessage(tr("index_changes", added=format_count(delta.added),
-                                                modified=format_count(delta.modified),
-                                                removed=format_count(delta.removed)), STATUS_TIMEOUT_MS)
-        if outcome.result.warnings:
-            self.statusBar().showMessage(tr("scan_priority_warning", reason="; ".join(
-                problem_text(reason) for reason in outcome.result.warnings)))
+        self._show_scan_notes(outcome)
         self._follow.adopt(root)
         self._retry_rescanned(succeeded=True)
         if target == "smart_cleanup":
@@ -348,7 +344,7 @@ class ScanControls:
         if node.parent is None:
             self.start_scan(node.path, exact_allocation=exact_allocation)
             return
-        self._analyser = None
+        self._drop_analysis()
         # One folder of a finished scan is listed, never taken from the file table on disk, which can be
         # a few seconds behind what an operation has just changed. Hard links are counted afterwards over
         # the whole tree (_branch_rescanned), since a name inside the folder can share data with one outside.
@@ -423,6 +419,16 @@ class ScanControls:
         worker.start()
         self._update_actions()
 
+    def _drop_analysis(self) -> None:
+        """Forget the current analysis and stop it: its answer is for a tree that just changed.
+
+        Both workers only read the tree, so a stopped one leaves nothing half-done; without the stop it
+        went on over the whole tree, and closing the window or a later removal waited for it.
+        """
+        worker, self._analyser = self._analyser, None
+        if worker is not None:
+            worker.stop()
+
     def _analysis_ended(self, worker: AnalyseWorker | CountWorker) -> None:
         """Reports wait for the analysis: their actions follow it."""
         self._analysers.discard(worker)
@@ -435,6 +441,29 @@ class ScanControls:
 
     def _summary_ready(self, summary: Summary) -> None:
         self.results.apply_summary(summary)
+
+    def _show_scan_notes(self, outcome: ScanOutcome) -> None:
+        """Index changes, then warnings, then failures: each later line takes the status bar from the earlier."""
+        root = outcome.result.root
+        if outcome.indexed and root.path and configured_index(self):
+            if self.settings.value("index_resume") == "yes":
+                self.settings.setValue("index_root", root.path)
+            if delta := outcome.index_changes:
+                self.statusBar().showMessage(tr("index_changes", added=format_count(delta.added),
+                                                modified=format_count(delta.modified),
+                                                removed=format_count(delta.removed)), STATUS_TIMEOUT_MS)
+        if outcome.result.warnings:
+            self.statusBar().showMessage(tr("scan_priority_warning", reason="; ".join(
+                problem_text(reason) for reason in outcome.result.warnings)))
+        if problems := getattr(self, "_scan_problems", ()):
+            # Shown again once the results are up: showing them selects the root, whose status line
+            # would otherwise replace a failure to save history or budgets before it was ever painted.
+            self.statusBar().showMessage("; ".join(problems))
+
+    def _scan_problem(self, text: str) -> None:
+        """Show a failure beside the running scan and keep it for the finished scan's status line."""
+        self._scan_problems.append(text)
+        self.statusBar().showMessage(text)
 
     def _retry_rescanned(self, *, succeeded: bool) -> None:
         """Tell a pending *Rescan and try again* (``gui/trash_retry.py``) that its folder rescan ended."""

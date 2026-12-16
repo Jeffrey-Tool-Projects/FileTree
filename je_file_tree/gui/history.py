@@ -458,8 +458,10 @@ class HistoryDialog(WorkerDialog):
             (worker,), lambda: worker is self.worker and self._show(result), self))
         worker.failed.connect(lambda reason: after_threads(
             (worker,), lambda: worker is self.worker and self._failed(reason), self))
+        # Only this dialog's earlier readers: reading FileTree's own history files never touches scanned
+        # entries, so it must not wait for (or pause) the window's clean-up, search or Follow changes workers.
         previous = [thread for thread in self.findChildren(HistoryWorker) if thread is not worker]
-        after_threads((*previous, *self.pending_source_workers()),
+        after_threads(previous,
                       lambda: worker.start() if not self._closed and self.worker is worker
                       and not worker.cancel.is_set() else None, self)
 
