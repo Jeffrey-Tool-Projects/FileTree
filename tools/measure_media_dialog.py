@@ -91,11 +91,11 @@ def _read(parent: QWidget, root: Node, quick: bool, *, warm: bool) -> tuple[floa
         QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
-def measure(root: Node, rounds: int) -> None:
+def measure(root: Node, rounds: int, modes: tuple[bool, ...] = (False, True)) -> None:
     parent = QWidget()
-    samples = {False: [], True: []}
+    samples = {quick: [] for quick in modes}
     for number in range(rounds):
-        for quick in ((True, False) if number % 2 else (False, True)):
+        for quick in (modes[::-1] if number % 2 else modes):
             gui._CACHE = MediaCache()
             first, cold = _read(parent, root, quick, warm=False)
             repeat, warm = _read(parent, root, quick, warm=True)
@@ -113,10 +113,11 @@ def measure(root: Node, rounds: int) -> None:
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--rounds", type=int, default=10)
+    parser.add_argument("--quick-only", action="store_true", help="skip the full mode, which needs FFprobe")
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("At least one round is required")
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     app = QApplication([])
     with TemporaryDirectory(prefix="FileTree-mixed-") as directory:
-        measure(_fixtures(Path(directory)), args.rounds)
+        measure(_fixtures(Path(directory)), args.rounds, (True,) if args.quick_only else (False, True))

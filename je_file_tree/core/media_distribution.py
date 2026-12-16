@@ -20,7 +20,7 @@ from je_file_tree.core.analysis import CATEGORY_EXTENSIONS, extension_of
 from je_file_tree.core.archives import (
     ArchiveCancelledError, ArchiveError, MetadataReader, SourceChangedError, verified_descriptor,
 )
-from je_file_tree.core.duplicates import SnapshotChangedError, UnsafeSourceError
+from je_file_tree.core.duplicates import SnapshotChangedError, UnsafeSourceError, _check_snapshot
 from je_file_tree.core.media_cache import Header, MediaCache, MediaKey, PARSER_VERSION
 from je_file_tree.core.media_info import SUFFIXES, VIDEO, MediaInfo, video_header
 from je_file_tree.core.media_readers import MAX_READERS, ReaderGovernor
@@ -28,7 +28,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way, stopped
 from je_file_tree.core.preview import decode
 from je_file_tree.core.scan_index import HINT_BATCH
-from je_file_tree.core.snapshot import link_identity, stable_snapshot
+from je_file_tree.core.snapshot import link_identity, stable_snapshot, stat_snapshot
 
 _READERS = 4
 MAX_FILES = 100_000
@@ -342,16 +342,17 @@ def _measure(job: _Job, readers: MediaReaders, cancel: threading.Event) -> Media
         raise ArchiveCancelledError
     try:
         cache = readers.cache
-        with verified_descriptor(node) as descriptor:
-            if job.snapshot != node.snapshot or job.name != node.name:
-                raise SourceChangedError("Media changed after header lookup")
-            if stored is not None:
-                entry = MediaFile(node, stored.resolution, stored.issue, stored.canvas,
-                                  duration=stored.duration, codec=stored.codec, cached=True,
-                                  animated=stored.animated)
-            else:
-                with os.fdopen(descriptor, "rb", closefd=False) as stream:
-                    entry = _probe(stream, node, readers, cancel)
+        if job.snapshot != node.snapshot or job.name != node.name:
+            raise SourceChangedError("Media changed after header lookup")
+        if stored is not None:
+            # A cache hit reads no bytes: the same no-follow path check verified_descriptor starts with
+            # (recorded identity, regular file, not kept online) proves it unchanged without opening it.
+            _check_snapshot(node, stat_snapshot(node.path))
+            entry = MediaFile(node, stored.resolution, stored.issue, stored.canvas, duration=stored.duration,
+                              codec=stored.codec, cached=True, animated=stored.animated)
+        else:
+            with verified_descriptor(node) as descriptor, os.fdopen(descriptor, "rb", closefd=False) as stream:
+                entry = _probe(stream, node, readers, cancel)
         if job.snapshot != node.snapshot or job.name != node.name:
             raise SourceChangedError("Media changed before cache publication")
         if (cache is not None and job.key is not None and not cancel.is_set()
