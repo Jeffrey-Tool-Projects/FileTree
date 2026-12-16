@@ -2544,3 +2544,5 @@ Source verification compares packed snapshot metadata before decoding the curren
 Gallery scrolling restarts a 120 ms single-shot timer, removes offscreen indexes and requests cancellation of a departed active tile. The dispatcher rechecks visibility before starting each thumbnail. Shutdown hides the view before cancellation so later paints cannot queue new reads.
 
 The scale probe records the OS process high-water mark at scan completion and after optional phases. Run each trial in a fresh process because Windows PeakWorkingSetSize and POSIX ru_maxrss include earlier allocations. The cancellation budget still uses progress samples.
+
+Windows folder and one-file builds load tools/filetree.nuitka-package.config.yml to supply python3.dll from sys.base_prefix at the distribution root. The reader imports this stable ABI DLL. The independent compiled-reader gate still rejects a missing DLL or extension.

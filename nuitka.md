@@ -64,6 +64,8 @@ python -m tools.require_native_reader
 
 The last command stops with an error when the module is missing or does not agree with this Python. Without these steps the build works all the same and scans with the Python reader, with the same results. The module needs no Visual C++ redistributable on the user's machine: it carries its C++ runtime and loads only `python3.dll` and `KERNEL32.dll`. The release workflow runs these steps and then `python -m tools.require_native_reader --compiled build/standalone/start_file_tree.dist`, which stops the release when the build folder lacks the module.
 
+On Windows, `tools/build_nuitka.py` loads `tools/filetree.nuitka-package.config.yml` for both folder and one-file builds. It includes the stable ABI library `python3.dll` from the build interpreter's base installation at the distribution root. A versioned library such as `python312.dll` alone cannot satisfy the reader's import. The compiled check requires both the reader and the stable ABI library.
+
 ## 2. Build
 
 Run these from the repository root with the virtual environment active. `tools/build_nuitka.py` finds
