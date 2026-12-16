@@ -24,8 +24,9 @@ class ResultOverview(QWidget):
     """Display constant-time root counters; coverage never implies recoverable space."""
 
     problems_requested = Signal()
+    metric_requested = Signal(str)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, interactive: bool = False) -> None:
         super().__init__(parent)
         self._root: Node | None = None
         self._state = "empty"
@@ -41,11 +42,11 @@ class ResultOverview(QWidget):
         self.problems.clicked.connect(self.problems_requested)
         self.cards: list[QFrame] = []
         self.captions: list[QLabel] = []
-        self.values: list[QLabel] = []
+        self.values: list[QLabel | QPushButton] = []
         self._card_layouts: list[QVBoxLayout] = []
         self._grid = QGridLayout()
-        for _key in _METRICS:
-            self._add_card()
+        for key in _METRICS:
+            self._add_card(key, interactive)
         row = QHBoxLayout()
         row.addWidget(self.state)
         row.addStretch(1)
@@ -59,16 +60,23 @@ class ResultOverview(QWidget):
         text_size_controller().changed.connect(self._arrange)
         self.retranslate()
 
-    def _add_card(self) -> None:
+    def _add_card(self, key: str, interactive: bool) -> None:
         card = QFrame()
         card.setObjectName("scan_metric")
-        caption, value = QLabel(), QLabel()
+        caption = QLabel()
+        caption.setTextFormat(Qt.TextFormat.PlainText)
         caption.setObjectName("metric_caption")
         caption.setWordWrap(True)
-        for label in (caption, value):
-            label.setTextFormat(Qt.TextFormat.PlainText)
+        if interactive:
+            value = QPushButton()
+            value.setProperty("role", "list")
+            value.setCursor(Qt.CursorShape.PointingHandCursor)
+            value.clicked.connect(lambda: self.metric_requested.emit(key))
+        else:
+            value = QLabel()
+            value.setTextFormat(Qt.TextFormat.PlainText)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         emphasise(value, 1.45)
-        value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         column = QVBoxLayout(card)
         column.setContentsMargins(14, 8, 14, 10)
         column.setSpacing(_STACKED_SPACING)

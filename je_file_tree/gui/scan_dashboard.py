@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QLabel, QProgressBar, QSizePolicy, QToolBar, QToolButton, QVBoxLayout, QWidget
 
-from je_file_tree.core.formatting import format_change, format_count, format_size
+from je_file_tree.core.formatting import format_change, format_count, format_share, format_size
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.result_highlights import ElidedButton
 from je_file_tree.gui.result_overview import ResultOverview
@@ -34,7 +34,7 @@ class ScanDashboard(QWidget):
     def __init__(self, results: ResultsView) -> None:
         super().__init__()
         self.results = results
-        self.summary = ResultOverview()
+        self.summary = ResultOverview(interactive=True)
         self.disk = _label()
         self.usage = QProgressBar()
         self.usage.setRange(0, 100)
@@ -49,13 +49,21 @@ class ScanDashboard(QWidget):
         self.trends.setProperty("role", "caption")
         self.diagnostics = _label()
         self.folders = [ElidedButton() for _ in range(3)]
+        self.shares = [QProgressBar() for _ in self.folders]
         for index, button in enumerate(self.folders):
             button.clicked.connect(lambda _checked=False, row=index: self._locate(row))
             button.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
             button.setProperty("role", "list")
         layout = QVBoxLayout(self)
-        for widget in (self.summary, self.disk, self.usage, self.hint, self.commands, self.title,
-                       *self.folders, self.trends, self.growth, self.diagnostics):
+        for widget in (self.summary, self.disk, self.usage, self.hint, self.commands, self.title):
+            layout.addWidget(widget)
+        for button, bar in zip(self.folders, self.shares, strict=True):
+            bar.setRange(0, 1000)
+            bar.setMaximumHeight(6)
+            bar.setTextVisible(False)
+            layout.addWidget(button)
+            layout.addWidget(bar)
+        for widget in (self.trends, self.growth, self.diagnostics):
             layout.addWidget(widget)
         layout.addStretch(1)
 
@@ -75,6 +83,11 @@ class ScanDashboard(QWidget):
         state = ("partial" if errors or outcome.partial else "complete") if outcome else "live"
         unit = self.summary.unit = view.overview.unit
         self.summary.show_totals(root, state, errors)
+        targets = ("tab_chart", "capacity_details", "tab_largest", "tab_contents")
+        for button, target in zip(self.summary.values, targets, strict=True):
+            button.setEnabled(outcome is not None and (target != "capacity_details" or outcome.capacity is not None))
+            button.setToolTip(tr(target))
+            button.setAccessibleDescription(f"{button.text()} · {tr(target)}")
         self.commands.setAccessibleName(tr("interface_overview"))
         self.commands.setVisible(outcome is not None)
         self._capacity(unit)
@@ -94,10 +107,18 @@ class ScanDashboard(QWidget):
         self.title.setVisible(any(f.parent is root for f in folders[:len(self.folders)]))
         for i, button in enumerate(self.folders):
             folder = folders[i] if i < len(folders) else None
+            bar = self.shares[i]
             if folder is None or folder.parent is not root:
                 button.hide()
+                bar.hide()
                 continue
             text = tr("highlights_folder", name=folder.name, size=format_size(folder.size, unit))
+            bar.setVisible(root.size > 0)
+            if root.size > 0:
+                share = folder.size / root.size
+                text += f"   ·   {format_share(share)}"
+                bar.setValue(round(1000 * share))
+                bar.setAccessibleName(text)
             button.setText(text.replace("&", "&&"))
             button.setAccessibleName(text)
             button.setToolTip(f"<span>{escape(text)}</span>")

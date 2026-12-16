@@ -1075,6 +1075,7 @@ class ResultsView(QWidget):
         self.dashboard = ScanDashboard(self)
         self.tabs.addTab(self.dashboard, "")
         self.dashboard.summary.problems_requested.connect(lambda: self.tabs.setCurrentIndex(PROBLEMS_TAB))
+        self.dashboard.summary.metric_requested.connect(self._open_metric)
         self.dashboard.folder_requested.connect(self._dashboard_folder)
         self.tabs.currentChanged.connect(self._analysis_page_changed)
 
@@ -1248,6 +1249,19 @@ class ResultsView(QWidget):
     def _render_dashboard(self) -> None:
         if self.tabs.currentIndex() == DASHBOARD_TAB:
             self.dashboard.render()
+
+    def _open_metric(self, key: str) -> None:
+        if self._outcome is None:
+            return
+        if key == "allocated":
+            self.capacity.details.click()
+        elif key == "folders":
+            self._dashboard_folder(self._outcome.result.root)
+        elif key == "size":
+            self.tabs.setCurrentIndex(CHART_TAB)
+        elif key == "files":
+            self.show_all_largest()
+            self.tabs.setCurrentIndex(LARGEST_TAB)
 
     def _dashboard_folder(self, folder: Node) -> None:
         self.tabs.setCurrentIndex(CONTENTS_TAB)

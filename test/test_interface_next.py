@@ -16,7 +16,7 @@ from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.help_dialog import HelpDialog
 from je_file_tree.gui.navigation_profile import NavigationProfile
 from je_file_tree.gui.results_view import (
-    AGE_TAB, CHANGES_TAB, CHART_TAB, CONTENTS_TAB, DASHBOARD_TAB, GIT_TAB, PROBLEMS_TAB, SEARCH_TAB,
+    AGE_TAB, CHANGES_TAB, CHART_TAB, CONTENTS_TAB, DASHBOARD_TAB, GIT_TAB, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB,
 )
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.tree_model import ACCESSED, ADVICE, MODIFIED
@@ -85,6 +85,22 @@ def test_menu_reshows_hidden_page_and_repeated_popups_do_not_accumulate_submenus
     assert nav.combo.findData(GIT_TAB) >= 0
     pages.actions()[-1].trigger()
     assert nav.combo.findData(GIT_TAB) == -1
+
+
+def test_dashboard_actions_and_folder_shares_follow_current_result(window, sample_tree):
+    view = window.results
+    view.show_outcome(analyse(scan(sample_tree)))
+    dashboard = view.dashboard
+    assert dashboard.shares[0].value() == 250  # photos occupies 250 of the root's 1,000 bytes
+    for index, tab in [(0, CHART_TAB), (2, LARGEST_TAB), (3, CONTENTS_TAB)]:
+        dashboard.summary.values[index].click()
+        assert view.tabs.currentIndex() == tab
+        view.show_dashboard.trigger()
+    view.clear_capacity()
+    assert not dashboard.summary.values[1].isEnabled()
+    view.begin_scan()
+    assert all(bar.isHidden() for bar in dashboard.shares)
+    assert not any(button.isEnabled() for button in dashboard.summary.values)
 
 
 def test_dashboard_rejects_stale_data_and_offers_recovery(window, qapp, tmp_path):
