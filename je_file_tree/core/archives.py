@@ -163,7 +163,8 @@ def _check_cancel(cancel: threading.Event | None) -> None:
         raise ArchiveCancelledError
 
 
-def _parts(name: str) -> list[str] | None:
+def member_parts(name: str) -> list[str] | None:
+    """Normalize an untrusted archive display path or reject unsafe segments."""
     parts = name.replace("\\", "/").rstrip("/").split("/")
     if (not name or len(name) > MAX_NAME_LENGTH or len(parts) > MAX_DEPTH
             or any(part in ("", ".", "..") or ":" in part
@@ -181,7 +182,7 @@ def _inventory(source: Node, members: Iterable[ArchiveMember], cancel: threading
         give_way()
         if count > MAX_MEMBERS:
             raise ArchiveError("Archive has more than 100,000 members")
-        parts = _parts(member.name)
+        parts = member_parts(member.name)
         if parts is None or member.is_link or member.size < 0 or member.size > 2**63 - 1:
             rejected += 1
             continue

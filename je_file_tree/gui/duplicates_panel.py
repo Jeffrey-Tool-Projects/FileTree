@@ -159,7 +159,7 @@ class DuplicatesPanel(QWidget):
     def _heuristic(self) -> str:
         """The selected nonexact search, or empty for verified file and folder matches."""
         kind = self.kind.currentData()
-        return kind if kind in _HEURISTICS or kind in METADATA_MODES else ""
+        return kind if kind in _HEURISTICS or kind in METADATA_MODES or kind == "archives" else ""
 
     @property
     def _words(self) -> str:
@@ -169,7 +169,7 @@ class DuplicatesPanel(QWidget):
     def _hint(self) -> str:
         if self._heuristic in METADATA_MODES:
             return tr("dupe_metadata_hint")
-        if self._heuristic in ("frames", "variants", "audio"):
+        if self._heuristic in ("frames", "variants", "audio", "archives"):
             return tr(f"dupe_{self._heuristic}_hint")
         return tr(f"{self._words}_hint")
 
@@ -369,7 +369,7 @@ class DuplicatesPanel(QWidget):
         self.kind.addItem(tr("photos_exact"), "exact")
         self.kind.addItem(tr("photos_similar"), "photos")
         self.kind.addItem(tr("media_similar"), "media")
-        for mode in ("frames", *METADATA_MODES, "folders", "variants", "audio", "other_suffix", "layout"):
+        for mode in ("frames", "archives", *METADATA_MODES, "folders", "variants", "audio", "other_suffix", "layout"):
             self.kind.addItem(tr("dupe_" + mode), mode)
         self.kind.setCurrentIndex(max(0, self.kind.findData(current_kind)))
         self.kind.blockSignals(False)

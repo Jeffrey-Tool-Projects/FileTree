@@ -22,6 +22,7 @@ from je_file_tree.core.analysis import (
     AgeStat, AnalysisCancelledError, CategoryStat, ExtensionStat, Summary, category_stats, summarise,
 )
 from je_file_tree.core.incremental_cleanup import CleanupAnalysis, analyse_cleanup
+from je_file_tree.core.archive_comparison import match_archives
 from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.cleanup_risk import CleanupScope, PathDecisions, partition_matches
 from je_file_tree.core.capacity import CapacityLedger, capacity_ledger
@@ -35,7 +36,7 @@ from je_file_tree.core.duplicates import (
     DuplicateProgress, DuplicateResult, DuplicateSearchCancelledError, find_duplicates,
 )
 from je_file_tree.core.similar_media import find_similar_media
-from je_file_tree.core.similar_photos import PhotoSearchCancelledError
+from je_file_tree.core.similar_photos import PhotoSearchCancelledError, SimilarPhotoResult
 from je_file_tree.core.hard_links import plan_hard_links
 from je_file_tree.core.node import Node
 from je_file_tree.core.mounts import MountChangedError
@@ -337,6 +338,13 @@ class DuplicatesWorker(QThread):
 
         if self._heuristic in ("", "other_suffix", "layout"):
             return self._verified_or_folders(root)
+        if self._heuristic == "archives":
+            return match_archives(root, self._min_size, self._cancel, progress)
+        if self._heuristic in METADATA_MODES:
+            return metadata_matches(root, self._heuristic, self._min_size, self._cancel, progress)
+        return self._search_media(root, progress)
+
+    def _search_media(self, root: Node, progress) -> SimilarPhotoResult:
         if self._heuristic == "audio":
             from je_file_tree.duplicate_audio import similar_audio  # noqa: PLC0415 - lazy decoder
 
@@ -354,8 +362,6 @@ class DuplicatesWorker(QThread):
             from je_file_tree.duplicate_frame_search import similar_frames  # noqa: PLC0415 - lazy decoder
 
             return similar_frames(root, self._min_size, self._distance, self._cancel, progress)
-        if self._heuristic in METADATA_MODES:
-            return metadata_matches(root, self._heuristic, self._min_size, self._cancel, progress)
         raise ValueError("Unknown duplicate search")
 
     def _verified_or_folders(self, root: Node) -> DuplicateResult:

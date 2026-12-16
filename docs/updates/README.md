@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-42 | 2026-12-16 | 比對重新壓縮的 ZIP 內容 | #done #duplicates | [2026-12](2026-12.md) |
 | U-20261216-41 | 2026-12-16 | 移除或重新掃描排除資料夾時保持資料夾數正確 | #incident #scanner | [2026-12](2026-12.md) |
 | U-20261216-40 | 2026-12-16 | 影片比較支援同步時間軸與前三個關鍵影格 | #done #duplicates | [2026-12](2026-12.md) |
 | U-20261216-39 | 2026-12-16 | 依照片實際格式與解析度顯示保留建議 | #done #duplicates | [2026-12](2026-12.md) |

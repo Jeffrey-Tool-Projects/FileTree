@@ -1,6 +1,13 @@
 """Search scopes, metadata and video comparison tools."""
 
 _LABELS = {
+    "archives": ("Matching ZIP contents", "ZIP 內容相符", "ZIP 内容匹配", "ZIP 内容の一致", "ZIP 내용 일치"),
+    "archives_hint": (
+        "Compares file paths and decompressed bytes in memory. Empty folders and metadata are ignored. Review only.",
+        "在記憶體中比對檔案路徑與解壓後的內容，忽略空資料夾及中繼資料。僅供人工確認。",
+        "在内存中比对文件路径与解压后的内容，忽略空文件夹及元数据。仅供人工确认。",
+        "メモリ上でファイルパスと展開後の内容を比較。空フォルダーとメタデータは除外します。手動確認用です。",
+        "메모리에서 파일 경로와 압축 해제한 내용을 비교합니다. 빈 폴더와 메타데이터는 제외합니다. 직접 확인하세요."),
     "folders": ("Identical folders", "完全相同的資料夾", "完全相同的文件夹", "同一フォルダー", "동일한 폴더"),
     "folders_summary": (
         "{groups} matching folder groups · {skipped} skipped files · read only",
