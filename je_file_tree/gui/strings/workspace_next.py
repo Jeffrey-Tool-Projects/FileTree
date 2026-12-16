@@ -51,6 +51,25 @@ _LABELS = {
     "insight_target_age": ("file ages", "檔案時間分布", "文件时间分布", "ファイルの更新時期", "파일 수정 시기"),
     "insight_target_problems": ("the problem list", "異常清單", "异常列表", "問題の一覧", "문제 목록"),
     "insight_target_review": ("the review queue", "待審清單", "待审清单", "確認待ちリスト", "검토 대기 목록"),
+    "review_page_summary": ("{count} entries waiting for review, {size} in total.", "待審 {count} 個項目，共 {size}。",
+                            "待审 {count} 个项目，共 {size}。", "確認待ち {count} 件、合計 {size}。",
+                            "검토 대기 {count}개, 합계 {size}."),
+    "review_page_empty": (
+        "Nothing is waiting. Use Add to review in smart clean-up, duplicates or pictures and videos to collect "
+        "entries here, then review them together.",
+        "目前沒有待審項目。可在智慧清理、重複檔案或圖片影片使用「加入待審」，把項目集中到這裡一起審查。",
+        "目前没有待审项目。可在智能清理、重复文件或图片和视频使用“加入待审核”，把项目集中到这里一起审核。",
+        "確認待ちはありません。スマート整理、重複ファイル、画像と動画の「確認リストに追加」でここに集め、まとめて"
+        "確認できます。",
+        "검토 대기 항목이 없습니다. 스마트 정리, 중복 파일, 사진 및 동영상에서 ‘검토 목록에 추가’로 항목을 모은 뒤 "
+        "함께 검토하세요."),
+    "review_page_review": ("Review and move to the Recycle Bin…", "審查並移到資源回收筒…", "审核并移到回收站…",
+                           "確認してごみ箱へ移動…", "검토 후 휴지통으로 이동…"),
+    "review_page_remove": ("Remove selected from the list", "從清單移除選取項目", "从列表移除所选项目",
+                           "選択した項目をリストから外す", "선택한 항목을 목록에서 제외"),
+    "review_page_source": ("Added from", "加入來源", "添加来源", "追加元", "추가한 위치"),
+    "review_page_state": ("State", "狀態", "状态", "状態", "상태"),
+    "review_page_changed": ("Changed since added", "加入後已變更", "加入后已更改", "追加後に変更", "추가 후 변경됨"),
     "media_page_waiting": (
         "Pictures and videos open here after a scan, when no other scan or file operation is running. "
         "While this page is open, new scans and file operations wait until you close it.",

@@ -75,10 +75,10 @@ def test_navigation_lists_tools_and_steps_back_and_forward_between_pages(window,
     assert results.tabs.currentIndex() == CLEANUP_TAB
     assert results.cleanup_pages.currentWidget() is results.duplicates
     assert nav.list.currentRow() == nav._pages.index(CLEANUP_TAB), "the list shows the open page"
-    nav.list.setCurrentRow(nav._pages.index(len(PAGES) + LAUNCHERS.index("review")))
-    assert requested == ["review"] and results.tabs.currentIndex() == CLEANUP_TAB
+    nav.list.setCurrentRow(nav._pages.index(PAGES.index("review")))
+    assert results.tabs.currentWidget() is results.review_page and not requested, "the review queue is a page"
     nav.list.setCurrentRow(nav._pages.index(PAGES.index("history")))
-    assert requested == ["review", "history"], "an empty history page asks the window to build it"
+    assert requested == ["history"], "an empty history page asks the window to build it"
     nav.list.setCurrentRow(nav._pages.index(PAGES.index("tasks")))
     from je_file_tree.gui.task_center import TaskCenter
     assert results.tabs.currentWidget() is results.tasks_page
@@ -102,8 +102,9 @@ def test_overview_cards_open_their_page_or_tool_in_one_click(window, qapp, tmp_p
     results.tool_requested.disconnect(window._open_tool)
     results.tool_requested.connect(requested.append)
     cards.buttons["media"].click()
+    assert requested == ["media"], "an empty media page asks the window to open the survey"
     cards.buttons["review"].click()
-    assert requested == ["media", "review"]
+    assert results.tabs.currentWidget() is results.review_page and requested == ["media"]
 
 
 def test_problems_card_counts_large_temporary_folders(tmp_path):
@@ -147,3 +148,34 @@ def test_media_is_a_workspace_page_that_holds_the_scan_until_closed(window, qapp
     assert results.media_view() is None and not window.operation_busy
     assert results.tabs.currentIndex() == PAGES.index("chart"), "Close returns to the page shown before"
     assert results.media_waiting.isVisibleTo(results.media_page)
+
+
+def test_review_queue_page_lists_removes_clears_and_opens_the_guarded_review(window, qapp, tmp_path, monkeypatch):
+    from je_file_tree.core.review_queue import Source
+    from je_file_tree.gui.review_page import ReviewPage
+
+    _source(window, tmp_path)
+    results = window.results
+    _wait(qapp, lambda: not results.cleanup.busy)
+    page = results.review_view()
+    assert isinstance(page, ReviewPage) and page.model.rowCount() == 0 and not page.clear.isEnabled()
+    root = results.outcome.result.root
+    folder = next(child for child in root.children if child.name == "資料")
+    other = next(child for child in root.children if child.name == "另一個")
+    window.review_queue.add([folder, other], Source.MEDIA)  # chosen by hand in pictures and videos
+    assert [row[0] for row in page.model.rows] == [folder, other]
+    assert page.model.index(0, 0).data() == folder.path
+    assert page.model.index(0, 2).data() == tr("action_media_distribution")
+    assert page.review.isEnabled() and page.clear.isEnabled() and not page.remove.isEnabled()
+    page.table.selectRow(1)
+    assert page.remove.isEnabled()
+    page.remove.click()
+    assert [row[0] for row in page.model.rows] == [folder], "removing only edits the list"
+    assert (tmp_path / "來源" / "另一個" / "untouched").exists()
+    reviewed = []
+    monkeypatch.setattr(window, "move_to_trash", lambda nodes, **kwargs: reviewed.append((nodes, kwargs)))
+    page.review.click()
+    assert reviewed and reviewed[0][0] == [folder] and reviewed[0][1]["staged"] is not None, \
+        "the button opens the same guarded review as the menu action"
+    page.clear.click()
+    assert page.model.rowCount() == 0 and window.review_queue.queue is None

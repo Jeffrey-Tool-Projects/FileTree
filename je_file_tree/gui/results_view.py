@@ -160,7 +160,7 @@ _SLOW_REASONS = frozenset((MISSING, INCOMPATIBLE, REFUSED, DISABLED, SLOW_OPTION
 _SPLITTER_MARKER = 0xFF  # the first word of every state ``QSplitter.saveState`` writes
 CONTENTS_TAB = 0  # the open folder's entries, shown first like a file manager's list
 CHART_TAB, LARGEST_TAB, SEARCH_TAB, CLEANUP_TAB, TYPES_TAB, AGE_TAB, CHANGES_TAB, PROBLEMS_TAB = range(1, 9)
-USERS_TAB, PROGRAMS_TAB, AI_TAB, GIT_TAB, DASHBOARD_TAB, TASKS_TAB, HISTORY_TAB, MEDIA_TAB = range(9, 17)
+USERS_TAB, PROGRAMS_TAB, AI_TAB, GIT_TAB, DASHBOARD_TAB, TASKS_TAB, HISTORY_TAB, MEDIA_TAB, REVIEW_TAB = range(9, 18)
 
 # The first split of the left (tree and views), middle (contents or a view) and right (details) panes.
 _PANE_SHARES = (.24, .54, .22)
@@ -558,6 +558,8 @@ class ResultsView(QWidget):
         self.details.retranslate()
         self.type_locations_model.unit = unit
         self.type_locations_model.refresh()
+        if (review := self.review_view()) is not None:
+            review.refresh()
         self.changes.retranslate()
         self.breadcrumbs.retranslate()
         self._update_texts()
@@ -1167,7 +1169,7 @@ class ResultsView(QWidget):
         self.history_page.setLayout(QVBoxLayout())
         self.history_page.layout().setContentsMargins(0, 0, 0, 0)
         self.tabs.addTab(self.history_page, "")  # HISTORY_TAB
-        self._build_media_page()  # MEDIA_TAB, the last page
+        self._build_media_page()  # MEDIA_TAB, then REVIEW_TAB, the last page
         self.tabs.currentChanged.connect(self._history_shown)
         self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS, settings=self._navigation_settings,
                                            launchers=LAUNCHERS)
@@ -1378,6 +1380,7 @@ class ResultsView(QWidget):
             self.tool_requested.emit("media")  # the window opens it when no scan or file operation runs
 
     def _build_media_page(self) -> None:
+        """The media page and, after it, the review queue page."""
         self.media_page = QWidget()  # pictures and videos of the scan (``host_media``)
         self.media_page.setLayout(QVBoxLayout())
         self.media_page.layout().setContentsMargins(0, 0, 0, 0)
@@ -1386,6 +1389,19 @@ class ResultsView(QWidget):
         self.media_waiting.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.media_page.layout().addWidget(self.media_waiting)
         self.tabs.addTab(self.media_page, "")
+        self.review_page = QWidget()  # the window puts its review queue page here (``host_review``)
+        self.review_page.setLayout(QVBoxLayout())
+        self.review_page.layout().setContentsMargins(0, 0, 0, 0)
+        self.tabs.addTab(self.review_page, "")
+
+    def host_review(self, page: QWidget) -> None:
+        """Show the window's review queue page (``gui/review_page.ReviewPage``) as a page of this workspace."""
+        self.review_page.layout().addWidget(page)
+
+    def review_view(self) -> QWidget | None:
+        """The hosted review queue page, if any."""
+        layout = self.review_page.layout()
+        return layout.itemAt(0).widget() if layout.count() else None
 
     def host_media(self, dialog: QWidget) -> None:
         """Show ``dialog`` (a MediaDialog made a widget) as the media page; the window releases it on close."""
@@ -1827,6 +1843,9 @@ class ResultsView(QWidget):
         self.tabs.setTabText(TASKS_TAB, tr("action_tasks").rstrip("….").rstrip("…"))
         self.tabs.setTabText(HISTORY_TAB, tr("action_history").rstrip("….").rstrip("…"))
         self.tabs.setTabText(MEDIA_TAB, tr("action_media_distribution").rstrip("….").rstrip("…"))
+        self.tabs.setTabText(REVIEW_TAB, tr("nav_review"))
+        if (review := self.review_view()) is not None:
+            review.retranslate()
         self.media_waiting.setText(tr("media_page_waiting"))
         self.navigation.refresh()
         self._focus_label.setText(tr("largest_focus", what=self._focus_text()) if self._focus else "")

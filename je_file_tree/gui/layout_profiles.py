@@ -7,11 +7,12 @@ import json
 from je_file_tree.gui.navigation_profile import MODES
 
 PAGES = ("folder", "chart", "largest", "search", "cleanup", "types", "age", "changes", "problems", "users",
-         "programs", "ai", "git", "home", "tasks", "history", "media")
+         "programs", "ai", "git", "home", "tasks", "history", "media", "review")
 # Navigation entries that open a tool rather than a result page: duplicates switch to their clean-up
-# sub-page; the review queue opens its window. Their keys share the navigation profile with the pages
-# (tasks, history and media are pages; the media page holds the scan while it is open).
-LAUNCHERS = ("duplicates", "review")
+# sub-page. Their keys share the navigation profile with the pages (tasks, history, media and the review
+# queue are pages; the media page holds the scan while it is open, and the review page opens the modal
+# review and confirmation that every Recycle Bin move goes through).
+LAUNCHERS = ("duplicates",)
 HOME = ("welcome_drives", "welcome_places", "welcome_recent", "dash_growth", "dash_review")
 TOOLS = ("media_distribution", "problem_files", "projects", "dev_tools", "virtual_disks", "special_files",
          "cleanup_policy", "tasks", "file_times", "history", "disks")

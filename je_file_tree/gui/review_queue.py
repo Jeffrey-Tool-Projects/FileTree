@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QAction
 
 from je_file_tree.core.formatting import format_count
@@ -11,6 +11,8 @@ from je_file_tree.gui.i18n import tr
 
 
 class ReviewController(QObject):
+    changed = Signal()  # the queue or what may be done with it changed (the review page reads it again)
+
     def __init__(self, window):
         super().__init__(window)
         self.window = window
@@ -38,6 +40,7 @@ class ReviewController(QObject):
         for action in (self.open, self.clear):
             action.setVisible(bool(count))
             action.setEnabled(bool(count) and not self.window._closing and self.window._worker is None)
+        self.changed.emit()
 
     def reset(self):
         self.queue = None

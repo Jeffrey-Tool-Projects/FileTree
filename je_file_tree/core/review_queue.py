@@ -77,6 +77,10 @@ class ReviewQueue:
     def __len__(self) -> int:
         return len(self._entries)
 
+    def entries(self) -> list[tuple[Node, frozenset[Source], bool]]:
+        """Queued entries in the order added: the entry, where it was added from, whether it changed since."""
+        return [(node, frozenset(item.sources), item.changed) for node, item in self._entries.items()]
+
     def add(self, nodes: Iterable[Node], source: Source, groups: Sequence[DuplicateGroup] = ()) -> int:
         """Return the number refused. Keep distinct hard-link names for the savings calculation."""
         membership = _duplicate_members(groups)

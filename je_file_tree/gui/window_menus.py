@@ -24,6 +24,7 @@ from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import TextSizeMenu
 from je_file_tree.gui.ui_preferences import DensityMenu
 from je_file_tree.gui.index_options import configure_index
+from je_file_tree.gui.review_page import ReviewPage
 from je_file_tree.gui.task_center import TaskCenter, show_tasks
 from je_file_tree.gui.themes import ThemeMenu
 from je_file_tree.gui.updates import UpdateNotice
@@ -144,6 +145,7 @@ class WindowMenus:
         self._configure_actions()
         self.results.quick_actions.addAction(self._reclaim_action)
         self.review_queue = ReviewController(self)
+        self.results.host_review(ReviewPage(self.review_queue))
         self.results.quick_actions.addAction(self.review_queue.open)
         self.results.quick_actions.addSeparator()
         self.more_tools = QMenu(self.results.quick_actions)
