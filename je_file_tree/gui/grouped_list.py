@@ -223,9 +223,13 @@ class GroupedListModel(QAbstractItemModel):
         """Read-only selectable groups and entry cells."""
         if not index.isValid():
             return Qt.ItemFlag.NoItemFlags
-        if not index.internalId():
+        group_id = index.internalId()
+        if not group_id:
             return _GROUP_FLAGS
-        return _KEPT_FLAGS if self.is_keeper(index) else _ENTRY_FLAGS
+        group = self._groups[group_id - 1]
+        if group.kept is not None and group.kept is group.nodes[index.row()]:
+            return _KEPT_FLAGS
+        return _ENTRY_FLAGS
 
     def headerData(self, section: int, orientation: Qt.Orientation,
                    role: int = Qt.ItemDataRole.DisplayRole) -> Any:
@@ -378,8 +382,6 @@ def fill(model: GroupedListModel, view: QTreeView, groups: Sequence[tuple[str, S
     A view marked with ``open_groups_when_shown`` that is hidden opens its groups when it is next shown.
     """
     model.set_groups(groups, unit, tips=tips, keepers=keepers, icons=icons)
-    for row in range(model.rowCount()):
-        view.setFirstColumnSpanned(row, QModelIndex(), True)  # a group's line runs across the columns
     waiting = view.findChild(_ExpandWhenShown)
     if waiting is not None:
         waiting.pending, waiting.icons = not view.isVisible(), icons is not None
@@ -395,10 +397,21 @@ def open_groups_when_shown(view: QTreeView) -> None:
 
 
 def _expand_groups(model: GroupedListModel, view: QTreeView, *, icons: bool) -> None:
-    if not icons and view.uniformRowHeights() and model.rowCount() >= _BATCHED_EXPANSION_MINIMUM:
+    batched = not icons and view.uniformRowHeights() and model.rowCount() >= _BATCHED_EXPANSION_MINIMUM
+    if batched:
+        # Spanning after scheduling would synchronously flush the pending layout.
+        _span_headers(model, view)
         view.scheduleDelayedItemsLayout()
     for row in range(model.rowCount()):
         view.expand(model.index(row, 0))
+    if not batched:
+        # Spanning first makes Qt inspect each child twice during immediate expansion.
+        _span_headers(model, view)
+
+
+def _span_headers(model: GroupedListModel, view: QTreeView) -> None:
+    for row in range(model.rowCount()):
+        view.setFirstColumnSpanned(row, QModelIndex(), True)
 
 
 def select_entries(model: GroupedListModel, view: QTreeView, *, skip_first: bool) -> None:

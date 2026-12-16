@@ -2442,3 +2442,5 @@ The Python folder reader consumes each directory entry inside the pinned listing
 All three scanner readers share _FolderRead.entries to check for cancellation while converting entries. A cancelled batch keeps only the processed prefix, propagates PARTIAL_FOLDER and leaves queued subfolders unread. OS calls and acquisition of native row buffers remain synchronous within the background worker.
 
 system_files caches compiled Windows namespace prefixes by Windows and ProgramData roots only. _partition_managed still checks each target before review. The offscreen tools.measure_cleanup_review probe exercises the live cleanup panel, guarded partition and estimate dialog on synthetic snapshots without dispatching moves.
+
+GroupedListModel checks the captured keeper directly during layout. Immediate expansion spans headers after expanding rows, avoiding a second pass over all children. Batched expansion spans headers first to avoid flushing the scheduled layout.
