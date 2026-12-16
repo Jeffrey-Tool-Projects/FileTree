@@ -267,11 +267,14 @@ class DialogActions:
     def edit_exclusions(self) -> None:
         """Edit the folders to skip while scanning; they apply from the next scan."""
         dialog = ExclusionsDialog(self.exclusions(), self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        self.set_exclusions(dialog.patterns())
-        self.statusBar().showMessage(tr("exclusions_saved", count=format_count(len(dialog.patterns()))),
-                                     STATUS_TIMEOUT_MS)
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            patterns = dialog.patterns()
+        finally:
+            dialog.deleteLater()  # parented to the window: without this, every opening stays alive until it closes
+        self.set_exclusions(patterns)
+        self.statusBar().showMessage(tr("exclusions_saved", count=format_count(len(patterns))), STATUS_TIMEOUT_MS)
 
     def show_settings(self) -> None:
         """Every setting in one window; it changes them through the menu actions."""
@@ -469,7 +472,11 @@ class DialogActions:
 
     def show_help(self) -> None:
         """Open the how-to-use window."""
-        HelpDialog(self, self.text_size_menu).exec()
+        dialog = HelpDialog(self, self.text_size_menu)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
 
     def show_recent_actions(self) -> None:
         """Show retained results. Only an explicit request goes back to the guarded operation path."""

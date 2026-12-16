@@ -149,6 +149,9 @@ def test_restore_is_transient_and_explicit_edits_update_shared_runtime_defaults(
             def patterns(self):
                 return ["changed"]
 
+            def deleteLater(self):  # noqa: N802 - Qt's name; the window releases the dialog after use
+                pass
+
         monkeypatch.setattr(window_dialogs, "ExclusionsDialog", Editor)
         restored.current.edit_exclusions()
         assert all(window._scan_options().workers == 7 and window.exclusions() == ["changed"]
