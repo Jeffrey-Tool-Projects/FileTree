@@ -97,7 +97,8 @@ class VolumesModel(_TableModel[Volume]):
         """Qt: the forecast column explains its estimate in its own tooltip."""
         if role == Qt.ItemDataRole.ToolTipRole and index.isValid() and index.column() == _FORECAST_COLUMN:
             row = self.row_at(index.row())
-            return None if row is None else forecast_view.forecast_tooltip(row.forecast, recording=self.recording)
+            return None if row is None else forecast_view.forecast_tooltip(
+                row.forecast, recording=self.recording, unit=self.unit)
         return super().data(index, role)
 
 
@@ -189,7 +190,8 @@ class VolumesWorker(QThread):
             if not _observed(row):
                 result.append(row)
                 continue
-            samples = outcome.volumes.get(key, ())
+            # Throttle writes, never the live reading. Identical timestamps count only once.
+            samples = (*outcome.volumes.get(key, ()), Sample(now, row.used, row.total))
             trend = tuple(sample.used / sample.total for sample in recent_series(samples, now))
             result.append(replace(row, forecast=forecast(samples, now), trend=trend))
         return result, notice

@@ -1,6 +1,27 @@
 """Localized controls and feedback."""
 
 _LABELS = {
+    "trend_resize": (
+        "A capacity change over 1% starts a new series immediately.",
+        "總容量變動超過 1% 時會立即開始新紀錄。",
+        "总容量变化超过 1% 时会立即开始新记录。",
+        "総容量が 1% を超えて変わると、すぐに新しい記録を開始します。",
+        "전체 용량이 1% 넘게 바뀌면 즉시 새 기록을 시작합니다.",
+    ),
+    "trend_no_baseline": (
+        "{days} d · No comparable reading within {hours} hours of the target",
+        "近 {days} 天 · 對照時間前後 {hours} 小時內沒有讀數",
+        "近 {days} 天 · 对照时间前后 {hours} 小时内没有读数",
+        "{days} 日間 · 比較時点の前後 {hours} 時間に記録がありません",
+        "최근 {days}일 · 비교 시점 전후 {hours}시간 이내 기록 없음",
+    ),
+    "trend_observed_change": (
+        "{days} d · Used space {change} over {hours} h",
+        "近 {days} 天 · 已用空間 {change}（實測間隔 {hours} 小時）",
+        "近 {days} 天 · 已用空间 {change}（实测间隔 {hours} 小时）",
+        "{days} 日間 · 使用量 {change}（実測間隔 {hours} 時間）",
+        "최근 {days}일 · 사용량 {change} (측정 간격 {hours}시간)",
+    ),
     "trend_time": (
         "Observed",
         "觀測時間",

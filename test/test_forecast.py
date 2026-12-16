@@ -241,3 +241,47 @@ def test_consistency_and_spike_are_separate_from_full_date():
     spike = forecast(samples, NOW)
     assert spike.surge and not spike.consistent
     assert not forecast(samples[-2:], NOW).surge
+
+
+def test_observed_changes_use_real_endpoints_only():
+    samples = _series(31, GIB, every_hours=24)
+    result = forecast(samples, NOW)
+    assert [c.delta for c in result.changes] == [GIB, 7 * GIB, 30 * GIB]
+    assert result.remaining_days == pytest.approx(19)
+    sparse = [samples[-1], samples[-8], samples[-3], samples[0]]
+    changes = forecast(sparse, NOW).changes
+    assert [c.delta for c in changes] == [None, 7 * GIB, None]
+    assert [c.delta for c in forecast(_series(1, -GIB), NOW).changes] == [-GIB, None, None]
+
+
+def test_interval_does_not_preserve_future_samples_after_clock_rollback(tmp_path):
+    store = _store(tmp_path)
+    store.record([("C", Sample(NOW, GIB, 10 * GIB)), ("C", Sample(NOW + DAY, 2 * GIB, 10 * GIB))])
+    store.record([("C", Sample(NOW + 1, 3 * GIB, 10 * GIB))])
+    assert store.load()[0]["C"] == (Sample(NOW, GIB, 10 * GIB),)
+
+
+def test_same_timestamp_cannot_inflate_history(tmp_path):
+    store = _store(tmp_path, min_interval=0)
+    for when in [NOW - 3 * DAY, NOW, NOW]:
+        store.record([("D", Sample(when, GIB, 10 * GIB))])
+    assert forecast(store.load()[0]["D"], NOW).state == ForecastState.NOT_ENOUGH_DATA
+
+
+def test_comparison_window_edges_and_resize():
+    total = 100 * GIB
+    first = Sample(NOW - 30 * DAY - fc.MIN_INTERVAL, 40 * GIB, total)
+    last = Sample(NOW, 50 * GIB, total)
+    change = forecast([first, last], NOW).changes[-1]
+    assert change.delta == 10 * GIB and change.elapsed_hours == 723
+    assert forecast([first, Sample(NOW + 1, last.used, total)], NOW + 1).changes[-1].delta is None
+    resize = Sample(NOW - DAY, GIB, 2 * total)
+    assert forecast([first, resize, last], NOW).changes[-1].delta is None
+
+
+def test_bad_capacity_does_not_break_valid_volume_forecast(tmp_path):
+    store = _store(tmp_path)
+    store.path.parent.mkdir(parents=True)
+    store.path.write_text(json.dumps({"format": fc.FORMAT, "version": 1, "volumes": {
+        "D": [[NOW - 2 * DAY, 0, 10 ** 400], [NOW, GIB, 2 * GIB]]}}), encoding="utf-8")
+    assert store.load()[0]["D"] == (Sample(NOW, GIB, 2 * GIB),)
