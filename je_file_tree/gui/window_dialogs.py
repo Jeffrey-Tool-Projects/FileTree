@@ -292,6 +292,7 @@ class DialogActions:
             return
         dialog = CleanupPolicyDialog(self._cleanup_policy, self.results.tree_model.root, self._unit, self)
         try:
+            dialog.show_hits(self.settings)
             if paths:
                 dialog.propose_exclusions(paths)
             if dialog.exec() == QDialog.DialogCode.Accepted:

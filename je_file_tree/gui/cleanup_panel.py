@@ -41,6 +41,7 @@ class CleanupPanel(QWidget):
     bins_requested = Signal()
     bin_refresh_requested = Signal()
     summary_changed = Signal()
+    rules_matched = Signal(object, float)
     live_refresh_finished = Signal()
     reclaim_requested = Signal()
     policy_requested = Signal()
@@ -418,6 +419,8 @@ class CleanupPanel(QWidget):
             return
         self._current = None
         self._analysis = worker.analysis
+        if self._analysis is not None and not self._partial and coverage.complete and groups:
+            self.rules_matched.emit(tuple(group.key for group in groups if group.nodes), self._analysis.observed)
         self._protected = worker.scope.protected if worker.scope else []
         self._decisions = worker.scope.decisions if worker.scope else None
         state, self._live = self._live, None

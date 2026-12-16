@@ -1,6 +1,13 @@
 """Rule catalogue and policy comparison controls."""
 
 _LABELS = {
+    "policy_last_hit": ("Last match", "上次命中", "上次匹配", "最終検出", "최근 일치"),
+    "policy_hit_scope": (
+        "Local time of the last complete Smart Cleanup analysis with reviewable matches across all locations.",
+        "所有掃描位置中，智慧清理上次完整分析並找到可審查項目的本機時間。",
+        "所有扫描位置中，智能清理上次完整分析并找到可审核项目的本地时间。",
+        "全スキャン場所を対象に、完全な分析で確認可能な候補を最後に検出した現地時刻です。",
+        "모든 검사 위치에서 전체 분석으로 검토할 항목을 마지막으로 찾은 현지 시각입니다."),
     "policy_cache_product": ("App or browser cache", "應用程式或瀏覽器快取", "应用或浏览器缓存",
                              "アプリ・ブラウザーのキャッシュ", "앱 또는 브라우저 캐시"),
     "policy_inherit": ("Use rule", "沿用規則", "沿用规则", "ルールに従う", "규칙 따르기"),

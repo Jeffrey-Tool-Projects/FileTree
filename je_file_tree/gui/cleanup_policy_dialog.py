@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from PySide6.QtCore import QIODevice, QSaveFile, QSignalBlocker, QThread, Qt, Signal
+from PySide6.QtCore import QIODevice, QSaveFile, QSettings, QSignalBlocker, QThread, Qt, Signal
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
@@ -22,8 +22,9 @@ from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting, load_po
 from je_file_tree.core.cleanup_risk import find_reviewable
 from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.custom_rules import CustomRule
-from je_file_tree.core.formatting import format_count, format_size
+from je_file_tree.core.formatting import format_count, format_size, format_time
 from je_file_tree.core.node import Node
+from je_file_tree.gui.cleanup_hits import last_hit
 from je_file_tree.gui.cleanup_text import explanation, title
 from je_file_tree.gui.custom_rules_dialog import CustomRulesDialog
 from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
@@ -102,11 +103,12 @@ class CleanupPolicyDialog(WorkerDialog):
         self._keys = list(DETAILS)
         self._patterns: dict[str, str] = {}
         self._details: dict[str, RuleDetails] = dict(DETAILS)
-        self.table = QTableWidget(len(DETAILS), 6)
+        self.table = QTableWidget(len(DETAILS), 7)
         self.table.setAccessibleName(tr("policy_catalogue"))
         self.table.setHorizontalHeaderLabels([tr(key) for key in ("policy_enabled", "review_rule", "policy_age",
-                                                                  "review_risk", "policy_before", "policy_after")])
-        for column, width in enumerate((88, 270, 155, 135, 175, 175)):
+                                                                  "review_risk", "policy_before", "policy_after",
+                                                                  "policy_last_hit")])
+        for column, width in enumerate((88, 270, 155, 135, 175, 175, 200)):
             self.table.setColumnWidth(column, text_scaled(width))
         self.table.setMinimumHeight(text_scaled(140))
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
@@ -151,7 +153,7 @@ class CleanupPolicyDialog(WorkerDialog):
         self.search.setAccessibleName(tr("policy_find"))
         self.search.setPlaceholderText(tr("policy_find"))
         self.search.textChanged.connect(self._filter)
-        self.version = QPushButton(tr("policy_version"))
+        self.version = QPushButton(tr("policy_version") + " · 2026.12.16")
         self.version.clicked.connect(lambda: QMessageBox.information(self, tr("policy_version"), tr("policy_notes")))
         self.paths = QPushButton(tr("policy_impact"))
         self.paths.clicked.connect(lambda: self._show_paths(self.table.currentRow()))
@@ -187,6 +189,11 @@ class CleanupPolicyDialog(WorkerDialog):
         layout.addWidget(self.samples)
         layout.addWidget(DialogRow(self.preview_button, self.buttons, stretch=1))
 
+    def show_hits(self, settings: QSettings) -> None:
+        """Snapshot all built-in timestamps when opening the editor. Previews never change them."""
+        for row, key in enumerate(DETAILS):
+            self._cell(row, 6, format_time(last_hit(settings, key)) or "—", tr("policy_hit_scope"))
+
     def _build_rows(self) -> None:
         for rule in RULES:
             names = (*rule.folders, *rule.files, *rule.beside, rule.in_folder or "")
@@ -199,6 +206,7 @@ class CleanupPolicyDialog(WorkerDialog):
             self.table.setCellWidget(row, 0, check)
             self._describe(row, key, DETAILS[key])
             self.table.setCellWidget(row, 2, age)
+            self._cell(row, 6, "—", tr("policy_hit_scope"))
             self._controls[key] = check, age
             check.toggled.connect(self._changed)
             age.valueChanged.connect(self._changed)
@@ -314,6 +322,7 @@ class CleanupPolicyDialog(WorkerDialog):
             self._describe(row, key, self._details[key])
             self._cell(row, 0, tr("policy_enabled" if key in active else "policy_change_minus"))
             self._cell(row, 2, str(rule.days))
+            self._cell(row, 6, "—")
             self._cell(row, 4, "—")
             self._cell(row, 5, "—")
         self.table.resizeRowsToContents()
@@ -339,6 +348,8 @@ class CleanupPolicyDialog(WorkerDialog):
                 self._cell(row, 4, "—")
                 self._cell(row, 5, "—")
         self._previewed = None
+        self.table.hideColumn(4)
+        self.table.hideColumn(5)
         self._impacts = {}
         self._sync_impact()
         for row, (key, (_, age)) in enumerate(self._controls.items()):
@@ -377,6 +388,8 @@ class CleanupPolicyDialog(WorkerDialog):
         self._current = None
         self._previewed = policy
         self._impacts = value.impacts
+        self.table.showColumn(4)
+        self.table.showColumn(5)
         for row, key in enumerate(self._keys):
             impact = value.impacts.get(key)
             self._cell(row, 4, total(impact.before if impact else None, self._unit))

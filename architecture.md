@@ -2478,3 +2478,5 @@ CleanupPanel and CleanupReview each own an ActivityRow. A button starts one back
 CleanupPolicy writes version 3 only for per-product cache ages. Older documents retain their existing format. The browser_cache and app_caches recognizers resolve product names from directory layouts. A retention pass marks young caches and descendants as omitted and blocks whole-parent suggestions. Policy changes invalidate incremental decisions and expiry deadlines allow a retained cache to become eligible without a filesystem change.
 
 Recurring policy fingerprint format 2 includes sorted per-application retention overrides. Format 1 cannot distinguish schedules that used different retention settings, so their proposals and comparison baselines cannot be reused.
+
+CleanupPanel publishes rule keys and the observation time only for the current complete analysis with reviewable candidates. MainWindow stores one timestamp per built-in rule in local settings across roots. The policy editor snapshots those times on open. The history contains no paths or custom rule names and is excluded from policy exports.

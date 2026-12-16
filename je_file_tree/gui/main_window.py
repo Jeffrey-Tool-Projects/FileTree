@@ -73,6 +73,7 @@ from je_file_tree.gui.trash_undo import TrashUndo
 from je_file_tree.gui.trash_worker import TrashWorker
 from je_file_tree.gui.welcome import WelcomePage
 from je_file_tree.gui.window_fit import fit_window
+from je_file_tree.gui.cleanup_hits import record_hits
 from je_file_tree.gui.window_settings import (
     ASK_ADMIN_KEY,
     AUTO_CPU_KEY,
@@ -214,6 +215,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._rescanning: tuple[Node, bool] | None = None  # the changed folder a refresh reads now; exact allocation
         self._exact_rescans: set[Node] = set()  # of those, the ones to read with per-file allocation
         self._refreshing = False  # the user asked for the changed folders: go through all of them
+
+    def _record_cleanup_hits(self, keys: tuple[str, ...], observed: float) -> None:
+        record_hits(self.settings, keys, observed)
 
     def _restore_cleanup_policy(self) -> None:
         self._cleanup_policy = CleanupPolicy()
@@ -1333,6 +1337,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.cleanup.review_requested.connect(self.move_to_trash)
         self.results.cleanup.reclaim_requested.connect(self.show_reclaim)
         self.results.cleanup.policy_requested.connect(self.edit_cleanup_policy)
+        self.results.cleanup.rules_matched.connect(self._record_cleanup_hits)
         self.results.cleanup.exclusions_requested.connect(self._edit_cleanup_exclusions)
         self.results.cleanup.cache_report_requested.connect(self.show_cache_report)
         self.results.ai.review_requested.connect(self.move_to_trash)
