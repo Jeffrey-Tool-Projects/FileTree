@@ -10,11 +10,12 @@ from PySide6.QtWidgets import (
     QSpinBox, QVBoxLayout, QWidget,
 )
 
-from je_file_tree.core.duplicates_compare import recommend
+from je_file_tree.core.duplicates_compare import recommend, recommend_chain
 from je_file_tree.core.node import Node
 from je_file_tree.core.formatting import format_time
 from je_file_tree.core.similar_photos import MediaQuality
 from je_file_tree.gui.dialog_cards import DialogRow
+from je_file_tree.gui.image_overlay import OverlayPanel
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.preview_pane import PreviewPane
@@ -232,13 +233,18 @@ class CopyComparison(WorkerDialog):
         self.pin = QCheckBox(tr("group_pin"))
         self.three = QCheckBox(tr("group_three"))
         self.three.setVisible(self.count >= _THREE_COLUMNS)
-        layout.addWidget(DialogRow(self.pin, self.three))
+        self.overlay_check = QCheckBox(tr("overlay_title"))
+        layout.addWidget(DialogRow(self.pin, self.three, self.overlay_check))
         self.timeline = None
         self._build_members(layout, index.row())
         if len(self.quality) == self.count and all(q.video_seconds is not None for q in self.quality.values()):
             from je_file_tree.gui.video_timeline import VideoTimeline  # noqa: PLC0415 - optional video decoder
             self.timeline = VideoTimeline(self)
             layout.insertWidget(layout.count() - 1, self.timeline)
+        self.overlay = OverlayPanel(lambda: (self.left.preview.original, self.right.preview.original))
+        self.overlay.hide()
+        self.overlay_check.toggled.connect(self.overlay.setVisible)
+        layout.insertWidget(layout.count() - (1 if self.timeline else 0), self.overlay)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -316,6 +322,13 @@ class CopyComparison(WorkerDialog):
                 self.strategy.addItem(tr("dupe_" + key), key)
         for fmt in sorted({q.image_format for q in self.quality.values() if q.image_format}):
             self.strategy.addItem(tr("dupe_format", fmt=fmt), "format:" + fmt)
+        # Tie-breakers: each later rule decides only between copies the earlier rules left equal.
+        self.then = [QComboBox(), QComboBox()]
+        for combo in self.then:
+            combo.setAccessibleName(tr("dupe_then"))
+            combo.addItem(tr("dupe_then_none"), "")
+            for index in range(self.strategy.count()):
+                combo.addItem(tr("dupe_then_rule", rule=self.strategy.itemText(index)), self.strategy.itemData(index))
         self.suggest = QPushButton(tr("dupe_suggest"))
         self.suggest.setAutoDefault(False)
         self.suggest.clicked.connect(self._show_suggestion)
@@ -325,7 +338,7 @@ class CopyComparison(WorkerDialog):
         self.zoom.setValue(100)
         self.zoom.setPrefix(tr("dupe_zoom") + " ")
         self.zoom.setSuffix("%")
-        layout.addWidget(DialogRow(self.strategy, self.suggest, self.zoom, stretch=0))
+        layout.addWidget(DialogRow(self.strategy, *self.then, self.suggest, self.zoom, stretch=0))
         self.path = QLineEdit()
         self.pick = QPushButton(tr("choose_folder_title"))
         self.pick.clicked.connect(self._pick)
@@ -338,7 +351,8 @@ class CopyComparison(WorkerDialog):
         self._strategy_changed()
 
     def _strategy_changed(self) -> None:
-        self.location.setVisible(self.strategy.currentData() in ("folder", "drive"))
+        rules = {self.strategy.currentData(), *(combo.currentData() for combo in self.then)}
+        self.location.setVisible(bool(rules & {"folder", "drive"}))
         self.path.setAccessibleName(self.strategy.currentText())
         self.notice.hide()
 
@@ -352,8 +366,9 @@ class CopyComparison(WorkerDialog):
             return
         model = self.group.model()
         files = [model.index(i, 0, self.group).data(NODE_ROLE) for i in range(self.count)]
-        strategy = self.strategy.currentData()
-        selected = recommend(files, strategy, self.path.text(), self.quality)
+        rules = [self.strategy.currentData(), *(combo.currentData() for combo in self.then if combo.currentData())]
+        selected = (recommend(files, rules[0], self.path.text(), self.quality) if len(rules) == 1
+                    else recommend_chain(files, rules, self.path.text(), self.quality))
         self.notice.setVisible(selected is None)
         if selected is not None:
             position = files.index(selected) + 1

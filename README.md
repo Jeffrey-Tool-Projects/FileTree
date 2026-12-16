@@ -13,7 +13,7 @@ Website: [https://jeffrey-tool-projects.github.io/FileTree/](https://jeffrey-too
 
 ## After your first scan
 
-After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above the results. Smart cleanup also checks WebView2, Gradle and Homebrew caches and generated folders in Swift, Zig and web projects.
+After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above the results. Smart cleanup also checks WebView2, Gradle and Homebrew caches and generated folders in Swift, Zig and web projects. Duplicates can also group documents with similar text or the same structure for review; the comparison window chains keep rules (for example resolution, then oldest) and overlays two pictures as a difference or with a slider.
 
 ### Select what to review
 

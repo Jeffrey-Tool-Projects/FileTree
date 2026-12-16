@@ -43,7 +43,10 @@ from je_file_tree.gui.tree_model import NODE_ROLE
 
 MIN_SIZES = (1, 100 * 1024, DEFAULT_MIN_SIZE, 10 * 1024 * 1024, 100 * 1024 * 1024)
 LISTED_GROUPS = 1000
-_HEURISTICS = {"photos": 4, "bursts": 4, "media": 1, "frames": 4, "variants": 4, "audio": 4}
+_HEURISTICS = {"photos": 4, "bursts": 4, "media": 1, "frames": 4, "variants": 4, "audio": 4,
+               "documents": 20, "structure": 10}
+_DOCUMENTS = ("documents", "structure")  # their tolerance is a percentage of differing shingles
+_MAX_DOCUMENT_DIFFERENCE = 50
 
 
 def oldest_first(files: list[Node]) -> list[Node]:
@@ -169,7 +172,7 @@ class DuplicatesPanel(QWidget):
     def _hint(self) -> str:
         if self._heuristic in METADATA_MODES:
             return tr("dupe_metadata_hint")
-        if self._heuristic in ("frames", "variants", "audio", "archives", "bursts"):
+        if self._heuristic in ("frames", "variants", "audio", "archives", "bursts", *_DOCUMENTS):
             return tr(f"dupe_{self._heuristic}_hint")
         return tr(f"{self._words}_hint")
 
@@ -187,14 +190,16 @@ class DuplicatesPanel(QWidget):
         dialog.deleteLater()
 
     def _tolerance(self) -> None:
-        key = "media_distance" if self._heuristic == "media" else "photos_distance"
+        key = ("media_distance" if self._heuristic == "media" else
+               "dupe_documents_distance" if self._heuristic in _DOCUMENTS else "photos_distance")
         self._distance_label.setText(tr("dupe_variant_dist" if self._heuristic == "variants" else key))
         if self._heuristic:
             self.distance.setToolTip(self._hint)
 
     def _kind_changed(self) -> None:
         if self._heuristic in _HEURISTICS:
-            self.distance.setMaximum(MAX_VARIANT_DISTANCE if self._heuristic == "variants" else MAX_DISTANCE)
+            self.distance.setMaximum(MAX_VARIANT_DISTANCE if self._heuristic == "variants" else
+                                     _MAX_DOCUMENT_DIFFERENCE if self._heuristic in _DOCUMENTS else MAX_DISTANCE)
             self.distance.setValue(_HEURISTICS[self._heuristic])
         self._tolerance()
         self.set_root(self._root)
@@ -374,7 +379,7 @@ class DuplicatesPanel(QWidget):
         self.kind.addItem(tr("photos_similar"), "photos")
         self.kind.addItem(tr("media_similar"), "media")
         for mode in ("bursts", "frames", "archives", *METADATA_MODES, "folders", "variants", "audio",
-                     "other_suffix", "layout", "near_folders"):
+                     *_DOCUMENTS, "other_suffix", "layout", "near_folders"):
             self.kind.addItem(tr("dupe_" + mode), mode)
         self.kind.setCurrentIndex(max(0, self.kind.findData(current_kind)))
         self.kind.blockSignals(False)

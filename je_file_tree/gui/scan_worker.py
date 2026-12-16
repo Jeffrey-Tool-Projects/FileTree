@@ -346,6 +346,11 @@ class DuplicatesWorker(QThread):
         return self._search_media(root, progress)
 
     def _search_media(self, root: Node, progress) -> SimilarPhotoResult:
+        if self._heuristic in ("documents", "structure"):
+            from je_file_tree.core.similar_documents import similar_documents  # noqa: PLC0415
+
+            mode = "text" if self._heuristic == "documents" else "structure"
+            return similar_documents(root, mode, self._min_size, self._distance, self._cancel, progress)
         if self._heuristic == "audio":
             from je_file_tree.duplicate_audio import similar_audio  # noqa: PLC0415 - lazy decoder
 

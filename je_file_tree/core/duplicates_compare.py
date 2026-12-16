@@ -215,6 +215,59 @@ def recommend(nodes: Sequence[Node], strategy: str, path: str, quality: dict[Nod
     return _quality_pick(nodes, strategy, quality)
 
 
+def recommend_chain(nodes: Sequence[Node], strategies: Sequence[str], path: str,
+                    quality: dict[Node, MediaQuality]) -> Node | None:
+    """Apply keep rules in order, each breaking the ties the previous one left; choose only a single winner.
+
+    A rule without evidence for any remaining member is skipped. Members still tied after the last rule
+    mean no choice (None): FileTree never picks one of equal candidates on its own.
+    """
+    candidates = list(nodes)
+    for strategy in strategies:
+        best = _best(candidates, strategy, path, quality)
+        if best:
+            candidates = best
+        if len(candidates) == 1:
+            return candidates[0]
+    return None
+
+
+def _best(nodes: list[Node], strategy: str, path: str, quality: dict[Node, MediaQuality]) -> list[Node]:
+    """Every member tied for best under one rule (empty without evidence)."""
+    if strategy in ("folder", "drive"):
+        if not os.path.isabs(path):
+            return []
+        if strategy == "folder":
+            return [node for node in nodes if _under(node, path)]
+        chosen = _preferred_drive(nodes, path)
+        return [node for node in nodes if chosen is not None and _drive(node) == _drive(chosen)]
+    score = _score(strategy, quality)
+    scored = [(value, node) for node in nodes if (value := score(node)) is not None]
+    if not scored:
+        return []
+    top = max(value for value, _node in scored)
+    return [node for value, node in scored if value == top]
+
+
+def _score(strategy: str, quality: dict[Node, MediaQuality]):
+    """A key where larger is better, or None for a member without evidence."""
+    def facts(node: Node) -> MediaQuality:
+        return quality.get(node, MediaQuality())
+
+    scores = {
+        "newest": lambda node: node.modified if node.modified > 0 else None,
+        "oldest": lambda node: -node.modified if node.modified > 0 else None,
+        "created": lambda node: -node.created if node.created else None,
+        "resolution": lambda node: facts(node).width * facts(node).height or None,
+        "metadata": lambda node: facts(node).tags or None,
+        "detail": lambda node: facts(node).detail or None,
+    }
+    if strategy.startswith("format:"):
+        wanted = strategy.removeprefix("format:")
+        return lambda node: 1 if wanted and node in quality and quality[node].image_format == wanted else None
+    return scores.get(strategy, lambda _node: None)
+
+
 def _quality_pick(nodes: Sequence[Node], strategy: str, quality: dict[Node, MediaQuality]) -> Node | None:
     if strategy.startswith("format:"):
         preferred = strategy.removeprefix("format:")
