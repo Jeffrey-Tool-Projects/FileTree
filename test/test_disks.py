@@ -342,3 +342,18 @@ def test_os_write_counters_preserve_unknown_and_zero(tmp_path):
     assert disks._write_bytes(str(tmp_path)) == 7 * 512
     assert disks._windows_disk({"WriteBytes": 0}).write_bytes == 0
     assert disks._windows_disk({"WriteBytes": -1}).write_bytes is None
+
+
+def test_reliability_fields_require_valid_readings_and_a_successful_query():
+    row = {"Media": "SSD", "Temperature": 42, "Wear": 0, "Hours": 0, "WriteBytes": 0}
+    fresh = disks._windows_disk(row)
+    assert fresh.endurance_remaining == 100 and fresh.power_on_hours == 0 and fresh.write_bytes == 0
+    assert disks._windows_disk(dict(row, Wear=100)).endurance_remaining == 0
+    for value in (None, -1, 101, True, "²", "9" * 5000):
+        assert disks._windows_disk(dict(row, Wear=value)).endurance_remaining is None
+    assert disks._windows_disk(dict(row, Media="HDD")).endurance_remaining is None
+    denied = disks._windows_disk(dict(row, Reliability="PermissionDenied"))
+    assert denied.endurance_remaining is None and denied.write_bytes == 0
+    assert (denied.temperature, denied.wear, denied.power_on_hours) == (None, None, None)
+    assert disks._windows_disk(dict(row, Temperature=65535, WriteBytes=2**64)).temperature is None
+    assert disks._windows_disk(dict(row, WriteBytes=2**64)).write_bytes is None

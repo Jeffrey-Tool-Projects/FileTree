@@ -1,6 +1,15 @@
 """Localized controls and feedback."""
 
 _LABELS = {
+    "trend_margin": (
+        "SSD rated endurance remaining {percent}%", "SSD 額定耐寫餘量 {percent}%", "SSD 额定耐写余量 {percent}%",
+        "SSD の定格耐久性の残り {percent}%", "SSD 정격 내구성 잔여율 {percent}%"),
+    "trend_write_delta": (
+        "Writes since prior reading", "較上次新增寫入量", "较上次新增写入量",
+        "前回からの書込量", "이전 측정 이후 쓰기량"),
+    "trend_counter_reset": (
+        "Counter decreased", "計數器回退", "计数器回退", "カウンター減少", "카운터 감소"),
+
     "trend_resize": (
         "A capacity change over 1% starts a new series immediately.",
         "總容量變動超過 1% 時會立即開始新紀錄。",

@@ -49,6 +49,8 @@ _DISK_LIMIT = 64
 _SECTOR = 512
 _MILLI = 1000
 _PERCENT = 100
+_UINT64_MAX = (1 << 64) - 1
+_TEMPERATURE_LIMIT = 255
 _LSBLK = ("/usr/bin/lsblk", "/bin/lsblk", "/usr/sbin/lsblk", "/sbin/lsblk")
 _DISKUTIL = "/usr/sbin/diskutil"
 _MAC_WHOLE_DISK = re.compile(r"disk\d{1,4}")
@@ -129,6 +131,13 @@ class PhysicalDisk:
     partitions: tuple[Partition, ...]
     write_bytes: int | None = None  # OS counter, resets independently of device lifetime
 
+    @property
+    def endurance_remaining(self) -> int | None:
+        """SSD wear margin relative to the reported limit, independent of health and time to failure."""
+        if self.media != MEDIA_SSD or self.counters != COUNTERS_REPORTED:
+            return None
+        return _PERCENT - self.wear if type(self.wear) is int and 0 <= self.wear <= _PERCENT else None
+
 
 @dataclass(frozen=True, slots=True)
 class DiskSurvey:
@@ -160,11 +169,13 @@ def _integer(value: Any) -> int | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
-        return value if value >= 0 else None
+        return value if 0 <= value <= _UINT64_MAX else None
     if isinstance(value, float) and value.is_integer():
         return _integer(int(value))
-    if isinstance(value, str) and value.strip().isdigit():
-        return int(value.strip())
+    if isinstance(value, str):
+        text = value.strip()
+        if len(text) <= len(str(_UINT64_MAX)) and text.isdecimal():
+            return _integer(int(text))
     return None
 
 
@@ -201,15 +212,17 @@ def _windows_partition(row: Mapping[str, Any]) -> Partition:
 
 
 def _windows_counters(row: Mapping[str, Any]) -> tuple[int | None, int | None, int | None, str]:
-    temperature = _integer(row.get("Temperature")) or None  # 0 means "not reported" on many drives
+    temperature = _integer(row.get("Temperature"))
+    if not temperature or temperature >= _TEMPERATURE_LIMIT:
+        temperature = None
     wear, hours = _integer(row.get("Wear")), _integer(row.get("Hours"))
     if wear is not None and wear > _PERCENT:
         wear = None
     category = _text(row.get("Reliability"))
     if category:
         state = COUNTERS_DENIED if category.casefold() == "permissiondenied" else COUNTERS_MISSING
-    else:
-        state = COUNTERS_REPORTED if (temperature, wear, hours) != (None, None, None) else COUNTERS_MISSING
+        return None, None, None, state
+    state = COUNTERS_REPORTED if (temperature, wear, hours) != (None, None, None) else COUNTERS_MISSING
     return temperature, wear, hours, state
 
 

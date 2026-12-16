@@ -250,6 +250,11 @@ class DisksDialog(WorkerDialog):
     def retranslate(self) -> None:
         """Re-read every text in the current language."""
         self.setWindowTitle(tr("disks_title"))
+        self.record.setText(tr("trend_record"))
+        self.toggle_history.setText(tr("trend_history"))
+        self.toggle_history.setToolTip(tr("trend_hint"))
+        self.history.retranslate()
+        self.close_box.button(QDialogButtonBox.StandardButton.Close).setText(tr("budget_close"))
         self.hint.setText(tr("disks_hint"))
         for cards, key in ((self.disk_cards, "disks_col_disk"), (self.partition_cards, "disks_bar_name")):
             cards.retranslate()
@@ -335,6 +340,8 @@ class DisksDialog(WorkerDialog):
             self.bar.set_disk(disk)
         self.health.setText(tr("disks_health_line", state=tr(f"disks_state_{disk.health}"),
                                meaning=tr(f"disks_meaning_{disk.health}")))
+        if disk.endurance_remaining is not None:
+            self.health.setText(self.health.text() + " · " + tr("trend_margin", percent=disk.endurance_remaining))
         text = self._counters(disk)
         if disk.write_bytes is not None:
             text += f" · {tr('trend_writes')} {format_size(disk.write_bytes, self.disks.unit)}"
