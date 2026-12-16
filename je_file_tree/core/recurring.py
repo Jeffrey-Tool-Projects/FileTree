@@ -65,9 +65,10 @@ def _path_key(path: str) -> str:
 def policy_version(policy: CleanupPolicy) -> str:
     """Fingerprint built-in definitions and effective overrides, including disabled/empty-folder rules."""
     effective = [asdict(policy.setting(key)) for key in sorted(DETAILS)]
-    return _digest({"format": 1, "definitions": [asdict(rule) for rule in RULES],
+    return _digest({"format": 2, "definitions": [asdict(rule) for rule in RULES],
                     "details": {key: asdict(value) for key, value in DETAILS.items()},
-                    "effective": effective, "exclusions": policy.exclusions})
+                    "effective": effective, "exclusions": policy.exclusions,
+                    "app_days": sorted(policy.app_days)})
 
 
 @dataclass(frozen=True, slots=True)

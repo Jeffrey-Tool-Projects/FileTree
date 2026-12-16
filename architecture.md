@@ -2476,3 +2476,5 @@ The Windows Toolhelp reader in core.process_names is shared by virtual-disk runt
 CleanupPanel and CleanupReview each own an ActivityRow. A button starts one background name lookup. The widget keeps only recognized labels and local check time, discards cancelled replies on scan reset or shutdown, and never feeds the result into selection, estimates or removal. CUDA and CuPy require manual verification.
 
 CleanupPolicy writes version 3 only for per-product cache ages. Older documents retain their existing format. The browser_cache and app_caches recognizers resolve product names from directory layouts. A retention pass marks young caches and descendants as omitted and blocks whole-parent suggestions. Policy changes invalidate incremental decisions and expiry deadlines allow a retained cache to become eligible without a filesystem change.
+
+Recurring policy fingerprint format 2 includes sorted per-application retention overrides. Format 1 cannot distinguish schedules that used different retention settings, so their proposals and comparison baselines cannot be reused.

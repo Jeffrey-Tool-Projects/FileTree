@@ -96,6 +96,19 @@ def test_descendant_change_rename_or_arrival_expires_the_whole_proposal(observat
                                      proposal.context.prepared_at + 1) == "paths_changed"
 
 
+def test_retention_edits_invalidate_scheduled_reviews_and_comparisons(observations):
+    source, policy, _, previous, saved = observations
+    root, config, attempt, proposal = _proposal(source, policy, previous, saved)
+    edited = replace(policy, app_days=(("Slack", 30), ("Chrome", 0)))
+    assert recurring.proposal_status(proposal, root, edited, config, attempt,
+                                     proposal.context.prepared_at) == "rule_changed"
+    assert not _proposal(source, edited, previous, saved)[3].comparison_complete
+    reordered = replace(edited, app_days=tuple(reversed(edited.app_days)))
+    assert recurring.policy_version(reordered) == recurring.policy_version(edited)
+    assert recurring.policy_version(replace(edited, app_days=(("Slack", 31), ("Chrome", 0)))) != (
+        recurring.policy_version(edited))
+
+
 def test_legacy_missing_mismatched_and_partial_baselines_remain_unknown(observations):
     source, policy, _store, previous, saved = observations
     assert not _proposal(source, policy)[3].comparison_complete
