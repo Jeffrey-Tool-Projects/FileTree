@@ -285,7 +285,7 @@ class ScanControls:
             self.results.show_duplicates.trigger()
         elif target == "tab_largest":
             self.results.tabs.setCurrentIndex(LARGEST_TAB)
-        elif target == "action_media_distribution":
+        elif target == "action_media_distribution" and (self.isWindow() or self.isVisibleTo(self.window())):
             self.show_media_distribution()
 
     def _scan_failed(self, reason: str, path: str | None = None) -> None:

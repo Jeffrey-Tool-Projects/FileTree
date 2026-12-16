@@ -35,6 +35,22 @@ def test_invalid_navigation_setting(tmp_path, invalid):
     assert NavigationProfile.read("standard", keys, settings) == NavigationProfile.default("standard", keys)
 
 
+def test_page_motion_follows_sidebar_setting(window, qapp):
+    window.setAttribute(Qt.WA_DontShowOnScreen)
+    window.pages.setCurrentIndex(RESULTS_PAGE)
+    window.show()
+    tabs = window.results.tabs
+    accent = window.results.navigation._accent
+    tabs.setCurrentIndex(CHART_TAB)
+    assert accent.isVisible() and accent.testAttribute(Qt.WA_TransparentForMouseEvents)
+    _wait(qapp, accent.isHidden)
+    tabs.setCurrentIndex(DASHBOARD_TAB)
+    assert accent.isVisible()
+    window.settings.setValue("navigation_motion", False)
+    tabs.setCurrentIndex(CHART_TAB)
+    assert accent.isHidden()
+
+
 def test_navigation_updates_actual_tab_and_keeps_language_independent_choices(window):
     view = window.results
     nav = view.navigation

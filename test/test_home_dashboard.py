@@ -177,6 +177,8 @@ def test_home_review_navigates_to_existing_results_without_choosing_files(worksp
     tile = blank.welcome.review_tiles[0]
     assert tile.title == str(source)
     assert blank.welcome.open_reviews[0].count == 1
+    assert not blank.welcome.activity.isHidden()
+    assert blank.welcome.activity.text() == tr("home_activity", active="0", reviews="1")
     tile.click()
     assert workspace.current is scanned
     assert scanned.results.tabs.currentIndex() == CLEANUP_TAB

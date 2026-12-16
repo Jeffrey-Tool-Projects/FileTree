@@ -15,8 +15,8 @@ STRINGS = {
 }
 
 for language, label in zip(("en", "zh-TW", "zh-CN", "ja", "ko"), (
-        "Animate sidebar transitions", "導覽列展開與收合動畫", "导航栏展开和收起动画",
-        "ナビゲーションの開閉をアニメーション表示", "탐색 메뉴 전환 애니메이션"), strict=True):
+        "Animate sidebar and page changes", "導覽列與切頁動畫", "导航栏和切页动画",
+        "ナビゲーションとページの切り替えアニメーション", "탐색 메뉴 및 페이지 전환 애니메이션"), strict=True):
     STRINGS[language]["rail_motion"] = label
 
 for language, label in zip(("en", "zh-TW", "zh-CN", "ja", "ko"), (

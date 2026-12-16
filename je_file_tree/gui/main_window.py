@@ -1133,6 +1133,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.layout_action.setText(tr("layout_manage"))
         self.density_menu.retranslate()
         self.interface_menu.setTitle(tr("interface_mode"))
+        self.more_tools.setTitle(tr("toolbar_more"))
         self.analysis_status.refresh()
         self._undo.retranslate()
         self._progress.retranslate()

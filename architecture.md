@@ -2432,3 +2432,5 @@ ScanDashboard reads at most three top folders from the current result. Its total
 DriveWorker publishes capacity before classifying storage. The GUI updates existing buttons by root and ignores superseded probes. The storage_kind module shares local and network hints with media readers. Labels do not grant access to a device or change scan paths.
 
 ResultsView dispatches mouse navigation to the active breadcrumb history. Only explicit pane clicks save panes/tree or panes/details. The context action removes the corresponding override, allowing the existing width and text-size calculation to take over.
+
+ScanWorkspace updates the visible Home page on scan activity and cleanup summary changes. Home stores only the guide preference in home/guide. The standard toolbar shares actions with More tools unless the user has customized it. A media shortcut can open a dialog on completion only in the active workspace tab or a standalone window. Page changes share navigation_motion with the sidebar.

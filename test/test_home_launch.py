@@ -57,3 +57,20 @@ def test_pins_are_separate_from_recent_scans(window, sample_tree, monkeypatch):
     unpin.click()
     page.retranslate()
     assert not page._pinned.count()
+
+
+def test_first_visit_guidance_and_more_tools_respect_choices(window):
+    page = window.welcome
+    assert not page.guide_text.isHidden()
+    page.guide.click()
+    page.retranslate()
+    assert page.guide_text.isHidden()
+    assert not window.settings.value("home/guide", True, type=bool)
+    bar = window.results.quick_actions
+    tool = window._actions["dev_tools"]
+    assert tool in window.more_tools.actions() and tool not in bar.actions()
+    window.results.navigation.choose_mode("advanced")
+    assert tool in bar.actions() and not window.more_tools.actions()
+    window.settings.setValue("quick_tools", '[["dev_tools",true]]')
+    window.results.navigation.choose_mode("standard")
+    assert tool in bar.actions() and window.more_tools.menuAction() not in bar.actions()

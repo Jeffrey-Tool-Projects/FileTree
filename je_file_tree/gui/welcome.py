@@ -228,6 +228,18 @@ class WelcomePage(QWidget):
 
     def _dashboard(self, settings: QSettings | None) -> None:
         self.settings = settings
+        self.guide = QPushButton()
+        self.guide.setCheckable(True)
+        self.guide_text = QLabel()
+        self.guide_text.setWordWrap(True)
+        self.guide_text.setProperty("role", "card")
+        self.guide_text.setMargin(8)
+        self.guide.toggled.connect(self.guide_text.setVisible)
+        self.guide.clicked.connect(self._save_guide)
+        self._active_scans = 0
+        self.activity = QLabel()
+        self.activity.setWordWrap(True)
+        self.activity.setProperty("role", "caption")
         self._shortcut_label = QLabel()
         self._shortcut_label.setWordWrap(True)
         emphasise(self._shortcut_label)
@@ -280,6 +292,7 @@ class WelcomePage(QWidget):
         if self.settings is not None:
             self._apply_layout(read_layout(self.settings))
             self._read_pins()
+        self._sync_guide()
         self._update_proposals()
         if self._proposals:
             self._review_timer.start()
@@ -306,8 +319,8 @@ class WelcomePage(QWidget):
         width = min(self._card.maximumWidth(), max(1, self.width() - 70))
         tile_width = text_scaled(238) + self._shortcuts.horizontalSpacing()
         reflow_grid(self._shortcuts, next((n for n in (4, 2) if n * tile_width <= width), 1), 4)
-        tools_width = sum(b.sizeHint().width() for b in (self.pin, self.refresh, self.customize))
-        tools_width += 2 * self._header_tools.spacing()
+        tools_width = sum(b.sizeHint().width() for b in (self.guide, self.pin, self.refresh, self.customize))
+        tools_width += 3 * self._header_tools.spacing()
         self._header_tools.setDirection(_direction(tools_width, width))
         self._header.setDirection(_direction(tools_width + text_scaled(300), width))
         self._actions.setDirection(_direction(
@@ -352,9 +365,23 @@ class WelcomePage(QWidget):
         self.review.setToolTip(tr("action_recurring_tip"))
         self.review.setEnabled(self._proposals is not None)
 
-    def set_open_reviews(self, rows: tuple[OpenReview, ...]) -> None:
+    def _sync_guide(self) -> None:
+        visible = not self._recent
+        if self.settings is not None:
+            visible = self.settings.value("home/guide", visible, type=bool)
+        self.guide.setChecked(visible)
+        self.guide_text.setVisible(visible)
+
+    def _save_guide(self, checked: bool) -> None:
+        if self.settings is not None:
+            self.settings.setValue("home/guide", checked)
+
+    def set_open_reviews(self, rows: tuple[OpenReview, ...], active: int = 0) -> None:
         """Link to the suggestions in open tabs. No item is preselected or approved."""
         self.open_reviews = rows
+        self._active_scans = active
+        self.activity.setText(tr("home_activity", active=format_count(active), reviews=format_count(len(rows))))
+        self.activity.setVisible(bool(active or rows))
         while len(self.review_tiles) > len(rows):
             tile = self.review_tiles.pop()
             self._review_layout.removeWidget(tile)
@@ -508,7 +535,7 @@ class WelcomePage(QWidget):
         self.unit = unit
         self._fill_drives()
         self.growth.retranslate(unit)
-        self.set_open_reviews(self.open_reviews)
+        self.set_open_reviews(self.open_reviews, self._active_scans)
 
     def _update_bin_labels(self) -> None:
         for key, (root, label) in self._bin_labels.items():
@@ -518,6 +545,9 @@ class WelcomePage(QWidget):
         """Re-read every translated text."""
         self._title.setText(tr("welcome_title"))
         self._subtitle.setText(tr("welcome_subtitle"))
+        self.guide.setText(tr("home_guide"))
+        self.guide_text.setText(tr("home_guide_text"))
+        self._sync_guide()
         self._shortcut_label.setText(tr("home_shortcuts"))
         for key, button in self.shortcuts.items():
             button.set_texts(tr(key).rstrip("…"))
@@ -528,7 +558,7 @@ class WelcomePage(QWidget):
         self.customize.setText(tr("dash_layout"))
         self.growth.retranslate(self.unit)
         self._update_proposals()
-        self.set_open_reviews(self.open_reviews)
+        self.set_open_reviews(self.open_reviews, self._active_scans)
         self._choose.setText(tr("welcome_choose"))
         self._choose.setToolTip(tr("action_open_tip"))
         self.scan_all.setText(tr("scan_all_drives"))
@@ -577,12 +607,13 @@ class WelcomePage(QWidget):
         column.setSpacing(12)
         self._header = QHBoxLayout()
         self._header_tools = QHBoxLayout()
-        for button in (self.pin, self.refresh, self.customize):
+        for button in (self.guide, self.pin, self.refresh, self.customize):
             self._header_tools.addWidget(button)
         self._header.addWidget(self._title, 1)
         self._header.addLayout(self._header_tools)
         column.addLayout(self._header)
-        column.addWidget(self._subtitle)
+        for widget in (self._subtitle, self.guide_text, self.activity):
+            column.addWidget(widget)
         self._actions = QHBoxLayout()
         self._actions.addWidget(self._choose, 2)
         self._actions.addWidget(self.scan_all, 1)
@@ -591,7 +622,6 @@ class WelcomePage(QWidget):
         column.addLayout(self._shortcuts)
         column.addLayout(self._pinned)
         column.addWidget(self._workflow)
-        column.addSpacing(8)
         column.addLayout(self._sections)
         self._section("welcome_drives", self._drives_title, self._drives)
         self.sections["welcome_drives"].layout().addLayout(self._tools)

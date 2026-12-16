@@ -1,6 +1,25 @@
 """Five-language analysis profiles and post-scan navigation."""
 
 _LABELS = {
+    "home_guide": ("Getting started", "快速入門", "快速入门", "はじめに", "시작하기"),
+    "home_guide_text": (
+        "Choose a drive or drag a folder here. Open a large folder from the dashboard to see its files. "
+        "Use Free up space to estimate savings before reviewing files. Scanning alone never moves files.",
+        "選一顆磁碟或拖曳資料夾到這裡。掃描完成後，點總覽中的大型資料夾查看內容。"
+        "想知道能騰出多少空間，先用「釋放空間」試算，再逐項審查。單純掃描不會移動檔案。",
+        "选择磁盘或将文件夹拖到这里。扫描完成后，点击概览中的大文件夹查看内容。"
+        "可用「释放空间」估算容量，再逐项审核。扫描不会移动文件。",
+        "ドライブを選ぶか、フォルダーをここにドラッグします。概要で大きなフォルダーを開き、"
+        "空き容量を試算してからファイルを確認できます。スキャンだけではファイルは移動しません。",
+        "드라이브를 선택하거나 폴더를 여기로 끌어오세요. 개요에서 큰 폴더의 내용을 확인하고 "
+        "공간 확보로 용량을 계산한 다음 파일을 검토하세요. 검사만으로 파일이 이동하지 않습니다."),
+    "home_activity": (
+        "Scanning tabs {active}  ·  Tabs with cleanup suggestions {reviews}",
+        "掃描中的分頁 {active} 個　·　有清理建議的分頁 {reviews} 個",
+        "扫描中的标签页 {active} 个　·　有清理建议的标签页 {reviews} 个",
+        "スキャン中のタブ {active} 件　·　整理候補のあるタブ {reviews} 件",
+        "검사 중인 탭 {active}개  ·  정리 제안이 있는 탭 {reviews}개"),
+    "toolbar_more": ("More tools", "更多工具", "更多工具", "その他のツール", "추가 도구"),
     "pane_auto": ("Fit pane automatically", "依視窗寬度自動顯示", "根据窗口宽度自动显示",
                   "ウィンドウ幅に合わせて自動表示", "창 너비에 맞춰 자동 표시"),
     "home_network": ("Network", "網路磁碟", "网络磁盘", "ネットワーク", "네트워크"),

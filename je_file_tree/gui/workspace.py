@@ -174,6 +174,7 @@ class ScanWorkspace(QMainWindow):
         window.path_edit.textChanged.connect(lambda: self._label(window))
         window.scan_scope_changed.connect(lambda: self._label(window))
         window.scan_activity_changed.connect(self._refresh_template_impact)
+        window.scan_activity_changed.connect(self._refresh_home_reviews)
         window.size_unit_changed.connect(lambda _unit: self._budget_unit())
         window.results.tree_model.modelReset.connect(lambda: self._label(window))
         self.tabs.setCurrentIndex(self.tabs.addTab(window, tr("workspace_empty")))
@@ -237,7 +238,8 @@ class ScanWorkspace(QMainWindow):
             root = window.results.outcome.result.root.path
             if root and summary and summary[0]:
                 rows.append(OpenReview(id(window), root, *summary))
-        self.current.welcome.set_open_reviews(tuple(rows))
+        active = sum(w._worker is not None and not w._closing for w in self.operations.windows)
+        self.current.welcome.set_open_reviews(tuple(rows), active)
 
     def _show_tab_review(self, row: OpenReview) -> None:
         if self._closing or self._replacement is not None or self.operations.busy:

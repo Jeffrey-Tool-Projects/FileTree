@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
-from PySide6.QtWidgets import QLineEdit, QPushButton, QToolBar
+from PySide6.QtWidgets import QLineEdit, QMenu, QPushButton, QToolBar, QToolButton
 
 from je_file_tree.core.trash_size import TrashUsage
 from je_file_tree.gui import elevation, layout_profiles, shell_integration
@@ -141,6 +141,7 @@ class WindowMenus:
         self._configure_actions()
         self.results.quick_actions.addAction(self._reclaim_action)
         self.results.quick_actions.addSeparator()
+        self.more_tools = QMenu(self.results.quick_actions)
         for key in ("media_distribution", "history", "compare", "rescan", "tasks", "recent_actions"):
             self.results.dashboard.commands.addAction(self._actions[key])
         self.results.navigation.mode_changed.connect(self._apply_interface)
@@ -152,11 +153,22 @@ class WindowMenus:
         """Mirror existing commands without changing their permissions or file-operation scope."""
         results = self.results
         bar = results.quick_actions
+        bar.removeAction(self.more_tools.menuAction())
+        self.more_tools.clear()
         for key in layout_profiles.TOOLS:
             bar.removeAction(self._actions[key])
-        for key, visible in layout_profiles.tools(self.settings.value("quick_tools", ""), mode):
-            if visible:
+        custom = self.settings.value("quick_tools", "")
+        for key, visible in layout_profiles.tools(custom, mode):
+            if not visible:
+                continue
+            if not custom and mode == "standard" and key not in ("media_distribution", "problem_files"):
+                self.more_tools.addAction(self._actions[key])
+            else:
                 bar.addAction(self._actions[key])
+        if not self.more_tools.isEmpty():
+            action = self.more_tools.menuAction()
+            bar.addAction(action)
+            bar.widgetForAction(action).setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         for toolbar in (bar, results.dashboard.commands):
             for action in toolbar.actions():
                 if not action.isSeparator():

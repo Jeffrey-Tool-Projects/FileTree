@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from PySide6.QtCore import QEasingCurve, QEvent, QSettings, QSize, QSignalBlocker, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QPalette
 from PySide6.QtWidgets import (QBoxLayout, QComboBox, QListWidget, QMenu, QStyle, QTabWidget, QToolButton,
                                QVBoxLayout, QWidget)
 
@@ -51,6 +51,7 @@ class ResultNavigation(QWidget):
         self._motion.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._motion.valueChanged.connect(self.setFixedWidth)
         self._motion.finished.connect(self.width_changed)
+        self._setup_transition(tabs)
         self.fold = QToolButton()
         self.fold.setCheckable(True)
         self.fold.setChecked(settings is not None and settings.value("navigation_folded", False, type=bool))
@@ -203,6 +204,33 @@ class ResultNavigation(QWidget):
         page = self.combo.itemData(index)
         if isinstance(page, int):
             self.tabs.setCurrentIndex(page)
+
+    def _setup_transition(self, tabs: QTabWidget) -> None:
+        self._accent = QWidget(tabs)
+        self._accent.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._accent.setBackgroundRole(QPalette.ColorRole.Highlight)
+        self._accent.setAutoFillBackground(True)
+        self._accent.hide()
+        self._transition = QVariantAnimation(self)
+        self._transition.setDuration(150)
+        self._transition.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._transition.setStartValue(0)
+        self._transition.valueChanged.connect(self._accent.setFixedWidth)
+        self._transition.finished.connect(self._accent.hide)
+        tabs.currentChanged.connect(self._page_changed)
+
+    def _page_changed(self, index: int) -> None:
+        self._transition.stop()
+        self._accent.hide()
+        if index < 0 or not self.tabs.isVisible() or self._settings is None:
+            return
+        if not self._settings.value("navigation_motion", True, type=bool):
+            return
+        self._accent.setFixedSize(0, 2)
+        self._accent.raise_()
+        self._accent.show()
+        self._transition.setEndValue(self.tabs.width())
+        self._transition.start()
 
     def _select(self, index: int) -> None:
         with QSignalBlocker(self.list), QSignalBlocker(self.combo):

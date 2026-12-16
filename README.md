@@ -47,6 +47,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - On the scan dashboard, select a total to open the chart, disk allocation details, largest files or root folder. Bars show each leading folder’s share of the scan.
 - Home shows capacity first, then adds detected NVMe, SSD, HDD, USB, removable or network labels to drive cards.
 - Use mouse Back and Forward in folders and charts. FileTree remembers tree and details visibility independently. Right-click either pane button to restore automatic layout.
+- Home shows a collapsible guide and counts of scanning tabs and tabs with cleanup suggestions. In Standard mode, open More tools for less common analyses. Settings controls both sidebar and page animations.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

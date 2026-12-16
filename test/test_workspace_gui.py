@@ -33,6 +33,21 @@ def workspace(qapp, tmp_path):
     apply_qt_translation("en")
 
 
+def test_background_media_scan_does_not_open_dialog_over_active_tab(workspace, qapp, sample_tree, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    first = workspace.current
+    opened = []
+    monkeypatch.setattr(first, "show_media_distribution", lambda: opened.append(first))
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(sample_tree))
+    first.welcome.shortcuts["action_media_distribution"].click()
+    second = workspace.add_tab()
+    assert second.welcome._active_scans == 1
+    _wait(qapp, lambda: first.results.outcome is not None)
+    assert second.welcome._active_scans == 0
+    assert workspace.current is second and not opened
+
+
 def test_tabs_execute_concurrently_and_preserve_distinct_sources(workspace, qapp, tmp_path, monkeypatch):
     roots = [tmp_path / "來源甲", tmp_path / "來源乙"]
     for number, root in enumerate(roots, 1):
