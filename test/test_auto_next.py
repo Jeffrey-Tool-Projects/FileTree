@@ -254,3 +254,49 @@ def test_window_close_cancels_paused_worker(monitored):
     finally:
         monitor.scan = None
         monitor.configure(MonitorConfig())
+
+
+def test_priority_is_strict_and_does_not_invalidate_a_claim(tmp_path):
+    main = MonitorConfig(True, roots=(str(tmp_path),))
+    high = replace(main, priority="high")
+    assert main.schedule_id == high.schedule_id
+    assert json.loads(high.dumps())["version"] == 4
+    assert load_config(high.dumps()) == high
+    assert load_config(main.dumps()).priority == "normal"
+    for invalid in (True, 1, None, "urgent", [], {}):
+        with pytest.raises(ValueError):
+            load_config(json.dumps(dict(json.loads(high.dumps()), priority=invalid)))
+    with pytest.raises(ValueError):
+        load_config(json.dumps(dict(json.loads(high.dumps()), version=3)))
+
+
+def test_priority_rotates_peers_and_skips_delayed_high_priority(monitored, tmp_path, monkeypatch):
+    from je_file_tree.gui import background_worker
+    monitor = monitored.background
+    main = MonitorConfig(True, roots=(str(tmp_path),))
+    low = replace(main, name="L", priority="low")
+    high = replace(main, name="H", priority="high", automation=Automation(cpu_limit=60))
+    peer = replace(high, name="H2")
+    disabled = replace(peer, enabled=False, name="Disabled")
+    monitor.config = replace(main, schedules=(low, high, peer, disabled))
+    assert monitor._due_plans() == (high, peer, monitor.config, low)
+    monitor._last_by_priority["high"] = high.schedule_id
+    monitor._last_by_priority["normal"] = main.schedule_id
+    assert monitor._due_plans() == (peer, high, monitor.config, low)
+    monkeypatch.setattr(background_worker, "waiting_reason", lambda opt: "busy" if opt.cpu_limit else "")
+    probe = ConditionsWorker(monitor._due_plans(), monitor)
+    probe.run()
+    assert probe.ready == monitor.config
+
+
+def test_claimed_high_priority_peer_does_not_repeat_after_priority_change(monitored, tmp_path):
+    monitor = monitored.background
+    peer = MonitorConfig(True, name="Fast", roots=(str(tmp_path),), priority="high")
+    config = MonitorConfig(True, roots=peer.roots, schedules=(peer,))
+    monitor.configure(config)
+    assert monitor._due_plans()[0] == peer
+    assert monitor._claim(expected=config, selected=peer) is not None
+    updated = replace(config, schedules=(replace(peer, priority="low"),))
+    monitor.configure(updated)
+    assert monitor._due_plans() == (updated,)
+    assert monitor._claim(expected=updated, selected=updated.schedules[0]) is None

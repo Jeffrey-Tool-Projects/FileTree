@@ -79,6 +79,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - In the drive overview, select a drive, set its free space threshold (1–50%) and apply it. Preview the required space and shortfall before saving. Global restores the shared threshold. Home uses the same limits. Tray notifications require background monitoring.
 - Background monitoring can export schedules to JSON, including paths and schedule-specific rules. Review all roots and conditions before replacing the draft. Saving the main dialog applies the schedules and shared free-space threshold. Monitoring, login startup and notification history keep their local settings.
 - In Background monitoring, turn on mount notifications to hear about volumes that appear after the first check. This local preference stays out of schedule exports.
+- Set a high, normal or low priority for each schedule. Ready schedules of equal priority take turns. Import previews show the priority before you replace the draft.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

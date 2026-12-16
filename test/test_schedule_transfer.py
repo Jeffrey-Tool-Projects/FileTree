@@ -17,13 +17,13 @@ from je_file_tree.gui import schedule_transfer as transfer
 
 
 def _plans(path):
-    extra = MonitorConfig(True, name="Video", roots=(str(path / "video"),),
+    extra = MonitorConfig(True, name="Video", priority="high", roots=(str(path / "video"),),
                           automation=Automation("weekly", 59, 4, 7, True, 2048, True, True, 1320, 360,
                                                 65, 80, True, True),
                           policy=CleanupPolicy())
     return MonitorConfig(True, 25, 12, (str(path / "中文"),), Automation("monthly", 123, 31),
                          schedules=(extra, replace(extra, name="Dormant", enabled=False, roots=())),
-                         remember_notices=True)
+                         remember_notices=True, priority="low")
 
 
 def test_transfer_roundtrip_is_a_draft_and_does_not_visit_roots(tmp_path, qapp, monkeypatch):
@@ -106,6 +106,7 @@ def test_schedule_preview_flags_are_explicit_in_all_languages(qapp, tmp_path, co
         text = preview.text.toPlainText()
         assert i18n.tr("plans_active") + " · " + i18n.tr("auto_files") in text
         assert i18n.tr("plans_inactive") + " · " + i18n.tr("auto_files") in text
+        assert all(i18n.tr("plans_priority_" + key) in text for key in ("low", "high"))
         assert not preview.grab().isNull() and preview.text.isReadOnly()
     finally:
         preview.reject()

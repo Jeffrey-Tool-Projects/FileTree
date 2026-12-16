@@ -51,6 +51,7 @@ def _summary(plan: MonitorConfig, number: int) -> str:
     title = plan.name or tr("plans_main")
     state = tr("plans_active" if plan.enabled else "plans_inactive") if number else tr("plans_main")
     lines = [f"{number + 1}. {title} · {state}" if number or plan.name else f"1. {title}",
+             tr("plans_priority") + " · " + tr("plans_priority_" + plan.priority),
              tr("background_roots"), *(f"    {root}" for root in plan.roots)]
     cadence = tr("automation_" + options.cadence)
     if options.cadence == "interval":

@@ -1,6 +1,10 @@
 """Named background plans, local condition checks and opt-in reports."""
 
 _LABELS = {
+    "plans_priority": ("Schedule priority", "排程優先順序", "计划优先级", "予定の優先度", "일정 우선순위"),
+    "plans_priority_high": ("High", "高", "高", "高", "높음"),
+    "plans_priority_normal": ("Normal", "一般", "普通", "標準", "보통"),
+    "plans_priority_low": ("Low", "低", "低", "低", "낮음"),
     "background_mount_alerts": (
         "Notify when a volume is mounted", "掛載新磁碟時通知我", "挂载新磁盘时通知我",
         "ボリュームのマウント時に通知する", "볼륨이 마운트되면 알림"),

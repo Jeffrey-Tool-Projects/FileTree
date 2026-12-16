@@ -12,7 +12,9 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.automation import CADENCES, Automation
-from je_file_tree.core.background import MAX_ADDITIONAL, MAX_CONFIG_BYTES, MAX_NAME, MAX_ROOTS, MonitorConfig
+from je_file_tree.core.background import (
+    MAX_ADDITIONAL, MAX_CONFIG_BYTES, MAX_NAME, MAX_ROOTS, PRIORITIES, MonitorConfig,
+)
 from je_file_tree.core.cleanup_policy import load_policy
 from je_file_tree.gui.autostart import Registration
 from je_file_tree.gui.dialog_cards import DialogCheckBox, DialogRow, dialog_body
@@ -87,6 +89,11 @@ class BackgroundDialog(QDialog):
             layout.addRow(self.remember)
             layout.addRow(self.mount_alerts)
             self._plans(layout)
+        self.priority = QComboBox()
+        for priority in PRIORITIES:
+            self.priority.addItem(tr("plans_priority_" + priority), priority)
+        self.priority.setCurrentIndex(self.priority.findData(config.priority))
+        self._line(layout, "plans_priority", self.priority)
         self._automation(layout, config.automation)
         self._conditions(layout, config.automation)
         if not self.named:
@@ -252,6 +259,7 @@ class BackgroundDialog(QDialog):
         """Keep local monitoring, startup, notification history and growth alerts unchanged."""
         options = config.automation
         self.name.setText(config.name)
+        self.priority.setCurrentIndex(self.priority.findData(config.priority))
         self.threshold.setValue(config.threshold)
         self.interval.setValue(config.interval_hours)
         self.roots.clear()
@@ -288,7 +296,8 @@ class BackgroundDialog(QDialog):
         self.plans.clear()
         for plan in self.schedules:
             mode = tr("automation_" + plan.automation.cadence) if plan.enabled else tr("background_off")
-            self.plans.addItem(f"{plan.name} · {mode} · {len(plan.roots)}")
+            priority = tr("plans_priority_" + plan.priority)
+            self.plans.addItem(f"{plan.name} · {mode} · {priority} · {len(plan.roots)}")
         self.plans.setCurrentIndex(min(selected, len(self.schedules) - 1))
         self.add_plan.setEnabled(len(self.schedules) < MAX_ADDITIONAL)
         self.edit_plan.setEnabled(bool(self.schedules))
@@ -342,7 +351,8 @@ class BackgroundDialog(QDialog):
                              export_reports=self.export_reports.isChecked())
         return MonitorConfig(self.enabled.isChecked(), self.threshold.value(), self.interval.value(),
                              tuple(self.roots.item(index).text() for index in range(self.roots.count())), options,
-                             self.name.text().strip(), self.policy, tuple(self.schedules), self.remember.isChecked())
+                             self.name.text().strip(), self.policy, tuple(self.schedules), self.remember.isChecked(),
+                             priority=self.priority.currentData())
 
     def _add(self) -> None:
         if self.roots.count() >= MAX_ROOTS:

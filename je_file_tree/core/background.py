@@ -22,6 +22,8 @@ _MAX_HOURS = 720
 MAX_THRESHOLD = 50
 _AUTOMATION_VERSION = 2
 _PLAN_VERSION = 3
+_PRIORITY_VERSION = 4
+PRIORITIES = ("high", "normal", "low")
 MAX_ADDITIONAL = 7
 MAX_NAME = 64
 _LEGACY_FIELDS = {"cadence", "minute", "day", "idle_minutes", "defer_battery",
@@ -64,12 +66,15 @@ class MonitorConfig:
     policy: CleanupPolicy | None = None
     schedules: tuple[MonitorConfig, ...] = ()
     remember_notices: bool = False
+    priority: str = "normal"
 
     def __post_init__(self) -> None:
         if (type(self.enabled) is not bool or type(self.threshold) is not int
                 or not 1 <= self.threshold <= MAX_THRESHOLD or type(self.interval_hours) is not int
                 or not 1 <= self.interval_hours <= _MAX_HOURS):
             raise ValueError("Invalid background monitoring options")
+        if self.priority not in PRIORITIES:
+            raise ValueError("Invalid schedule priority")
         if not isinstance(self.automation, Automation):
             raise ValueError("Invalid schedule metadata")
         if not isinstance(self.roots, tuple) or len(self.roots) > MAX_ROOTS:
@@ -117,11 +122,14 @@ class MonitorConfig:
         options = asdict(self.automation)
         defaults = asdict(Automation())
         extended = any(options[k] != defaults[k] for k in options.keys() - _LEGACY_FIELDS)
-        if self.name or self.schedules or self.policy is not None or self.remember_notices or extended:
+        prioritized = any(plan.priority != "normal" for plan in self.plans)
+        if self.name or self.schedules or self.policy is not None or self.remember_notices or extended or prioritized:
             value.update(version=_PLAN_VERSION, automation=options, name=self.name,
                          schedules=[plan._document() for plan in self.schedules],
                          policy=self.policy.dumps() if self.policy is not None else None,
                          remember_notices=self.remember_notices)
+            if prioritized:
+                value.update(version=_PRIORITY_VERSION, priority=self.priority)
         elif self.automation != Automation():
             legacy = {k: v for k, v in options.items() if k in _LEGACY_FIELDS}
             value.update(version=_AUTOMATION_VERSION, automation=legacy)
@@ -160,7 +168,7 @@ def load_config(text: str) -> MonitorConfig:
 def _load_plan(value: dict, *, nested: bool) -> MonitorConfig:
     expected = {"version", "enabled", "threshold", "interval_hours", "roots"}
     if (not isinstance(value, dict) or type(value.get("version")) is not int
-            or value["version"] not in (1, _AUTOMATION_VERSION, _PLAN_VERSION)
+            or value["version"] not in (1, _AUTOMATION_VERSION, _PLAN_VERSION, _PRIORITY_VERSION)
             or not isinstance(value.get("roots"), list)):
         raise ValueError("Invalid background configuration document")
     schedule = Automation()
@@ -171,7 +179,9 @@ def _load_plan(value: dict, *, nested: bool) -> MonitorConfig:
         if not isinstance(options, dict) or set(options) != keys:
             raise ValueError("Invalid automation options")
         schedule = Automation(**options)
-    if value["version"] == _PLAN_VERSION:
+    if value["version"] == _PRIORITY_VERSION:
+        expected.add("priority")
+    if value["version"] >= _PLAN_VERSION:
         expected.update(("name", "policy", "schedules", "remember_notices"))
     if set(value) != expected:
         raise ValueError("Invalid background configuration fields")
@@ -181,7 +191,8 @@ def _load_plan(value: dict, *, nested: bool) -> MonitorConfig:
     policy = value.get("policy")
     return MonitorConfig(value["enabled"], value["threshold"], value["interval_hours"], tuple(value["roots"]),
                          schedule, value.get("name", ""), load_policy(policy) if policy is not None else None,
-                         tuple(_load_plan(plan, nested=True) for plan in plans), value.get("remember_notices", False))
+                         tuple(_load_plan(plan, nested=True) for plan in plans), value.get("remember_notices", False),
+                         value.get("priority", "normal"))
 
 
 @dataclass(frozen=True, slots=True)

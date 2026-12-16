@@ -14,7 +14,7 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QSystemTrayIcon
 
 from je_file_tree.core.background import (
-    MonitorConfig, ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts, mount_changes,
+    PRIORITIES, MonitorConfig, ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts, mount_changes,
 )
 from je_file_tree.core.formatting import format_size
 from je_file_tree.core.recurring import RecurringProposal, binding_status
@@ -71,7 +71,7 @@ class BackgroundMonitor(QObject):
         self.workspace, self.settings = workspace, workspace.settings
         self.config = MonitorConfig()
         self._monitoring_since: dict[str, float] = {}
-        self._last_plan = ""
+        self._last_by_priority: dict[str, str] = {}
         self._invalid_slots = set()
         self.capacity: CapacityWorker | None = None
         self.conditions: ConditionsWorker | None = None
@@ -283,17 +283,23 @@ class BackgroundMonitor(QObject):
         probe.finished.connect(lambda: after_threads((probe,), lambda: self._checked(probe, active_scan), self))
         probe.start()
 
+    def _ordered_plans(self):
+        """Rotate within each priority independently, even when another class runs between peers."""
+        for priority in PRIORITIES:
+            group = [p for p in self.config.plans if p.priority == priority]
+            last = self._last_by_priority.get(priority)
+            start = next((i + 1 for i, plan in enumerate(group) if plan.schedule_id == last), 0)
+            yield from group[start:] + group[:start]
+
     def _due_plans(self) -> tuple[MonitorConfig, ...]:
         """Round-robin eligible plans. A delayed plan never consumes another plan's claim."""
         try:
             if not self.config.enabled:
                 return ()
             now = time.time()
-            plans = self.config.plans
-            offset = next((i + 1 for i, p in enumerate(plans) if p.schedule_id == self._last_plan), 0)
             ready = []
             invalid = set()
-            for plan in plans[offset:] + plans[:offset]:
+            for plan in self._ordered_plans():
                 if not plan.enabled or not plan.roots:
                     continue
                 try:
@@ -357,7 +363,7 @@ class BackgroundMonitor(QObject):
             attempt = self._claim(expected=self.config, selected=plan)
             if attempt is None:
                 return
-            self._last_plan = plan.schedule_id
+            self._last_by_priority[plan.priority] = plan.schedule_id
             self.reports.pop(_slot(plan, attempt), None)
             self._retain_reports(self.config)
             history = configured_history(self.settings)

@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-65 | 2026-12-16 | 背景排程支援三種優先順序 | #done #automation | [2026-12](2026-12.md) |
 | U-20261216-64 | 2026-12-16 | 背景監視可選擇掛載磁碟時通知 | #done #automation | [2026-12](2026-12.md) |
 | U-20261216-63 | 2026-12-16 | 背景排程可匯出 JSON 並在匯入前核對路徑與條件 | #done #automation | [2026-12](2026-12.md) |
 | U-20261216-62 | 2026-12-16 | 多磁碟可用空間門檻與不足量預覽 | #done #storage | [2026-12](2026-12.md) |
