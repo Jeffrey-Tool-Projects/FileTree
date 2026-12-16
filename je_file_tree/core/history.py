@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, UTC
 from typing import TextIO
 
 from je_file_tree.core.compare import SavedFolder, SavedScan, folder_key
@@ -271,13 +271,13 @@ class ScanHistory:
         with _lock(lock):
             bucket = self.directory / root_key(root.path)
             _directory(bucket, create=True)
-            name = f"scan-{time.time_ns():020d}-{uuid.uuid4().hex}.json"
+            name, saved = _new_observation(bucket)
             target = bucket / name
             coverage = coverage or coverage_of(root, cancel=cancel)
             _check(cancel)
             if coverage is None:
                 raise HistoryCancelledError
-            header = {"format": JSON_FORMAT, "saved": datetime.now(UTC).isoformat(timespec="microseconds"),
+            header = {"format": JSON_FORMAT, "saved": saved,
                       "history": {"format": "file-tree-history/1", "id": name, "root": root.path,
                                   "size": root.size, "allocated": root.allocated,
                                   "incomplete": not coverage.complete or bool(coverage.unsafe)}}
@@ -436,6 +436,21 @@ class ScanHistory:
 # Characters that would turn one saved name into a path. A backslash is an ordinary name character
 # on POSIX, so a tree saved there must load again (only Windows treats it as a separator).
 _NAME_SEPARATORS = tuple({"/", "\0", os.sep, os.altsep or "/"})
+
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+def _new_observation(bucket: Path) -> tuple[str, str]:
+    """A new entry name and its saved instant, at least a microsecond after every one already saved here.
+
+    Called under the history lock. A coarse clock (Windows on Python 3.11 ticks every 15.6 ms) gave two
+    quick saves the same instant, and which one was the latest then fell to their random names.
+    """
+    newest = max((int(path.name[5:25]) for path in bucket.iterdir() if _NAME.fullmatch(path.name)), default=0)
+    instant = max(time.time_ns(), newest // 1000 * 1000 + 1000)
+    saved = (_EPOCH + timedelta(microseconds=instant // 1000)).isoformat(timespec="microseconds")  # exact
+    return f"scan-{instant:020d}-{uuid.uuid4().hex}.json", saved
 
 
 def _folder_record(piece: str, entry: HistoryEntry, is_root: bool) -> tuple[dict, bool]:

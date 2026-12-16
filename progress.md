@@ -28,6 +28,7 @@
 - **#292**（第三優先）第 29 階段：原生桌面（非離屏）的實際縮放與高 DPI 呈現尚未檢查（工作區頁面與 80 組離屏版面檢查已完成）。
 - **#293**（第二優先）第 31 階段：Telegram 快取規則與 DaVinci Resolve、Dropbox 的盤點列尚未在實際安裝的電腦核對；LINE、EA app、Ubisoft Connect、CapCut、Podman、WSL 等因路徑無法確認尚未納入。
 - **#294**（第二優先）第 32 階段：256 檔的對話框快速模式暖讀降幅 57.7～67.9%，未達 70%（核心讀取約降 90%，剩餘多為對話框每次讀取的固定成本；1 萬影片、10 萬圖片可達 88%）；完整模式需要 FFprobe，本工作目錄沒有，80% 目標未能量測。
+- **#300**（第一優先）整合 89c3d0c：本分支無權限執行合併；`history.py` 已逐字同步、`architecture.md` 已調整為可自動合併。實際合併時 `docs/updates/README.md` 索引需保留兩邊列（本分支在上），並把 `tools/measure_workspace_cycles.py`、`test/test_workspace_cycles.py` 與對應架構說明改為圖片影片頁面（`window.results.media_view()`），詳見 U-20261217-93。
 - **#299**（第一優先）第 38 階段：跟隨變更 24 至 72 小時長測、Linux／macOS 實機與封裝版驗證尚未執行（本機未安裝 Nuitka，依指示不安裝）；媒體完整模式壓測需要 FFprobe（100 萬實體檔案、圖片 10 萬、影片 1 萬已在本機完成）。
 
 ### 原生環境驗證
