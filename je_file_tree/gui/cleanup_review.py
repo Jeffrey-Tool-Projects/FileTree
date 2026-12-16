@@ -24,6 +24,7 @@ from je_file_tree.gui.worker_lifecycle import WorkerDialog
 from je_file_tree.gui.window_fit import fit_window
 
 _HEADERS = ("review_select", "column_path", "review_logical_size", "review_risk")
+_MAX_ESTIMATES = 2  # one stale disk query may still be waiting for the OS
 
 
 class ReviewModel(QAbstractTableModel):
@@ -36,8 +37,8 @@ class ReviewModel(QAbstractTableModel):
         super().__init__(parent)
         self.nodes = outermost(nodes)
         self._reasons = reasons
-        self.checked = {node for node in self.nodes if self._rule(node)[1] is None
-                        or self._rule(node)[1].risk == "low"} if precheck else set()
+        self.checked = {node for node in self.nodes if (rule := self._rule(node)[1]) is None
+                        or rule.risk == "low"} if precheck else set()
         self._places = places
         self._unit = unit
 
@@ -73,8 +74,18 @@ class ReviewModel(QAbstractTableModel):
             return None
         if role == Qt.ItemDataRole.ToolTipRole:
             return self.details_text(index.row())
-        values = ("", node.path, format_size(node.size, self._unit), self.risk_text(index.row()))
-        return values[index.column()]
+        return self._display(index.row(), index.column())
+
+    def _display(self, row: int, column: int) -> str | None:
+        match column:
+            case 0:
+                return ""
+            case 1:
+                return self.nodes[row].path
+            case 2:
+                return format_size(self.nodes[row].size, self._unit)
+            case _:
+                return self.risk_text(row)
 
     def risk_text(self, row: int) -> str:
         """Short risk and protected-path reason, independent of the current checkbox state."""
@@ -128,6 +139,10 @@ class ReviewModel(QAbstractTableModel):
 
     def selected_nodes(self) -> list[Node]:
         """Checked entries in the displayed order."""
+        if not self.checked:
+            return []
+        if len(self.checked) == len(self.nodes):
+            return self.nodes.copy()
         return [node for node in self.nodes if node in self.checked]
 
 
@@ -231,6 +246,7 @@ class CleanupReview(WorkerDialog):
 
     def shutdown(self, *, wait: bool = True) -> None:
         """Stop estimate workers before closing or destroying the dialog."""
+        self._estimate_pending = False
         self._current = None
         for worker in self._running.copy():
             worker.stop()
@@ -260,18 +276,30 @@ class CleanupReview(WorkerDialog):
         self.estimate: Savings | None = None
         if self._current is not None:
             self._current.stop()
-        chosen = self.selected_nodes()
-        all_checked = bool(chosen) and len(chosen) == self.model.rowCount()
+            self._current = None
+        count = len(self.model.checked)
+        all_checked = count > 0 and count == self.model.rowCount()
         self.select_all.setText(tr("review_deselect_all" if all_checked else "cleanup_select_all"))
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
-        self.summary.setText(tr("review_estimating", count=format_count(len(chosen))))
-        worker = _EstimateWorker(chosen, self._root, self)
+        self.summary.setText(tr("review_estimating", count=format_count(count)))
+        self._estimate_pending = len(self._running) >= _MAX_ESTIMATES
+        if not self._estimate_pending:
+            self._start_estimate()
+
+    def _start_estimate(self) -> None:
+        self._estimate_pending = False
+        worker = _EstimateWorker(self.selected_nodes(), self._root, self)
         self._current = worker
         self._running.add(worker)
         worker.ready.connect(lambda value: self._show_estimate(worker, value))
-        worker.finished.connect(lambda: self._running.discard(worker))
+        worker.finished.connect(lambda: self._estimate_finished(worker))
         worker.finished.connect(worker.deleteLater)
         worker.start()
+
+    def _estimate_finished(self, worker: _EstimateWorker) -> None:
+        self._running.discard(worker)
+        if self._estimate_pending:
+            self._start_estimate()
 
     def _show_estimate(self, worker: _EstimateWorker, value: Savings) -> None:
         if worker is not self._current:
@@ -281,11 +309,11 @@ class CleanupReview(WorkerDialog):
         recovery = (tr("size_unknown") if value.recoverable_max is None else
                     f"0–{format_size(value.recoverable_max, self._unit)}")
         free = tr("size_unknown") if value.free_now is None else format_size(value.free_now, self._unit)
-        self.summary.setText(tr("review_summary", count=format_count(len(self.selected_nodes())),
+        self.summary.setText(tr("review_summary", count=format_count(len(self.model.checked)),
                                 logical=format_size(value.logical, self._unit),
                                 allocated=format_size(value.allocated, self._unit), recoverable=recovery, free=free))
         self._fit_summary()
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(self.selected_nodes()))
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(self.model.checked))
 
     def resizeEvent(self, event) -> None:
         """Qt: preserve every wrapped estimate line when the review width changes."""

@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-13 | 2026-12-16 | 限制清理審查的並行試算工作 | #done #performance | [2026-12](2026-12.md) |
 | U-20261216-12 | 2026-12-16 | 減少大型群組首次展開的重複排版 | #done #performance | [2026-12](2026-12.md) |
 | U-20261216-11 | 2026-12-16 | 減少大量清理送審的系統路徑檢查耗時 | #done #performance | [2026-12](2026-12.md) |
 | U-20261216-10 | 2026-12-16 | 大型資料夾分批檢查取消訊號 | #done #performance | [2026-12](2026-12.md) |

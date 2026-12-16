@@ -3,6 +3,7 @@
 from pathlib import Path
 import threading
 
+import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QDialogButtonBox
@@ -236,6 +237,48 @@ def test_replaced_estimate_cannot_overwrite_latest_checked_selection(qapp, tmp_p
         _wait(qapp, lambda: not dialog._running)
         assert dialog.summary.text() == latest
         assert dialog.selected_nodes() == [root.children[1]]
+    finally:
+        release.set()
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+@pytest.mark.parametrize("close_early", [False, True])
+def test_rapid_changes_bound_estimates_and_keep_only_the_latest_selection(qapp, tmp_path, monkeypatch, close_early):
+    from je_file_tree.gui import cleanup_review
+
+    for name in ("one", "two", "three"):
+        (tmp_path / name).write_bytes(b"x")
+    root = scan(tmp_path).root
+    release = threading.Event()
+    batches = []
+
+    def estimate(nodes, **_kwargs):
+        batches.append(nodes)
+        release.wait(5)
+        return Savings(len(nodes), 0, 0, None, None, True)
+
+    monkeypatch.setattr(cleanup_review, "estimate_savings", estimate)
+    dialog = CleanupReview(root.children, {}, [], "B", root)
+    try:
+        _wait(qapp, lambda: len(batches) == 1)
+        dialog.select_all.click()
+        _wait(qapp, lambda: len(batches) == 2)
+        for _ in range(10):
+            dialog.select_all.click()
+        dialog.model.setData(dialog.model.index(2, 0), Qt.Checked, Qt.CheckStateRole)
+        assert len(dialog._running) == 2 and dialog.estimate is None
+        assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
+        if close_early:
+            dialog.reject()
+            release.set()
+            _wait(qapp, lambda: not dialog._running and not dialog._finish_waiting)
+            assert dialog.estimate is None and batches == [root.children, []]
+            return
+        release.set()
+        _wait(qapp, lambda: dialog.estimate is not None and not dialog._running)
+        assert batches == [root.children, [], [root.children[2]]]
+        assert dialog.estimate.logical == 1
     finally:
         release.set()
         dialog.shutdown()

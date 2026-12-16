@@ -2444,3 +2444,5 @@ All three scanner readers share _FolderRead.entries to check for cancellation wh
 system_files caches compiled Windows namespace prefixes by Windows and ProgramData roots only. _partition_managed still checks each target before review. The offscreen tools.measure_cleanup_review probe exercises the live cleanup panel, guarded partition and estimate dialog on synthetic snapshots without dispatching moves.
 
 GroupedListModel checks the captured keeper directly during layout. Immediate expansion spans headers after expanding rows, avoiding a second pass over all children. Batched expansion spans headers first to avoid flushing the scheduled layout.
+
+CleanupReview retains at most two estimate workers so one stale OS disk query does not block a new selection. Later changes are coalesced into a single pending request with no captured list. Shutdown clears the pending request before joining the workers.
