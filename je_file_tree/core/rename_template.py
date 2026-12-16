@@ -61,22 +61,33 @@ class RenameTemplate:
                                     for match in _TOKEN.finditer(self.pattern)) else None
 
         def value(match: re.Match[str]) -> str:
-            token = match[1]
-            if token.startswith("n"):
+            field = match[1]
+            if field == "n" or field.startswith("n:"):  # never "name"
                 return str(number).zfill(int(match[2] or 0))
-            if token in MEDIA_TOKENS:
-                text = _clean(facts.get(token, ""))
+            if field in MEDIA_TOKENS:
+                text = _clean(facts.get(field, ""))
                 if not text:
-                    raise ValueError(f"Unknown {{{token}}} for {node.name}")
+                    raise ValueError(f"Unknown {{{field}}} for {node.name}")
                 return text
-            simple = {"name": stem + ext, "stem": stem, "ext": ext,
-                      "parent": node.parent.name if node.parent is not None else ""}
-            if token in simple:
-                return simple[token]
+            if field == "parent":
+                return _parent_name(node)
+            simple = {"name": stem + ext, "stem": stem, "ext": ext}
+            if field in simple:
+                return simple[field]
             return stamp.strftime({"date": "%Y-%m-%d", "time": "%H%M%S", "year": "%Y", "month": "%m",
-                                   "day": "%d"}[token])
+                                   "day": "%d"}[field])
 
         return _TOKEN.sub(value, self.pattern)
+
+
+def _parent_name(node: Node) -> str:
+    """The containing folder's own name; a scan root stores its whole path, so only its last part counts."""
+    parent = node.parent
+    path = parent.path if parent is not None else None
+    name = PurePath(path).name if path else ""
+    if not name:
+        raise ValueError(f"No folder name above {node.name}")
+    return name
 
 
 def _stamp(node: Node) -> datetime:

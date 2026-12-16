@@ -255,7 +255,27 @@ def prepare_namespace(root: Node, nodes: Sequence[Node], *, directory: str | Non
         raise ValueError("Choose an existing directory and a supported grouping")
     if not nodes or len(nodes) > MAX_ITEMS:
         raise ValueError("Review 1–1000 selected scan entries")
-    sources, places, reserved = outermost(nodes), tuple(protected_places()), set()
+    return _prepare(root, nodes, (directory, pattern, collision, group_by), set(), cancel)
+
+
+def prepare_into(root: Node, nodes: Sequence[Node], directory: str, group_by: str, collision: str,  # noqa: PLR0913
+                 reserved: set[str], cancel: threading.Event | None = None) -> NamespacePlan | None:
+    """``prepare_namespace`` for a move that shares ``reserved`` destinations with other previews.
+
+    Several organize rules preview into one batch: a name another rule already claimed is a collision
+    (skipped, or renamed with ``collision="rename"``) before anything moves.
+    """
+    if collision not in ("skip", "rename") or group_by not in ("", "year", "month", "extension", "type"):
+        raise ValueError("Unsupported collision choice or grouping")
+    if not directory or not nodes or len(nodes) > MAX_ITEMS:
+        raise ValueError("Choose a destination and review 1–1000 selected scan entries")
+    return _prepare(root, nodes, (directory, None, collision, group_by), reserved, cancel)
+
+
+def _prepare(root: Node, nodes: Sequence[Node], fields: tuple, reserved: set[str],
+             cancel: threading.Event | None) -> NamespacePlan | None:
+    directory, pattern, collision, group_by = fields
+    sources, places = outermost(nodes), tuple(protected_places())
     items = []
     for number, node in enumerate(sources, 1):
         if cancel is not None and cancel.is_set():

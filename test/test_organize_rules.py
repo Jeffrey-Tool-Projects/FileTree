@@ -116,3 +116,72 @@ def test_rename_dialog_previews_find_replace_and_padded_numbers(qapp, window, tm
     finally:
         dialog.reject()
         dialog.deleteLater()
+
+
+def test_number_and_name_tokens_are_distinct_and_parent_is_a_folder_name():
+    root = Node("D:\\Photos" if os.name == "nt" else "/data/Photos", True, children=[])
+    node = Node("my.png", False, modified=1_700_000_000.0, parent=root)
+    root.children.append(node)
+    assert RenameTemplate("{n:3}-{name}").render(node, 2) == "002-my.png"
+    assert RenameTemplate("{n}-{name}-{stem}{ext}").render(node, 12) == "12-my.png-my.png"
+    assert RenameTemplate("{parent}_{name}").render(node, 1) == "Photos_my.png", "not the scan root's whole path"
+    drive = Node("D:\\" if os.name == "nt" else "/", True, children=[])
+    loose = Node("x.txt", False, parent=drive)
+    with pytest.raises(ValueError):
+        RenameTemplate("{parent}{ext}").render(loose, 1)
+
+
+def test_rename_preview_and_apply_use_numbers_and_parent_names(tmp_path, monkeypatch):
+    root, source, _target = _tree(tmp_path, monkeypatch, ("a.txt", "b.txt"))
+    plan = moves.prepare_namespace(root, root.children, pattern=RenameTemplate("{n:3}-{parent}-{name}"))
+    names = sorted(Path(item.destination).name for item in plan.items)
+    assert names == ["001-source-a.txt", "002-source-b.txt"] and all(item.reason == "" for item in plan.items)
+    assert sorted(path.name for path in source.iterdir()) == ["a.txt", "b.txt"], "the preview moves nothing"
+    result = moves.execute_namespace(plan)
+    assert len(result.moved) == 2
+    assert sorted(path.name for path in source.iterdir()) == names
+
+
+def test_two_rules_never_claim_the_same_destination_in_one_preview(tmp_path, monkeypatch):
+    root, source, target = _tree(tmp_path, monkeypatch, ())
+    for folder, name in (("one", "same.jpg"), ("two", "same.mp4"), ("three", "same.jpg")):
+        (source / folder).mkdir()
+        (source / folder / name).write_bytes(b"x")
+    (source / "four").mkdir()
+    (source / "four" / "same.jpg").write_bytes(b"y")
+    root = scan(source).root
+    files = [child for folder in root.children for child in folder.children]
+    template = OrganizeTemplate("t", (OrganizeRule("pictures", str(target), types=("images",)),
+                                      OrganizeRule("videos", str(target), types=("video",))))
+    plan = prepare_organize(root, files, template)
+    reasons = sorted((Path(item.destination).name, item.reason) for item in plan.items)
+    assert reasons == [("same.jpg", ""), ("same.jpg", "collision"), ("same.jpg", "collision"), ("same.mp4", "")]
+    renamed = prepare_organize(root, files, template, collision="rename")
+    destinations = [Path(item.destination).name for item in renamed.items]
+    assert sorted(destinations) == ["same (2).jpg", "same (3).jpg", "same.jpg", "same.mp4"]
+    assert all(item.reason == "" for item in renamed.items)
+    moves.execute_namespace(renamed)
+    assert sorted(path.name for path in target.iterdir()) == sorted(destinations)
+
+
+@pytest.mark.parametrize("change", [
+    {"version": True}, {"version": "1"}, {"name": 5}, {"name": " "}, {"rules": {}},
+    {"rules": [{"name": "r", "directory": "x"}]},
+])
+def test_template_documents_with_wrong_fields_or_types_are_refused(change):
+    document = json.loads(OrganizeTemplate("t", (OrganizeRule("r", os.path.abspath("x")),)).dumps())
+    with pytest.raises(ValueError):
+        load_template(json.dumps(document | change))
+
+
+@pytest.mark.parametrize("field, value", [
+    ("name", 5), ("directory", "relative"), ("directory", 3), ("group_by", "decade"), ("types", "images"),
+    ("types", ["images", "images"]), ("types", [1]), ("extensions", [1]), ("extensions", [".JPG"]),
+    ("extensions", ["jpg"]), ("min_size", "1"), ("min_size", True), ("min_size", -1), ("older_days", 1.5),
+    ("older_days", 36501),
+])
+def test_template_rules_with_wrong_values_are_refused(field, value):
+    document = json.loads(OrganizeTemplate("t", (OrganizeRule("r", os.path.abspath("x")),)).dumps())
+    document["rules"][0][field] = value
+    with pytest.raises(ValueError):
+        load_template(json.dumps(document))

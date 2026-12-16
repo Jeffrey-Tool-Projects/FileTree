@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from je_file_tree.core.analysis import extension_of
-from je_file_tree.core.namespace_moves import MAX_ITEMS, NamespacePlan, prepare_namespace
+from je_file_tree.core.namespace_moves import MAX_ITEMS, NamespacePlan, prepare_into
 from je_file_tree.core.node import Node, outermost
 from je_file_tree.core.type_groups import TYPE_GROUPS, type_group
 
@@ -26,6 +27,16 @@ _GROUPS = ("", "year", "month", "extension", "type")
 _VERSION = 1
 _MAX_RULES = 50
 _MAX_TEXT = 64_000
+_MAX_NAME = 80
+_MAX_PATH = 32767
+_MAX_EXTENSIONS = 100
+_MAX_SIZE = 1 << 60
+_MAX_DAYS = 36500
+_EXTENSION = re.compile(r"\.[0-9a-z_+-]{1,31}")
+
+
+def _texts(values) -> bool:
+    return all(isinstance(value, str) for value in values)
 _DAY = 86400.0
 
 
@@ -42,12 +53,16 @@ class OrganizeRule:
     older_days: int = 0
 
     def __post_init__(self) -> None:
-        if (not self.name.strip() or len(self.name) > 80 or not os.path.isabs(self.directory)  # noqa: PLR2004
+        if not _texts((self.name, self.directory, self.group_by)) or not isinstance(self.types, tuple) \
+                or not isinstance(self.extensions, tuple) or not _texts(self.types) or not _texts(self.extensions):
+            raise ValueError("Organize rule fields have the wrong type")
+        if (not self.name.strip() or len(self.name) > _MAX_NAME or "\0" in self.directory
+                or not os.path.isabs(self.directory) or len(self.directory) > _MAX_PATH
                 or self.group_by not in _GROUPS or any(kind not in TYPE_GROUPS for kind in self.types)
-                or any(not ext.startswith(".") or ext != ext.casefold() or len(ext) > 32  # noqa: PLR2004
-                       for ext in self.extensions)
+                or len(set(self.types)) != len(self.types) or len(self.extensions) > _MAX_EXTENSIONS
+                or any(not _EXTENSION.fullmatch(ext) for ext in self.extensions)
                 or type(self.min_size) is not int or type(self.older_days) is not int
-                or self.min_size < 0 or not 0 <= self.older_days <= 36500):  # noqa: PLR2004
+                or not 0 <= self.min_size <= _MAX_SIZE or not 0 <= self.older_days <= _MAX_DAYS):
             raise ValueError(f"Invalid organize rule {self.name!r}")
 
     def matches(self, node: Node, now: float) -> bool:
@@ -68,7 +83,9 @@ class OrganizeTemplate:
     rules: tuple[OrganizeRule, ...] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
-        if not self.name.strip() or len(self.rules) > _MAX_RULES:
+        if (not isinstance(self.name, str) or not self.name.strip() or len(self.name) > _MAX_NAME
+                or not isinstance(self.rules, tuple) or len(self.rules) > _MAX_RULES
+                or not all(isinstance(rule, OrganizeRule) for rule in self.rules)):
             raise ValueError("Invalid organize template")
 
     def assign(self, nodes: Sequence[Node], now: float | None = None) -> list[tuple[OrganizeRule, list[Node]]]:
@@ -95,7 +112,8 @@ def load_template(text: str) -> OrganizeTemplate:
     if not isinstance(text, str) or len(text) > _MAX_TEXT:
         raise ValueError("Template is too large")
     value = json.loads(text)
-    if not isinstance(value, dict) or set(value) != {"version", "name", "rules"} or value["version"] != _VERSION:
+    if (not isinstance(value, dict) or set(value) != {"version", "name", "rules"}
+            or type(value["version"]) is not int or value["version"] != _VERSION):
         raise ValueError("Unsupported organize template")
     if not isinstance(value["rules"], list) or not isinstance(value["name"], str):
         raise ValueError("Invalid organize template")
@@ -118,11 +136,11 @@ def prepare_organize(root: Node, nodes: Sequence[Node], template: OrganizeTempla
         raise ValueError("Review 1–1000 selected files")
     items = []
     places = ()
+    reserved: set[str] = set()  # shared, so two rules can never claim the same destination
     for rule, matched in template.assign(files):
         if cancel is not None and cancel.is_set():
             return None
-        plan = prepare_namespace(root, matched, directory=rule.directory, collision=collision,
-                                 group_by=rule.group_by, cancel=cancel)
+        plan = prepare_into(root, matched, rule.directory, rule.group_by, collision, reserved, cancel)
         if plan is None:
             return None
         places = plan.places
