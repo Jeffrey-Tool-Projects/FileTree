@@ -110,6 +110,27 @@ def test_outcomes_come_from_the_workers_own_signals(window, qapp, tmp_path):
     assert outcomes == [(TaskState.FAILED, "disk unplugged"), (TaskState.CANCELLED, None), (TaskState.DONE, None)]
 
 
+def test_a_worker_deleted_before_the_next_sample_ends_its_task_without_an_error(window, qapp, tmp_path):
+    import shiboken6
+
+    from je_file_tree.core.task_registry import Priority
+    from je_file_tree.gui.task_sources import running, thread_priority
+
+    _, root = _source(window, tmp_path)
+    _wait(qapp, lambda: not window.results.cleanup.busy)
+    duplicates = window.results.duplicates
+    feed = feed_for(window)
+    worker = DuplicatesWorker(root, 1, duplicates)
+    duplicates._worker = worker
+    feed.sync()
+    task_id = feed.registry.find(f"duplicates:{id(worker)}").id
+    duplicates._worker = None
+    shiboken6.delete(worker)  # finished and deleted (deleteLater) before the feed looked again
+    assert not running(worker) and not thread_priority(worker, Priority.HIGH)
+    feed.sync()
+    assert next(task for task in feed.registry.snapshot() if task.id == task_id).state == TaskState.ENDED
+
+
 def test_quick_restart_keeps_the_old_task_and_its_controls_off_the_new_worker(window, qapp, tmp_path):
     _, root = _source(window, tmp_path)
     _wait(qapp, lambda: not window.results.cleanup.busy)

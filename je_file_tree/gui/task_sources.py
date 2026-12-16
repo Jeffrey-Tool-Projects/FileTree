@@ -66,8 +66,7 @@ class TaskFeed(QObject):
 
     def _settle(self, task_id: int, worker: object) -> None:
         """A worker left its slot: wait for its own report while it still runs, else record no outcome."""
-        running = getattr(worker, "isRunning", None)
-        if running is not None and running():
+        if running(worker):
             self._following[task_id] = worker
             return
         self._following.pop(task_id, None)
@@ -120,7 +119,7 @@ class TaskFeed(QObject):
             yield f"operation:{id(worker)}", worker, self._operation
         for dialog in window._path_dialogs:
             worker = getattr(dialog, "worker", None)
-            if worker is not None and hasattr(worker, "isRunning") and worker.isRunning():
+            if worker is not None and running(worker):
                 yield f"dialog:{id(dialog)}", worker, self._dialog
         follow = window._follow
         if follow.enabled and follow.pending_count:
@@ -259,10 +258,28 @@ _THREAD_PRIORITY = {Priority.HIGH: QThread.Priority.HighPriority, Priority.NORMA
 
 def thread_priority(worker: object, priority: Priority) -> bool:
     """Ask the OS to schedule a running worker thread at ``priority``; False when it is not running."""
-    if isinstance(worker, QThread) and worker.isRunning():
-        worker.setPriority(_THREAD_PRIORITY[Priority(priority)])
+    if isinstance(worker, QThread) and running(worker):
+        try:
+            worker.setPriority(_THREAD_PRIORITY[Priority(priority)])
+        except RuntimeError:  # the thread ended and its Qt object was deleted in between
+            return False
         return True
     return False
+
+
+def running(worker: object) -> bool:
+    """Whether a worker thread still runs. A worker whose Qt object was already deleted does not.
+
+    A finished worker is deleted later on the window's thread (``deleteLater``); the feed may sample it
+    after that, and calling ``isRunning`` on a deleted object raises ``RuntimeError``.
+    """
+    is_running = getattr(worker, "isRunning", None)
+    if is_running is None:
+        return False
+    try:
+        return bool(is_running())
+    except RuntimeError:
+        return False
 
 
 def _operation_outcome(args: tuple) -> tuple[TaskState, str | None]:

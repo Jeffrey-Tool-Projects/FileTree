@@ -10,6 +10,17 @@ handles and memory return to their baseline. Each run prints one JSON line per m
     py -3 -m tools.measure_stress synthetic --nodes 5000000
     py -3 -m tools.measure_stress cycles --count 1000
     py -3 -m tools.measure_stress documents --documents 50000 --family 1000
+    py -3 -m tools.measure_stress media --pictures 100000 --videos 10000
+    py -3 -m tools.measure_stress operations --nodes 500000
+
+``operations`` shows a synthetic tree in a hidden window and times everyday actions from the request to
+the end of the event processing it caused: every workspace page, opening a folder of the tree, sorting the
+tree and the largest-files list, and filtering that list.
+
+``media`` writes small JPEG and MP4 copies (PyAV and Pillow make the first of each) into a fresh temporary
+folder, scans it and reads every file in quick mode twice with one shared media cache, then deletes the
+folder. One media analysis reads at most ``MAX_FILES`` (100,000) files and reports ``limited`` beyond that.
+FFprobe is not used, so video length and codecs stay unread exactly as in the window's quick mode.
 """
 
 from __future__ import annotations
@@ -111,6 +122,164 @@ def run_documents(documents: int, family: int, words: int) -> None:
                       "peak_mib": round(_peak() / 2**20)}), flush=True)
 
 
+def _media_samples(folder: Path) -> tuple[bytes, bytes]:
+    import av  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
+
+    picture = folder / "sample.jpg"
+    Image.new("RGB", (64, 48), (46, 70, 144)).save(picture)
+    video = folder / "sample.mp4"
+    with av.open(str(video), "w", format="mp4") as output:
+        track = output.add_stream("mpeg4", rate=25)
+        track.width, track.height = 64, 48
+        track.pix_fmt = "yuv420p"
+        for number in range(5):
+            frame = av.VideoFrame.from_image(Image.new("RGB", (64, 48), (number * 40, 0, 60)))
+            output.mux(track.encode(frame))
+        output.mux(track.encode())
+    data = picture.read_bytes(), video.read_bytes()
+    picture.unlink()
+    video.unlink()
+    return data
+
+
+def run_media(pictures: int, videos: int, workers: int) -> None:
+    """Quick-mode media reads of ``pictures`` JPEG and ``videos`` MP4 files, cold and then from the cache."""
+    from collections import Counter  # noqa: PLC0415
+    from functools import partial  # noqa: PLC0415
+
+    from je_file_tree.core.media_cache import MediaCache  # noqa: PLC0415
+    from je_file_tree.core.media_distribution import MediaReaders, media_distribution  # noqa: PLC0415
+    from je_file_tree.core.scanner import scan  # noqa: PLC0415
+    from je_file_tree.gui.media_distribution import picture_dimensions  # noqa: PLC0415
+    from je_file_tree.picture_probe import probe_picture  # noqa: PLC0415
+    from je_file_tree.video_probe import probe_video  # noqa: PLC0415
+
+    with tempfile.TemporaryDirectory(prefix="filetree-media-stress-") as scratch:
+        folder = Path(scratch)
+        picture, video = _media_samples(folder)
+        start = time.perf_counter()
+        for number in range(pictures + videos):
+            place = folder / f"set{number // 1000:04d}"
+            if number % 1000 == 0:
+                place.mkdir()
+            (place / (f"p{number}.jpg" if number < pictures else f"v{number}.mp4")).write_bytes(
+                picture if number < pictures else video)
+        print(json.dumps({"step": "write", "pictures": pictures, "videos": videos,
+                          "seconds": round(time.perf_counter() - start, 1)}), flush=True)
+        root = scan(folder).root
+        cache = MediaCache()
+        readers = MediaReaders(partial(probe_picture, picture=picture_dimensions), probe_video, cache=cache,
+                               workers=workers, quick=True)
+        for step in ("cold", "warm"):
+            start = time.perf_counter()
+            result = media_distribution(root, readers, threading.Event())
+            seconds = time.perf_counter() - start
+            if result is None:
+                raise RuntimeError("Media reading was cancelled")
+            sized = sum(1 for entry in result.entries if entry.resolution is not None)
+            print(json.dumps({"step": step, "seconds": round(seconds, 2), "files": len(result.entries),
+                              "with_resolution": sized, "read": result.read, "cached": result.cached,
+                              "skipped": result.skipped, "failed": result.failed, "limited": result.limited,
+                              "issues": dict(Counter(str(entry.issue) for entry in result.entries if entry.issue)),
+                              "peak_mib": round(_peak() / 2**20)}), flush=True)
+
+
+def _timed(app, action) -> float:
+    started = time.perf_counter()
+    action()
+    app.processEvents()
+    return round((time.perf_counter() - started) * 1000, 1)
+
+
+def _time_pages(app, results, timings: dict[str, list[float]]) -> None:
+    from je_file_tree.gui.layout_profiles import PAGES  # noqa: PLC0415
+
+    for index, page in enumerate(PAGES):
+        if results.tabs.widget(index) is not None and results.tabs.isTabEnabled(index):
+            timings.setdefault(f"page_{page}", []).append(
+                _timed(app, lambda index=index: results.tabs.setCurrentIndex(index)))
+
+
+def _time_tree(app, results, timings: dict[str, list[float]]) -> None:
+    from PySide6.QtCore import Qt  # noqa: PLC0415
+
+    from je_file_tree.gui.layout_profiles import PAGES  # noqa: PLC0415
+
+    results.tabs.setCurrentIndex(PAGES.index("folder"))
+    app.processEvents()
+    tree = results.tree
+    top = tree.model().index(0, 0)
+    timings.setdefault("tree_open_root", []).append(_timed(app, lambda: tree.expand(top)))
+    first = tree.model().index(0, 0, top)
+    timings.setdefault("tree_open_folder", []).append(_timed(app, lambda: tree.expand(first)))
+    for key, column, order in (("tree_sort_name", 0, Qt.SortOrder.AscendingOrder),
+                               ("tree_sort_size", 1, Qt.SortOrder.DescendingOrder)):
+        timings.setdefault(key, []).append(_timed(app, lambda c=column, o=order: tree.sortByColumn(c, o)))
+    tree.collapse(first)
+    tree.collapse(top)
+
+
+def _time_largest(app, results, timings: dict[str, list[float]]) -> None:
+    from PySide6.QtCore import Qt  # noqa: PLC0415
+
+    from je_file_tree.gui.layout_profiles import PAGES  # noqa: PLC0415
+
+    results.tabs.setCurrentIndex(PAGES.index("largest"))
+    app.processEvents()
+    table = results.largest_table
+    for key, column, order in (("largest_sort_name", 0, Qt.SortOrder.AscendingOrder),
+                               ("largest_sort_size", 1, Qt.SortOrder.DescendingOrder)):
+        timings.setdefault(key, []).append(_timed(app, lambda c=column, o=order: table.sortByColumn(c, o)))
+    for key, text in (("largest_filter", "photo"), ("largest_filter_clear", "")):
+        timings.setdefault(key, []).append(_timed(app, lambda text=text: results._largest_filter.setText(text)))
+
+
+def run_operations(nodes: int, per_folder: int, repeats: int) -> None:
+    """Median milliseconds of everyday window actions on a ``nodes``-entry synthetic tree."""
+    from statistics import median  # noqa: PLC0415
+
+    from PySide6.QtCore import QCoreApplication, QEvent, QSettings, Qt  # noqa: PLC0415
+    from PySide6.QtWidgets import QApplication  # noqa: PLC0415
+
+    from je_file_tree.core.scanner import ScanResult  # noqa: PLC0415
+    from je_file_tree.gui.app import create_window  # noqa: PLC0415
+    from je_file_tree.gui.scan_worker import analyse, pace_workers  # noqa: PLC0415
+
+    app = QApplication.instance() or QApplication(["measure_stress"])
+    pace_workers()
+    with tempfile.TemporaryDirectory() as scratch:
+        settings = QSettings(str(Path(scratch) / "settings.ini"), QSettings.Format.IniFormat)
+        window = create_window(settings)
+        window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        window.resize(1600, 900)
+        window.show()
+        results = window.results
+        results.tool_requested.disconnect(window._open_tool)  # tool windows are not opened here
+        root = synthetic_tree(nodes, per_folder)
+        results.show_outcome(analyse(ScanResult(root)))
+        deadline = time.monotonic() + 120
+        while results.cleanup.busy and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        app.processEvents()
+        timings: dict[str, list[float]] = {}
+        for _ in range(repeats):
+            _time_pages(app, results, timings)
+            _time_tree(app, results, timings)
+            _time_largest(app, results, timings)
+        for key, values in timings.items():
+            print(json.dumps({"step": key, "nodes": nodes, "median_ms": round(median(values), 1),
+                              "max_ms": max(values)}), flush=True)
+        window.close()
+        deadline = time.monotonic() + 60
+        while not window._close_ready and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        window.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
 def _process_counts() -> dict[str, int]:
     process = psutil.Process()
     handles = process.num_handles() if hasattr(process, "num_handles") else process.num_fds()
@@ -192,11 +361,23 @@ def main() -> None:
     documents.add_argument("--documents", type=int, default=50_000)
     documents.add_argument("--family", type=int, default=1000)
     documents.add_argument("--words", type=int, default=120)
+    operations = sub.add_parser("operations")
+    operations.add_argument("--nodes", type=int, default=500_000)
+    operations.add_argument("--per-folder", type=int, default=1000)
+    operations.add_argument("--repeats", type=int, default=5)
+    media = sub.add_parser("media")
+    media.add_argument("--pictures", type=int, default=100_000)
+    media.add_argument("--videos", type=int, default=10_000)
+    media.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     if args.command == "synthetic":
         run_synthetic(args.nodes, args.per_folder)
     elif args.command == "documents":
         run_documents(args.documents, args.family, args.words)
+    elif args.command == "operations":
+        run_operations(args.nodes, args.per_folder, args.repeats)
+    elif args.command == "media":
+        run_media(args.pictures, args.videos, args.workers)
     else:
         run_cycles(args.count)
 
