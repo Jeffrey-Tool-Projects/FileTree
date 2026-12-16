@@ -11,7 +11,7 @@ from tools import build_msi as builder
 from test_package_standalone import _build
 
 
-def _compiler(monkeypatch, hook=None, version="6.0.2+fixture"):
+def _compiler(monkeypatch, hook=None, version="6.0.2+fixture", defect=""):
     calls = []
     monkeypatch.setattr(builder.shutil, "which", lambda _name: "wix.exe")
 
@@ -19,6 +19,9 @@ def _compiler(monkeypatch, hook=None, version="6.0.2+fixture"):
         calls.append(command)
         if command[-1] == "--version":
             return SimpleNamespace(stdout=version)
+        if command[1:3] == ["msi", "decompile"]:
+            _extract_fixture(calls[1], command, defect)
+            return SimpleNamespace(returncode=0)
         Path(command[command.index("-out") + 1]).write_bytes(b"compiled fixture MSI")
         if hook is not None:
             hook()
@@ -26,6 +29,44 @@ def _compiler(monkeypatch, hook=None, version="6.0.2+fixture"):
 
     monkeypatch.setattr(builder.subprocess, "run", run)
     return calls
+
+
+def _extract_fixture(build, command, defect):
+    folder = Path(next(entry.removeprefix("Payload=") for entry in build if entry.startswith("Payload=")))
+    output = Path(command[command.index("-x") + 1]) / "File"
+    output.mkdir(parents=True)
+    root = ET.Element("Wix", xmlns="http://wixtoolset.org/schemas/v4/wxs")
+    package = ET.SubElement(root, "Package")
+    program = ET.SubElement(package, "StandardDirectory", Id="ProgramFiles64Folder")
+    install = ET.SubElement(program, "Directory", Id="INSTALLFOLDER", Name="FileTree")
+    for i, path in enumerate(p for p in folder.rglob("*") if p.is_file()):
+        if defect == "missing" and i == 0:
+            continue
+        parent = install
+        for part in path.relative_to(folder).parts[:-1]:
+            parent = ET.SubElement(parent, "Directory", Name=part)
+        component = ET.SubElement(parent, "Component")
+        name = "wrong.bin" if defect == "wrong-path" and i == 0 else path.name
+        ET.SubElement(component, "File", Id=f"item{i}", Name=name)
+        (output / f"item{i}").write_bytes(b"changed" if defect == "content" and i == 0 else path.read_bytes())
+    if defect == "outside":
+        ET.SubElement(program, "File", Id="outside", Name="unexpected")
+    if defect == "duplicate":
+        ET.SubElement(component, "File", Id="item0", Name="other")
+    if defect == "extra":
+        (output / "extra").write_bytes(b"unexpected")
+    ET.ElementTree(root).write(command[command.index("-out") + 1])
+
+
+@pytest.mark.parametrize("defect", ["missing", "wrong-path", "content", "extra", "outside", "duplicate"])
+def test_msi_payload_mismatch_preserves_previous_package(tmp_path, monkeypatch, defect):
+    folder = _build(tmp_path)
+    target = tmp_path / "FileTree-1.2.3-windows-x64.msi"
+    target.write_bytes(b"previous")
+    _compiler(monkeypatch, defect=defect)
+    with pytest.raises(ValueError, match="payload"):
+        builder.build_msi(folder.parent, "1.2.3", tmp_path)
+    assert target.read_bytes() == b"previous" and not list(tmp_path.glob("filetree-msi-*"))
 
 
 def test_compile_preserves_all_payload_and_publishes_versioned_msi(tmp_path, monkeypatch):
@@ -36,9 +77,9 @@ def test_compile_preserves_all_payload_and_publishes_versioned_msi(tmp_path, mon
     assert result.name == "FileTree-1.2.3-windows-x64.msi"
     assert result.read_bytes() == b"compiled fixture MSI"
     assert builder._inventory(folder) == before
-    assert "Payload=" + str(folder) in calls[-1]
-    assert calls[-1][calls[-1].index("-arch") + 1] == "x64"
-    assert not any(value.startswith("-sice") or value == "-sval" for value in calls[-1])
+    assert "Payload=" + str(folder) in calls[1]
+    assert calls[1][calls[1].index("-arch") + 1] == "x64"
+    assert not any(value.startswith("-sice") or value == "-sval" for value in calls[1])
     assert not list(tmp_path.glob("filetree-msi-*"))
 
 

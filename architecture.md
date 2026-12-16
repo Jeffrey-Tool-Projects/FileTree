@@ -2534,3 +2534,5 @@ The optional tools.measure_workspace_soak harness runs the application workspace
 Windows journal polling still validates the watched directory and journal cursor every cycle. Empty ranges skip the payload read. A monotonic two-second deadline bounds idle mount checks, with immediate validation before resolving hard links or publishing relevant changes.
 
 Draft generation uses the native reader checker’s runtime paths and validates ZIP payload CRCs before writing any package metadata. This complements the native module build check and does not install an MSI.
+
+The Windows MSI builder decompiles its newly generated package into private scratch with WiX 6.0.2, maps cabinet identifiers to the FileTree installation tree, and compares file paths and SHA-256 digests to the original standalone inventory before replacement.

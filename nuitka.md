@@ -99,7 +99,10 @@ This writes `FileTree-0.1.0-windows-x64.msi`. The compiler version is checked; p
 unsupported MSI versions, changed runtime inventories and failed builds refuse publication. WiX
 validation remains enabled. The per-machine package includes all runtime files and a Start-menu
 shortcut, supports major upgrades, and uses no custom actions/startup registration. Its installer
-requires administrator approval; the builder only compiles. The release workflow attaches it from
+requires administrator approval. Before replacing an existing MSI, the builder uses WiX to unpack
+the new cabinet into temporary storage. It checks each installation path and SHA-256 digest against
+the standalone files without starting Windows Installer. A mismatch leaves the previous MSI intact.
+The release workflow attaches it from
 the same tag. The Desktop builds workflow shares the release's pinned tooling through
 `tools/install_compiler.py`; it compiles a standalone program and retains its ZIP/MSI plus native
 install/upgrade/removal evidence. Package-version upgrade validation copies the compiled payload
