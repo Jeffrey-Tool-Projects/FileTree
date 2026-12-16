@@ -14,7 +14,8 @@ from je_file_tree.core.pacing import give_way
 
 _MEDIA = ("appdata/roaming/adobe/common", "library/application support/adobe/common")
 _ADOBE_SUFFIXES = (".pek", ".cfa", ".ims")
-_RULE_APPS = {"teams_web": "Teams", "unity_upm": "Unity", "cuda_jit": "NVIDIA CUDA", "cupy_kernel": "CuPy"}
+_RULE_APPS = {"teams_web": "Teams", "unity_upm": "Unity", "cuda_jit": "NVIDIA CUDA", "cupy_kernel": "CuPy",
+              "chat_caches": "Telegram", "sync_caches": "Dropbox"}
 _APP_NAMES = {
     "slack": "Slack", "steam": "Steam", "epicgameslauncher": "Epic Games Launcher",
     "teams": "Teams", "spotify": "Spotify", "com.spotify.client": "Spotify",

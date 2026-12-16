@@ -99,6 +99,8 @@ def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | No
         return None
     if empty:
         found[EMPTY_FOLDERS] = empty
+    if policy is not None:
+        found = policy.filters.apply(found)
     details = {rule.key: rule.details for rule in rules} | {
         EMPTY_FOLDERS: replace(DETAILS[EMPTY_FOLDERS], minimum_age=empty_age)}
     groups = [CleanupGroup(key, sorted(nodes, key=lambda node: -node.size), sum(node.size for node in nodes),

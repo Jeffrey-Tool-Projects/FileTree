@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from je_file_tree.core.cache_retention import PRODUCTS
 from je_file_tree.core.cleanup import DETAILS, RULES, RuleDetails
-from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting, load_policy
+from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting, SuggestionFilter, load_policy
 from je_file_tree.core.cleanup_risk import find_reviewable
 from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.custom_rules import CustomRule
@@ -141,6 +141,9 @@ class CleanupPolicyDialog(WorkerDialog):
         self.table.cellDoubleClicked.connect(self._show_paths)
         self.table.setCurrentCell(0, 1)
         self.exclusions.textChanged.connect(self._changed)
+        self.ignore_extensions.textChanged.connect(self._changed)
+        for control in (self.min_size, self.keep_newest):
+            control.valueChanged.connect(self._changed)
         self._changed()
 
     def _layout(self) -> None:
@@ -180,6 +183,7 @@ class CleanupPolicyDialog(WorkerDialog):
         exclusions_label.setWordWrap(True)
         layout.addWidget(exclusions_label)
         layout.addWidget(self.exclusions)
+        layout.addWidget(self._filter_row())
         self.export_button = QPushButton(tr("policy_export"))
         self.export_button.clicked.connect(self._export)
         self.defaults = QPushButton(tr("policy_restore_builtins"))
@@ -188,6 +192,29 @@ class CleanupPolicyDialog(WorkerDialog):
         layout.addWidget(self.preview_status)
         layout.addWidget(self.samples)
         layout.addWidget(DialogRow(self.preview_button, self.buttons, stretch=1))
+
+    def _filter_row(self) -> QWidget:
+        """Ignored extensions, a size floor in MiB and the newest entries kept per rule."""
+        self.ignore_extensions = QLineEdit()
+        self.ignore_extensions.setPlaceholderText(".psd .blend")
+        self.ignore_extensions.setAccessibleName(tr("policy_filter_extensions"))
+        self.ignore_extensions.setToolTip(tr("policy_filter_extensions_tip"))
+        self.min_size = QSpinBox()
+        self.min_size.setRange(0, 1_048_576)
+        self.min_size.setSuffix(" MiB")
+        self.min_size.setAccessibleName(tr("policy_filter_min_size"))
+        self.keep_newest = QSpinBox()
+        self.keep_newest.setRange(0, 1000)
+        self.keep_newest.setAccessibleName(tr("policy_filter_keep_newest"))
+        self.keep_newest.setToolTip(tr("policy_filter_keep_newest_tip"))
+        return DialogRow(QLabel(tr("policy_filter_extensions")), self.ignore_extensions,
+                         QLabel(tr("policy_filter_min_size")), self.min_size,
+                         QLabel(tr("policy_filter_keep_newest")), self.keep_newest, stretch=1)
+
+    def _filters(self) -> SuggestionFilter:
+        words = self.ignore_extensions.text().replace(",", " ").split()
+        extensions = tuple(dict.fromkeys(("." + word.lstrip(".")).casefold() for word in words))
+        return SuggestionFilter(extensions, self.min_size.value() << 20, self.keep_newest.value())
 
     def show_hits(self, settings: QSettings) -> None:
         """Snapshot all built-in timestamps when opening the editor. Previews never change them."""
@@ -282,6 +309,9 @@ class CleanupPolicyDialog(WorkerDialog):
             check.setChecked(setting.enabled)
             age.setValue(setting.minimum_age)
         self.exclusions.setPlainText("\n".join(policy.exclusions))
+        self.ignore_extensions.setText(" ".join(policy.filters.ignore_extensions))
+        self.min_size.setValue(policy.filters.min_size >> 20)
+        self.keep_newest.setValue(policy.filters.keep_newest)
         self._show_custom(policy.custom)
 
     def policy(self) -> CleanupPolicy:
@@ -289,7 +319,8 @@ class CleanupPolicyDialog(WorkerDialog):
         settings = tuple(RuleSetting(key, check.isChecked(), age.value())
                          for key, (check, age) in self._controls.items())
         paths = tuple(line.strip() for line in self.exclusions.toPlainText().splitlines() if line.strip())
-        policy = CleanupPolicy(settings, paths, self._custom, tuple(sorted(self._app_days.items())))
+        policy = CleanupPolicy(settings, paths, self._custom, tuple(sorted(self._app_days.items())),
+                               self._filters())
         if len(policy.dumps()) > _IMPORT_LIMIT:
             raise ValueError("Policy exceeds the saved policy size limit")
         return policy

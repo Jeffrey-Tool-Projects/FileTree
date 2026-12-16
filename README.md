@@ -22,7 +22,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 
 - The results strip shows disk use, free space, proposals, extra copies and issues. Adjust table spacing under View and right-click column headers to choose columns.
 - Exclude a path or browser profile across scans. App storage totals follow the scan’s hard-link setting.
-- Search cleanup rules, preview paths and size changes, and export your policy. New manual rules cover Teams, Battle.net, Unreal, Unity, Godot, Deno, Gradle and Android build caches.
+- Search cleanup rules, preview paths and size changes, and export your policy. New manual rules cover Teams, Battle.net, Unreal, Unity, Godot, Deno, Gradle and Android build caches. Manual rules also cover DaVinci Resolve CacheClip folders, Telegram Desktop caches, Dropbox's .dropbox.cache and OBS logs; account keys, footage, synced files and models stay out. Suggestion filters skip chosen extensions, entries below a size and each rule's newest entries.
 - Media analysis reuses validated headers during this session. Compare files across folders or drives by content, names, size, suffix or sampled video frames. Frame sampling needs FFmpeg. Similarity is for review only.
 
 ### Background scans and reports

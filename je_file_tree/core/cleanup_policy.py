@@ -19,8 +19,74 @@ _MAX_TEXT = 256_000
 _MAX_PATH = 32767
 _CUSTOM_VERSION = 2
 _APP_VERSION = 3
+_FILTER_VERSION = 4
 _FIELDS = {1: {"version", "rules", "exclusions"}, _CUSTOM_VERSION: {"version", "rules", "exclusions", "custom"}}
 _FIELDS[_APP_VERSION] = _FIELDS[_CUSTOM_VERSION] | {"app_days"}
+_FIELDS[_FILTER_VERSION] = _FIELDS[_APP_VERSION] | {"filters"}
+_MAX_EXTENSIONS = 200
+_MAX_EXTENSION = 32
+_MAX_KEEP = 1000
+_MAX_SIZE = 1 << 60
+
+
+@dataclass(frozen=True, slots=True)
+class SuggestionFilter:
+    """Narrow what every rule suggests: ignored file extensions, a size floor and the newest entries kept.
+
+    ``keep_newest`` keeps that many of each rule's most recently modified entries out of the list
+    (for example the latest installer or the latest cache generation). Filters only ever remove
+    suggestions; they never add one or weaken a rule's risk.
+    """
+
+    ignore_extensions: tuple[str, ...] = ()
+    min_size: int = 0
+    keep_newest: int = 0
+
+    def __post_init__(self) -> None:
+        if (len(self.ignore_extensions) > _MAX_EXTENSIONS or type(self.min_size) is not int
+                or type(self.keep_newest) is not int or not 0 <= self.min_size <= _MAX_SIZE
+                or not 0 <= self.keep_newest <= _MAX_KEEP):
+            raise ValueError("invalid suggestion filter")
+        for extension in self.ignore_extensions:
+            if (not isinstance(extension, str) or not extension.startswith(".") or len(extension) > _MAX_EXTENSION
+                    or any(mark in extension for mark in ("/", "\\", "\0", "*", "?"))
+                    or extension != extension.casefold()):
+                raise ValueError("invalid extension")
+
+    @property
+    def active(self) -> bool:
+        """Whether this filter can remove anything."""
+        return bool(self.ignore_extensions or self.min_size or self.keep_newest)
+
+    def apply(self, found: dict[str, list[Node]]) -> dict[str, list[Node]]:
+        """``found`` without ignored, too small and the newest kept entries; empty rules are dropped."""
+        if not self.active:
+            return found
+        ignored = frozenset(self.ignore_extensions)
+        result: dict[str, list[Node]] = {}
+        for key, nodes in found.items():
+            kept = [node for node in nodes if node.size >= self.min_size
+                    and (node.is_dir or os.path.splitext(node.name)[1].casefold() not in ignored)]
+            if self.keep_newest and kept:
+                newest = set(sorted(kept, key=lambda node: -node.modified)[:self.keep_newest])
+                kept = [node for node in kept if node not in newest]
+            if kept:
+                result[key] = kept
+        return result
+
+    def document(self) -> dict[str, object]:
+        """The JSON form stored in a policy document."""
+        return {"ignore_extensions": list(self.ignore_extensions), "min_size": self.min_size,
+                "keep_newest": self.keep_newest}
+
+
+def _filter_from(value: object) -> SuggestionFilter:
+    if not isinstance(value, dict) or set(value) != {"ignore_extensions", "min_size", "keep_newest"}:
+        raise ValueError("invalid suggestion filter")
+    extensions = value["ignore_extensions"]
+    if not isinstance(extensions, list):
+        raise ValueError("invalid extension list")
+    return SuggestionFilter(tuple(extensions), value["min_size"], value["keep_newest"])
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +106,7 @@ class CleanupPolicy:
     exclusions: tuple[str, ...] = ()
     custom: tuple[CustomRule, ...] = ()
     app_days: tuple[tuple[str, int], ...] = ()
+    filters: SuggestionFilter = field(default_factory=SuggestionFilter)
     _excluded: Excluded | None = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -63,6 +130,8 @@ class CleanupPolicy:
                 raise ValueError("invalid application retention")
             products.add(name)
         check_rules(self.custom)
+        if not isinstance(self.filters, SuggestionFilter):
+            raise ValueError("invalid suggestion filter")
         object.__setattr__(self, "_excluded", exclusion_test(self.exclusions))
 
     def setting(self, key: str) -> RuleSetting:
@@ -99,10 +168,12 @@ class CleanupPolicy:
         """Validated JSON suitable for QSettings or an exported policy file."""
         rules = {setting.key: {"enabled": setting.enabled, "days": setting.minimum_age} for setting in self.overrides}
         value: dict[str, object] = {"version": 1, "rules": rules, "exclusions": list(self.exclusions)}
-        if self.custom or self.app_days:  # version 1 stays readable by earlier releases
+        if self.custom or self.app_days or self.filters.active:  # version 1 stays readable by earlier releases
             value |= {"version": _CUSTOM_VERSION, "custom": [rule.document() for rule in self.custom]}
-        if self.app_days:
+        if self.app_days or self.filters.active:
             value |= {"version": _APP_VERSION, "app_days": dict(self.app_days)}
+        if self.filters.active:  # earlier versions stay readable by earlier releases
+            value |= {"version": _FILTER_VERSION, "filters": self.filters.document()}
         return json.dumps(value, ensure_ascii=True, separators=(",", ":"))
 
 
@@ -129,8 +200,9 @@ def load_policy(text: str) -> CleanupPolicy:
     days = value.get("app_days", {})
     if not isinstance(days, dict):
         raise ValueError("invalid application retention")
+    filters = _filter_from(value["filters"]) if "filters" in value else SuggestionFilter()
     return CleanupPolicy(tuple(settings), tuple(value["exclusions"]), tuple(map(from_document, custom)),
-                         tuple(days.items()))
+                         tuple(days.items()), filters)
 
 
 def _unique_object(pairs: list[tuple[str, object]]) -> dict:

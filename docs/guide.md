@@ -246,7 +246,7 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 
 - Open Options → Background tasks to see every running task in one list with progress, speed, time left (shown once the speed is steady), priority and why a task waits. Pause, stop, rerun or stop all from there, and choose live, balanced, power saving, manual or paused updates.
 
-- Search cleanup rules, preview paths and size changes, and export your policy. New manual rules cover Teams, Battle.net, Unreal, Unity, Godot, Deno, Gradle and Android build caches.
+- Search cleanup rules, preview paths and size changes, and export your policy. New manual rules cover Teams, Battle.net, Unreal, Unity, Godot, Deno, Gradle and Android build caches. Manual rules also cover DaVinci Resolve CacheClip folders, Telegram Desktop caches, Dropbox's .dropbox.cache and OBS logs; account keys, footage, synced files and models stay out. Suggestion filters skip chosen extensions, entries below a size and each rule's newest entries.
 
 - Media analysis reuses validated headers during this session. Compare files across folders or drives by content, names, size, suffix or sampled video frames. Frame sampling needs FFmpeg. Similarity is for review only.
 
