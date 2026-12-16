@@ -337,12 +337,13 @@ def _ebml(element: bytes, payload: bytes) -> bytes:
     return element + size + payload
 
 
-def test_matroska_size_fields_longer_than_eight_bytes_are_ignored():
-    from je_file_tree.core.media_info import _matroska_picture
+def test_matroska_size_fields_longer_than_eight_bytes_are_refused():
+    from je_file_tree.core.media_info import MediaError, _matroska_picture
 
     def track(width: bytes, height: bytes) -> bytes:
         return _ebml(b"\xae", _ebml(b"\xe0", _ebml(b"\xb0", width) + _ebml(b"\xba", height)))
 
     assert _matroska_picture(track((1920).to_bytes(2, "big"), (1080).to_bytes(2, "big")))[:2] == (1920, 1080)
     huge = b"\xff" * (1 << 20)
-    assert _matroska_picture(track(huge, huge))[:2] == (0, 0), "malformed sizes stay unknown"
+    with pytest.raises(MediaError, match="malformed"):  # refused before any multi-megabyte arithmetic
+        _matroska_picture(track(huge, huge))

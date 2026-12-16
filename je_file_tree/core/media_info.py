@@ -300,10 +300,12 @@ def _matroska_picture(tracks: bytes) -> tuple[int, int, str]:
                 codec = _codec_name(video)
             if name != 0xE0:  # noqa: PLR2004
                 continue
-            # A Matroska unsigned integer has at most 8 bytes: a longer one is malformed and is ignored
-            # before any arithmetic, so a crafted multi-megabyte value never costs a huge multiplication.
-            sizes = {part: int.from_bytes(value, "big") for part, value in _elements(video)
-                     if part in (0xB0, 0xBA) and len(value) <= _EBML_UINT_BYTES}
+            fields = [(part, value) for part, value in _elements(video) if part in (0xB0, 0xBA)]
+            # A Matroska unsigned integer has at most 8 bytes: a longer one is refused before any arithmetic,
+            # so a crafted multi-megabyte value never costs a huge multiplication.
+            if any(len(value) > _EBML_UINT_BYTES for _part, value in fields):
+                raise MediaError("Matroska picture size is malformed")
+            sizes = {part: int.from_bytes(value, "big") for part, value in fields}
             found = sizes.get(0xB0, 0), sizes.get(0xBA, 0)
         if found[0] * found[1] > best[0] * best[1]:
             best = (*found, codec)
