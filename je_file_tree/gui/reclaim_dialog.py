@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpin
 
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.node import Node
+from je_file_tree.core.review_queue import Source
 from je_file_tree.core.reclaim import (CLEANUP, DUPLICATES, PlanStep, ReclaimPlan, ReclaimSources, build_plan,
                                        free_share_target)
 from je_file_tree.gui.advice_text import dot
@@ -172,6 +173,11 @@ class ReclaimDialog(QDialog):
         self.accept()
         self.review_requested.emit(nodes)
 
+    def _queue_checked(self) -> None:
+        if (queue := getattr(self.parent(), "review_queue", None)) and (nodes := self.checked_nodes()):
+            queue.add(nodes, Source.RECLAIM)
+            self.reject()
+
     def retranslate(self) -> None:
         """Re-read every translated text and rebuild the plan's wording."""
         self.setWindowTitle(tr("reclaim_title"))
@@ -181,6 +187,7 @@ class ReclaimDialog(QDialog):
         self.tree.setHeaderLabels([tr("reclaim_column_entry"), tr("column_size"), tr("reclaim_column_total")])
         self.show_button.setText(tr("reclaim_show"))
         self.review_button.setText(tr("reclaim_review"))
+        self.queue_button.setText(tr("queue_add"))
         self._fill_presets()
         self.rebuild()
 
@@ -197,6 +204,11 @@ class ReclaimDialog(QDialog):
         buttons = QHBoxLayout()
         buttons.addWidget(self.show_button)
         buttons.addStretch(1)
+        self.queue_button = QPushButton()
+        self.queue_button.setAutoDefault(False)
+        self.queue_button.setVisible(hasattr(self.parent(), "review_queue"))
+        self.queue_button.clicked.connect(self._queue_checked)
+        buttons.addWidget(self.queue_button)
         buttons.addWidget(self.review_button)
         buttons.addWidget(self._buttons)
         layout = QVBoxLayout(self)
@@ -314,6 +326,7 @@ class ReclaimDialog(QDialog):
         self.selection.setText(tr("reclaim_selected", selected=format_size(size, self.unit),
                                   target=format_size(target, self.unit)))
         self.review_button.setEnabled(bool(nodes))
+        self.queue_button.setEnabled(bool(nodes))
         self._update_buttons()
 
     def _update_buttons(self) -> None:

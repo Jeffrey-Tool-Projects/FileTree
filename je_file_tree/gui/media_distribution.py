@@ -24,6 +24,7 @@ from je_file_tree.core.scan_index import open_index
 from je_file_tree.gui.index_options import configured_index
 from je_file_tree.core.media_readers import reader_count
 from je_file_tree.core.node import Node
+from je_file_tree.core.review_queue import Source
 from je_file_tree.gui import file_actions
 from je_file_tree.gui.media_preview import MediaPreview
 from je_file_tree.gui.media_gallery import Gallery
@@ -230,10 +231,7 @@ class MediaDialog(WorkerDialog):
         self.back = QPushButton(tr("distribution_back"))
         self.back.setAutoDefault(False)
         self.back.clicked.connect(self._back)
-        self.trash = QPushButton(tr("action_trash"))
-        self.trash.setAutoDefault(False)
-        self.trash.setEnabled(False)
-        self.trash.clicked.connect(self._request_trash)
+        self._build_file_actions()
         self._build_file_table()
         self.gallery = Gallery(self)
         self._build_controls()
@@ -331,7 +329,25 @@ class MediaDialog(WorkerDialog):
         layout.addWidget(self.counted)
         layout.addWidget(self.selection)
         layout.addWidget(DialogRow(self.read, self.retry, self.pause, self.stop, self.details, self.all_files,
-                                   self.back, self.inspect_file, self.reveal, self.trash, close, stretch=10))
+                                   self.back, self.inspect_file, self.reveal, self.queue_button,
+                                   self.trash, close, stretch=11))
+
+    def _build_file_actions(self) -> None:
+        self.trash = QPushButton(tr("action_trash"))
+        self.trash.setAutoDefault(False)
+        self.trash.setEnabled(False)
+        self.trash.clicked.connect(self._request_trash)
+        self.queue_button = QPushButton(tr("queue_add"))
+        self.queue_button.setAutoDefault(False)
+        self.queue_button.setEnabled(False)
+        self.queue_button.clicked.connect(self._queue_files)
+
+    def _queue_files(self) -> None:
+        if self._closed or self.worker is not None or self.gallery.controls.isHidden():
+            return
+        if (queue := getattr(self.parent(), "review_queue", None)) and (entries := self._selected_files()):
+            queue.add([entry.node for entry in entries], Source.MEDIA)
+            self.reject()
 
     def _build_issues(self) -> None:
         self.issue_groups: list[list[MediaFile]] = []
@@ -395,6 +411,7 @@ class MediaDialog(WorkerDialog):
         return model
 
     def _show_details(self, visible: bool) -> None:
+        self.queue_button.setVisible(visible and hasattr(self.parent(), "review_queue"))
         for widget in (self.tabs, self.status, self.details, self.read, self.all_files, self.reader_row):
             widget.setVisible(not visible)
         self.stop.setVisible(not visible and self.worker is not None)
@@ -533,6 +550,7 @@ class MediaDialog(WorkerDialog):
         self.inspect_file.setEnabled(len(entries) == 1)
         self.reveal.setEnabled(len(entries) == 1)
         self.trash.setEnabled(bool(entries) and self.root.path is not None)
+        self.queue_button.setEnabled(self.trash.isEnabled())
         self.path.setVisible(len(entries) == 1)
         if len(entries) == 1:
             entry = entries[0]

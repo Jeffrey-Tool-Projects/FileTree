@@ -50,6 +50,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - Home shows a collapsible guide and counts of scanning tabs and tabs with cleanup suggestions. In Standard mode, open More tools for less common analyses. Settings controls both sidebar and page animations.
 - Select a waiting folder in the live tree to read it next. In-progress reads finish normally.
 - Automatic scans adapt to drive type, CPU load and available memory. Low memory also limits automatic media reads and simultaneous background analyses. Turn this off in Options to use a fixed worker count. Stopping a scan keeps processed entries and marks interrupted folders as incomplete. A pending system call may delay stopping.
+- Use **Add to review** from Smart cleanup’s selection menu, the duplicate context menu, media details or Free up space. Open the review queue above the results and check what to move. Removing entries from the queue leaves files untouched. A new scan clears the queue for that tab.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

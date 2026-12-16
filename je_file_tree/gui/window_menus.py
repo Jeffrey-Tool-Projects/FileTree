@@ -18,6 +18,7 @@ from je_file_tree.gui.graphics_export import SVG_MODES
 from je_file_tree.gui.i18n import LANGUAGES
 from je_file_tree.gui.scan_dashboard import AnalysisStatus
 from je_file_tree.gui.list_transfer import ListCapture
+from je_file_tree.gui.review_queue import ReviewController
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import TextSizeMenu
 from je_file_tree.gui.ui_preferences import DensityMenu
@@ -140,6 +141,8 @@ class WindowMenus:
             lambda _checked=False: self._explain_busy(self._reclaim_action.text()) or self.show_reclaim())
         self._configure_actions()
         self.results.quick_actions.addAction(self._reclaim_action)
+        self.review_queue = ReviewController(self)
+        self.results.quick_actions.addAction(self.review_queue.open)
         self.results.quick_actions.addSeparator()
         self.more_tools = QMenu(self.results.quick_actions)
         for key in ("media_distribution", "history", "compare", "rescan", "tasks", "recent_actions"):
@@ -239,6 +242,8 @@ class WindowMenus:
             file_menu.addAction(self._actions[key])
         file_menu.addSeparator()
         file_menu.addAction(self._reclaim_action)
+        file_menu.addAction(self.review_queue.open)
+        file_menu.addAction(self.review_queue.clear)
         file_menu.addAction(self._actions["trash"])
         file_menu.addAction(self._actions["permanent_delete"])
         file_menu.addAction(self._actions["elevate"])
@@ -357,6 +362,7 @@ class WindowMenus:
         for key in ("trash", "permanent_delete", "history", "git_history"):
             self._actions[key].setEnabled(shown and not virtual)
         self._reclaim_action.setEnabled(shown and not virtual)
+        self.review_queue.refresh()
 
     def _update_bin_buttons(self) -> None:
         ready = not self._closing and self._worker is None and not self.operation_busy

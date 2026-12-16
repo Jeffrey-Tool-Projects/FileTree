@@ -103,6 +103,7 @@ class FolderTreeModel(QAbstractItemModel):
 
     archive_requested = Signal(object)
     archives_invalidated = Signal()
+    branch_refreshed = Signal(object)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -705,6 +706,7 @@ class FolderTreeModel(QAbstractItemModel):
             self.invalidate_archives()
             parent = old.parent
             old.replace_with(new)
+            self.branch_refreshed.emit(new)
             self._invalidate_size_order(parent)
         self._relayout(change)
 
@@ -724,6 +726,7 @@ class FolderTreeModel(QAbstractItemModel):
                     continue
                 kept = refill_folder(folder, fresh.root)
                 if kept is not None:
+                    self.branch_refreshed.emit(folder)
                     done.append((folder, fresh, kept))
                     self._invalidate_size_order(folder)
         self._relayout(change)

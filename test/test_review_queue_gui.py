@@ -1,0 +1,197 @@
+"""Queue controls hand explicit rows to the ordinary review and confirmation path."""
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMenu, QMessageBox
+import pytest
+
+from je_file_tree.core.duplicates import DuplicateGroup
+from je_file_tree.core.review_queue import Source
+from je_file_tree.core.scanner import scan
+from je_file_tree.gui import file_actions, main_window
+from je_file_tree.gui.cleanup_review import CleanupReview
+from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.reclaim_dialog import ReclaimDialog
+from test_cleanup import age_tree
+from test_gui import _wait, window as window  # noqa: PLC0414
+from test_reclaim_gui import _check, _plan_tree, _scanned_plan
+
+
+def test_combined_queue_uses_checked_entries_only_and_retains_on_cancel(window, qapp, tmp_path, monkeypatch):
+    root = _scanned_plan(window, qapp, _plan_tree(tmp_path))
+    nodes = {n.name: n for n in root.children}
+    cleanup, queue = window.results.cleanup, window.review_queue
+    assert not queue.open.isVisible()
+    cleanup.tools.check_all()
+    next(action for action in cleanup.tools.menu.actions() if action.text() == tr("queue_add")).trigger()
+    assert list(queue.queue.plan().sources) == [nodes["memory.dmp"]]
+
+    def stage(dialog):
+        for name in ("video.bin", "memory.dmp"):
+            _check(dialog, nodes[name], qapp)
+        dialog.queue_button.click()
+        return dialog.result()
+
+    monkeypatch.setattr(ReclaimDialog, "exec", stage)
+    window.show_reclaim()
+    assert queue.open.isVisible() and len(queue.queue) == 2
+    assert queue.queue.plan().sources[nodes["memory.dmp"]] == {Source.CLEANUP, Source.RECLAIM}
+    seen = []
+
+    def inspect(dialog):
+        assert not dialog.selected_nodes()
+        assert tr("smart_cleanup") in dialog.details.toPlainText()
+        assert tr("reclaim_action").rstrip(".…") in dialog.details.toPlainText()
+        dialog.model.setData(dialog.model.index(1, 0), Qt.Checked, Qt.CheckStateRole)
+        _wait(qapp, lambda: dialog.estimate is not None)
+        assert dialog.estimate.logical == nodes["video.bin"].size
+        return QDialog.Accepted
+
+    monkeypatch.setattr(CleanupReview, "exec", inspect)
+    monkeypatch.setattr(window, "_start_trash", lambda _root, chosen, *_: seen.append(chosen))
+    monkeypatch.setattr(main_window, "confirm_entry_move", lambda *_: QMessageBox.No)
+    queue.open.trigger()
+    assert not seen and len(queue.queue) == 2
+    monkeypatch.setattr(main_window, "confirm_entry_move", lambda *_: QMessageBox.Yes)
+    queue.open.trigger()
+    assert seen == [[nodes["video.bin"]]]
+    queue.clear.trigger()
+    assert not queue.open.isVisible()
+
+
+@pytest.mark.parametrize("action", ["discard", "replace", "rescan"])
+def test_discard_replace_and_rescan_never_dispatch(window, qapp, tmp_path, monkeypatch, action):
+    path = _plan_tree(tmp_path)
+    root = _scanned_plan(window, qapp, path)
+    queue = window.review_queue
+    queue.add(root.children[:1], Source.MEDIA)
+    assert queue.open.isVisible()
+    skipped, moves = [], []
+    monkeypatch.setattr(window, "_show_skipped", skipped.extend)
+    monkeypatch.setattr(window, "_start_trash", lambda *_: moves.append(True))
+
+    def inspect(dialog):
+        assert not dialog.selected_nodes()
+        assert tr("action_media_distribution").rstrip(".…") in dialog.details.toPlainText()
+        dialog.select_all.click()
+        _wait(qapp, lambda: dialog.estimate is not None)
+        if action == "discard":
+            button = next(b for b in dialog.buttons.buttons()
+                          if dialog.buttons.buttonRole(b) == QDialogButtonBox.ActionRole)
+            button.click()
+            return dialog.result()
+        return QDialog.Accepted
+
+    def confirm(*_):
+        root.children[0].snapshot = b"replaced"
+        return QMessageBox.Yes
+
+    monkeypatch.setattr(main_window, "confirm_entry_move", confirm)
+    monkeypatch.setattr(CleanupReview, "exec", inspect)
+    if action == "rescan":
+        window.start_scan(str(path))
+        _wait(qapp, lambda: window._worker is None)
+    else:
+        queue.review()
+    assert not moves
+    if action == "replace":
+        assert skipped == [(root.children[0], "queue_stale")]
+    else:
+        assert not queue.open.isVisible()
+
+
+def test_duplicate_menu_stages_extra_and_invalidates_changed_keeper(window, qapp, tmp_path, monkeypatch):
+    root = _scanned_plan(window, qapp, _plan_tree(tmp_path))
+    kept, other = root.children[:2]
+    groups = [DuplicateGroup(kept.size, [kept, other], kept)]
+    panel = window.results.duplicates
+    monkeypatch.setattr(type(panel), "verified_groups", property(lambda _: groups))
+    window.results.menu_source = panel.view
+    menu = QMenu(window)
+    window._add_queue_entry(menu, [kept, other])
+    menu.actions()[0].trigger()
+    assert list(window.review_queue.queue.plan(groups).sources) == [other]
+    groups.clear()
+    skipped = []
+    monkeypatch.setattr(window, "_show_skipped", skipped.extend)
+    window.review_queue.review()
+    assert skipped == [(other, "queue_stale")]
+
+
+def test_deferred_suggestion_cannot_be_sent_from_an_old_queue(window, qapp, tmp_path, monkeypatch):
+    _scanned_plan(window, qapp, _plan_tree(tmp_path))
+    panel = window.results.cleanup
+    panel.tools.check_all()
+    selected = panel._selected()
+    panel.queue_selection()
+    panel.defer_selection()
+    skipped, moves = [], []
+    monkeypatch.setattr(window, "_show_skipped", skipped.extend)
+    monkeypatch.setattr(window, "move_to_trash", lambda *args, **kwargs: moves.append(args))
+    window.review_queue.review()
+    assert not moves and skipped == [(selected[0], "queue_stale")]
+    assert not window.review_queue.open.isVisible()
+
+
+def test_context_menu_uses_clicked_scope_instead_of_other_checked_rows(window, qapp, tmp_path):
+    path = _plan_tree(tmp_path)
+    (path / "other.dmp").write_bytes(b"123")
+    age_tree(path)
+    _scanned_plan(window, qapp, path)
+    cleanup = window.results.cleanup
+    cleanup.tools.check_all()
+    first, second = cleanup._selected()
+    window.results.menu_source = cleanup.view
+    menu = QMenu(window)
+    window._add_queue_entry(menu, [second])
+    menu.actions()[0].trigger()
+    assert list(window.review_queue.queue.plan().sources) == [second]
+    assert first not in window.review_queue.queue.plan().sources
+
+
+@pytest.mark.parametrize("refresh", ["replace", "refill"])
+def test_nested_arrival_invalidates_only_its_queued_ancestor(window, qapp, tmp_path, refresh):
+    path = _plan_tree(tmp_path)
+    nested = path / "parent" / "nested"
+    nested.mkdir(parents=True)
+    root = _scanned_plan(window, qapp, path)
+    parent = next(node for node in root.children if node.name == "parent")
+    other = next(node for node in root.children if node.name == "video.bin")
+    window.review_queue.add([parent, other], Source.RECLAIM)
+    (nested / "arrival").write_bytes(b"new")
+    fresh = scan(nested)
+    model = window.results.tree_model
+    if refresh == "replace":
+        model.replace(parent.children[0], fresh.root)
+    else:
+        assert model.refill([(parent.children[0], fresh)])
+    plan = window.review_queue.queue.plan()
+    assert plan.rejected == [parent]
+    assert list(plan.sources) == [other]
+
+
+def test_queue_dispatches_each_confirmed_item_once_through_worker(window, qapp, tmp_path, monkeypatch):
+    path = _plan_tree(tmp_path)
+    root = _scanned_plan(window, qapp, path)
+    video = next(node for node in root.children if node.name == "video.bin")
+    dump = next(node for node in root.children if node.name == "memory.dmp")
+    controller = window.review_queue
+    controller.add([video], Source.MEDIA)
+    controller.add([video, dump], Source.RECLAIM)
+    controller.add([dump], Source.CLEANUP)
+    moved = []
+
+    def review(dialog):
+        assert not dialog.selected_nodes()
+        dialog.select_all.click()
+        _wait(qapp, lambda: dialog.estimate is not None)
+        return QDialog.Accepted
+
+    monkeypatch.setattr(CleanupReview, "exec", review)
+    monkeypatch.setattr(main_window, "confirm_entry_move", lambda *_: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(file_actions, "trash_receipt", lambda name: moved.append(name) or True)
+    monkeypatch.setattr(window, "rescan_folder", lambda _node: None)
+    controller.review()
+    _wait(qapp, lambda: window._trash_worker is None)
+    assert sorted(moved) == [str(path / "memory.dmp"), str(path / "video.bin")]
+    assert not controller.queue and not controller.open.isVisible()
+    assert [node.name for node in root.children] == ["notes.txt"]

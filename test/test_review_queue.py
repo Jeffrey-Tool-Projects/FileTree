@@ -72,6 +72,23 @@ def test_hard_links_stay_distinct_but_data_is_reclaimed_only_once(tmp_path):
     assert estimate_savings(list(queue.plan().sources)).recoverable_max == root.children[0].allocated
 
 
+def test_invalid_child_blocks_covering_folder_and_preserves_explicit_sibling(tmp_path):
+    (tmp_path / "folder").mkdir()
+    for name in ("first", "second"):
+        (tmp_path / "folder" / name).write_bytes(b"data")
+    root = scan(tmp_path).root
+    folder = root.children[0]
+    stale, wanted = folder.children
+    queue = ReviewQueue(root)
+    queue.add([stale], Source.CLEANUP)
+    queue.add([wanted, folder], Source.RECLAIM)
+    plan = queue.plan(cleanup=set())
+    assert set(plan.rejected) == {stale, folder}
+    assert list(plan.sources) == [wanted]
+    queue.discard_rejected(plan)
+    assert len(queue) == 1 and list(queue.plan().sources) == [wanted]
+
+
 def test_missing_keeper_changed_group_or_ancestor_cannot_bypass_duplicate_review(tmp_path):
     (tmp_path / "folder").mkdir()
     for name in ("first", "second"):

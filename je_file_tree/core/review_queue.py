@@ -23,6 +23,7 @@ class _Entry:
     snapshot: bytes
     sources: set[Source]
     group: DuplicateGroup | None
+    changed: bool = False
 
 
 @dataclass(slots=True)
@@ -96,6 +97,14 @@ class ReviewQueue:
                 entry.group = group
         return rejected
 
+    def invalidate_branch(self, folder: Node) -> None:
+        """A descendant refresh can expand an approved folder without changing its own snapshot."""
+        current: Node | None = folder
+        while current is not None:
+            if (entry := self._entries.get(current)) is not None:
+                entry.changed = True
+            current = current.parent
+
     def remove(self, nodes: Iterable[Node]) -> None:
         """Drop a processed subtree, including any separately staged descendants."""
         removed = set(nodes)
@@ -104,7 +113,12 @@ class ReviewQueue:
         self._entries = {node: item for node, item in self._entries.items()
                          if node not in removed and removed.isdisjoint(_ancestors(node))}
 
-    def plan(self, groups: Sequence[DuplicateGroup] = ()) -> ReviewPlan:
+    def discard_rejected(self, plan: ReviewPlan) -> None:
+        """Forget only stale captures, keeping independently queued valid descendants."""
+        for node in plan.rejected:
+            self._entries.pop(node, None)
+
+    def plan(self, groups: Sequence[DuplicateGroup] = (), *, cleanup: set[Node] | None = None) -> ReviewPlan:
         """Return only attached, unchanged entries. Preserve every source when collapsing descendants."""
         members = _duplicate_members(groups)
         blocked = {parent for node in members for parent in _ancestors(node) if parent in self._entries}
@@ -113,7 +127,8 @@ class ReviewQueue:
         rejected = []
         for node, item in self._entries.items():
             group = members.get(node)
-            if (node in blocked or node in missing or not missing.isdisjoint(_ancestors(node))
+            if (item.changed or node in blocked or node in missing or not missing.isdisjoint(_ancestors(node))
+                    or cleanup is not None and Source.CLEANUP in item.sources and node not in cleanup
                     or node.error or node.is_link or not node.is_in(self.root)
                     or node.snapshot != item.snapshot or node.path != item.path
                     or item.group is not None and item.group is not group
@@ -121,6 +136,11 @@ class ReviewQueue:
                 rejected.append(node)
             else:
                 accepted[node] = item.sources.copy()
+        for node in rejected.copy():
+            for parent in _ancestors(node):
+                if parent in accepted:
+                    del accepted[parent]
+                    rejected.append(parent)
         sources = {}
         for node, origins in accepted.items():
             outer = node

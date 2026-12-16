@@ -15,6 +15,7 @@ from je_file_tree.core.analysis import Summary
 from je_file_tree.core.cleanup import CleanupGroup, DETAILS
 from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting, load_policy
 from je_file_tree.core.copy_approval import CopyApproval
+from je_file_tree.core.review_queue import ReviewPlan, Source
 from je_file_tree.core.duplicates import DuplicateGroup
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
 from je_file_tree.core.hard_links import HardLinkPlan
@@ -335,6 +336,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             menu.addSeparator()
             if self._worker is None and not self.operation_busy:
                 self._add_move_entries(menu, picked, movable)
+                self._add_queue_entry(menu, movable)
             text = tr("action_trash") if len(movable) == 1 else tr("action_trash_many",
                                                                     count=format_count(len(movable)))
             menu.addAction(text).triggered.connect(lambda: self.move_to_trash(movable))
@@ -348,6 +350,15 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                 menu.addAction(self._actions[key])
         menu.exec(point)
         menu.deleteLater()
+
+    def _add_queue_entry(self, menu: QMenu, nodes: list[Node]) -> None:
+        view = self.results.menu_source
+        cleanup = self.results.cleanup
+        if view is cleanup.view and cleanup.model.nodes_available and not cleanup.busy:
+            menu.addAction(tr("queue_add")).triggered.connect(lambda: self.review_queue.add(nodes, Source.CLEANUP))
+        elif view is self.results.duplicates.view and self.results.duplicates.verified_groups:
+            menu.addAction(tr("queue_add")).triggered.connect(
+                lambda: self.review_queue.add(nodes, Source.DUPLICATES))
 
     def _add_single_entries(self, menu: QMenu, node: Node) -> None:
         path = node.path  # as it is now: a refresh while the menu is open can detach the node, and its path with it
@@ -562,7 +573,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             closed()
 
     def move_to_trash(self, nodes: Sequence[Node], *, copies: CopyApproval | None = None,
-                      proposal: RecurringReview | None = None) -> None:
+                      proposal: RecurringReview | None = None, staged: ReviewPlan | None = None) -> None:
         """Ask once, then move ``nodes`` to the Recycle Bin / Trash and take them out of the results.
 
         An entry inside another of ``nodes`` goes along with its folder; the scanned folder itself is
@@ -583,8 +594,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             return
         reasons = self.results.cleanup.reasons_for(chosen) if proposal is None else proposal.reasons
         reviewed: list[Savings] = []
-        if reasons and chosen:
-            chosen = self._review_cleanup(chosen, reasons, root, reviewed)
+        if chosen and (reasons or staged is not None):
+            chosen = self._review_cleanup(chosen, reasons, root, reviewed, staged)
         if not chosen or proposal is not None and not self._proposal_current(proposal):
             return
         approvals = {node: protection_of(node.path, self._protected) for node in chosen}
@@ -594,8 +605,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self, tr("trash_confirm_title"), self._trash_question(chosen))
         if answer != QMessageBox.StandardButton.Yes or proposal is not None and not self._proposal_current(proposal):
             return
-        if self.removal_blocked or self.results.tree_model.root is not root:
-            self._show_skipped([(node, "outside") for node in chosen])
+        stale = staged is not None and not self.review_queue.matches(staged, chosen)
+        if stale or self.removal_blocked or self.results.tree_model.root is not root:
+            self._show_skipped([(node, "queue_stale" if stale else "outside") for node in chosen])
             return
         if not self._already_removing(chosen):  # another removal of these may have started meanwhile
             self._start_trash(root, chosen, approvals, reasons, copies, proposal, reviewed[0] if reviewed else None)
@@ -839,9 +851,11 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         return question.exec()
 
     def _review_cleanup(self, nodes: list[Node], reasons: dict[Node, CleanupGroup], root: Node,
-                        reviewed: list[Savings]) -> list[Node]:
+                        reviewed: list[Savings], staged: ReviewPlan | None = None) -> list[Node]:
         dialog = CleanupReview(nodes, reasons, self._protected, self._unit, root, self,
-                               precheck=self.results.cleanup.allow_precheck)
+                               precheck=staged is None and self.results.cleanup.allow_precheck)
+        if staged is not None:
+            dialog.show_queue(staged, self.review_queue.remove)
         self._path_dialogs.add(dialog)
         self._update_actions()
         try:
@@ -857,6 +871,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             dialog.deleteLater()
 
     def _trash_finished(self, result: MoveResult, worker: TrashWorker | None = None) -> None:
+        self.review_queue.remove(result.moved)
         worker = worker if worker is not None else self._trash_worker
         if worker is not None:
             worker.deleteLater()
@@ -1110,6 +1125,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             action.setToolTip(tr(f"{text}_tip"))
             action.setStatusTip(tr(f"{text}_tip"))
         self._reclaim_action.setText(tr("reclaim_action"))
+        self.review_queue.refresh()
         self._reclaim_action.setToolTip(tr("reclaim_action_tip"))
         self._reclaim_action.setStatusTip(tr("reclaim_action_tip"))
         if elevation.supported() and not elevation.compiled():

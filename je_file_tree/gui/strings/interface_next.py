@@ -1,6 +1,35 @@
 """Five-language analysis profiles and post-scan navigation."""
 
 _LABELS = {
+    "queue_add": ("Add to review", "加入待審", "加入待审核", "確認リストに追加", "검토 목록에 추가"),
+    "queue_open": ("Review queue ({count})", "待審清單（{count}）", "待审核列表（{count}）",
+                   "確認リスト ({count})", "검토 목록 ({count})"),
+    "queue_clear": ("Clear review queue", "清空待審清單", "清空待审核列表", "確認リストをクリア", "검토 목록 비우기"),
+    "queue_remove": ("Remove checked from list", "從清單移除勾選項目", "从列表移除勾选项",
+                     "選択項目をリストから外す", "선택 항목을 목록에서 제외"),
+    "queue_sources": ("Added from {labels}", "加入來源為 {labels}", "添加来源为 {labels}",
+                      "追加元 {labels}", "추가한 위치 {labels}"),
+    "queue_status": (
+        "{count} queued · {skipped} skipped. Open the review queue above the results.",
+        "待審 {count} 筆，略過 {skipped} 筆。可從結果上方開啟待審清單。",
+        "待审核 {count} 项，跳过 {skipped} 项。可从结果上方打开待审核列表。",
+        "確認待ち {count} 件、スキップ {skipped} 件。結果の上から確認リストを開けます。",
+        "검토 대기 {count}개 · 건너뜀 {skipped}개. 결과 위에서 검토 목록을 열 수 있습니다."),
+    "queue_wait": (
+        "Wait for the current analysis or file operation to finish.", "請等目前的分析或檔案操作結束後再審查。",
+        "请等待当前分析或文件操作结束后再审核。", "現在の分析またはファイル操作の終了後に確認してください。",
+        "현재 분석 또는 파일 작업이 끝난 후 검토하세요."),
+    "queue_hint": (
+        "Check entries to move. Folders include all contents. Removing a row only edits this list.",
+        "請勾選要移動的項目。勾選資料夾會包含所有內容。從清單移除不會刪除檔案。",
+        "请勾选要移动的项目。勾选文件夹会包含所有内容。从列表移除不会删除文件。",
+        "移動する項目を選択します。フォルダー内の全項目が対象です。リストから外してもファイルは削除されません。",
+        "이동할 항목을 선택하세요. 폴더를 선택하면 내용도 포함됩니다. 목록에서 제외해도 파일은 삭제되지 않습니다."),
+    "trash_skip_queue_stale": (
+        "The scan or duplicate selection changed. Review the current results.",
+        "掃描內容或保留副本已變更，請重新檢查目前結果。", "扫描内容或保留副本已更改，请重新检查当前结果。",
+        "スキャン内容または残すコピーが変わりました。現在の結果を確認してください。",
+        "검사 내용 또는 보관할 복사본이 변경되었습니다. 현재 결과를 다시 확인하세요."),
     "home_guide": ("Getting started", "快速入門", "快速入门", "はじめに", "시작하기"),
     "home_guide_text": (
         "Choose a drive or drag a folder here. Open a large folder from the dashboard to see its files. "

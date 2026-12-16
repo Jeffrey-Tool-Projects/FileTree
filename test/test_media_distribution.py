@@ -226,6 +226,31 @@ def _check_resolution_files(dialog, pictures):
     dialog.back.click()
 
 
+def test_queue_selected_media_without_requesting_trash(window, qapp, pictures, monkeypatch):
+    window.results.show_outcome(analyse(scan(pictures)))
+    window._update_actions()
+    moves = []
+    monkeypatch.setattr(window, "move_to_trash", moves.append)
+
+    def inspect(dialog):
+        dialog.setAttribute(Qt.WA_DontShowOnScreen)
+        dialog.show()
+        dialog.read.click()
+        _wait(qapp, lambda: dialog.worker is None)
+        dialog.all_files.click()
+        dialog.file_table.selectRow(0)
+        chosen = dialog._selected_files()[0].node
+        assert dialog.queue_button.isVisible() and dialog.queue_button.isEnabled()
+        dialog.queue_button.click()
+        assert not dialog.requested_trash
+        assert list(window.review_queue.queue.plan().sources) == [chosen]
+        return dialog.result()
+
+    monkeypatch.setattr(gui.MediaDialog, "exec", inspect)
+    window.show_media_distribution()
+    assert not moves and window.review_queue.open.isVisible()
+
+
 @pytest.mark.parametrize("approve", [True, False])
 def test_group_members_sort_selection_and_trash_confirmation(window, qapp, pictures, monkeypatch, approve):
     window.results.show_outcome(analyse(scan(pictures)))

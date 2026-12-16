@@ -36,6 +36,7 @@ class CleanupPanel(QWidget):
     """
 
     review_requested = Signal(object)
+    queue_requested = Signal(object)
     bins_requested = Signal()
     bin_refresh_requested = Signal()
     summary_changed = Signal()
@@ -305,6 +306,11 @@ class CleanupPanel(QWidget):
         """Submit only selected files to the existing review and confirmation flow."""
         if self.review.isEnabled() and (nodes := self._selected()):
             self.review_requested.emit(nodes)
+
+    def queue_selection(self) -> None:
+        """Add only the visible, actionable checks to the current tab's queue."""
+        if self.review.isEnabled() and (nodes := self._selected()):
+            self.queue_requested.emit(nodes)
 
     def defer_selection(self) -> None:
         """Hide suggestions for this analysis only. Preserve their reasons for manual operations."""

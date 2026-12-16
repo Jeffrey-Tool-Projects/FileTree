@@ -115,6 +115,7 @@ class CleanupTools(DialogRow):
                 combo.setAccessibleName(tr(keys[0]))
         self.menu.clear()
         for key, callback in (("cleanup_select_all", self.check_all), ("review_deselect_all", self.clear),
+                              ("queue_add", self.panel.queue_selection),
                               ("clean_clear_hidden", self.clear_hidden),
                               ("clean_only_low", self.low), ("clean_invert", self.invert),
                               ("clean_open", self.panel.view.expandAll), ("clean_close", self.panel.view.collapseAll),

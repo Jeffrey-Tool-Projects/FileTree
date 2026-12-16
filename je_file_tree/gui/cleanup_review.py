@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 from je_file_tree.core.formatting import format_count, format_size, format_time
 from je_file_tree.core.cleanup import DETAILS, CleanupGroup
 from je_file_tree.core.node import Node, outermost
+from je_file_tree.core.review_queue import ReviewPlan
 from je_file_tree.core.protected import REASONS, Protection, protection_of
 from je_file_tree.core.savings import Savings, estimate_savings
 from je_file_tree.gui import file_actions
@@ -37,6 +38,7 @@ class ReviewModel(QAbstractTableModel):
         super().__init__(parent)
         self.nodes = outermost(nodes)
         self._reasons = reasons
+        self.plan: ReviewPlan | None = None
         self.checked = {node for node in self.nodes if (rule := self._rule(node)[1]) is None
                         or rule.risk == "low"} if precheck else set()
         self._places = places
@@ -108,6 +110,9 @@ class ReviewModel(QAbstractTableModel):
             allocated=format_size(node.allocated, self._unit), risk=self.risk_text(row),
             protection=tr(f"protected_{protection.reason}") if protection else tr("review_not_protected"),
             consequence=explanation(key, details) if key is not None else tr("review_manual_reason"))
+        if self.plan is not None:
+            labels = " · ".join(tr(source.value).rstrip(".…") for source in sorted(self.plan.sources[node]))
+            summary = tr("queue_sources", labels=labels) + "\n" + summary
         return f"{summary}\n{source_information(node, key)}" if key else summary
 
     def _rule(self, node: Node):
@@ -197,9 +202,9 @@ class CleanupReview(WorkerDialog):
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         layout = dialog_body(self)
-        hint = QLabel(tr("review_hint") if precheck else tr("cleanup_review_incomplete"))
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
+        self.hint = QLabel(tr("review_hint") if precheck else tr("cleanup_review_incomplete"))
+        self.hint.setWordWrap(True)
+        layout.addWidget(self.hint)
         self.select_all = QPushButton()
         self.select_all.setAutoDefault(False)
         self.select_all.setEnabled(bool(self.model.rowCount()))
@@ -221,6 +226,23 @@ class CleanupReview(WorkerDialog):
         if self.model.rowCount():
             self.view.setCurrentIndex(self.model.index(0, 0))
         self._estimate()
+
+    def show_queue(self, plan: ReviewPlan, remove) -> None:
+        """Describe all sources and let the user discard checks without touching the files."""
+        self.model.plan = plan
+        self.setWindowTitle(tr("queue_open", count=format_count(self.model.rowCount())))
+        self.hint.setText(tr("queue_hint"))
+        self._show_details()
+        button = self.buttons.addButton(tr("queue_remove"), QDialogButtonBox.ButtonRole.ActionRole)
+        button.setAutoDefault(False)
+        button.setEnabled(bool(self.model.checked))
+        self.model.selection_changed.connect(lambda: button.setEnabled(bool(self.model.checked)))
+
+        def discard():
+            remove(self.selected_nodes())
+            self.reject()
+
+        button.clicked.connect(discard)
 
     def _build_table(self) -> None:
         self.view = QTableView()
