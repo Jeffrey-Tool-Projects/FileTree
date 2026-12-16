@@ -220,3 +220,13 @@ def test_retention_uses_anchored_bucket_when_path_is_replaced(tmp_path, monkeypa
     assert swapped == [True]
     assert first.path.read_text(encoding="utf-8") == "foreign; preserve"
     assert not (relocated / first.path.name).exists()
+
+
+def test_saves_on_one_clock_tick_are_still_strictly_ordered(tmp_path, monkeypatch):
+    monkeypatch.setattr(history.time, "time_ns", lambda: 1_797_442_584_982_045_000)  # a coarse clock stands still
+    root = Node(str(tmp_path / "source"), True, children=[])
+    store = ScanHistory(tmp_path / "history")
+    first, second = store.save(root), store.save(root)
+    assert first.saved == "2026-12-16T17:36:24.982045+00:00"
+    assert second.saved > first.saved and second.path.name > first.path.name
+    assert store.read(root.name).entries == [first, second]

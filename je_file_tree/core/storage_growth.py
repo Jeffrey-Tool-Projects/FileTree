@@ -106,7 +106,9 @@ def recent_growth(root: Node, policy: CleanupPolicy, candidates: set[Node], hist
     """Require two comparable complete observations of the same source in the chosen period."""
     if history is None or root.path is None or not root.snapshot or cancel.is_set():
         return None
-    end = now or datetime.now(UTC)
+    # The period ends just after now: a scan saved at this very instant (a coarse clock gives the next save
+    # and this question the same one) is the latest observation, not one past the end.
+    end = now or datetime.now(UTC) + timedelta(microseconds=1)
     try:
         pair = history.endpoints((root.path,), start=start or end - timedelta(days=1), end=end,
                                  cancel=cancel).get(root.path)
