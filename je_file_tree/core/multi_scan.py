@@ -12,7 +12,7 @@ from je_file_tree.core.hard_links import account_hard_links
 from je_file_tree.core.mounts import mount_points
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import (NOT_SCANNED, ProgressCallback, RootCallback, ScanCancelledError,
-                                      ScanOptions, ScanProgress, ScanResult, scan)
+                                      ScanFocus, ScanOptions, ScanProgress, ScanResult, scan)
 from je_file_tree.core.snapshot import pack_snapshot, unpack_snapshot
 
 MAX_ROOTS = 256
@@ -94,7 +94,8 @@ def _aggregate(result: ScanResult, started: float, options: ScanOptions, *, orde
 
 def scan_roots(paths: Sequence[str | os.PathLike[str]], *, options: ScanOptions | None = None,
                progress: ProgressCallback | None = None, cancel: threading.Event | None = None,
-               on_root: RootCallback | None = None, pause: threading.Event | None = None) -> ScanResult:
+               on_root: RootCallback | None = None, pause: threading.Event | None = None,
+               focus: ScanFocus | None = None) -> ScanResult:
     """Scan explicit roots sequentially under one pathless node, with bounded ordinary worker pools.
 
     Exact duplicate and overlapping ordinary paths are collapsed, unless a link or a skipped folder lies
@@ -126,7 +127,7 @@ def scan_roots(paths: Sequence[str | os.PathLike[str]], *, options: ScanOptions 
                                       previous[2] + value.size, value.current))
         try:
             part = scan(path, options=replace(options, count_hard_links=False), progress=report,
-                        cancel=cancel, on_root=attach, pause=pause)
+                        cancel=cancel, on_root=attach, pause=pause, focus=focus)
         except ScanCancelledError as stopped:
             if stopped.partial is not None:
                 result.errors.extend(stopped.partial.errors)

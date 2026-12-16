@@ -1057,6 +1057,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.delete_permanently(self.results.focused_selection())
 
     def _selection_changed(self, node: Node | None) -> None:
+        if self._worker is not None and self.results.tree_model.live:
+            self._worker.focus.folder = node if node is not None and node.is_dir else None
         self._update_folder_context()
         picked = self.results.selected_nodes()
         if len(picked) > 1:

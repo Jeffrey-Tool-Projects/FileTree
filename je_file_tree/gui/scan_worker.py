@@ -42,7 +42,7 @@ from je_file_tree.core.mounts import MountChangedError
 from je_file_tree.core.multi_scan import scan_roots
 from je_file_tree.core.history import HistoryCancelledError, ScanHistory
 from je_file_tree.core.pacing import TaskControl, WINDOW
-from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanResult, scan
+from je_file_tree.core.scanner import ScanCancelledError, ScanFocus, ScanOptions, ScanResult, scan
 from je_file_tree.core.search import Query, search
 from je_file_tree.gui.i18n import tr
 
@@ -407,6 +407,7 @@ class ScanWorker(QThread):
         self._cancel = threading.Event()
         self._pause = threading.Event()
         self._scanning = True
+        self.focus = ScanFocus()
         self._history = history
         self._budget_ticket = budget_ticket
         self.index_config: IndexConfig | None = None
@@ -450,7 +451,7 @@ class ScanWorker(QThread):
                         self.index_preview.emit(preview)
             scanning = scan_roots if isinstance(self.path, tuple) else scan
             result = scanning(self.path, options=self._options, progress=self.progressed.emit,
-                          cancel=self._cancel, on_root=self.started.emit, pause=self._pause)
+                              cancel=self._cancel, on_root=self.started.emit, pause=self._pause, focus=self.focus)
         except ScanCancelledError as stopped:
             self.cancelled.emit(self._analyse(stopped.partial, partial=True) if stopped.partial else None)
             return

@@ -55,6 +55,7 @@ MAX_SCAN_WORKERS = 32
 _DEVICE_LIMITS = {"hdd": 2, "usb": 2, "removable": 2, "network": 4, "ssd": 4}
 _CANCEL_BATCH = 32
 _Entry = TypeVar("_Entry")
+_Task = TypeVar("_Task")
 
 
 _PAUSE_STEP = 0.05  # s between two looks at ``pause`` while a table walk is paused
@@ -157,6 +158,20 @@ RootCallback = Callable[[Node], None]
 
 
 @dataclass(slots=True)
+class ScanFocus:
+    """Latest selection for one scan. Only exact nodes already awaiting a read can be promoted."""
+
+    folder: Node | None = None
+
+    def take(self, pending: dict[Node, _Task]) -> tuple[Node, _Task]:
+        """Use the queued path and identity, falling back to depth-first order."""
+        preferred = self.folder
+        if preferred is not None and preferred in pending:
+            return preferred, pending.pop(preferred)
+        return pending.popitem()
+
+
+@dataclass(slots=True)
 class _FolderRead:
     """What reading one folder found."""
 
@@ -183,7 +198,7 @@ class _FolderRead:
 def scan(path: str | os.PathLike[str], *, options: ScanOptions | None = None,  # noqa: PLR0913
          progress: ProgressCallback | None = None, cancel: threading.Event | None = None,
          progress_interval: float = 0.1, on_root: RootCallback | None = None,
-         pause: threading.Event | None = None) -> ScanResult:
+         pause: threading.Event | None = None, focus: ScanFocus | None = None) -> ScanResult:
     """Scan the folder at ``path`` and return its tree.
 
     ``on_root`` is called once with the (still empty) root before any folder is
@@ -211,7 +226,7 @@ def scan(path: str | os.PathLike[str], *, options: ScanOptions | None = None,  #
         raise NotADirectoryError("scan roots must not be links or junctions")
     if on_root is not None:
         on_root(root)
-    crawler = _Crawler(root, root_path, options, cancel, pause)
+    crawler = _Crawler(root, root_path, options, cancel, pause, focus)
     try:
         crawler.run(progress, cancel, progress_interval)
     except ScanCancelledError:
@@ -234,7 +249,8 @@ class _Crawler:
     """Worker threads sharing one stack of folders still to read."""
 
     def __init__(self, root: Node, root_path: str, options: ScanOptions,
-                 cancel: threading.Event | None = None, pause: threading.Event | None = None) -> None:
+                 cancel: threading.Event | None = None, pause: threading.Event | None = None,
+                 focus: ScanFocus | None = None) -> None:
         self._options = options
         self._mounts = MountSurvey(root_path, cast(bytes, root.snapshot), mount_points())
         self._allocation = (allocation_for(root_path, exact_windows=True) if options.exact_windows_allocation
@@ -247,7 +263,8 @@ class _Crawler:
         self.slow_reason, self.slow_detail = slow if self.reader == PYTHON_READER else ("", "")
         self._cancel = cancel
         self._pause = pause
-        self._pending: list[tuple[Node, str]] = [(root, root_path)]
+        self.focus = focus or ScanFocus()
+        self._pending = {root: root_path}
         self._busy = 0
         self._threads = max(1, options.workers)
         self._governor = None
@@ -305,7 +322,7 @@ class _Crawler:
     def unread(self) -> list[tuple[Node, str]]:
         """The folders still waiting to be read (after ``run`` has returned or raised)."""
         with self._condition:
-            return list(self._pending)
+            return list(self._pending.items())
 
     def snapshot(self) -> ScanProgress:
         """The counts so far."""
@@ -358,7 +375,7 @@ class _Crawler:
             with background_priority(self._options.gentle) as warnings:
                 walk.run(progress, cancel, self._pause, interval)
         finally:
-            self._pending = walk.unread()
+            self._pending = dict(walk.unread())
         self.warnings.extend(warnings)
         if cancel is not None and cancel.is_set():
             raise ScanCancelledError
@@ -399,6 +416,7 @@ class _Crawler:
                 read = _read_folder(task[0], task[1], self._options, self._allocation, self._excluded, self._mounts,
                                     *extra)
                 self._finish(task[0], task[1], read)
+                del read  # drop a wide folder's work list before blocking on the next directory
             except BaseException as error:  # noqa: BLE001 - handed to the calling thread, which re-raises it
                 self._fail(error)
                 return
@@ -423,14 +441,14 @@ class _Crawler:
                 self._done.set()
                 return None
             self._busy += 1
-            return self._pending.pop()
+            return self.focus.take(self._pending)
 
     def _finish(self, folder: Node, path: str, read: _FolderRead) -> None:
         subfolders = read.subfolders
         if self._options.keep and folder.parent is None:
             subfolders = _unkept(subfolders, self._options.keep)
         with self._condition:
-            self._pending.extend(subfolders)
+            self._pending.update(subfolders)
             self.folders.extend(node for node, _ in subfolders)
             self.files += read.files
             self.size += read.size
@@ -625,11 +643,11 @@ class _TableWalk:
     def __init__(self, crawler: _Crawler, source: _TableRead) -> None:
         self._crawler, self._table, self._ordinary = crawler, source.table, source.ordinary
         root, root_path = crawler.unread()[0]
-        self._stack: list[tuple[Node, str, int]] = [(root, root_path, source.table.root)]
+        self._stack = {root: (root_path, source.table.root)}
 
     def unread(self) -> list[tuple[Node, str]]:
         """The folders not read yet."""
-        return [(folder, path) for folder, path, _reference in self._stack]
+        return [(folder, path) for folder, (path, _reference) in self._stack.items()]
 
     def run(self, progress: ProgressCallback | None, cancel: threading.Event | None,
             pause: threading.Event | None, interval: float) -> None:
@@ -641,7 +659,8 @@ class _TableWalk:
                 time.sleep(_PAUSE_STEP)
                 continue
             give_way()
-            self._read(*stack.pop(), cancel)
+            folder, task = crawler.focus.take(stack)
+            self._read(folder, *task, cancel)
             if progress is not None and time.monotonic() >= report:
                 progress(crawler.snapshot())
                 report = time.monotonic() + interval
@@ -662,7 +681,7 @@ class _TableWalk:
             folder.error = HIDDEN_OMITTED if hidden else PARTIAL_FOLDER
         else:
             folder.error = None
-        self._stack.extend(found)
+        self._stack.update((child, (name, ref)) for child, name, ref in found)
         crawler.took(folder, path, read)
 
     def _rows(self, folder: Node, prefix: str, rows: list[native_scan.Row],

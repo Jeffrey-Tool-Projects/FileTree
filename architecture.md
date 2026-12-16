@@ -2448,3 +2448,5 @@ GroupedListModel checks the captured keeper directly during layout. Immediate ex
 CleanupReview retains at most two estimate workers so one stale OS disk query does not block a new selection. Later changes are coalesced into a single pending request with no captured list. Shutdown clears the pending request before joining the workers.
 
 Savings calculations read allocation_identity from packed metadata without constructing a full Snapshot. Per-group duplicate estimates skip free-space queries and use the single measurement collected for the whole root. Cancellation before or after this query suppresses the result.
+
+Each ScanWorker owns a ScanFocus. The live tree publishes a node reference, never a path to open. Both the folder crawler and table walk may only promote a key already present in their pending dictionaries. Other entries keep depth-first order and their original paths or table references.
