@@ -18,6 +18,7 @@ from je_file_tree.core.review_queue import ReviewPlan
 from je_file_tree.core.protected import REASONS, Protection, protection_of
 from je_file_tree.core.savings import Savings, estimate_savings
 from je_file_tree.gui import file_actions
+from je_file_tree.gui.activity_row import ActivityRow
 from je_file_tree.gui.dialog_cards import DialogRow, FixedRowCards, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.cleanup_text import explanation, source_information, title
@@ -193,14 +194,7 @@ class CleanupReview(WorkerDialog):
         self.cards.tiles.setAccessibleName(tr("review_title"))
         self.summary = QLabel()
         self.summary.setWordWrap(True)
-        self.details = QPlainTextEdit()
-        self.details.setReadOnly(True)
-        self.details.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse |
-                                             Qt.TextInteractionFlag.TextSelectableByKeyboard)
-        self.details.setTabChangesFocus(True)
-        self.details.setAccessibleName(tr("review_details_label"))
-        self.details.setMinimumHeight(100)
-        self.details.setMaximumHeight(170)
+        self._build_inspection()
         self.scope = QLineEdit(root.path)
         self.scope.setReadOnly(True)
         self.scope.setAccessibleName(tr("review_scope"))
@@ -223,11 +217,12 @@ class CleanupReview(WorkerDialog):
         layout.addWidget(DialogRow(QLabel(tr("review_scope")), self.select_all, stretch=0))
         layout.addWidget(self.scope)
         layout.addWidget(self.cards, 1)
+        layout.addWidget(self.activity)
         layout.addWidget(self.details)
         layout.addWidget(self.summary)
         layout.addWidget(DialogRow(self.open_folder, self.buttons, stretch=1))
         fields = (self.select_all, self.scope, *self.cards.buttons.values(), self.view, self.cards.tiles,
-                  self.details, self.open_folder)
+                  self.activity.button, self.details, self.open_folder)
         for before, after in zip(fields, fields[1:], strict=False):
             self.setTabOrder(before, after)
         self._root, self._unit = root, unit
@@ -237,6 +232,17 @@ class CleanupReview(WorkerDialog):
         if self.model.rowCount():
             self.view.setCurrentIndex(self.model.index(0, 0))
         self._estimate()
+
+    def _build_inspection(self) -> None:
+        self.activity = ActivityRow()
+        self.details = QPlainTextEdit()
+        self.details.setReadOnly(True)
+        self.details.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse |
+                                             Qt.TextInteractionFlag.TextSelectableByKeyboard)
+        self.details.setTabChangesFocus(True)
+        self.details.setAccessibleName(tr("review_details_label"))
+        self.details.setMinimumHeight(100)
+        self.details.setMaximumHeight(170)
 
     def show_queue(self, plan: ReviewPlan, remove) -> None:
         """Describe all sources and let the user discard checks without touching the files."""
@@ -279,6 +285,7 @@ class CleanupReview(WorkerDialog):
 
     def shutdown(self, *, wait: bool = True) -> None:
         """Stop estimate workers before closing or destroying the dialog."""
+        self.activity.reset(wait=wait)
         self._estimate_pending = False
         self._current = None
         for worker in self._running.copy():
@@ -301,8 +308,11 @@ class CleanupReview(WorkerDialog):
     def _show_details(self) -> None:
         row = self.view.currentIndex().row()
         if row < 0:
+            self.activity.inspect()
             self.details.clear()
             return
+        node = self.model.nodes[row]
+        self.activity.inspect(node, self.model._rule(node)[0])
         self.details.setPlainText(self.model.details_text(row))
 
     def _estimate(self) -> None:

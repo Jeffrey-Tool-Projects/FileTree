@@ -1,6 +1,39 @@
 """Rule catalogue and policy comparison controls."""
 
 _LABELS = {
+    "activity_check": ("Check running apps", "檢查執行狀態", "检查运行状态", "実行状況を確認", "실행 상태 확인"),
+    "activity_refresh": ("Check again", "重新檢查", "重新检查", "再確認", "다시 확인"),
+    "activity_wait": ("Checking local process names…", "正在比對本機執行中的程式名稱…", "正在比对本机进程名称…",
+                      "ローカルのプロセス名を確認中…", "로컬 프로세스 이름을 확인하는 중…"),
+    "activity_failed": (
+        "Could not check running apps. Verify manually before moving.",
+        "無法確認執行狀態。移動前請手動確認。", "无法确认运行状态。移动前请手动确认。",
+        "実行状況を確認できません。移動前に手動で確認してください。",
+        "실행 상태를 확인할 수 없습니다. 이동 전에 직접 확인하세요."),
+    "activity_prompt": (
+        "Check local process names for {app} before moving.",
+        "移動檔案前，可先檢查 {app} 是否正在執行。",
+        "移动前可比对本机进程名称，检查 {app} 是否正在运行。",
+        "移動前にローカルのプロセス名で {app} の実行状況を確認できます。",
+        "이동하기 전에 로컬 프로세스 이름으로 {app} 실행 여부를 확인할 수 있습니다."),
+    "activity_found": (
+        "{time} · Found a process matching {app}. Save your work and close the app before moving.",
+        "{time} · 找到與 {app} 名稱相符的程式。請先儲存工作並關閉程式，再移動檔案。",
+        "{time} · 检测到符合 {app} 的进程。请先保存工作并关闭应用，再移动文件。",
+        "{time} · {app} に一致するプロセスがあります。保存してアプリを終了してから移動してください。",
+        "{time} · {app}에 해당하는 프로세스가 있습니다. 저장하고 앱을 종료한 후 이동하세요."),
+    "activity_absent": (
+        "{time} · No matching {app} process found. Files may still be in use.",
+        "{time} · 未偵測到 {app} 正在執行。檔案仍可能在使用中。",
+        "{time} · 未找到符合 {app} 的进程。文件仍可能正在使用。",
+        "{time} · {app} に一致するプロセスはありません。ファイルは使用中の可能性があります。",
+        "{time} · {app}에 해당하는 프로세스를 찾지 못했습니다. 파일이 사용 중일 수 있습니다."),
+    "activity_unknown": (
+        "Process names cannot identify {app} jobs. Check GPU activity manually.",
+        "無法從執行中的程式名稱判定 {app} 工作狀態，請手動確認 GPU 工作已停止。",
+        "无法从进程名称判断 {app} 任务状态，请手动确认 GPU 任务已停止。",
+        "プロセス名では {app} の処理を識別できません。GPU 処理の停止を確認してください。",
+        "프로세스 이름으로 {app} 작업을 식별할 수 없습니다. GPU 작업이 중지됐는지 확인하세요."),
     "policy_grade": ("{grade} · {label}",) * 5,
     "policy_download": ("May redownload", "可能重新下載", "可能重新下载", "再ダウンロードあり", "재다운로드 가능"),
     "cleanup_cuda_jit": ("NVIDIA CUDA compilation cache", "NVIDIA CUDA 編譯快取", "NVIDIA CUDA 编译缓存",

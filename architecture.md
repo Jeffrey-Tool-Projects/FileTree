@@ -2472,3 +2472,5 @@ For plain sibling nodes in a list or tuple, outermost uses ordered identity keys
 The cuda_jit and cupy_kernel rules use separate retention settings and manual review. Default path suffixes and index or binary markers qualify candidates. The cancellable activity pass rejects mixed payloads, links and unreadable entries before offering a folder. A changed descendant invalidates the indexed classification of its ancestors.
 
 The Windows Toolhelp reader in core.process_names is shared by virtual-disk runtime validation and advisory application checks. The latter maps exact executable basenames to a fixed product list and never infers a GPU workload from Python. POSIX uses a bounded, cancellable /bin/ps query with no argument listing. Neither application checks nor missing matches grant operation authority.
+
+CleanupPanel and CleanupReview each own an ActivityRow. A button starts one background name lookup. The widget keeps only recognized labels and local check time, discards cancelled replies on scan reset or shutdown, and never feeds the result into selection, estimates or removal. CUDA and CuPy require manual verification.

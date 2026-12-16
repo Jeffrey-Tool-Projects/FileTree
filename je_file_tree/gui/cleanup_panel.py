@@ -18,6 +18,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.incremental_cleanup import CleanupAnalysis
 from je_file_tree.core.trash_size import TrashUsage
 from je_file_tree.gui import grouped_list
+from je_file_tree.gui.activity_row import ActivityRow
 from je_file_tree.gui.group_cards import GroupActions
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.cleanup_refresh import CleanupRefresh, CleanupSelection, selected_entries
@@ -121,6 +122,8 @@ class CleanupPanel(QWidget):
         bin_bar.addWidget(self.bin_refresh)
         layout.addLayout(bin_bar)
         layout.addWidget(self.view, 3)
+        self.activity = ActivityRow()
+        layout.addWidget(self.activity)
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
         self.details.setTabChangesFocus(True)
@@ -134,11 +137,13 @@ class CleanupPanel(QWidget):
         current = self.view.currentIndex()
         row = current.parent().row()
         if self.busy or not 0 <= row < len(self._listed) or not 0 <= current.row() < len(self._listed[row].nodes):
+            self.activity.inspect()
             self.details.clear()
             self.details.hide()
             return
         group = self._listed[row]
         node = group.nodes[current.row()]
+        self.activity.inspect(node, group.key)
         self.details.setPlainText(candidate_details(node, group.key, group.details, self.unit))
         self.details.setMaximumHeight(self.details.fontMetrics().lineSpacing() * 5 + 12)
         self.details.setVisible(True)
@@ -233,6 +238,7 @@ class CleanupPanel(QWidget):
 
     def stop(self, *, wait: bool = False) -> None:
         """Stop the searches still running; with ``wait``, until their threads have ended."""
+        self.activity.reset(wait=wait)
         self._current = None
         for worker in self._running.copy():
             worker.stop()
@@ -380,6 +386,7 @@ class CleanupPanel(QWidget):
 
     def retranslate(self) -> None:
         """Re-read every translated text."""
+        self.activity.retranslate()
         self.tools.translate()
         self.details.setAccessibleName(tr("review_details_label"))
         self.select_all.setText(tr("clean_send_all"))
