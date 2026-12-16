@@ -24,7 +24,13 @@ if TYPE_CHECKING:
 
 
 def show_tasks(window: MainWindow) -> None:
-    """Open at most one live control surface per tab."""
+    """Switch to the task page of the workspace (embedded), or open the window for a host without one."""
+    results = getattr(window, "results", None)
+    if results is not None and getattr(results, "tasks_page", None) is not None:
+        if results.tasks_page.findChild(TaskCenter) is None:
+            results.host_tasks(TaskCenter(window, embedded=True))
+        results.tabs.setCurrentWidget(results.tasks_page)
+        return
     dialog = window.findChild(TaskCenter)
     if dialog is None:
         dialog = TaskCenter(window)
@@ -35,9 +41,13 @@ def show_tasks(window: MainWindow) -> None:
 class TaskCenter(QDialog):
     """Inspect current progress and request actions through the original controllers."""
 
-    def __init__(self, window: MainWindow) -> None:
+    def __init__(self, window: MainWindow, *, embedded: bool = False) -> None:
         super().__init__(window)
-        self.setAttribute(Qt.WA_DeleteOnClose)
+        self.embedded = embedded
+        if embedded:
+            self.setWindowFlags(Qt.WindowType.Widget)  # a page of the workspace, not a window
+        else:
+            self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle(tr("action_tasks"))
         self.owner = window
         self.follow = window._follow
@@ -67,10 +77,24 @@ class TaskCenter(QDialog):
         self._task_rows(layout, window)
         self.inventories = self._section(layout, "cache_report")
         self.timer = QTimer(self)
+        self.timer.setInterval(500)
         self.timer.timeout.connect(self.refresh)
-        self.timer.start(500)
+        if not embedded:
+            self.timer.start()
+            fit_window(self, 820, 860)
         self.refresh()
-        fit_window(self, 820, 860)
+
+    def showEvent(self, event) -> None:
+        """Qt: refresh while visible (the embedded page stops when another page is shown)."""
+        super().showEvent(event)
+        self.refresh()
+        self.timer.start()
+
+    def hideEvent(self, event) -> None:
+        """Qt: an embedded page stops sampling while hidden; the task feed keeps recording."""
+        if self.embedded:
+            self.timer.stop()
+        super().hideEvent(event)
 
     def _task_rows(self, layout, window):
         self.scan = self._section(layout, "task_scan")

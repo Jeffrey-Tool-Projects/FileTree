@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-79 | 2026-12-17 | 背景工作與掃描歷史嵌入工作區，版面矩陣 80 組通過 | #snapshot #gui #navigation | [2026-12-b](2026-12-b.md) |
 | U-20261217-78 | 2026-12-17 | 背景工作的優先順序、對話框工作的進度與停止 | #done #tasks | [2026-12-b](2026-12-b.md) |
 | U-20261217-77 | 2026-12-17 | 暫存異常與清理後回升接到背景通知與總覽 | #done #history | [2026-12-b](2026-12-b.md) |
 | U-20261217-76 | 2026-12-17 | 整理規則編輯器、範本保存與專輯欄位 | #done #organize | [2026-12-b](2026-12-b.md) |

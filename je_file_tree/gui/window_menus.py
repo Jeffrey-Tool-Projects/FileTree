@@ -24,7 +24,7 @@ from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import TextSizeMenu
 from je_file_tree.gui.ui_preferences import DensityMenu
 from je_file_tree.gui.index_options import configure_index
-from je_file_tree.gui.task_center import show_tasks
+from je_file_tree.gui.task_center import TaskCenter, show_tasks
 from je_file_tree.gui.themes import ThemeMenu
 from je_file_tree.gui.updates import UpdateNotice
 from je_file_tree.gui.window_settings import ASK_ADMIN_KEY, AUTO_CPU_KEY, CLOSE_WITH_LAST_TAB_KEY, MFT_SCAN_KEY, UNITS
@@ -153,6 +153,7 @@ class WindowMenus:
         self._apply_interface(self.results.navigation.profile.mode)
         self.analysis_status = AnalysisStatus(self)
         feed_for(self)  # the task list samples from now on, even before the task center opens
+        self.results.host_tasks(TaskCenter(self, embedded=True))  # the task page of this workspace
         self.statusBar().addPermanentWidget(self.analysis_status)
 
     def _open_tool(self, key: str) -> None:

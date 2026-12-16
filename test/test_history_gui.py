@@ -42,8 +42,10 @@ def test_full_scan_history_chart_and_modal_comparison_use_earlier_saved_tree(
         _wait(qapp, lambda: dialog._closed)
         return QDialog.DialogCode.Accepted
 
-    monkeypatch.setattr(HistoryDialog, "exec", select_earlier)
     window.show_history()
+    dialog = window.results.history_view()
+    assert isinstance(dialog, HistoryDialog) and window.results.tabs.currentWidget() is window.results.history_page
+    select_earlier(dialog)
     _wait(qapp, lambda: window.results.changes.saved is not None)
     assert window.results.changes.saved.saved == first.saved
     assert window.results.changes_model.rows()[0].change == 300

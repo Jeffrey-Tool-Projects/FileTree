@@ -158,7 +158,7 @@ _SLOW_REASONS = frozenset((MISSING, INCOMPATIBLE, REFUSED, DISABLED, SLOW_OPTION
 _SPLITTER_MARKER = 0xFF  # the first word of every state ``QSplitter.saveState`` writes
 CONTENTS_TAB = 0  # the open folder's entries, shown first like a file manager's list
 CHART_TAB, LARGEST_TAB, SEARCH_TAB, CLEANUP_TAB, TYPES_TAB, AGE_TAB, CHANGES_TAB, PROBLEMS_TAB = range(1, 9)
-USERS_TAB, PROGRAMS_TAB, AI_TAB, GIT_TAB, DASHBOARD_TAB = 9, 10, 11, 12, 13
+USERS_TAB, PROGRAMS_TAB, AI_TAB, GIT_TAB, DASHBOARD_TAB, TASKS_TAB, HISTORY_TAB = 9, 10, 11, 12, 13, 14, 15
 
 # The first split of the left (tree and views), middle (contents or a view) and right (details) panes.
 _PANE_SHARES = (.24, .54, .22)
@@ -374,6 +374,7 @@ class ResultsView(QWidget):
         """Show a finished (or stopped) scan; folders opened while it ran stay open."""
         self._stop_scope()
         self._outcome = outcome
+        self.clear_history(wait=False)  # it described the previous scan
         self._show_type_ring()
         self.modified_map.set_root(outcome.result.root, self.overview.unit)
         profile = self.navigation.profile
@@ -1156,6 +1157,15 @@ class ResultsView(QWidget):
         """
         self.tabs.tabBar().hide()
         self.tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.tasks_page = QWidget()  # the window puts its task center here (``host_tasks``)
+        self.tasks_page.setLayout(QVBoxLayout())
+        self.tasks_page.layout().setContentsMargins(0, 0, 0, 0)
+        self.tabs.addTab(self.tasks_page, "")  # TASKS_TAB
+        self.history_page = QWidget()  # the scan history of the selected folder (``host_history``)
+        self.history_page.setLayout(QVBoxLayout())
+        self.history_page.layout().setContentsMargins(0, 0, 0, 0)
+        self.tabs.addTab(self.history_page, "")  # HISTORY_TAB, the last page
+        self.tabs.currentChanged.connect(self._history_shown)
         self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS, settings=self._navigation_settings,
                                            launchers=LAUNCHERS)
         self.navigation.launch_requested.connect(self.open_target)
@@ -1333,6 +1343,34 @@ class ResultsView(QWidget):
         elif key == "files":
             self.show_all_largest()
             self.tabs.setCurrentIndex(LARGEST_TAB)
+
+    def host_tasks(self, center: QWidget) -> None:
+        """Show the window's task center as the task page of this workspace."""
+        self.tasks_page.layout().addWidget(center)
+
+    def host_history(self, dialog: QWidget) -> None:
+        """Show ``dialog`` (a HistoryDialog made a widget) as the history page, replacing an older one."""
+        self.clear_history()
+        self.history_page.layout().addWidget(dialog)
+        self.tabs.setCurrentWidget(self.history_page)
+
+    def history_view(self) -> QWidget | None:
+        """The history shown on the history page, if any."""
+        layout = self.history_page.layout()
+        return layout.itemAt(0).widget() if layout.count() else None
+
+    def clear_history(self, *, wait: bool = True) -> None:
+        """Stop and remove the hosted history (a new scan or closing the window)."""
+        view = self.history_view()
+        if view is not None:
+            view.shutdown(wait=wait)
+            self.history_page.layout().removeWidget(view)
+            view.hide()
+            view.deleteLater()
+
+    def _history_shown(self, index: int) -> None:
+        if index == HISTORY_TAB and self.history_view() is None:
+            self.tool_requested.emit("history")  # the window builds it for the selected folder
 
     def open_target(self, key: str) -> None:
         """Open a result page by key, the duplicate sub-page, or ask the window to open a tool."""
@@ -1512,6 +1550,7 @@ class ResultsView(QWidget):
         self._stop_scope()
         self._stop_focused()
         self.modified_map.stop(wait=wait)
+        self.clear_history(wait=wait)
         for worker in self._list_workers.copy():
             worker.stop()
         self.tree_filter.shutdown(wait=wait)
@@ -1738,6 +1777,8 @@ class ResultsView(QWidget):
         self.tabs.setTabText(AI_TAB, tr("tab_ai"))
         self.tabs.setTabText(GIT_TAB, tr("tab_git"))
         self.tabs.setTabText(DASHBOARD_TAB, tr("interface_overview"))
+        self.tabs.setTabText(TASKS_TAB, tr("action_tasks").rstrip("….").rstrip("…"))
+        self.tabs.setTabText(HISTORY_TAB, tr("action_history").rstrip("….").rstrip("…"))
         self.navigation.refresh()
         self._focus_label.setText(tr("largest_focus", what=self._focus_text()) if self._focus else "")
         self._problems_bar.setVisible(bool(errors) and elevation.can_elevate())

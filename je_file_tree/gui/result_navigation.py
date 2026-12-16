@@ -19,7 +19,7 @@ from je_file_tree.gui.text_size import text_size_controller
 _ICON_SIZE = 24
 # Icons of the tool entries (``layout_profiles.LAUNCHERS``); page keys are their own icon names.
 _LAUNCHER_ICONS = {"duplicates": "tiles", "media": "image", "review": "details", "history": "changes",
-                   "tasks": "program"}
+                   "tasks": "program"}  # also the task center page, whose key is not an icon name
 _LAUNCHER_LABELS = {"duplicates": "tab_duplicates", "media": "action_media_distribution",
                     "review": "nav_review", "history": "action_history", "tasks": "action_tasks"}
 _ITEM_PADDING = 34  # the style sheet's 10 px item padding on both sides, 3 px accent bar and slack
@@ -249,7 +249,7 @@ class ResultNavigation(QWidget):
         if not 0 <= index < len(self._icon_names):
             return QIcon()
         key = self._icon_names[index]
-        return palette_icon(_LAUNCHER_ICONS.get(key, key) if self.is_launcher(index) else key, self.palette())
+        return palette_icon(_LAUNCHER_ICONS.get(key, key), self.palette())
 
     def _label(self, index: int) -> str:
         key = self._icon_names[index]

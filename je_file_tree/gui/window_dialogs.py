@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Sequence
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from je_file_tree import __version__
@@ -208,14 +209,12 @@ class DialogActions:
         store = ScanHistory(history_folder(), max_bytes=history_limit(self.settings) * 1024 * 1024)
         folder = context.node
         relative = os.path.relpath(folder.path, root.path)
-        dialog = HistoryDialog(store, root.path, self._unit, self,
+        dialog = HistoryDialog(store, root.path, self._unit, self.results.history_page,
                                folder="" if relative == "." else relative, loaded_root=root)
+        dialog.setWindowFlags(Qt.WindowType.Widget)  # a page of the workspace, not a window
         dialog.compare_requested.connect(self.results.compare_saved)
-        try:
-            dialog.exec()
-        finally:
-            dialog.shutdown()
-            dialog.deleteLater()
+        dialog.finished.connect(lambda _result: self.results.navigation.step(-1))  # Close returns to the last page
+        self.results.host_history(dialog)
 
     def show_bins(self) -> None:
         """Review OS bin metadata and exact-scope emptying after two explicit questions."""

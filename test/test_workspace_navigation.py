@@ -75,8 +75,16 @@ def test_navigation_lists_tools_and_steps_back_and_forward_between_pages(window,
     assert results.tabs.currentIndex() == CLEANUP_TAB
     assert results.cleanup_pages.currentWidget() is results.duplicates
     assert nav.list.currentRow() == nav._pages.index(CLEANUP_TAB), "the list shows the open page"
-    nav.list.setCurrentRow(nav._pages.index(len(PAGES) + LAUNCHERS.index("tasks")))
-    assert requested == ["tasks"] and results.tabs.currentIndex() == CLEANUP_TAB
+    nav.list.setCurrentRow(nav._pages.index(len(PAGES) + LAUNCHERS.index("review")))
+    assert requested == ["review"] and results.tabs.currentIndex() == CLEANUP_TAB
+    nav.list.setCurrentRow(nav._pages.index(PAGES.index("history")))
+    assert requested == ["review", "history"], "an empty history page asks the window to build it"
+    nav.list.setCurrentRow(nav._pages.index(PAGES.index("tasks")))
+    from je_file_tree.gui.task_center import TaskCenter
+    assert results.tabs.currentWidget() is results.tasks_page
+    assert results.tasks_page.findChild(TaskCenter) is not None, "the task center is a page of the workspace"
+    nav.back.click()
+    assert results.tabs.currentWidget() is results.history_page, "Back returns to the page shown before"
 
 
 def test_overview_cards_open_their_page_or_tool_in_one_click(window, qapp, tmp_path):

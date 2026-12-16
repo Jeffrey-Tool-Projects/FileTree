@@ -9,7 +9,7 @@ from PySide6.QtTest import QTest
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetObservation
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanResult
-from je_file_tree.gui import history, window_dialogs
+from je_file_tree.gui import history
 from je_file_tree.gui.app import create_workspace
 from je_file_tree.gui.cards import DETAILS, TILES
 from je_file_tree.gui.folder_budget_dialog import FolderBudgetDialog
@@ -202,16 +202,16 @@ def test_history_uses_one_query_and_retains_current_tab_selection_scroll(workspa
         queries.append(args)
         return original_query(*args, **kwargs)
     monkeypatch.setattr(history, 'query_trend', query)
+    host = second.results.host_history
+
     def inspect(dialog):
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-        dialog.show()
+        host(dialog)
         dialogs.append(dialog)
         _wait(qapp, lambda: not dialog._running)
         assert dialog.root == root.path
         assert dialog.folder_input.text() == os.path.relpath(folder.path, root.path)
-        dialog.reject()
-        return 0
-    monkeypatch.setattr(window_dialogs.HistoryDialog, 'exec', inspect)
+        assert second.results.tabs.currentWidget() is second.results.history_page, "a page, not a window"
+    monkeypatch.setattr(second.results, 'host_history', inspect)
     before = second.results.tree.verticalScrollBar().value()
     details.history_requested.emit()
     assert len(dialogs) == len(queries) == 1

@@ -15,8 +15,9 @@ def test_manual_apply_and_pause_preserve_pending(window, qapp, tmp_path, monkeyp
     calls = []
     monkeypatch.setattr(window, "refresh_folders", calls.append)
     window._actions["tasks"].trigger()
-    dialog = window.findChild(TaskCenter)
-    assert dialog.isVisible() and not dialog.isModal()
+    dialog = window.results.tasks_page.findChild(TaskCenter)
+    assert window.results.tabs.currentWidget() is window.results.tasks_page
+    assert dialog is not None and dialog.embedded and not dialog.isModal()
     dialog.mode.setCurrentIndex(dialog.mode.findData("paused"))
     _dirty(watch, source / "資料")
     watch.tick()
@@ -27,7 +28,6 @@ def test_manual_apply_and_pause_preserve_pending(window, qapp, tmp_path, monkeyp
     assert not calls and dialog.apply.isEnabled()
     dialog.apply.click()
     assert len(calls) == 1 and not watch.pending_count
-    dialog.close()
 
 
 def test_live_and_economy_use_different_windows(window, qapp, tmp_path, monkeypatch):
