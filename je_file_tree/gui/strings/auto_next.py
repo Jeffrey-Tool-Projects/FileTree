@@ -1,6 +1,33 @@
 """Named background plans, local condition checks and opt-in reports."""
 
 _LABELS = {
+    "plans_import": ("Import schedules…", "匯入排程…", "导入计划…", "予定を読み込む…", "일정 가져오기…"),
+    "plans_export": ("Export schedules…", "匯出排程…", "导出计划…", "予定を書き出す…", "일정 내보내기…"),
+    "plans_main": ("Primary schedule", "主要排程", "主要计划", "メインの予定", "기본 일정"),
+    "plans_active": ("Enabled", "已啟用", "已启用", "有効", "사용"),
+    "plans_inactive": ("Disabled", "已停用", "已停用", "無効", "사용 안 함"),
+    "plans_load": ("Replace draft", "取代表單內容", "替换表单内容", "下書きを置換", "초안 교체"),
+    "plans_invalid": (
+        "Choose a valid schedule JSON file up to 64 KiB.", "請選擇不超過 64 KiB 的有效排程 JSON 檔。",
+        "请选择不超过 64 KiB 的有效计划 JSON 文件。", "64 KiB 以下の有効な予定 JSON を選択してください。",
+        "64 KiB 이하의 올바른 일정 JSON 파일을 선택하세요."),
+    "plans_privacy": (
+        "The file includes folder paths, conditions and schedule-specific rules.",
+        "檔案包含資料夾路徑、執行條件與排程專屬規則。", "文件包含文件夹路径、执行条件和计划专属规则。",
+        "ファイルにはフォルダーのパス、実行条件、予定ごとのルールが含まれます。",
+        "파일에 폴더 경로, 실행 조건 및 일정별 규칙이 포함됩니다."),
+    "plans_review": (
+        "Check the paths and conditions. This replaces all schedules and the shared space threshold in the form. "
+        "Monitoring, login startup and notice history stay unchanged. Save the main dialog to apply.",
+        "請核對路徑與條件。匯入將取代表單中的所有排程及共用空間門檻，保留本機監視、登入啟動和通知紀錄設定。"
+        "在主設定視窗按確定後才會生效。",
+        "请核对路径与条件。导入将替换表单中的所有计划及共享空间阈值，保留本机监控、登录启动和通知记录设置。"
+        "在主设置窗口确定后才生效。",
+        "パスと条件を確認してください。全予定と共通しきい値を置換します。監視、ログイン時の起動、通知履歴設定は"
+        "変わりません。設定画面で保存すると適用されます。",
+        "경로와 조건을 확인하세요. 양식의 모든 일정과 공통 임계값을 교체합니다. 모니터링, 로그인 시 시작 및 알림 기록 "
+        "설정은 유지됩니다. 설정 화면에서 저장하면 적용됩니다."),
+
     "auto_plan_title": (
         "Scheduled scan",
         "排程掃描",

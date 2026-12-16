@@ -17,6 +17,7 @@ from je_file_tree.core.cleanup_policy import load_policy
 from je_file_tree.gui.autostart import Registration
 from je_file_tree.gui.dialog_cards import DialogCheckBox, DialogRow, dialog_body
 from je_file_tree.gui.i18n import current_language, tr
+from je_file_tree.gui.schedule_transfer import SchedulePreview, read_schedules, save_schedules
 from je_file_tree.gui.window_fit import fit_window
 
 
@@ -201,6 +202,14 @@ class BackgroundDialog(QDialog):
             QMessageBox.warning(self, self.windowTitle(), tr("background_error", detail=str(error)))
 
     def _plans(self, form: QFormLayout) -> None:
+        self.import_plans = QPushButton(tr("plans_import"))
+        self.export_plans = QPushButton(tr("plans_export"))
+        self.import_plans.setAutoDefault(False)
+        self.export_plans.setAutoDefault(False)
+        self.export_plans.setToolTip(tr("plans_privacy"))
+        self.import_plans.clicked.connect(self._import_plans)
+        self.export_plans.clicked.connect(self._export_plans)
+        form.addRow(DialogRow(self.import_plans, self.export_plans))
         self.plans = QComboBox()
         self.plans.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.plans.setMinimumContentsLength(12)
@@ -217,6 +226,58 @@ class BackgroundDialog(QDialog):
         label = QLabel(tr("auto_primary"))
         label.setWordWrap(True)
         form.addRow(label)
+
+    def _import_plans(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, tr("plans_import"), "", tr("json_filter"))
+        if not path:
+            return
+        try:
+            config = read_schedules(path)
+        except (ValueError, OSError) as error:
+            QMessageBox.warning(self, self.windowTitle(), tr("background_error", detail=str(error)))
+            return
+        preview = SchedulePreview(config, self)
+        try:
+            if preview.exec() == QDialog.DialogCode.Accepted:
+                self._load_draft(config)
+        finally:
+            preview.deleteLater()
+
+    def _load_draft(self, config: MonitorConfig) -> None:
+        """Keep local monitoring, startup, notification history and growth alerts unchanged."""
+        options = config.automation
+        self.name.setText(config.name)
+        self.threshold.setValue(config.threshold)
+        self.interval.setValue(config.interval_hours)
+        self.roots.clear()
+        self.roots.addItems(config.roots)
+        self.cadence.setCurrentIndex(self.cadence.findData(options.cadence))
+        self.monthday.setValue(options.day)
+        self.weekday.setCurrentIndex(min(7, options.day) - 1)
+        for control, value in ((self.time, options.minute), (self.begin, options.window_start),
+                               (self.end, options.window_end)):
+            control.setTime(QTime(*divmod(value, 60)))
+        for control, value in ((self.idle, options.idle_minutes), (self.cleanup, options.cleanup_mib),
+                               (self.cpu, options.cpu_limit), (self.disk, options.disk_limit)):
+            control.setValue(value)
+        for control, checked in ((self.battery, options.defer_battery), (self.budgets, options.budget_alerts),
+                                 (self.reports, options.reports), (self.fullscreen, options.defer_fullscreen),
+                                 (self.export_reports, options.export_reports)):
+            control.setChecked(checked)
+        self.policy = config.policy
+        self._policy_status()
+        self.schedules = list(config.schedules)
+        self._reload_plans(0)
+
+    def _export_plans(self) -> None:
+        try:
+            config = self.configuration()
+            path, _ = QFileDialog.getSaveFileName(self, tr("plans_export"), "FileTree-schedules.json",
+                                                  tr("json_filter"))
+            if path:
+                save_schedules(path, config)
+        except (ValueError, OSError) as error:
+            QMessageBox.warning(self, self.windowTitle(), tr("background_error", detail=str(error)))
 
     def _reload_plans(self, selected: int) -> None:
         self.plans.clear()
