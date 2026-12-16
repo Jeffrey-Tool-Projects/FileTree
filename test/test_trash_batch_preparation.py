@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 from types import SimpleNamespace
 
+import pytest
 from PySide6.QtWidgets import QMessageBox
 
 from je_file_tree.core.cleanup import CleanupGroup, DETAILS
@@ -25,9 +26,9 @@ class _CountedNode(Node):
         return self is other
 
 
-def _prepare(window, tmp_path, monkeypatch, count=96):
+def _prepare(window, tmp_path, monkeypatch, count=96, *, folders=False):
     root = Node(str(tmp_path / "captured"), True, children=[])
-    nodes = [_CountedNode(str(i), False, size=10, parent=root) for i in range(count)]
+    nodes = [_CountedNode(str(i), folders, size=10, parent=root) for i in range(count)]
     root.children.extend(nodes)
     window.results.tree_model.set_root(root)
     window._protected = []
@@ -64,8 +65,8 @@ def test_large_duplicate_audit_uses_identity_membership(window, tmp_path, monkey
 
 
 def test_copy_approval_is_restricted_after_cleanup_review(window, tmp_path, monkeypatch):
-    root, nodes, workers, queued = _prepare(window, tmp_path, monkeypatch)
-    proofs = tuple(SimpleNamespace(plan=SimpleNamespace(root=root),
+    root, nodes, workers, queued = _prepare(window, tmp_path, monkeypatch, folders=True)
+    proofs = tuple(SimpleNamespace(plan=SimpleNamespace(root=root, copy_only=False),
                                    item=SimpleNamespace(node=node, source=node.path, destination="captured-copy"))
                    for node in nodes)
     copies = CopyApproval(proofs, True)
@@ -92,7 +93,7 @@ def test_copy_approval_is_restricted_after_cleanup_review(window, tmp_path, monk
 
 
 def test_copy_question_keeps_frozen_proof_order_with_one_membership_pass(window, tmp_path, monkeypatch):
-    _root, nodes, _workers, _queued = _prepare(window, tmp_path, monkeypatch)
+    _root, nodes, _workers, _queued = _prepare(window, tmp_path, monkeypatch, folders=True)
     proofs = tuple(SimpleNamespace(item=SimpleNamespace(node=node, source=node.path,
                                                        destination=f"copied-{i}"))
                    for i, node in enumerate(nodes))
@@ -107,10 +108,11 @@ def test_copy_question_keeps_frozen_proof_order_with_one_membership_pass(window,
     assert _CountedNode.comparisons < len(nodes)
 
 
-def test_unrelated_copy_proofs_never_reach_batch_preparation(window, tmp_path, monkeypatch):
-    root, nodes, workers, queued = _prepare(window, tmp_path, monkeypatch)
-    foreign = Node(root.name, True)
-    proof = SimpleNamespace(plan=SimpleNamespace(root=foreign),
+@pytest.mark.parametrize("invalid", ["foreign", "copy_only", "file"])
+def test_invalid_copy_proofs_never_reach_batch_preparation(window, tmp_path, monkeypatch, invalid):
+    root, nodes, workers, queued = _prepare(window, tmp_path, monkeypatch, folders=invalid != "file")
+    source = Node(root.name, True) if invalid == "foreign" else root
+    proof = SimpleNamespace(plan=SimpleNamespace(root=source, copy_only=invalid == "copy_only"),
                             item=SimpleNamespace(node=nodes[0], source=nodes[0].path))
     try:
         window.move_to_trash([nodes[0]], copies=CopyApproval((proof,)))
