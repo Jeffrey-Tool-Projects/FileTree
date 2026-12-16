@@ -228,10 +228,19 @@ def test_history_uses_one_query_and_retains_current_tab_selection_scroll(workspa
         second._path_dialogs.clear()
 
 
+def _open_details(workspace, qapp):
+    results = workspace.current.results
+    if not results.navigation.details.isChecked():
+        results.navigation.details.click()
+    details = results.details
+    details.toggle.setChecked(True)
+    _wait(qapp, details.history_button.isVisible)
+    return details
+
+
 def test_details_tab_chain_reaches_workspace_counts(workspace, tmp_path, qapp):
     loaded(workspace.current, tmp_path / 'source')
-    details = workspace.current.results.details
-    details.toggle.setChecked(True)
+    details = _open_details(workspace, qapp)
     details.budget_button.setFocus()
     qapp.processEvents()
     visited = set()
@@ -245,8 +254,7 @@ def test_details_tab_chain_reaches_workspace_counts(workspace, tmp_path, qapp):
 
 def test_focused_details_action_remains_visible_after_translation_and_resize(workspace, tmp_path, qapp):
     loaded(workspace.current, tmp_path / 'source')
-    details = workspace.current.results.details
-    details.toggle.setChecked(True)
+    details = _open_details(workspace, qapp)
     details.history_button.setFocus()
     set_language('ja')
     workspace.retranslate()
@@ -261,8 +269,7 @@ def test_focused_details_action_remains_visible_after_translation_and_resize(wor
 
 def test_unfocused_details_keeps_its_scroll_on_context_and_language_refresh(workspace, tmp_path, qapp):
     loaded(workspace.current, tmp_path / 'source')
-    details = workspace.current.results.details
-    details.toggle.setChecked(True)
+    details = _open_details(workspace, qapp)
     details.history_button.setFocus()
     _wait(qapp, lambda: not details._timer.isActive() and not details._running)
     workspace.current.path_edit.setFocus()

@@ -8,8 +8,8 @@ from PySide6.QtCore import QEvent, QItemSelectionModel, QModelIndex, QRect, QSiz
 from PySide6.QtGui import QFont, QPainter, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView, QBoxLayout, QCheckBox, QHBoxLayout, QLayout, QLineEdit, QListView, QScrollArea, QSizePolicy,
-    QStyle, QStyledItemDelegate, QStyleOptionButton, QStyleOptionViewItem, QStylePainter, QToolTip, QVBoxLayout,
-    QWidget,
+    QStyle, QStyledItemDelegate, QStyleOptionButton, QStyleOptionViewItem, QStylePainter, QTableView, QToolTip,
+    QVBoxLayout, QWidget,
 )
 
 from je_file_tree.gui.cards import CardSwitch, TILES, paint_badge, paint_card
@@ -204,9 +204,10 @@ class DialogCards(CardSwitch):
     def __init__(self, table: QAbstractItemView, key: str, icon: str, *lines: tuple[int, ...]) -> None:
         super().__init__(table, key, delegate=DialogCardDelegate(table, icon, lines))
         self.tiles.setTabKeyNavigation(False)
-        self.tiles.setViewMode(QListView.ViewMode.ListMode)
-        self.tiles.setFlow(QListView.Flow.TopToBottom)
-        self.tiles.setWrapping(False)
+        if isinstance(self.tiles, QListView):
+            self.tiles.setViewMode(QListView.ViewMode.ListMode)
+            self.tiles.setFlow(QListView.Flow.TopToBottom)
+            self.tiles.setWrapping(False)
         self.tiles.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.tiles.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.tiles.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -223,7 +224,10 @@ class DialogCards(CardSwitch):
         if self._tiles is not None:
             height = self._tiles.itemDelegate().height(self._tiles.fontMetrics())
             self._tiles.setMinimumHeight(height + self._tiles.frameWidth() * 2 + text_scaled(8))
-            self._tiles.scheduleDelayedItemsLayout()
+            if isinstance(self._tiles, QTableView):
+                self._tiles.verticalHeader().setDefaultSectionSize(height)
+            else:
+                self._tiles.scheduleDelayedItemsLayout()
 
     def _show_mode(self) -> None:
         current = self.table.currentIndex()
@@ -231,3 +235,18 @@ class DialogCards(CardSwitch):
             self.table.selectionModel().setCurrentIndex(current.siblingAtColumn(0),
                                                         QItemSelectionModel.SelectionFlag.NoUpdate)
         super()._show_mode()
+
+
+class FixedRowCards(DialogCards):
+    """Render one card per fixed-height table row without laying out every offscreen index."""
+
+    def _build_tiles(self, delegate: QStyledItemDelegate) -> QTableView:
+        tiles = QTableView()
+        tiles.setShowGrid(False)
+        tiles.verticalHeader().hide()
+        tiles.horizontalHeader().hide()
+        self._connect_tiles(tiles, delegate)
+        for column in range(1, self.table.model().columnCount()):
+            tiles.hideColumn(column)
+        tiles.horizontalHeader().setStretchLastSection(True)
+        return tiles

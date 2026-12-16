@@ -377,3 +377,39 @@ def test_queued_undo_hint_counts_the_folder_itself(qapp, tmp_path, monkeypatch, 
         assert not model.selected_nodes()
     finally:
         i18n.set_language("en")
+
+
+def test_large_card_review_shows_first_and_last_without_enumerating_offscreen_rows(qapp, tmp_path, monkeypatch):
+    root = Node(str(tmp_path), True, children=[])
+    root.children.extend(Node(str(i), False, parent=root) for i in range(20_000))
+    calls = 0
+
+    class CountingModel(ReviewModel):
+        def rowCount(self, *args):  # noqa: N802 - Qt
+            nonlocal calls
+            calls += 1
+            return super().rowCount(*args)
+
+    monkeypatch.setattr(cleanup_review, "ReviewModel", CountingModel)
+    dialog = CleanupReview(root.children, {}, [], "B", root, precheck=False)
+    try:
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.cards.set_mode(TILES)
+        dialog.show()
+        qapp.processEvents()
+        cards = dialog.cards.active
+        first, last = dialog.model.index(0, 0), dialog.model.index(19_999, 0)
+        assert cards.visualRect(first).intersects(cards.viewport().rect())
+        cards.setCurrentIndex(last)
+        cards.scrollTo(last)
+        qapp.processEvents()
+        assert cards.visualRect(last).intersects(cards.viewport().rect())
+        assert root.children[-1].path in dialog.details.toPlainText()
+        QTest.keyClick(cards, Qt.Key.Key_Space)
+        assert dialog.selected_nodes() == [root.children[-1]]
+        dialog.cards.set_mode(DETAILS)
+        assert dialog.view.currentIndex() == last
+        assert calls < len(root.children) // 2
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()

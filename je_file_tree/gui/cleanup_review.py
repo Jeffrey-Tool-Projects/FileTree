@@ -18,7 +18,7 @@ from je_file_tree.core.review_queue import ReviewPlan
 from je_file_tree.core.protected import REASONS, Protection, protection_of
 from je_file_tree.core.savings import Savings, estimate_savings
 from je_file_tree.gui import file_actions
-from je_file_tree.gui.dialog_cards import DialogCards, DialogRow, dialog_body
+from je_file_tree.gui.dialog_cards import DialogRow, FixedRowCards, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.cleanup_text import explanation, source_information, title
 from je_file_tree.gui.scan_worker import wait_for
@@ -189,7 +189,7 @@ class CleanupReview(WorkerDialog):
         fit_window(self, 980, 640)
         self.model = ReviewModel(nodes, reasons, places, unit, self, precheck=precheck)
         self._build_table()
-        self.cards = DialogCards(self.view, "cleanup_review", "cleanup", (1,), (3,), (2,))
+        self.cards = FixedRowCards(self.view, "cleanup_review", "cleanup", (1,), (3,), (2,))
         self.cards.tiles.setAccessibleName(tr("review_title"))
         self.summary = QLabel()
         self.summary.setWordWrap(True)

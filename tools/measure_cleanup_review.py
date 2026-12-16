@@ -43,8 +43,6 @@ def _panel(root: Node) -> CleanupPanel:
 
 
 def _wait_for_summary(app: QApplication, dialog: CleanupReview) -> None:
-    dialog.setAttribute(Qt.WA_DontShowOnScreen)
-    dialog.show()
     deadline = perf_counter() + 120
     while dialog.estimate is None:
         if perf_counter() > deadline:
@@ -52,6 +50,16 @@ def _wait_for_summary(app: QApplication, dialog: CleanupReview) -> None:
         app.processEvents()
         sleep(.001)
     app.processEvents()
+
+
+def _show_panel(app: QApplication, panel: CleanupPanel) -> None:
+    panel._rebuild()
+    panel.show()
+    app.processEvents()
+    panel.view.viewport().repaint()
+    group = panel.model.index(0, 0)
+    if not panel.view.visualRect(panel.model.index(0, 0, group)).intersects(panel.view.viewport().rect()):
+        raise AssertionError("First candidate missing from viewport")
 
 
 def measure(app: QApplication, root: Node) -> dict[str, float]:
@@ -69,13 +77,7 @@ def measure(app: QApplication, root: Node) -> dict[str, float]:
         start = now
 
     try:
-        panel._rebuild()
-        panel.show()
-        app.processEvents()
-        panel.view.viewport().repaint()
-        group = panel.model.index(0, 0)
-        if not panel.view.visualRect(panel.model.index(0, 0, group)).intersects(panel.view.viewport().rect()):
-            raise AssertionError("First candidate missing from viewport")
+        _show_panel(app, panel)
         mark("first_ms")
         panel.tools.check_all()
         app.processEvents()
@@ -88,9 +90,18 @@ def measure(app: QApplication, root: Node) -> dict[str, float]:
             raise AssertionError("Temporary location contains managed paths")
         mark("managed_ms")
         reasons = panel.reasons_for(chosen)
+        mark("reasons_ms")
         dialog = CleanupReview(chosen, reasons, [], panel.unit, root, panel, precheck=panel.allow_precheck)
+        mark("build_ms")
+        dialog.setAttribute(Qt.WA_DontShowOnScreen)
+        dialog.show()
+        app.processEvents()
+        dialog.cards.active.viewport().repaint()
+        mark("display_ms")
         _wait_for_summary(app, dialog)
-        mark("summary_ms")
+        mark("wait_ms")
+        stages = ("reasons_ms", "build_ms", "display_ms", "wait_ms")
+        timings["summary_ms"] = round(sum(timings[k] for k in stages), 2)
         timings["review_ms"] = round(sum(timings[k] for k in ("collect_ms", "managed_ms", "summary_ms")), 2)
         if dialog.selected_nodes() != root.children or dialog.estimate.logical != root.size:
             raise AssertionError("Selection or estimate lost entries")

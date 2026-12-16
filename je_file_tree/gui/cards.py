@@ -232,7 +232,7 @@ class CardSwitch(QWidget):
         self._settings = settings if settings is not None else card_settings()
         self._delegate = delegate
         self._empty_text = empty_text
-        self._tiles: QListView | None = None
+        self._tiles: QAbstractItemView | None = None
         self.empty_hint: EmptyHint | None = None  # the tiles' own "nothing here" sentence, once built
         # Children are made with their parent and the table goes in last: every reparenting restyles the
         # whole moved subtree, which made each switch cost 5.6 ms (offscreen, 2026-12-12).
@@ -267,7 +267,7 @@ class CardSwitch(QWidget):
         self.retranslate()
 
     @property
-    def tiles(self) -> QListView:
+    def tiles(self) -> QAbstractItemView:
         """The tiles view, built the first time it is needed.
 
         Most lists are never opened in a session, and every widget a window holds is restyled at each
@@ -284,16 +284,20 @@ class CardSwitch(QWidget):
                 self._show_mode()
         return self._tiles
 
-    def _build_tiles(self, delegate: QStyledItemDelegate) -> QListView:
-        table = self.table
+    def _build_tiles(self, delegate: QStyledItemDelegate) -> QAbstractItemView:
         tiles = QListView()
-        tiles.setObjectName("card_tiles")
         tiles.setViewMode(QListView.ViewMode.IconMode)
         tiles.setFlow(QListView.Flow.LeftToRight)
         tiles.setWrapping(True)
         tiles.setResizeMode(QListView.ResizeMode.Adjust)
         tiles.setMovement(QListView.Movement.Static)
         tiles.setUniformItemSizes(True)  # thousands of rows lay out without measuring each
+        self._connect_tiles(tiles, delegate)
+        return tiles
+
+    def _connect_tiles(self, tiles: QAbstractItemView, delegate: QStyledItemDelegate) -> None:
+        table = self.table
+        tiles.setObjectName("card_tiles")
         tiles.setSelectionMode(table.selectionMode())
         tiles.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         tiles.setMouseTracking(True)
@@ -308,14 +312,13 @@ class CardSwitch(QWidget):
         from je_file_tree.gui.clipboard_copy import install_copy  # noqa: PLC0415 - a GUI service, loaded late
         install_copy(tiles, source=table)  # Ctrl+C copies the table's rows with their column titles
         self._bind(tiles)
-        return tiles
 
     def bind(self) -> None:
         """Show the table's model in the tiles once the table has a model (``_bind``)."""
         if self._tiles is not None:
             self._bind(self._tiles)
 
-    def _bind(self, tiles: QListView) -> None:
+    def _bind(self, tiles: QAbstractItemView) -> None:
         """Share the table's model and selection model, once the table has them.
 
         A table may be handed over before its model is set (a panel fills it later); Qt crashes when a
@@ -389,7 +392,7 @@ class CardSwitch(QWidget):
 
     def fit(self) -> None:
         """Fill each row of tiles, widening them to share the spare room (``fit_tiles``)."""
-        if self._tiles is not None:
+        if isinstance(self._tiles, QListView):
             fit_tiles(self._tiles)
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt's name

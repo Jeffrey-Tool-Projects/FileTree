@@ -2464,3 +2464,5 @@ TrashWorker exposes the immutable BatchObservation used by the journal. CleanupC
 ReviewModel uses scanned file and folder counts including the selected directory itself. It reads the native Windows or Linux inventory limit and the same offer duration as TrashUndo. This preflight performs no filesystem reads and grants no undo authority. Only the worker can prepare an exact native inverse operation.
 
 The GUI preflight reuses a negative namespace check only for consecutive simple leaf names below a canonical Windows drive folder outside managed trees and their ancestors. The first entry is checked independently. Refusal disables sharing for the remaining siblings. No decision survives the pass. The worker still resolves each parent and checks the actual target before moving it.
+
+CleanupReview uses FixedRowCards, a one-column QTableView over the same model and selection as the details table. Hidden headers and a fixed section height let Qt locate a distant row without a complete QListView layout. CardSwitch shares input, context menu and copy handling across both view types.

@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-25 | 2026-12-16 | 大型審查卡片直接定位首尾項目 | #done #performance | [2026-12](2026-12.md) |
 | U-20261216-24 | 2026-12-16 | 減少大量同層檔案送審時的重複路徑檢查 | #done #performance | [2026-12](2026-12.md) |
 | U-20261216-23 | 2026-12-16 | 待審明細提前提示逐項復原限制 | #done #gui | [2026-12](2026-12.md) |
 | U-20261216-22 | 2026-12-16 | 清理完成摘要分列批次與掃描間的可用空間變化 | #done #gui | [2026-12](2026-12.md) |
