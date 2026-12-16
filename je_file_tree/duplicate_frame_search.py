@@ -12,6 +12,7 @@ from je_file_tree.core.analysis import CATEGORY_EXTENSIONS, extension_of
 from je_file_tree.core.archives import ArchiveCancelledError, opened
 from je_file_tree.core.media_info import MediaError, read_media
 from je_file_tree.core.node import Node
+from je_file_tree.core.pacing import give_way
 from je_file_tree.core.similar_photos import (
     MediaQuality, PhotoSearchCancelledError, PhotoSignature, SimilarPhotoResult, check_cancel, group_similar,
 )
@@ -62,6 +63,7 @@ def similar_frames(root: Node, minimum: int, distance: int, cancel: threading.Ev
     skipped, limited = 0, False
     for node in root.iter_files():
         check_cancel(cancel)
+        give_way()
         if node.size < minimum or extension_of(node.name) not in CATEGORY_EXTENSIONS["video"]:
             continue
         if len(signatures) + skipped >= _MAX_VIDEOS:

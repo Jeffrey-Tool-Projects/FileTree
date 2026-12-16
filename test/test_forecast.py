@@ -162,6 +162,15 @@ def test_a_clock_set_back_drops_later_samples_of_that_volume(tmp_path):
     assert len(outcome.volumes["D"]) == 1
 
 
+def test_a_huge_negative_timestamp_reads_as_corrupt_instead_of_raising(tmp_path):
+    store = _store(tmp_path)
+    store.path.parent.mkdir(parents=True)
+    store.path.write_text('{"format": "file-tree-forecast", "version": 1, "volumes": {"C": [[-1%s, 1, 2]]}}'
+                          % ("0" * 400), encoding="utf-8")
+    volumes, _corrupt = store.load()
+    assert not volumes.get("C")
+
+
 @pytest.mark.parametrize("content", [b"{not json", b"\xff\xfe\x00", b"[]", b'{"format": "other", "version": 1}',
                                      b'{"format": "file-tree-forecast", "version": 0, "volumes": {}}',
                                      b'{"format": "file-tree-forecast", "version": 1, "volumes": []}'])

@@ -10,7 +10,7 @@ import pytest
 from je_file_tree.core.archives import ArchiveCancelledError
 from je_file_tree.core.media_distribution import MalformedImageError, UnrecognizedImageError, VectorCanvas
 from je_file_tree.gui.media_distribution import picture_dimensions
-from je_file_tree.picture_probe import PictureHeaderLimitError, probe_picture
+from je_file_tree.picture_probe import PictureHeaderLimitError, animation_hint, probe_picture
 
 
 def _probe(data, suffix, callback=picture_dimensions):
@@ -151,3 +151,28 @@ def test_unsupported_malformed_and_source_read_errors_are_distinct():
 
     with pytest.raises(PermissionError):
         probe_picture(BrokenStream(), 100, ".png", threading.Event(), lambda _: (-1, -1))
+
+
+def _tiff_with_subfile_type(value: int) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (160, 120)).save(buffer, "TIFF", tiffinfo={254: value})
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("suffix", [".nef", ".dng"])
+def test_raw_preview_size_is_unknown_but_a_main_first_image_is_kept(qapp, suffix):
+    assert _probe(_tiff_with_subfile_type(1), suffix) is None, "a 160x120 preview is not the photo's size"
+    assert _probe(_tiff_with_subfile_type(0), suffix) == (160, 120)
+    assert _probe(_tiff_with_subfile_type(1), ".tif") == (160, 120), "ordinary TIFF keeps its first image"
+
+
+def test_gif_whose_first_frame_exceeds_the_header_read_is_still_animated():
+    noise = Image.effect_noise((400, 400), 120).convert("RGB")
+    buffer = io.BytesIO()
+    noise.save(buffer, "GIF", save_all=True, append_images=[noise.rotate(90), noise.rotate(180)])
+    assert buffer.tell() > 256 << 10
+    assert animation_hint(buffer, ".gif")
+    still = io.BytesIO()
+    noise.save(still, "GIF")
+    assert not animation_hint(still, ".gif")
+    assert not animation_hint(io.BytesIO(buffer.getvalue()[:still.tell() // 2]), ".gif"), "a cut file is no animation"

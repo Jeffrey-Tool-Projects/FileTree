@@ -213,7 +213,7 @@ def _sample(value: Any) -> Sample | None:
     numbers = all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in value)
     if not numbers or not isinstance(used, int) or not isinstance(total, int):
         return None
-    if isinstance(when, int) and when > _MAX_WHEN or not math.isfinite(when):  # a huge int overflows a float
+    if isinstance(when, int) and abs(when) > _MAX_WHEN or not math.isfinite(when):  # a huge int overflows a float
         return None
     if when <= 0 or total <= 0 or not 0 <= used <= total:
         return None

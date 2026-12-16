@@ -199,6 +199,33 @@ def _heif(data: bytes) -> Dimensions | None:
     return None
 
 
+# Camera raw files built on TIFF. Their first image is usually a small preview (NEF 160x120, most DNG
+# 256x171) with the full picture in a sub-image, so reading it as an ordinary TIFF misstates the size.
+RAW_SUFFIXES = frozenset({".nef", ".dng", ".arw", ".cr2", ".raw"})
+_NEW_SUBFILE_TYPE = 254
+_TIFF_LONG = 4
+
+
+def tiff_preview_first(data: bytes) -> bool:
+    """Whether a TIFF's first image is a reduced-resolution preview (NewSubfileType bit 0).
+
+    True as well when that first image's entry lies beyond ``data``: its role is then unknown.
+    """
+    if data[:4] not in (b"II*\0", b"MM\0*"):
+        return False
+    order = "<" if data[:2] == b"II" else ">"
+    try:
+        (offset,) = struct.unpack_from(order + "I", data, 4)
+        (count,) = struct.unpack_from(order + "H", data, offset)
+        for index in range(count):
+            tag, kind, _count, value = struct.unpack_from(order + "HHI4s", data, offset + 2 + index * 12)
+            if tag == _NEW_SUBFILE_TYPE:
+                return bool(struct.unpack_from(order + ("I" if kind == _TIFF_LONG else "H"), value)[0] & 1)
+    except struct.error:
+        return True
+    return False
+
+
 def _probe(data: bytes, size: int, suffix: str,
            picture: Callable[[bytes], Dimensions]) -> Dimensions | VectorCanvas | None:
     if suffix == ".svg":
@@ -231,7 +258,9 @@ def probe_picture(stream: BinaryIO, size: int, suffix: str, cancel: threading.Ev
         if cancel.is_set():
             raise ArchiveCancelledError
         try:
-            result = _probe(data, size, suffix, picture)
+            # A raw file's preview size is not the photo's: report the size as unknown instead.
+            preview = suffix in RAW_SUFFIXES and tiff_preview_first(data)
+            result = None if preview else _probe(data, size, suffix, picture)
         except EOFError:
             if len(data) >= size:
                 raise MalformedImageError("Incomplete image header") from None
@@ -247,6 +276,57 @@ def probe_picture(stream: BinaryIO, size: int, suffix: str, cancel: threading.Ev
     raise PictureHeaderLimitError("Picture header exceeds the read budget")
 
 
+# Data sub-blocks of at most 255 bytes walked before giving up: about 16 MiB of frames.
+_GIF_BLOCKS = 1 << 16
+_GIF_HEADER = 13  # signature, version and logical screen descriptor
+_GIF_DESCRIPTOR = 9  # image descriptor after its separator
+
+
+def _skip_sub_blocks(stream: BinaryIO, budget: int) -> int:
+    """Seek past one chain of GIF data sub-blocks; the budget left, or -1 at end of data."""
+    while budget > 0:
+        budget -= 1
+        length = stream.read(1)
+        if not length:
+            return -1
+        if length == b"\0":
+            return budget
+        stream.seek(length[0], io.SEEK_CUR)
+    return -1
+
+
+def _gif_animated(stream: BinaryIO) -> bool:
+    """Whether a second image follows the first, found by seeking over sub-block lengths.
+
+    Pillow given only a header prefix stops at the first frame's end of data and reports a still
+    picture, so a GIF whose first frame exceeds the prefix lost its animation flag. Nothing is decoded.
+    """
+    stream.seek(0)
+    header = stream.read(_GIF_HEADER)
+    if len(header) < _GIF_HEADER or header[:3] != b"GIF":
+        return False
+    if header[10] & 0x80:  # global colour table
+        stream.seek(3 << ((header[10] & 7) + 1), io.SEEK_CUR)
+    images, budget = 0, _GIF_BLOCKS
+    while budget > 0:
+        kind = stream.read(1)
+        if kind == b"\x2c":  # image descriptor
+            images += 1
+            if images > 1:
+                return True
+            descriptor = stream.read(_GIF_DESCRIPTOR)
+            if len(descriptor) < _GIF_DESCRIPTOR:
+                return False
+            if descriptor[8] & 0x80:  # local colour table
+                stream.seek(3 << ((descriptor[8] & 7) + 1), io.SEEK_CUR)
+            if not stream.read(1):  # LZW minimum code size
+                return False
+        elif kind != b"\x21" or not stream.read(1):  # anything but an extension and its label ends the walk
+            return False
+        budget = _skip_sub_blocks(stream, budget)
+    return False
+
+
 def animation_hint(stream: BinaryIO, suffix: str) -> bool:
     """Detect explicit animation markers in bounded headers without decoding frames."""
     if suffix not in (".png", ".apng", ".gif", ".webp"):
@@ -257,8 +337,7 @@ def animation_hint(stream: BinaryIO, suffix: str) -> bool:
         if suffix == ".webp":
             return data[8:16] == b"WEBPVP8X" and bool(data[20] & 2)
         if suffix == ".gif":
-            with Image.open(io.BytesIO(data), formats=("GIF",)) as image:
-                return image.is_animated
+            return _gif_animated(stream)
         # Only inspect PNG chunk headers before the first image. Compressed data can contain arbitrary bytes.
         offset = 8
         while offset + 12 <= len(data):

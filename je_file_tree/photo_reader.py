@@ -17,6 +17,7 @@ from je_file_tree.core.similar_photos import (
     check_cancel, group_similar,
 )
 from je_file_tree.core.snapshot import unpack_snapshot
+from je_file_tree.picture_probe import _NEW_SUBFILE_TYPE, RAW_SUFFIXES
 
 MAX_SOURCE_BYTES = 128 * 1024 * 1024
 MAX_PIXELS = 40_000_000
@@ -47,6 +48,9 @@ def _decode(node: Node, cancel: threading.Event | None) -> tuple[int, bytes, Med
         if original.width * original.height > MAX_PIXELS:
             raise OSError("Image exceeds the 40 million pixel limit")
         width, height, tags = original.width, original.height, len(original.getexif())
+        if extension_of(node.name) in RAW_SUFFIXES and original.format == "TIFF" and original.tag_v2.get(
+                _NEW_SUBFILE_TYPE, 0) & 1:
+            width = height = 0  # a camera raw's embedded preview: the photo's own size is unknown
         image_format = original.format or ""
         original.thumbnail(THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
         image = ImageOps.exif_transpose(original).convert("RGB")
