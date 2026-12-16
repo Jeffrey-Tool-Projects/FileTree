@@ -240,6 +240,7 @@ def test_consistency_and_spike_are_separate_from_full_date():
     samples[-1] = Sample(NOW, 80 * GIB, 100 * GIB)
     spike = forecast(samples, NOW)
     assert spike.surge and not spike.consistent
+    assert forecast([*samples, samples[-1]], NOW).surge
     assert not forecast(samples[-2:], NOW).surge
 
 

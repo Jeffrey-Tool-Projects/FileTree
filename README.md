@@ -74,6 +74,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - Batch rename, move and copy previews show sources on the left and destinations on the right. Sorting, scrolling and selection stay in sync. Confirmation processes every eligible row. Compare the status and result columns afterward.
 - After confirming a batch rename, move or copy, use **Pause** to finish the current pair and its checks before starting another. **Resume** rechecks the next pair. **Stop** also works while queued or paused. Completed changes remain in place.
 - Hover over a drive’s forecast to compare used space over 1, 7 and 30 days. Each comparison shows the actual interval or explains why a reading is missing. Refreshing uses current space even between saved readings.
+- In Folder changes, pick an app ranked by net change to see the increases and decreases behind its total. The ranking covers changed, visible folders with an unambiguous current owner. The root total also includes vanished folders.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

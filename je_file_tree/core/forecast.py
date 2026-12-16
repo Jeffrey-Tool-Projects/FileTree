@@ -177,7 +177,10 @@ def forecast(samples: Sequence[Sample], now: float) -> Forecast:
         else:
             changes.append(UsageChange(days))
     cutoff = newest.when - WINDOW_DAYS * DAY
-    return replace(_fit([s for s in series if s.when >= cutoff], now), changes=tuple(changes))
+    result = _fit([s for s in series if s.when >= cutoff], now)
+    # A repeated live reading is harmless. Conflicting readings at one instant cannot establish a spike.
+    conflict = any(sample.when == newest.when and sample != newest for sample in samples)
+    return replace(result, changes=tuple(changes), surge=result.surge and not conflict)
 
 
 def _fit(series: Sequence[Sample], now: float) -> Forecast:

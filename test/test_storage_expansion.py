@@ -5,6 +5,7 @@ import os
 import threading
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog
 
 from test_app_storage import _file
@@ -244,3 +245,49 @@ def test_custom_period_and_app_growth(tmp_path):
     changes = application_changes(_usage(root).values(), report, cancel)
     assert changes["pip"] == 11
     assert not application_changes(_usage(root).values(), None, cancel)
+
+
+def test_growth_ranking_drills_into_signed_components(tmp_path, window, qapp):
+    source = tmp_path / "source"
+    store = ScanHistory(tmp_path / "history")
+    changes = {".cache/pip/one/data": (1, 11), ".cache/pip/two/data": (6, 2),
+               ".gradle/caches/data": (90, 94), ".npm/_cacache/data": (5, 2)}
+    for index in (0, 1):
+        for name, sizes in changes.items():
+            _file(source / name, b"x" * sizes[index])
+        root = scan(source).root
+        store.save(root, options=ScanOptions())
+    worker = AttributionWorker(root, [], CleanupPolicy(), store, window)
+    dialog = StorageBreakdown(worker, "B", False, window)
+    try:
+        _wait(qapp, lambda: worker.isFinished() and dialog.growth.model().rowCount() == 2)
+        dialog.tabs.setCurrentIndex(2)
+        assert not dialog.growth.wordWrap()
+        assert dialog.growth.textElideMode() == Qt.TextElideMode.ElideMiddle
+        chooser = dialog.growth_app
+        assert [chooser.itemData(i) for i in range(1, chooser.count())] == ["pip", "Gradle", "npm"]
+        assert dialog.apps.horizontalHeader().visualIndex(6) == 2
+        chooser.setCurrentIndex(1)
+        assert not dialog.only_growth.isChecked()
+        assert [r.change for r in dialog.growth.model().rows()] == [10, -4]
+        assert sum(r.change for r in dialog.growth.model().rows()) == worker.changes["pip"] == 6
+        dialog.growth.selectRow(0)
+        chooser.setCurrentIndex(3)
+        assert [r.change for r in dialog.growth.model().rows()] == [-3]
+        assert not dialog.review.isEnabled() and not dialog.show_tree.isEnabled()
+        chooser.setCurrentIndex(0)
+        assert dialog.growth.model().rowCount() == 4
+    finally:
+        dialog.shutdown()
+        dialog.reject()
+
+
+def test_conflicting_application_owners_are_not_ranked():
+    from je_file_tree.core.node import Node
+    from je_file_tree.core.storage_attribution import AppUsage, StoragePart
+    from je_file_tree.core.storage_growth import Growth, GrowthReport, application_changes
+
+    folder = Node("Shared", True)
+    apps = [AppUsage(name, 0, 0, 0, 0, [StoragePart(folder, name, "storage_data")]) for name in ("A", "B")]
+    report = GrowthReport(1, 2, 10, [Growth(folder, 1, 11, ())])
+    assert application_changes(apps, report, threading.Event()) == {}

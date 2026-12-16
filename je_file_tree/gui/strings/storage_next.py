@@ -78,6 +78,9 @@ _LABELS = {
         "インストール先",
         "설치 위치",
     ),
+    "usage_ranking": (
+        "Apps by net change", "應用程式淨增減排行", "应用净变化排名", "アプリ別の純増減順", "앱별 순증감 순위",
+    ),
     "usage_growth": (
         "Folder growth",
         "資料夾增減",

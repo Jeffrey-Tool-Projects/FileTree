@@ -18,7 +18,7 @@ from je_file_tree.core.history import ScanHistory
 from je_file_tree.core.node import Node
 from je_file_tree.core.programs import Program
 from je_file_tree.core.storage_attribution import AppUsage, StoragePart, attribute_storage
-from je_file_tree.core.storage_growth import Growth, application_changes, recent_growth
+from je_file_tree.core.storage_growth import Growth, growth_by_app, recent_growth
 from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
@@ -100,6 +100,7 @@ class AttributionWorker(QThread):
         self.cancel = threading.Event()
         self.apps: list[AppUsage] | None = None
         self.growth = None
+        self.groups: dict[str, list[Growth]] = {}
         self.changes = {}
         self.start_at = self.end = None
         self.error = ""
@@ -115,7 +116,8 @@ class AttributionWorker(QThread):
                     candidates = {row.node for row in self.rows if not row.informational}
                     self.growth = recent_growth(self.root, self.policy, candidates, self.history, self.cancel,
                                                 start=self.start_at, now=self.end)
-                    self.changes = application_changes(self.apps, self.growth, self.cancel)
+                    self.groups = growth_by_app(self.apps, self.growth, self.cancel)
+                    self.changes = {name: sum(row.change for row in rows) for name, rows in self.groups.items()}
         except Exception as error:  # noqa: BLE001 - GUI worker terminal boundary
             _LOG.exception("Storage attribution failed")
             self.error = str(error) or type(error).__name__
@@ -142,6 +144,7 @@ class StorageBreakdown(WorkerDialog):
         self.tabs = QTabWidget()
         self.summary = _label(tr("history_reading"))
         self.apps = self._table(AppModel(self), (220, 130, 160, 130, 140, 150, 175, 390))
+        self.apps.horizontalHeader().moveSection(6, 2)
         app_page = QWidget()
         app_layout = QVBoxLayout(app_page)
         self.unmatched = QCheckBox(tr("usage_unmatched_filter"))
@@ -177,6 +180,7 @@ class StorageBreakdown(WorkerDialog):
         layout.addWidget(self.summary)
         layout.addWidget(self.tabs, 1)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close.button(QDialogButtonBox.StandardButton.Close).setText(tr("budget_close"))
         close.rejected.connect(self.reject)
         for button in (self.detail, self.show_tree, self.review):
             button.setAutoDefault(False)
@@ -199,6 +203,13 @@ class StorageBreakdown(WorkerDialog):
         page = QWidget()
         layout = QVBoxLayout(page)
         self.period = _label(tr("history_reading"))
+        self.growth_app = QComboBox()
+        self.growth_app.setAccessibleName(tr("usage_ranking"))
+        self.growth_app.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.growth_app.setMinimumContentsLength(12)
+        self.growth_app.addItem(tr("storage_all"))
+        self.growth_app.setEnabled(False)
+        self.growth_app.currentIndexChanged.connect(self._choose_growth)
         self.only_growth = QCheckBox(tr("storage_increases"))
         self.only_growth.setChecked(True)
         self.minimum = QSpinBox()
@@ -208,6 +219,7 @@ class StorageBreakdown(WorkerDialog):
         self.only_growth.toggled.connect(self._filter_growth)
         layout.addWidget(self.period)
         layout.addWidget(_label(tr("storage_history_hint")))
+        layout.addWidget(DialogRow(_label(tr("usage_ranking")), self.growth_app, stretch=1))
         layout.addWidget(DialogRow(self.only_growth, _label(tr("storage_minimum")), self.minimum, stretch=1))
         layout.addWidget(self.growth, 1)
         self.tabs.addTab(page, tr("storage_growth"))
@@ -216,6 +228,8 @@ class StorageBreakdown(WorkerDialog):
         table = QTableView()
         model.unit = self.unit
         table.setModel(model)
+        table.setWordWrap(False)
+        table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         table.setSortingEnabled(True)
         table.sortByColumn(1, Qt.DescendingOrder)
         table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -249,6 +263,11 @@ class StorageBreakdown(WorkerDialog):
         self._filter()
         report = self.worker.growth
         if report is not None:
+            changes = self.worker.changes
+            for name in sorted(self.worker.groups, key=lambda n: (-changes[n], n.casefold())):
+                if self.worker.groups[name]:
+                    self.growth_app.addItem(f"{format_change(changes[name], self.unit)}  {name}", name)
+            self.growth_app.setEnabled(self.growth_app.count() > 1)
             self.period.setText(tr("storage_period", start=format_time(report.start), end=format_time(report.end),
                                    change=format_change(report.difference, self.unit)))
         else:
@@ -267,12 +286,21 @@ class StorageBreakdown(WorkerDialog):
                                          for part in row.parts if not kind or part.kind == kind])
         self._update()
 
+    def _choose_growth(self) -> None:
+        # Show decreases too so the rows reconcile with the selected net change.
+        if self.growth_app.currentData() is not None and self.only_growth.isChecked():
+            self.only_growth.setChecked(False)
+        else:
+            self._filter_growth()
+
     def _filter_growth(self) -> None:
         report = self.worker.growth
         if report is not None and self.worker.isFinished():
             threshold = self.minimum.value() << 20 if self.only_growth.isChecked() else float("-inf")
             self.minimum.setEnabled(self.only_growth.isChecked())
-            self.growth.model().set_rows([r for r in report.rows if r.change >= threshold])
+            name = self.growth_app.currentData()
+            rows = report.rows if name is None else self.worker.groups.get(name, ())
+            self.growth.model().set_rows([r for r in rows if r.change >= threshold])
         self._update()
 
     def _row(self) -> AppUsage | Growth | StoragePart | None:

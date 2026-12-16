@@ -123,35 +123,52 @@ def recent_growth(root: Node, policy: CleanupPolicy, candidates: set[Node], hist
         return None
 
 
-def application_changes(apps, report: GrowthReport | None, cancel: threading.Event) -> dict[str, int]:
-    """Map direct named-byte changes to current, unambiguous folder owners.
+def _nearest_owner(node: Node | None, resolved: dict[Node, str | None]) -> str | None:
+    """Cache shared ancestors without changing the scan tree."""
+    path = []
+    while node is not None and node not in resolved:
+        path.append(node)
+        node = node.parent
+    owner = resolved.get(node) if node is not None else None
+    for ancestor in path:
+        resolved[ancestor] = owner
+    return owner
 
-    Saved scans do not separate individual disk images within folders. Leave those
-    parents unknown rather than attributing unrelated changes to a virtual machine.
-    """
+
+def growth_by_app(apps, report: GrowthReport | None, cancel: threading.Event) -> dict[str, list[Growth]]:
+    """Partition signed rows by nearest unambiguous live owner. Keep known zero totals separate from unknown."""
     if not report:
         return {}
-    owners = {}
+    owners: dict[Node, str] = {}
     file_owners: dict[Node, set[str]] = {}
-    totals = {}
-    unknown = set()
+    groups: dict[str, list[Growth]] = {}
+    unknown: set[str] = set()
     for app in apps:
         for part in app.parts:
+            if cancel.is_set():
+                return {}
             if part.node.is_dir:
-                owners[part.node] = app.app
-                totals.setdefault(app.app, 0)
+                previous = owners.setdefault(part.node, app.app)
+                if previous != app.app:
+                    unknown.update((previous, app.app))
+                groups.setdefault(app.app, [])
             else:
                 file_owners.setdefault(part.node.parent, set()).add(app.app)
+    resolved: dict[Node, str | None] = dict(owners)
     for row in report.rows:
         if cancel.is_set():
             return {}
-        node = row.folder
-        while node is not None and node not in owners:
-            node = node.parent
+        owner = _nearest_owner(row.folder, resolved)
+        # Saved scans cannot separate individual disk images from neighboring files.
         if row.folder in file_owners:
             unknown.update(file_owners[row.folder])
-            if node is not None:
-                unknown.add(owners[node])
-        elif node is not None:
-            totals[owners[node]] += row.change
-    return {name: change for name, change in totals.items() if name not in unknown}
+            if owner is not None:
+                unknown.add(owner)
+        elif owner is not None:
+            groups[owner].append(row)
+    return {name: rows for name, rows in groups.items() if name not in unknown}
+
+
+def application_changes(apps, report: GrowthReport | None, cancel: threading.Event) -> dict[str, int]:
+    """Sum the same signed rows that appear in the application drilldown."""
+    return {name: sum(row.change for row in rows) for name, rows in growth_by_app(apps, report, cancel).items()}

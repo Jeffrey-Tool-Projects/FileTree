@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-59 | 2026-12-16 | 資料夾變化可依應用程式淨增減排行查看明細 | #done #storage | [2026-12](2026-12.md) |
 | U-20261216-58 | 2026-12-16 | 修正 CI 的 Linux TIFF 當機、ruff 0.17.6 規則與歷程測試 | #incident #ci | [2026-12](2026-12.md) |
 | U-20261216-57 | 2026-12-16 | 磁碟總覽顯示近 1、7、30 天實測用量變化 | #done #storage | [2026-12](2026-12.md) |
 | U-20261216-56 | 2026-12-16 | macOS 對話框保留視窗按鈕，版面依比例還原 | #incident #gui #macos | [2026-12](2026-12.md) |
