@@ -23,7 +23,7 @@ LONG_VIDEO = 3600.0  # seconds
 HIGH_BITRATE = {"4k": 100_000_000, "": 40_000_000}  # bits per second, by resolution class
 LARGE_PICTURE = 50 << 20  # bytes
 _FIELDS = ("path", "kind", "status", "reason", "retryable", "size_bytes", "width", "height", "duration_s",
-           "codec", "bitrate_bps", "flags")
+           "codec", "bitrate_bps", "flags", "error")
 
 
 def bitrate(entry: MediaFile) -> int | None:
@@ -69,6 +69,6 @@ def export_media(entries: Sequence[MediaFile], target: str | os.PathLike[str], *
             cells = (entry.node.path or entry.node.name, entry.kind, entry.category.value, entry.issue or "",
                      "yes" if entry.retryable else "no", str(entry.node.size), str(width), str(height),
                      f"{entry.duration:.3f}" if entry.duration else "", entry.codec,
-                     str(rate) if rate is not None else "", " ".join(media_flags(entry)))
+                     str(rate) if rate is not None else "", " ".join(media_flags(entry)), entry.error)
             writer.writerow(spreadsheet_text(cell) for cell in cells)
     return len(entries)

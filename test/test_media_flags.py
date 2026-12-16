@@ -78,3 +78,59 @@ def test_dialog_filters_by_flag_and_exports_every_surveyed_file(qapp, window, tm
     finally:
         dialog.reject()
         dialog.deleteLater()
+
+
+def test_failed_reads_keep_the_reported_error_and_export_it(tmp_path):
+    from je_file_tree.core.media_distribution import error_text
+
+    entry = _entry("denied.mp4", 4096, issue=Issue.DENIED,
+                   error=error_text(PermissionError(13, "Access is denied", "denied.mp4")))
+    assert entry.error.startswith("PermissionError:") and "Access is denied" in entry.error
+    assert error_text(ValueError("x" * 400)).endswith("x") and len(error_text(ValueError("x" * 400))) == 300
+    target = tmp_path / "media.csv"
+    export_media([entry], target)
+    with target.open(encoding="utf-8-sig", newline="") as stream:
+        assert next(csv.DictReader(stream))["error"] == entry.error
+
+
+def test_a_damaged_picture_reports_its_parser_error(tmp_path):
+    import threading
+
+    from je_file_tree.core.media_cache import MediaCache
+    from je_file_tree.core.media_distribution import MediaReaders, media_distribution
+    from je_file_tree.core.scanner import scan
+
+    def picture(_stream, _size, _suffix, _cancel):
+        raise ValueError("bad IHDR chunk length")
+
+    (tmp_path / "broken.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * 40)
+    result = media_distribution(scan(tmp_path).root, MediaReaders(picture, None, MediaCache()), threading.Event())
+    entry, = result.entries
+    assert entry.issue is not None and entry.error == "ValueError: bad IHDR chunk length"
+
+
+def test_thumbnail_memory_is_bounded_and_can_be_cleared(qapp, window, tmp_path, monkeypatch):
+    from PySide6.QtGui import QIcon, QPixmap
+
+    from je_file_tree.core.scanner import scan
+    from je_file_tree.gui import media_gallery
+    from je_file_tree.gui.media_distribution import MediaDialog
+
+    (tmp_path / "a.png").write_bytes(b"x")
+    dialog = MediaDialog(scan(tmp_path).root, "auto", partial=False, parent=window)
+    gallery = dialog.gallery
+    try:
+        size = gallery.iconSize()
+        per_icon = size.width() * size.height() * 4
+        monkeypatch.setattr(media_gallery, "MAX_ICON_BYTES", per_icon * 3)
+        pixmap = QPixmap(size)
+        for number in range(5):
+            gallery.remember(f"entry{number}", QIcon(pixmap))
+        assert list(gallery._icons) == ["entry2", "entry3", "entry4"], "the oldest leave first"
+        assert gallery.cache_bytes() == per_icon * 3
+        gallery.clear_cache()
+        assert not gallery._icons and gallery.cache_bytes() == 0
+        assert "0" in gallery.clear_thumbnails.toolTip()
+    finally:
+        dialog.reject()
+        dialog.deleteLater()

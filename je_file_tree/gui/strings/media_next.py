@@ -21,6 +21,13 @@ _LABELS = {
         "調べたすべてのファイルを状態、理由、サイズ、画素数、長さ、コーデック、ビットレート、"
         "特徴付きで CSV に書き出します",
         "검사한 모든 파일을 상태, 이유, 크기, 픽셀, 길이, 코덱, 비트레이트, 표시와 함께 CSV로 내보냅니다"),
+    "media_error": ("Error as reported", "原始錯誤", "原始错误", "報告されたエラー", "보고된 오류"),
+    "gallery_clear_cache": ("Clear thumbnails", "清除縮圖", "清除缩略图", "サムネイルを消去", "미리 보기 지우기"),
+    "gallery_cache": ("{count} thumbnails in memory, {size} of {limit}",
+                      "記憶體中 {count} 張縮圖，{size}／上限 {limit}",
+                      "内存中 {count} 张缩略图，{size}／上限 {limit}",
+                      "メモリ内のサムネイル {count} 件、{size}／上限 {limit}",
+                      "메모리의 미리 보기 {count}개, {size} / 한도 {limit}"),
     "media_exported": ("Exported {count} files.", "已匯出 {count} 個檔案。", "已导出 {count} 个文件。",
                        "{count} 個のファイルを書き出しました。", "파일 {count}개를 내보냈습니다."),
 }

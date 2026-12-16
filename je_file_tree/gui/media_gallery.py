@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.archives import ArchiveCancelledError
-from je_file_tree.core.formatting import format_size
+from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.gui.dialog_cards import DialogRow
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.media_preview import _Thumbnail
@@ -23,6 +23,7 @@ from je_file_tree.media_properties import properties
 
 _SCROLL_DELAY_MS = 120
 _MAX_ICONS = 128
+MAX_ICON_BYTES = 64 << 20  # decoded thumbnails kept in memory; the oldest go first
 _MAX_PENDING = 64
 _MAX_VISIBLE = 1024
 
@@ -100,7 +101,11 @@ class Gallery(QListView):
         self.check.clicked.connect(dialog.file_table.selectAll)
         self.clear_checks = QPushButton(tr("review_deselect_all"))
         self.clear_checks.clicked.connect(dialog.file_table.clearSelection)
-        self.controls = DialogRow(self.toggle, self.info, self.check, self.clear_checks)
+        self.clear_thumbnails = QPushButton(tr("gallery_clear_cache"))
+        self.clear_thumbnails.setAutoDefault(False)
+        self.clear_thumbnails.clicked.connect(self.clear_cache)
+        self._icon_bytes: dict = {}
+        self.controls = DialogRow(self.toggle, self.info, self.check, self.clear_checks, self.clear_thumbnails)
         self.caption = QLabel()
         self.caption.setWordWrap(True)
         self.caption.setTextFormat(Qt.PlainText)
@@ -173,14 +178,38 @@ class Gallery(QListView):
             if worker.image is not None:
                 icon = QIcon(QPixmap.fromImage(worker.image.scaled(self.iconSize(), Qt.KeepAspectRatio,
                                                                   Qt.SmoothTransformation)))
-            self._icons[worker.entry] = icon
-            capacity = max(_MAX_ICONS, self._visible_capacity())
-            while len(self._icons) > capacity:
-                self._icons.popitem(last=False)
+            self.remember(worker.entry, icon)
             # A global update can immediately requeue the evicted thumbnail forever.
             if self._active_index.isValid():
                 self.viewport().update(self.visualRect(self._active_index))
         self._next()
+
+    def remember(self, entry, icon: QIcon) -> None:
+        """Keep a thumbnail, dropping the least recently used beyond the count and byte budgets."""
+        size = self.iconSize()
+        self._icons[entry] = icon
+        self._icon_bytes[entry] = 0 if icon.isNull() else size.width() * size.height() * 4
+        capacity = max(_MAX_ICONS, self._visible_capacity())
+        while self._icons and (len(self._icons) > capacity or sum(self._icon_bytes.values()) > MAX_ICON_BYTES):
+            oldest, _icon = self._icons.popitem(last=False)
+            self._icon_bytes.pop(oldest, None)
+        self._describe_cache()
+
+    def cache_bytes(self) -> int:
+        """Bytes of decoded thumbnails held in memory."""
+        return sum(self._icon_bytes.values())
+
+    def clear_cache(self) -> None:
+        """Forget every decoded thumbnail; visible ones are read again on the next paint."""
+        self._icons.clear()
+        self._icon_bytes.clear()
+        self._describe_cache()
+        self.viewport().update()
+
+    def _describe_cache(self) -> None:
+        self.clear_thumbnails.setToolTip(tr("gallery_cache", count=format_count(len(self._icons)),
+                                            size=format_size(self.cache_bytes()),
+                                            limit=format_size(MAX_ICON_BYTES)))
 
     def _switch(self, grid):
         self.toggle.setText(tr("gallery_table" if grid else "gallery_grid"))
@@ -229,6 +258,7 @@ class Gallery(QListView):
         self._dispatch.stop()
         self._pending.clear()
         self._icons.clear()
+        self._icon_bytes.clear()
         self.caption.hide()
         for worker in (self._active, self._details):
             if worker:

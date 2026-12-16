@@ -133,6 +133,7 @@ class MediaFile:
     cached: bool = field(default=False, compare=False)
     animated: bool = False
     elapsed_ns: int = field(default=0, compare=False)
+    error: str = field(default="", compare=False)  # the original error text of a failed read, when there was one
 
     @property
     def kind(self) -> str:
@@ -297,6 +298,12 @@ _PROBE_ERRORS = {
 }
 
 
+def error_text(error: BaseException) -> str:
+    """The exception's type and message as reported (at most 300 characters), for the failure details."""
+    message = " ".join(str(error).split())
+    return (f"{type(error).__name__}: {message}" if message else type(error).__name__)[:300]
+
+
 def _probe(stream: BinaryIO, node: Node, readers: MediaReaders, cancel: threading.Event) -> MediaFile:
     # Parser errors still need the post-read snapshot check, even for an unknown resolution.
     suffix = extension_of(node.name)
@@ -320,13 +327,13 @@ def _probe(stream: BinaryIO, node: Node, readers: MediaReaders, cancel: threadin
             raise ValueError("Invalid dimensions")
         animated = bool(size and readers.animation and suffix in _PICTURES and readers.animation(stream, suffix))
         return MediaFile(node, size, issue=missing if size is None else None, animated=animated)
-    except TimeoutError:
+    except TimeoutError as exc:
         if suffix in _PICTURES:
             raise
-        return MediaFile(node, issue=Issue.TIMEOUT)
+        return MediaFile(node, issue=Issue.TIMEOUT, error=error_text(exc))
     except (ValueError, OverflowError) as exc:
         fallback = Issue.MALFORMED if suffix in _PICTURES else Issue.HEADER
-        return MediaFile(node, issue=_PROBE_ERRORS.get(type(exc), fallback))
+        return MediaFile(node, issue=_PROBE_ERRORS.get(type(exc), fallback), error=error_text(exc))
 
 
 def _measure(job: _Job, readers: MediaReaders, cancel: threading.Event) -> MediaFile:
@@ -353,16 +360,16 @@ def _measure(job: _Job, readers: MediaReaders, cancel: threading.Event) -> Media
                                       entry.codec, entry.animated)
             cache.store_key(job.key, header, persist=not entry.cached)
         return entry
-    except (SnapshotChangedError, SourceChangedError):
-        return MediaFile(node, issue=Issue.CHANGED)
-    except (UnsafeSourceError, ArchiveError):
-        return MediaFile(node, issue=Issue.OFFLINE)
-    except PermissionError:
-        return MediaFile(node, issue=Issue.DENIED)
-    except FileNotFoundError:
-        return MediaFile(node, issue=Issue.MISSING)
-    except OSError:
-        return MediaFile(node, issue=Issue.IO)
+    except (SnapshotChangedError, SourceChangedError) as exc:
+        return MediaFile(node, issue=Issue.CHANGED, error=error_text(exc))
+    except (UnsafeSourceError, ArchiveError) as exc:
+        return MediaFile(node, issue=Issue.OFFLINE, error=error_text(exc))
+    except PermissionError as exc:
+        return MediaFile(node, issue=Issue.DENIED, error=error_text(exc))
+    except FileNotFoundError as exc:
+        return MediaFile(node, issue=Issue.MISSING, error=error_text(exc))
+    except OSError as exc:
+        return MediaFile(node, issue=Issue.IO, error=error_text(exc))
 
 
 def _candidates(root: Node, cancel: threading.Event) -> Iterator[Node]:

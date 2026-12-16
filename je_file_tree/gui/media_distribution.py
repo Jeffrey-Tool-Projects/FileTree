@@ -232,6 +232,7 @@ class IssueModel(_TableModel[MediaFile]):
             Column("distribution_reason", _detail, lambda f: f.issue or "", tip=_detail),
             Column("column_path", lambda f: f.node.path or "", lambda f: f.node.path or "", tip=lambda f: f.node.path),
             Column("distribution_counted", _counted, _counted, tip=_counted),
+            Column("media_error", lambda f: f.error, lambda f: f.error, tip=lambda f: f.error),
         )
 
 
