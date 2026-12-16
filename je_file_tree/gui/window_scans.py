@@ -23,6 +23,7 @@ from je_file_tree.gui.history import configured_history
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.multi_scan import MultiScanDialog
 from je_file_tree.gui.reasons import problem_text
+from je_file_tree.gui.results_view import LARGEST_TAB
 from je_file_tree.gui.scan_preferences import MAX_SCAN_WORKERS as _MAX_SCAN_WORKERS, SCAN_FLAGS, ScanDefaults
 from je_file_tree.gui.scan_presets import ScanPreset
 from je_file_tree.gui.scan_worker import AnalyseWorker, CountWorker, ScanOutcome, ScanWorker, wait_for
@@ -130,6 +131,7 @@ class ScanControls:
             self.start_scan_roots(roots)
 
     def _begin_scan(self, path: str | tuple[str, ...], *, exact_allocation: bool = False) -> None:
+        self._clear_home_target()
         self._folder_drops.cancel()
         background = self._background_pause(wait=False) if self._background_pause is not None else ()
         following = self._follow.stop(clear=True, wait=False)
@@ -249,6 +251,7 @@ class ScanControls:
             self.start_scan(self._last_path)
 
     def _scan_succeeded(self, outcome: ScanOutcome) -> None:
+        target = self._home_target
         self._scan_ended()
         if self._budget_store is not None and outcome.budget_batch is not None:
             try:
@@ -276,6 +279,14 @@ class ScanControls:
                 problem_text(reason) for reason in outcome.result.warnings)))
         self._follow.adopt(root)
         self._retry_rescanned(succeeded=True)
+        if target == "smart_cleanup":
+            self.results.smart_cleanup.trigger()
+        elif target == "tab_duplicates":
+            self.results.show_duplicates.trigger()
+        elif target == "tab_largest":
+            self.results.tabs.setCurrentIndex(LARGEST_TAB)
+        elif target == "action_media_distribution":
+            self.show_media_distribution()
 
     def _scan_failed(self, reason: str, path: str | None = None) -> None:
         self._retry_rescanned(succeeded=False)
@@ -300,6 +311,7 @@ class ScanControls:
                 problem_text(reason) for reason in outcome.result.warnings)))
 
     def _scan_ended(self) -> None:
+        self._clear_home_target()
         self._worker = None
         self.scan_activity_changed.emit()
         self._live_timer.stop()
@@ -516,6 +528,19 @@ class ScanControls:
             self._scan_defaults.workers, self._scan_defaults.exclude = options.workers, options.exclude
         self.path_edit.setText(preset.path)
         self.statusBar().showMessage(tr("presets_loaded", name=preset.name), STATUS_TIMEOUT_MS)
+
+    def _clear_home_target(self) -> None:
+        self._home_target = ""
+
+    def choose_analysis(self, target: str) -> None:
+        """Apply a shortcut only to this scan, unless the user switches pages first."""
+        if target not in self.welcome.shortcuts or self._worker or self._closing or self.operation_busy:
+            return
+        folder = QFileDialog.getExistingDirectory(self, tr(target), self._last_path or os.path.expanduser("~"))
+        if folder and not self._worker and not self._closing:
+            self.start_scan(folder)
+            if self._worker is not None:
+                self._home_target = target
 
     def choose_folder(self) -> None:
         """Ask for a folder and scan it."""

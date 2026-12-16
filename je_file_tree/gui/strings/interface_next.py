@@ -1,6 +1,10 @@
 """Five-language analysis profiles and post-scan navigation."""
 
 _LABELS = {
+    "home_shortcuts": ("Choose a folder to analyse", "選擇功能，再選要掃描的資料夾", "选择功能，再选择要扫描的文件夹",
+                       "機能を選んでからフォルダーを選択", "기능을 선택한 후 검사할 폴더를 선택하세요"),
+    "home_pin": ("Pin folder", "釘選資料夾", "固定文件夹", "フォルダーを固定", "폴더 고정"),
+    "home_unpin": ("Unpin", "取消釘選", "取消固定", "固定を解除", "고정 해제"),
     "interface_copy_rows": (
         "Copy selected rows", "複製所選資料列", "复制所选行", "選択した行をコピー", "선택한 행 복사"),
     "interface_growth": (

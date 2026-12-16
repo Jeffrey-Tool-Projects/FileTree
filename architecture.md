@@ -2422,3 +2422,7 @@ The media coordinator prefetches at most 128 advisory headers per SQLite query. 
 LayoutDialog derives action availability from its pending library and current name. Its editable combo and toolbar list have localized accessible names. Only accepting the dialog writes changes.
 
 Each ResultsView opens the dashboard once on first results in all three modes. A tab change consumes this default so a rescan or follow refresh preserves the selected page.
+
+## Home scan shortcuts
+
+WelcomePage stores pinned folder paths separately from recent scans. ScanControls clears the requested destination on replacement, cancellation or explicit navigation. Only the current scan's successful result may launch a shortcut. Normal scans retain the dashboard default.

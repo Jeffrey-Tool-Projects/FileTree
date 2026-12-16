@@ -203,6 +203,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._restart_arguments: Callable[[], list[str]] | None = None
         self._scan_defaults: ScanDefaults | None = None
         self._worker: ScanWorker | None = None
+        self._home_target = ""
         self._scan_workers: set[ScanWorker] = set()
         self._pending_scan: ScanWorker | None = None
         self._folder_drops = FolderDrops(self)
@@ -1296,6 +1297,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self._paint_action_icons()
 
     def _connect(self) -> None:
+        self.results.tabs.currentChanged.connect(self._clear_home_target)
         self.results.details.history_requested.connect(self.show_history)
         self.results.programs.history_requested.connect(self._program_history)
         self.results.details.budget_requested.connect(self._show_context_budget)
@@ -1316,6 +1318,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.git.policy_requested.connect(self.edit_cleanup_policy)
         self.results.git.history_requested.connect(self.show_git_history_for)
         self.welcome.choose_folder_requested.connect(self.choose_folder)
+        self.welcome.shortcut_requested.connect(self.choose_analysis)
         self.welcome.scan_requested.connect(self.start_scan)
         self.welcome.presets_requested.connect(self.configure_scan_presets)
         self.welcome.scan_all_requested.connect(self.scan_all_drives)
