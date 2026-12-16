@@ -110,6 +110,10 @@ def link_identity(data: bytes) -> tuple[int, bytes, int]:
     return _IDENTITY.unpack_from(data)
 
 
+ALLOCATION_LENGTHS = frozenset((_FORMAT.size, _FORMAT.size + _TIMES.size))
+unpack_allocation = _ALLOCATION.unpack_from  # ``allocation_identity`` without the length check, for hot loops
+
+
 def allocation_identity(data: bytes) -> tuple[int, bytes, int, int]:
     """Read only the recorded fields needed to estimate shared allocation and cloud files."""
     if len(data) not in (_FORMAT.size, _FORMAT.size + _TIMES.size):

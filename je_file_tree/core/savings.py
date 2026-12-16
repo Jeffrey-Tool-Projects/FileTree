@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from je_file_tree.core.node import Node, outermost
 from je_file_tree.core.pacing import give_way
-from je_file_tree.core.snapshot import NO_FILE_NUMBER, allocation_identity
+from je_file_tree.core.snapshot import ALLOCATION_LENGTHS, NO_FILE_NUMBER, allocation_identity, unpack_allocation
 
 _ELSEWHERE = 0x1000 | 0x40000 | 0x400000
 _STEP = 1024  # selected entries between two looks at cancellation and the window gate
@@ -63,26 +63,55 @@ def estimate_savings(nodes: Sequence[Node], *, root: Node | None = None,
 
 
 def _count(chosen: list[Node], cancel: threading.Event | None) -> _Counter | None:
-    """Add up every selected file once; None when cancelled."""
+    """Add up every selected file once; None when cancelled.
+
+    Recorded single-link files, the common case, are summed in local variables (``_plain``): 500,000
+    files took 216-234 ms through a counter method per file and 130-145 ms inline (U-20261217-85).
+    """
     counter = _Counter()
-    for count, selected in enumerate(chosen):
-        if count % _STEP == 0:
-            if cancel is not None and cancel.is_set():
-                return None
-            give_way()
-        if not selected.is_dir:
-            if selected.error is None and not selected.is_link and selected.snapshot is not None:
-                counter.add_recorded(selected)
-            else:
+    for start in range(0, len(chosen), _STEP):
+        if cancel is not None and cancel.is_set():
+            return None
+        give_way()
+        rest = _plain(chosen[start:start + _STEP], counter)
+        for selected in rest:
+            if not selected.is_dir:
                 _add_entry(counter, selected)
-            continue
-        for node in selected.iter_nodes():
-            if cancel is not None and cancel.is_set():
-                return None
-            if node.is_dir:
-                give_way()
-            _add_entry(counter, node)
+                continue
+            for node in selected.iter_nodes():
+                if cancel is not None and cancel.is_set():
+                    return None
+                if node.is_dir:
+                    give_way()
+                _add_entry(counter, node)
     return counter
+
+
+def _plain(batch: list[Node], counter: _Counter) -> list[Node]:
+    """Count recorded files of ``batch`` into ``counter``; return the folders and other entries left over."""
+    rest = []
+    logical = plain = 0
+    uncertain = False
+    for selected in batch:
+        snapshot = selected.snapshot
+        if selected.is_dir or selected.is_link or selected.error is not None or snapshot is None:
+            rest.append(selected)
+            continue
+        if len(snapshot) not in ALLOCATION_LENGTHS:
+            raise ValueError("Invalid filesystem snapshot length")
+        device, inode, attributes, links = unpack_allocation(snapshot)
+        logical += selected.size
+        if attributes & _ELSEWHERE:
+            uncertain = True
+        if links == 1 and inode != NO_FILE_NUMBER:
+            plain += selected.allocated
+        else:
+            counter._add_identity(selected, device, inode, links)
+    counter.logical += logical
+    counter.allocated += plain
+    counter.recoverable += plain
+    counter.uncertain = counter.uncertain or uncertain
+    return rest
 
 
 def _add_entry(counter: _Counter, node: Node) -> None:
@@ -108,18 +137,6 @@ class _Counter:
     unknown: bool = False
     uncertain: bool = field(default_factory=lambda: sys.platform in ("win32", "darwin"))
     links: dict[tuple[int, bytes], list[int]] = field(default_factory=dict)
-
-    def add_recorded(self, node: Node) -> None:
-        """``add_file`` for a file with a snapshot, the common case, without the unknown-identity branch."""
-        self.logical += node.size
-        device, inode, attributes, links = allocation_identity(node.snapshot)
-        if attributes & _ELSEWHERE:
-            self.uncertain = True
-        if links == 1 and inode != NO_FILE_NUMBER:
-            self.allocated += node.allocated
-            self.recoverable += node.allocated
-        else:
-            self._add_identity(node, device, inode, links)
 
     def _add_identity(self, node: Node, device: int, inode: bytes, links: int) -> None:
         if inode == NO_FILE_NUMBER or not links:

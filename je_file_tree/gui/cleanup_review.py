@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.formatting import format_count, format_size, format_time
-from je_file_tree.core.cleanup import DETAILS, CleanupGroup
+from je_file_tree.core.cleanup import DETAILS, CleanupGroup, GroupReasons
 from je_file_tree.core.node import Node, Outermost, outermost
 from je_file_tree.core.review_queue import ReviewPlan
 from je_file_tree.core.protected import REASONS, Protection, protection_of
@@ -62,7 +62,10 @@ class ReviewModel(QAbstractTableModel):
         the review fell from 470 to 75 ms together with ``Outermost`` (U-20261217-60).
         """
         verdicts: dict[int, bool] = {id(None): True}
-        for reason in {id(value): value for value in self._reasons.values()}.values():
+        reasons = self._reasons
+        distinct = reasons.groups if isinstance(reasons, GroupReasons) else (
+            {id(value): value for value in reasons.values()}.values())
+        for reason in distinct:
             details = reason.details if isinstance(reason, CleanupGroup) else DETAILS.get(reason)
             verdicts[id(reason)] = details is None or details.risk == "low"
         if all(verdicts.values()):

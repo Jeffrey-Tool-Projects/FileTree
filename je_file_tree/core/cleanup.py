@@ -53,6 +53,36 @@ class CleanupGroup:
     details: RuleDetails = field(default_factory=RuleDetails)
 
 
+class GroupReasons(dict):
+    """Entries of a batch mapped to their suggestion, remembering which suggestions occur.
+
+    A review decides its default ticks once per distinct suggestion; ``groups`` names them without
+    walking every value (500,000 rows: about 30 ms saved, U-20261217-85). Build it only with
+    ``for_batch``; it is not updated if the mapping is changed afterwards.
+    """
+
+    __slots__ = ("groups",)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.groups: tuple[CleanupGroup, ...] = ()
+
+    @classmethod
+    def for_batch(cls, nodes: list[Node], groups: list[CleanupGroup]) -> GroupReasons:
+        """The suggestion of each of ``nodes``; when one entry is in several, the later group wins."""
+        reasons = cls()
+        wanted = set(nodes)
+        found = []
+        for group in groups:
+            common = wanted.intersection(group.nodes)
+            if common:
+                reasons.update(dict.fromkeys(common, group))
+                found.append(group)
+        reasons.groups = tuple({id(group): group for group in reasons.values()}.values()) if len(found) > 1 \
+            else tuple(found)
+        return reasons
+
+
 @dataclass(slots=True)
 class CleanupExpiry:
     """Earliest point when an otherwise unchanged candidate needs another age check."""

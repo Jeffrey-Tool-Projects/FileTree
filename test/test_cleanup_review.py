@@ -428,3 +428,18 @@ def test_precheck_decides_once_per_rule_for_groups_keys_and_unclassified_rows(qa
     every_low = ReviewModel(nodes, dict.fromkeys(nodes, low), [], "B")
     assert every_low.selected_nodes() == nodes
     assert ReviewModel(nodes, reasons, [], "B", precheck=False).selected_nodes() == []
+
+
+def test_group_reasons_name_each_suggestion_once_and_the_later_group_wins():
+    from je_file_tree.core.cleanup import CleanupGroup, GroupReasons
+
+    root = Node("R:/root", True, children=[])
+    a, b, c = (Node(name, False, parent=root) for name in "abc")
+    first = CleanupGroup("temp", [a, b], 2)
+    second = CleanupGroup("browser_cache", [b], 1)
+    unused = CleanupGroup("logs", [c], 1)
+    reasons = GroupReasons.for_batch([a, b], [first, second, unused])
+    assert reasons == {a: first, b: second} and set(map(id, reasons.groups)) == {id(first), id(second)}
+    only = GroupReasons.for_batch([a], [first, second])
+    assert only == {a: first} and only.groups == (first,)
+    assert not GroupReasons.for_batch([c], [first]) and GroupReasons.for_batch([c], [first]).groups == ()

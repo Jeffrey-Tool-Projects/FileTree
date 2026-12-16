@@ -9,7 +9,7 @@ import time
 from PySide6.QtCore import QModelIndex, Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
-from je_file_tree.core.cleanup import CleanupGroup
+from je_file_tree.core.cleanup import CleanupGroup, GroupReasons
 from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.cleanup_risk import PathDecisions
 from je_file_tree.core.coverage import Coverage
@@ -384,10 +384,9 @@ class CleanupPanel(QWidget):
         grouped_list.select_group(self.model, self.view, group.row())
         self.review_requested.emit(self._listed[group.row()].nodes)
 
-    def reasons_for(self, nodes: list[Node]) -> dict[Node, CleanupGroup]:
+    def reasons_for(self, nodes: list[Node]) -> GroupReasons:
         """Rule keys of current suggestions in a proposed batch, including mixed manual selections."""
-        wanted = set(nodes)
-        return {node: group for group in self._original or self._groups for node in group.nodes if node in wanted}
+        return GroupReasons.for_batch(nodes, self._original or self._groups)
 
     def set_unit(self, unit: str) -> None:
         """Show sizes in ``unit``."""

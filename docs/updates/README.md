@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-85 | 2026-12-17 | 送審容量試算改為批次累加，10 萬／50 萬筆送審達 150／800 ms 目標 | #snapshot #performance #cleanup | [2026-12-b](2026-12-b.md) |
 | U-20261217-84 | 2026-12-17 | 可切換的低記憶體模式，限制掃描、整棵樹搜尋與縮圖快取 | #snapshot #performance #scan | [2026-12-b](2026-12-b.md) |
 | U-20261217-83 | 2026-12-17 | 比較視窗切換上一組下一組，鍵盤保留與加入待審 | #done #duplicates | [2026-12-b](2026-12-b.md) |
 | U-20261217-82 | 2026-12-17 | 熱度圖選日列出該日檔案，矩形圖與放射圖可依大小著色 | #done #charts | [2026-12-b](2026-12-b.md) |

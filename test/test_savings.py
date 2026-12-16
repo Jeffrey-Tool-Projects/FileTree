@@ -147,3 +147,28 @@ def test_flat_selection_gives_way_to_the_window_and_stops_when_cancelled(monkeyp
     cancel = threading.Event()
     monkeypatch.setattr(savings, "give_way", cancel.set)
     assert savings.estimate_savings(Outermost(files), measure_free=False, cancel=cancel) is None
+
+
+def test_batched_count_matches_mixed_entries_across_batch_edges():
+    from je_file_tree.core import savings
+
+    root = Node("R:/root", True, children=[])
+    plain = SimpleNamespace(st_mode=0o100644, st_dev=1, st_size=1, st_mtime_ns=1, st_ctime_ns=1, st_nlink=1)
+    shared = SimpleNamespace(st_mode=0o100644, st_dev=1, st_ino=999_999, st_size=1, st_mtime_ns=1,
+                             st_ctime_ns=1, st_nlink=2)
+    entries = []
+    for number in range(savings._STEP + 5):  # crosses one batch edge
+        plain.st_ino = number + 1
+        entries.append(Node(f"f{number}", False, size=3, allocated=8, parent=root, snapshot=pack_snapshot(plain)))
+    entries.append(Node("unknown", False, size=5, allocated=16, parent=root))
+    entries += [Node(f"link{n}", False, size=2, allocated=32, parent=root, snapshot=pack_snapshot(shared))
+                for n in range(2)]
+    folder = Node("folder", True, parent=root, children=[])
+    folder.children.append(Node("inner", False, size=7, allocated=64, parent=folder))
+    entries.append(folder)
+    root.children = entries
+    result = estimate_savings(Outermost(entries), root=root, measure_free=False)
+    files = savings._STEP + 5
+    assert result.logical == files * 3 + 5 + 2 * 2 + 7
+    assert result.allocated == files * 8 + 16 + 32 + 64
+    assert result.recoverable_max is None and result.uncertain, "entries without a snapshot stay unknown"
