@@ -204,3 +204,15 @@ def test_a_volume_trash_inside_a_search_only_trashes_folder_is_surveyed(owned_fi
         assert str(private) in {scope.directory for scope in plan.scopes} and plan.usage.count == 2, survey
     finally:
         trashes.chmod(0o755)
+
+
+def test_search_only_open_never_combines_both_no_follow_flags(monkeypatch):
+    from je_file_tree.core import bin_empty
+
+    monkeypatch.setattr(bin_empty, "_DIRECTORY_FLAGS", 0x100 | 0x100000)
+    monkeypatch.setattr(os, "O_NOFOLLOW", 0x100, raising=False)
+    monkeypatch.setattr(os, "O_NOFOLLOW_ANY", 0x20000000, raising=False)
+    # macOS answers EINVAL to O_NOFOLLOW with O_NOFOLLOW_ANY; the latter covers the last name too.
+    assert bin_empty.search_only_flags() == 0x20000000 | 0x100000
+    monkeypatch.delattr(os, "O_NOFOLLOW_ANY")
+    assert bin_empty.search_only_flags() == 0x100 | 0x100000
