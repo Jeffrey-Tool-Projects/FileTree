@@ -157,7 +157,8 @@ class MediaFile:
 
     @property
     def retryable(self) -> bool:
-        return self.failed or (self.category == Category.UNKNOWN and self.issue != Issue.UNSUPPORTED)
+        # Unsupported formats and empty files (recorded size 0, which a retry reads again) never change.
+        return self.failed or (self.category == Category.UNKNOWN and self.issue not in (Issue.UNSUPPORTED, Issue.EMPTY))
 
     @property
     def included(self) -> bool:

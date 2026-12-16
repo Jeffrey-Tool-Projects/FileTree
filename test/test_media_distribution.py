@@ -449,6 +449,8 @@ def test_text_ts_and_scalable_svg_are_distinguished_from_failures(window, qapp, 
         assert {e.node.name: e.issue for e in result.entries if e.issue} == {
             "app.ts": media.Issue.TEXT, "locale.ts": media.Issue.TEXT, "icon.svg": media.Issue.VECTOR,
             "empty.png": media.Issue.EMPTY, "bad.svg": media.Issue.MALFORMED, "pixel.svg": media.Issue.VECTOR}
+        retryable = {e.node.name for e in result.entries if e.retryable}
+        assert "empty.png" not in retryable and "bad.svg" in retryable, "a retry rereads size 0: never offered"
         assert {e.node.name for row in result.sizes for e in row.files} == {
             "movie.ts", "icon.svg", "pixel.svg", "empty.png", "bad.svg"}
         dialog.tabs.setCurrentWidget(dialog.issue_table)

@@ -113,8 +113,13 @@ def test_retention_only_removes_owned_segments_and_preserves_recent_records(tmp_
     os.utime(old, (1_600_000_000, 1_600_000_000))
     journal.append([record(tmp_path, name=str(index)) for index in range(10)])
     assert not old.exists() and (tmp_path / "notes.jsonl").read_text(encoding="utf-8") == "user note"
+    written = sorted(tmp_path.glob("actions-*.jsonl"))
+    assert len(written) > 1, "one append spanning several segments"
+    # Everything one append wrote is kept, even past the budget; the next append makes room again.
+    assert len(OperationJournal(tmp_path, max_bytes=1 << 20).recent().records) == 10
+    journal.append([record(tmp_path, name="later")])
     assert sum(path.stat().st_size for path in tmp_path.glob("actions-*.jsonl")) <= 1536
-    assert journal.recent().records
+    assert any(item.source.endswith("later") for item in journal.recent().records)
 
 
 def test_corruption_is_reported_and_unknown_outcomes_are_exported_with_home_redaction(tmp_path) -> None:

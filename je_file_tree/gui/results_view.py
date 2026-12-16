@@ -284,6 +284,8 @@ class ResultsView(QWidget):
         self.contents.set_root(None)
         self.details.set_node(None)
         self._stop_focused()
+        self._focus = None  # the lists are emptied below: a type or age focus of the old scan ends with them
+        self._focus_bar.hide()
         self.charts.set_age_reference(time.time())
         self.capacity.set_ledger(None)
         self.search.set_root(None)

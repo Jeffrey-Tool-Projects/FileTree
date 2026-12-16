@@ -1290,6 +1290,8 @@ def test_double_clicking_a_type_or_an_age_lists_its_largest_files(window: MainWi
     types_index = results.types_table.model().index(0, 0)
     results.types_table.doubleClicked.emit(types_index)
     assert not results._focus_bar.isHidden()
+    results.begin_scan()  # a new scan empties the lists: the old focus ends with them
+    assert results._focus_bar.isHidden() and results._focus is None
 
 
 def test_rescanning_one_folder_swaps_it_in_and_updates_every_list(window: MainWindow, qapp: QApplication,

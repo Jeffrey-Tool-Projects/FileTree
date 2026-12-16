@@ -59,11 +59,27 @@ def windows_names(cancel: threading.Event | None) -> set[str]:
         kernel.CloseHandle(handle)
 
 
+_BUNDLE = b".app/Contents/MacOS/"
+
+
+def _line_names(path: bytes) -> tuple[str, ...]:
+    """The executable's name, and on macOS also its application bundle's.
+
+    macOS ``ps`` gives the whole path, and some applications run a generic executable: VS Code's is
+    ``Visual Studio Code.app/Contents/MacOS/Electron``. The bundle names the application either way.
+    """
+    names = (path.rsplit(b"/", 1)[-1].decode().casefold(),)
+    if _BUNDLE in path:
+        bundle = path[:path.rindex(_BUNDLE)].rsplit(b"/", 1)[-1]
+        names += (bundle.decode().casefold(),)
+    return names
+
+
 def parse_names(raw: bytes) -> set[str]:
     """Read one POSIX command name per line. Refuse truncated or empty observations."""
     if not raw.endswith(b"\n") or len(raw) > _OUTPUT or raw.count(b"\n") > _PROCESSES:
         raise ValueError("Incomplete process inventory")
-    names = {line.strip().rsplit(b"/", 1)[-1].decode().casefold() for line in raw.splitlines()}
+    names = {name for line in raw.splitlines() for name in _line_names(line.strip())}
     if not names or "" in names:
         raise ValueError("Missing process name")
     return names

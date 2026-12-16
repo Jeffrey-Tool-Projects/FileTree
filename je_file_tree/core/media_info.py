@@ -287,6 +287,9 @@ def _matroska(stream: BinaryIO, size: int) -> MediaInfo:
     return MediaInfo(VIDEO if width and height else AUDIO, length * scale / 1e9, width, height, title, codec=codec)
 
 
+_EBML_UINT_BYTES = 8
+
+
 def _matroska_picture(tracks: bytes) -> tuple[int, int, str]:
     best = (0, 0, "")
     for _kind, track in _elements(tracks):
@@ -297,7 +300,10 @@ def _matroska_picture(tracks: bytes) -> tuple[int, int, str]:
                 codec = _codec_name(video)
             if name != 0xE0:  # noqa: PLR2004
                 continue
-            sizes = {part: int.from_bytes(value, "big") for part, value in _elements(video) if part in (0xB0, 0xBA)}
+            # A Matroska unsigned integer has at most 8 bytes: a longer one is malformed and is ignored
+            # before any arithmetic, so a crafted multi-megabyte value never costs a huge multiplication.
+            sizes = {part: int.from_bytes(value, "big") for part, value in _elements(video)
+                     if part in (0xB0, 0xBA) and len(value) <= _EBML_UINT_BYTES}
             found = sizes.get(0xB0, 0), sizes.get(0xBA, 0)
         if found[0] * found[1] > best[0] * best[1]:
             best = (*found, codec)

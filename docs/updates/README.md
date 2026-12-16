@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
 | U-20261216-50 | 2026-12-16 | 匯出完整搜尋結果並核對摘要容量 | #done #search | [2026-12](2026-12.md) |
+| U-20261216-52 | 2026-12-16 | 修正審查剩下的日誌保留、行程名稱、媒體與跟隨變更問題 | #incident #review | [2026-12](2026-12.md) |
 | U-20261216-51 | 2026-12-16 | 修正 macOS 垃圾桶的權限、計數與磁碟區範圍 | #done #trash #macos | [2026-12](2026-12.md) |
 | U-20261216-49 | 2026-12-16 | 釋放排除與說明對話框，並回報無法停止的 compact.exe | #incident #gui | [2026-12](2026-12.md) |
 | U-20261216-48 | 2026-12-16 | 影片時間軸可讀取前 8 MiB 以外的影格 | #done #duplicates | [2026-12](2026-12.md) |

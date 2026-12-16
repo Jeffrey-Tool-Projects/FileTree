@@ -120,11 +120,13 @@ class OperationJournal:
             limit = min(_SEGMENT_BYTES, self.max_bytes)
             paths = self._segments()
             current = next((path for path in reversed(paths) if path.name.startswith(f"actions-{today}-")), None)
+            written: set[Path] = set()
             for block in _blocks(records, limit):
                 if current is None or current.stat().st_size + len(block) > limit:
                     current = self.directory / f"actions-{today}-{uuid.uuid4().hex}.jsonl"
                 _append_atomic(current, block)
-            self._retain()
+                written.add(current)
+            self._retain(written)
 
     def recent(self, *, limit: int | None = 500) -> JournalRead:
         """Read latest outcomes on a worker; an approved-only operation has an unknown final outcome."""
@@ -166,11 +168,15 @@ class OperationJournal:
                        if _SEGMENT.fullmatch(path.name) and path.is_file() and not path.is_symlink()),
                       key=lambda path: (path.stat().st_mtime_ns, path.name))
 
-    def _retain(self) -> None:
+    def _retain(self, written: set[Path]) -> None:
         cutoff = (datetime.now(UTC) - timedelta(days=self.days)).strftime("%Y%m%d")
         paths = self._segments()
         total = sum(path.stat().st_size for path in paths)
-        for path in paths[:-1]:  # Never remove the segment just written, even under a tiny budget.
+        # Never remove what this append wrote, even under a tiny budget: one append can span several
+        # segments, and only the oldest segments make room. The budget is met again by later appends.
+        for path in paths[:-1]:
+            if path in written:
+                continue
             if path.name[8:16] < cutoff or total > self.max_bytes:
                 size = path.stat().st_size
                 with suppress(OSError):  # In use: the events are written, and the next append tries again.

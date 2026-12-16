@@ -8,7 +8,7 @@ import struct
 import threading
 
 from je_file_tree.core.change_watch import (
-    POLL_SECONDS, ChangeBatch, Position, WatchFile, WatchFolder, changed, check_folder,
+    POLL_SECONDS, ChangeBatch, Position, WatchFile, WatchFolder, changed, check_folder, surrogate_tag,
 )
 from je_file_tree.core.compression_ops import _kernel
 from je_file_tree.core.pacing import give_way
@@ -308,6 +308,22 @@ def _watch_usn(kernel, folders, on_change, cancel, ready, shared, *, since=None,
         kernel.CloseHandle(handle)
 
 
+class _AttributeTag(ctypes.Structure):
+    _fields_ = (("attributes", ctypes.c_uint32), ("tag", ctypes.c_uint32))
+
+
+_FILE_ATTRIBUTE_TAG_INFO = 9
+
+
+def _linked(kernel, handle) -> bool:
+    """Whether the reparse point opened at ``handle`` is a link; a cloud placeholder folder is not."""
+    info = _AttributeTag()
+    if not kernel.GetFileInformationByHandleEx(handle, _FILE_ATTRIBUTE_TAG_INFO, ctypes.byref(info),
+                                               ctypes.sizeof(info)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return surrogate_tag(info.tag)
+
+
 def _checked_handle(kernel, folder: WatchFolder):
     check_folder(folder)
     handle = kernel.CreateFileW(folder.path, 1, 7, None, 3, 0x42200000, None)
@@ -320,7 +336,7 @@ def _checked_handle(kernel, folder: WatchFolder):
             raise ctypes.WinError(ctypes.get_last_error())
         legacy = (identity.device, (identity.inode_high << 32) | identity.inode_low)
         extended = (file_id.device, int.from_bytes(file_id.inode, "little"))
-        if (not identity.attributes & 0x10 or identity.attributes & 0x400
+        if (not identity.attributes & 0x10 or identity.attributes & 0x400 and _linked(kernel, handle)
                 or (folder.device, folder.inode) not in (legacy, extended)):
             raise ValueError("Notification handle differs from captured ordinary folder")
         check_folder(folder)

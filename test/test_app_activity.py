@@ -58,6 +58,14 @@ def test_posix_names_keep_only_executable_basename_and_reject_incomplete_input()
             process_names.parse_names(data)
 
 
+def test_a_mac_application_running_a_generic_executable_is_named_by_its_bundle(monkeypatch):
+    raw = b"/Applications/Visual Studio Code.app/Contents/MacOS/Electron\n/usr/sbin/cfprefsd\n"
+    names = process_names.parse_names(raw)
+    assert names == {"electron", "visual studio code", "cfprefsd"}
+    monkeypatch.setattr(activity, "process_names", lambda _cancel: names)
+    assert activity.running_apps(threading.Event()) == frozenset({"VS Code"})
+
+
 def test_native_inventory_observes_this_interpreter_without_arguments():
     if os.name == "nt":
         assert Path(sys.executable).name.casefold() in activity.process_names(threading.Event())
