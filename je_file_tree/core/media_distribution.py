@@ -6,7 +6,7 @@ from bisect import bisect_right
 from collections import Counter, deque
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 import heapq
 import os
@@ -130,6 +130,7 @@ class MediaFile:
     codec: str = ""
     cached: bool = field(default=False, compare=False)
     animated: bool = False
+    elapsed_ns: int = field(default=0, compare=False)
 
     @property
     def kind(self) -> str:
@@ -179,6 +180,30 @@ class MediaBucket:
         self.size += entry.node.size
 
 
+@dataclass(slots=True)
+class FormatReport:
+    """Latest observed outcome per file. Verification time includes cache hits and overlapping reads."""
+
+    suffix: str
+    files: list[MediaFile] = field(default_factory=list)
+    attempts: int = 0
+    success: int = 0
+    cached: int = 0
+    elapsed_ns: int = 0
+
+    def add(self, entry: MediaFile, category: Category) -> None:
+        self.files.append(entry)
+        if category not in (Category.LINK, Category.SKIP):
+            self.attempts += 1
+            self.success += category in (Category.SUCCESS, Category.VECTOR)
+        self.cached += entry.cached
+        self.elapsed_ns += entry.elapsed_ns
+
+    @property
+    def rate(self) -> float:
+        return self.success / self.attempts if self.attempts else -1.0
+
+
 @dataclass(frozen=True, slots=True)
 class MediaDistribution:
     resolutions: tuple[MediaBucket, ...]
@@ -194,6 +219,7 @@ class MediaDistribution:
     unknown: int = 0
     can_retry: bool = False
     cached: int = field(default=0, compare=False)
+    formats: tuple[FormatReport, ...] = field(default=(), compare=False)
 
 
 def _text_source(stream: BinaryIO, size: int) -> bool:
@@ -337,23 +363,38 @@ def _group(entries: list[MediaFile], known: dict[tuple[int, int], Node], limited
         identity = _identity(node)
         primary = known.setdefault(identity, node)
         if primary is not node:
-            entries[i] = MediaFile(node, issue=Issue.DUPLICATE, counted=primary)
+            entries[i] = MediaFile(node, issue=Issue.DUPLICATE, counted=primary,
+                                   elapsed_ns=entry.elapsed_ns, cached=entry.cached)
             continue
         kind = entry.kind
         band = bisect_right(SIZE_LIMITS, node.size)
         key = kind, Category.VECTOR if entry.canvas else entry.resolution
-        resolutions.setdefault(key, MediaBucket(*key)).add(entry)
-        sizes.setdefault((kind, band), MediaBucket(kind, band)).add(entry)
+        if key not in resolutions:
+            resolutions[key] = MediaBucket(*key)
+        if (kind, band) not in sizes:
+            sizes[kind, band] = MediaBucket(kind, band)
+        resolutions[key].add(entry)
+        sizes[kind, band].add(entry)
     unknown = [row for row in resolutions.values() if not isinstance(row.value, tuple)]
     ranked = (row for row in resolutions.values() if isinstance(row.value, tuple))
     largest = heapq.nlargest(MAX_RESOLUTIONS, ranked, key=lambda row: row.size)
-    counts = Counter(entry.category for entry in entries)
+    counts = Counter()
+    formats: dict[str, FormatReport] = {}
+    for entry in entries:
+        if cancel.is_set():
+            return None
+        category = entry.category
+        counts[category] += 1
+        suffix = extension_of(entry.node.name)
+        if suffix not in formats:
+            formats[suffix] = FormatReport(suffix)
+        formats[suffix].add(entry, category)
     return MediaDistribution(
         tuple(largest + unknown), tuple(sizes.values()), tuple(entries),
         counts[Category.SUCCESS], counts[Category.SKIP], counts[Category.FAILURE], limited,
         len(resolutions) > len(largest) + len(unknown), counts[Category.VECTOR],
         counts[Category.LINK], counts[Category.UNKNOWN], any(e.retryable for e in entries),
-        sum(e.cached for e in entries),
+        sum(row.cached for row in formats.values()), tuple(formats.values()),
     )
 
 
@@ -440,7 +481,12 @@ class _Survey:
             self.readers.on_limit(self.governor.observe(started))
 
     def _read(self, batch: list[_Job]) -> list[MediaFile]:
-        return [_measure(job, self.readers, self.cancel) for job in batch]
+        results = []
+        for job in batch:
+            start = time.perf_counter_ns()
+            entry = _measure(job, self.readers, self.cancel)
+            results.append(replace(entry, elapsed_ns=time.perf_counter_ns() - start))
+        return results
 
     def submit(self, pool: ThreadPoolExecutor, batch: list[_Job]) -> None:
         work = []

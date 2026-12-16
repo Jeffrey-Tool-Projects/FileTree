@@ -5,6 +5,7 @@ from __future__ import annotations
 from argparse import ArgumentParser
 from functools import partial
 import json
+from math import ceil
 from pathlib import Path
 from statistics import median
 from tempfile import TemporaryDirectory
@@ -14,7 +15,7 @@ import time
 from PySide6.QtGui import QImage
 
 from je_file_tree.core.media_cache import IndexedMediaCache, MediaCache
-from je_file_tree.core.media_distribution import MediaReaders, media_distribution
+from je_file_tree.core.media_distribution import MediaDistribution, MediaReaders, media_distribution
 from je_file_tree.core.node import Node
 from je_file_tree.core.scan_index import IndexConfig, open_index
 from je_file_tree.core.scanner import scan
@@ -25,7 +26,8 @@ _COUNT = 256
 _WIDTH = 256
 
 
-def _pass(root: Node, config: IndexConfig, workers: int, animation: bool, expected: int) -> float:
+def _pass(root: Node, config: IndexConfig, workers: int, animation: bool,
+          expected: int) -> tuple[float, MediaDistribution]:
     with open_index(config) as index:
         if index is None:
             raise RuntimeError("Index unavailable")
@@ -39,7 +41,10 @@ def _pass(root: Node, config: IndexConfig, workers: int, animation: bool, expect
         if (result is None or result.cached != expected or result.read != _COUNT
                 or any(file.resolution != (_WIDTH, _WIDTH) for file in result.entries)):
             raise RuntimeError("Unexpected cache hit count or image metadata")
-        return elapsed_ms
+        report, = result.formats
+        if (report.suffix, report.success, report.attempts, report.cached) != (".png", _COUNT, _COUNT, expected):
+            raise RuntimeError("Unexpected per-format diagnostics")
+        return elapsed_ms, result
 
 
 def measure(directory: Path, rounds: int, animation: bool) -> None:
@@ -55,12 +60,17 @@ def measure(directory: Path, rounds: int, animation: bool) -> None:
     for number in range(rounds):
         for workers, times in samples.items():
             config = IndexConfig(directory / f"trial-{number}-{workers}.sqlite")
-            first = _pass(root, config, workers, animation, 0)
-            repeat = _pass(root, config, workers, animation, _COUNT)
+            first, cold = _pass(root, config, workers, animation, 0)
+            repeat, warm = _pass(root, config, workers, animation, _COUNT)
+            if cold != warm:
+                raise RuntimeError("Warm cache changed media entries, classifications or totals")
             times.append((first, repeat))
     for workers, times in samples.items():
         first, repeat = (median(series) for series in zip(*times, strict=True))
+        rank = ceil(0.95 * len(times)) - 1
+        cold_p95, warm_p95 = (sorted(series)[rank] for series in zip(*times, strict=True))
         print(json.dumps(dict(workers=workers, files=_COUNT, animation=animation, first_ms=first,
+                              first_p95_ms=cold_p95, repeat_p95_ms=warm_p95,
                               repeat_ms=repeat, reduction=1 - repeat / first, samples_ms=times)))
 
 

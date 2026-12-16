@@ -16,7 +16,8 @@ from PySide6.QtWidgets import (
 from je_file_tree.core.analysis import extension_of
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size, format_time
 from je_file_tree.core.media_distribution import (
-    MAX_FILES, MAX_RESOLUTIONS, SIZE_LIMITS, Category, Issue, MediaBucket, MediaDistribution, MediaFile, MediaReaders,
+    MAX_FILES, MAX_RESOLUTIONS, SIZE_LIMITS, Category, FormatReport, Issue, MediaBucket, MediaDistribution,
+    MediaFile, MediaReaders,
     media_distribution,
 )
 from je_file_tree.core.media_cache import IndexedMediaCache, MediaCache
@@ -188,6 +189,18 @@ def _duration(entry: MediaFile) -> str:
     return format_duration(entry.duration) if entry.duration else ""
 
 
+class FormatModel(_TableModel[FormatReport]):
+    def build_columns(self) -> tuple[Column[FormatReport], ...]:
+        return (
+            Column("media_survey_format", lambda r: r.suffix[1:].upper(), lambda r: r.suffix),
+            Column("column_files", lambda r: format_count(len(r.files)), lambda r: len(r.files), numeric=True),
+            Column("media_rate", lambda r: format_share(r.rate) if r.attempts else "—", lambda r: r.rate, numeric=True),
+            Column("media_attempts", lambda r: f"{r.success:,} / {r.attempts:,}", lambda r: r.attempts, numeric=True),
+            Column("media_hits", lambda r: format_count(r.cached), lambda r: r.cached, numeric=True),
+            Column("media_time", lambda r: f"{r.elapsed_ns / 1e6:,.2f}", lambda r: r.elapsed_ns, numeric=True),
+        )
+
+
 class MediaFilesModel(_TableModel[MediaFile]):
     """Keep the original scanned node attached to the row through every sort."""
 
@@ -222,6 +235,7 @@ class MediaDialog(WorkerDialog):
         self.sizes = self._tab("distribution_band")
         self.distribution: MediaDistribution | None = None
         self._build_issues()
+        self._build_formats()
         self.requested_trash: list[Node] = []
         self.details = QPushButton(tr("distribution_files"))
         self.details.setEnabled(False)
@@ -349,6 +363,22 @@ class MediaDialog(WorkerDialog):
             queue.add([entry.node for entry in entries], Source.MEDIA)
             self.reject()
 
+    def _build_formats(self) -> None:
+        self.formats = FormatModel(self)
+        self.format_table = QTableView()
+        table = self.format_table
+        table.setModel(self.formats)
+        table.setAccessibleName(tr("media_formats"))
+        table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setSortingEnabled(True)
+        table.sortByColumn(5, Qt.SortOrder.DescendingOrder)
+        table.horizontalHeader().setStretchLastSection(True)
+        install_copy(table)
+        table.selectionModel().selectionChanged.connect(self._update_details)
+        table.activated.connect(self._open_files)
+        self.tabs.addTab(table, tr("media_formats"))
+
     def _build_issues(self) -> None:
         self.issue_groups: list[list[MediaFile]] = []
         self.issue_filter = QComboBox()
@@ -427,7 +457,9 @@ class MediaDialog(WorkerDialog):
         diagnostics = current is self.issue_table
         self.issue_filter.setVisible(diagnostics and self.issue_filter.count() > 1)
         self.details.setVisible(not diagnostics)
-        selected_group = not diagnostics and current.table.selectionModel().hasSelection()
+        formats = current is self.format_table
+        table = current if isinstance(current, QTableView) else current.table
+        selected_group = not diagnostics and table.selectionModel().hasSelection()
         self.details.setEnabled(self.worker is None and selected_group)
         selected = self.issue_table.selectionModel().selectedRows() if diagnostics else []
         self.path.setVisible(bool(selected))
@@ -440,9 +472,25 @@ class MediaDialog(WorkerDialog):
                 self.counted.setText(f"{tr('distribution_counted')} · {_counted(entry)}")
                 self.counted.show()
         else:
-            self.hint.setText(tr("distribution_hint"))
+            self.hint.setText(tr("media_format_hint" if formats else "distribution_hint"))
+
+    def _open_format(self) -> None:
+        selected = self.format_table.selectionModel().selectedRows()
+        if self.worker is not None or not selected:
+            return
+        row = self.formats.row_at(selected[0].row())
+        index = self.issue_filter.findData(row.suffix)
+        if index < 0:
+            index = len(self.issue_groups)
+            self.issue_groups.append(row.files)
+            self.issue_filter.addItem(f"{row.suffix} ({format_count(len(row.files))})", row.suffix)
+        self.issue_filter.setCurrentIndex(index)
+        self.tabs.setCurrentWidget(self.issue_table)
 
     def _open_files(self) -> None:
+        if self.tabs.currentWidget() is self.format_table:
+            self._open_format()
+            return
         if self.tabs.currentWidget() is self.issue_table:
             return
         table = self.tabs.currentWidget().table
@@ -538,7 +586,7 @@ class MediaDialog(WorkerDialog):
         self._show_details(False)
         self._update_details()
         current = self.tabs.currentWidget()
-        (current if current is self.issue_table else current.table).setFocus()
+        (current if isinstance(current, QTableView) else current.table).setFocus()
 
     def _selected_files(self) -> list[MediaFile]:
         return [self.files.row_at(index.row()) for index in self.file_table.selectionModel().selectedRows()]
@@ -692,6 +740,8 @@ class MediaDialog(WorkerDialog):
         self.resolutions.total = self.sizes.total = total
         self.resolutions.set_rows(result.resolutions)
         self.sizes.set_rows(result.sizes)
+        self.formats.set_rows(result.formats)
+        self.format_table.resizeColumnsToContents()
         text = [tr("distribution_summary", read=format_count(result.read), size=_media_size(total, self.unit),
                    vectors=format_count(result.vectors), links=format_count(result.links),
                    unknown=format_count(result.unknown), failed=format_count(result.failed),

@@ -1,6 +1,20 @@
 """Media analysis controls and progress."""
 
 _LABELS = {
+    "media_formats": ("By format", "格式統計", "格式统计", "形式別", "형식별"),
+    "media_rate": ("Success rate", "成功率", "成功率", "成功率", "성공률"),
+    "media_attempts": ("Read / attempted", "成功／嘗試", "成功／尝试", "成功／試行", "성공 / 시도"),
+    "media_hits": ("Cache hits", "快取命中", "缓存命中", "キャッシュヒット", "캐시 적중"),
+    "media_time": ("Total work (ms)", "累計耗時（毫秒）", "累计耗时（毫秒）", "累積時間 (ms)", "누적 시간(ms)"),
+    "media_format_hint": (
+        "Open a format for file results. Vectors count as successful. Skips and shared links are excluded "
+        "from the rate. Times sum each file’s latest check, including concurrent work.",
+        "開啟格式可查看逐檔結果。向量圖算成功，略過與共用硬連結不列入成功率。耗時加總各檔案最近一次檢查，包含並行工作。",
+        "打开格式可查看逐个文件的结果。矢量图算成功，跳过和共享硬链接不计入成功率。耗时累加每个文件最近一次检查，包含并行工作。",
+        "形式を開くと各ファイルの結果が表示されます。ベクターは成功、スキップと共有リンクは集計対象外です。"
+        "時間は並列処理を含む各ファイルの最終確認時間の合計です。",
+        "형식을 열면 파일별 결과가 표시됩니다. 벡터는 성공에 포함되며 건너뛴 파일과 공유 링크는 성공률에서 제외됩니다. "
+        "시간은 병렬 작업을 포함한 각 파일의 마지막 검사 시간 합계입니다."),
     "media_survey_cache": (
         "Reuse verified headers", "沿用已驗證檔頭", "复用已验证的文件头",
         "確認済みヘッダーを再利用", "확인된 헤더 재사용"),

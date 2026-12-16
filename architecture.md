@@ -2482,3 +2482,5 @@ Recurring policy fingerprint format 2 includes sorted per-application retention 
 CleanupPanel publishes rule keys and the observation time only for the current complete analysis with reviewable candidates. MainWindow stores one timestamp per built-in rule in local settings across roots. The policy editor snapshots those times on open. The history contains no paths or custom rule names and is excluded from policy exports.
 
 The app_caches rule uses exact Epic cache leaves from [Epic Games Launcher support](https://www.epicgames.com/help/c-32735058/c-36403860/pc-a20673770). The macOS bundle directory resolves to the same product as the Windows launcher for retention and activity checks.
+
+MediaDistribution groups final outcomes by normalized extension after hard-link resolution. Each timed result carries its latest worker duration, including source validation and cache promotion. The aggregate sums overlapping work and excludes queue wait and batch hint lookup. A format opens a read-only filter in the diagnostics table and never grants removal eligibility. The benchmark verifies both classifications and per-format counts across fresh workers.

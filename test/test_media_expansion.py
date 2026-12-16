@@ -47,6 +47,7 @@ def test_cache_tracks_identity_suffix_version_and_fresh_node(tmp_path):
     path.write_bytes(b"replaced")
     changed = media_distribution(root, readers, cancel)
     assert not changed.sizes and changed.entries[0].issue == Issue.CHANGED
+    assert changed.formats[0].attempts == 0 and changed.formats[0].rate < 0
     assert not media_distribution(scan(tmp_path).root, readers, cancel).cached
     assert reads == [(b"data", ".png"), (b"data", ".png"), (b"replaced", ".png")]
     assert cache.lookup(root.children[0], readers.version) is None
@@ -72,6 +73,7 @@ def test_explicit_retry_bypasses_cached_diagnosis_and_survives_cancel(tmp_path):
     cancel.clear()
     retry = media_distribution(root, readers, cancel, previous=first)
     assert retry.read == 1 and len(calls) == 2
+    assert first.formats[0].rate == 0 and retry.formats[0].rate == 1
     assert media_distribution(root, readers, cancel).entries[0].resolution == (30, 20)
 
 
@@ -210,4 +212,50 @@ def test_video_preview_uses_guarded_worker_and_ignores_late_reply(qapp, window, 
         assert dialog.preview.isHidden() and not dialog.trash.isEnabled()
     finally:
         dialog.shutdown()
+        dialog.deleteLater()
+
+
+def test_format_report_times_verified_reads_and_opens_diagnostics(qapp, window, tmp_path):
+    from je_file_tree.core.media_distribution import VectorCanvas
+
+    for name in ("good.PNG", "bad.png", "gone.png", "logo.svg"):
+        (tmp_path / name).write_bytes(name.encode())
+
+    def picture(stream, size, suffix, cancel):
+        if suffix == ".svg":
+            return VectorCanvas("", "", None, None)
+        if stream.read().startswith(b"bad"):
+            raise ValueError
+        return 60, 40
+
+    root = scan(tmp_path).root
+    (tmp_path / "gone.png").unlink()
+    readers = MediaReaders(picture, None, MediaCache())
+    result = media_distribution(root, readers, threading.Event())
+    reports = {row.suffix: row for row in result.formats}
+    png = reports[".png"]
+    assert png.attempts == 3 and png.success == 1 and png.cached == 0 and png.elapsed_ns > 0
+    assert reports[".svg"].success == 1
+    warm = media_distribution(root, readers, threading.Event())
+    assert {row.suffix: row.cached for row in warm.formats} == {".png": 2, ".svg": 1}
+    dialog = MediaDialog(root, "MB", partial=False, parent=window)
+    dialog.setAttribute(Qt.WA_DontShowOnScreen)
+    try:
+        dialog.show()
+        dialog._display(result)
+        dialog.tabs.setCurrentWidget(dialog.format_table)
+        dialog._open_all()
+        dialog._back()
+        assert dialog.tabs.currentWidget() is dialog.format_table
+        dialog.format_table.sortByColumn(1, Qt.DescendingOrder)
+        dialog.format_table.selectRow(0)
+        assert dialog.formats.index(0, 2).data() == "33.3 %"
+        dialog.details.click()
+        assert dialog.tabs.currentWidget() is dialog.issue_table
+        assert {dialog.issues.row_at(i).node.name for i in range(dialog.issues.rowCount())} == {
+            "good.PNG", "bad.png", "gone.png"}
+        dialog._display(warm)
+        assert dialog.issues.rowCount() == 4
+    finally:
+        dialog.reject()
         dialog.deleteLater()

@@ -208,6 +208,9 @@ def test_hard_link_retries_a_failed_alias_once(tmp_path):
     replies = iter([(-1, -1), (20, 10)])
     result = media.media_distribution(scan(tmp_path).root, _readers(lambda _: next(replies)), threading.Event())
     assert result.read == 1 and result.links == 2 and not result.failed
+    report, = result.formats
+    assert report.success == report.attempts == 1 and len(report.files) == 3
+    assert sum(entry.elapsed_ns > 0 for entry in report.files) == 2
     primary, = [e.node for e in result.entries if e.included]
     assert all(e.counted is primary for e in result.entries if not e.included)
     assert sum(row.size for row in result.sizes) == path.stat().st_size
