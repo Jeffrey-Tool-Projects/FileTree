@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-28 | 2026-12-16 | 以本機程序名稱比對已知應用程式 | #done #cleanup | [2026-12](2026-12.md) |
 | U-20261216-27 | 2026-12-16 | 智慧清理分別辨識 NVIDIA CUDA 與 CuPy 編譯快取 | #done #cleanup | [2026-12](2026-12.md) |
 | U-20261216-26 | 2026-12-16 | 同層送審項目共用祖先檢查並保留原序 | #done #performance | [2026-12](2026-12.md) |
 | U-20261216-25 | 2026-12-16 | 大型審查卡片直接定位首尾項目 | #done #performance | [2026-12](2026-12.md) |

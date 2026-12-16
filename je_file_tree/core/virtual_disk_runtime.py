@@ -9,24 +9,16 @@ import threading
 
 from je_file_tree.core.compression_ops import _kernel
 from je_file_tree.core.copy_io import check_cancel
+from je_file_tree.core.process_names import windows_names as _process_names
 from je_file_tree.core.virtual_disk_sources import registered_disks
 from je_file_tree.core.virtual_disks import VirtualDisk, _key
 
-_PROCESSES = 16384
 _OUTPUT = 65536
-_END = 18
 _NAME_LIMIT = 4096
 _PRINTABLE = 32
 _GUESTS = frozenset({"docker desktop.exe", "com.docker.backend.exe", "com.docker.service.exe",
                     "vmwp.exe", "vmmem.exe", "vmmemwsl.exe", "vmware-vmx.exe", "virtualboxvm.exe",
                     "vboxheadless.exe", "qemu-system-x86_64.exe", "qemu-system-aarch64.exe"})
-
-
-class _Process(ctypes.Structure):
-    _fields_ = [("size", ctypes.c_uint32), ("usage", ctypes.c_uint32), ("pid", ctypes.c_uint32),
-               ("heap", ctypes.c_size_t), ("module", ctypes.c_uint32), ("threads", ctypes.c_uint32),
-               ("parent", ctypes.c_uint32), ("priority", ctypes.c_int32), ("flags", ctypes.c_uint32),
-               ("name", ctypes.c_uint16 * 260)]
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,37 +30,6 @@ class DiskRuntime:
     """
 
     registration: tuple[tuple[str, str, str | None], ...]
-
-
-def _process_names(cancel: threading.Event | None) -> set[str]:
-    kernel = _kernel()
-    kernel.CreateToolhelp32Snapshot.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
-    kernel.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
-    for name in ("Process32FirstW", "Process32NextW"):
-        function = getattr(kernel, name)
-        function.argtypes, function.restype = [ctypes.c_void_p, ctypes.POINTER(_Process)], ctypes.c_int32
-    handle = kernel.CreateToolhelp32Snapshot(2, 0)
-    if not handle or handle == ctypes.c_void_p(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
-    try:
-        entry, names = _Process(), set()
-        entry.size = ctypes.sizeof(entry)
-        more = kernel.Process32FirstW(handle, ctypes.byref(entry))
-        for _number in range(_PROCESSES):
-            check_cancel(cancel)
-            if not more:
-                if ctypes.get_last_error() != _END:
-                    raise ctypes.WinError(ctypes.get_last_error())
-                return names
-            units = list(entry.name)
-            if 0 not in units:
-                raise ValueError("Native process name is truncated")
-            raw = bytes(entry.name)[:units.index(0) * 2]
-            names.add(raw.decode("utf-16-le").casefold())
-            more = kernel.Process32NextW(handle, ctypes.byref(entry))
-        raise ValueError("Native process inventory exceeds the review bound")
-    finally:
-        kernel.CloseHandle(handle)
 
 
 def _wsl_program() -> str:

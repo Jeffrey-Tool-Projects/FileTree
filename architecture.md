@@ -2470,3 +2470,5 @@ CleanupReview uses FixedRowCards, a one-column QTableView over the same model an
 For plain sibling nodes in a list or tuple, outermost uses ordered identity keys. Mixed inputs keep the two-pass identity map and reuse an ancestor check for consecutive siblings. Paced workers retain the complete per-entry traversal and both yield points.
 
 The cuda_jit and cupy_kernel rules use separate retention settings and manual review. Default path suffixes and index or binary markers qualify candidates. The cancellable activity pass rejects mixed payloads, links and unreadable entries before offering a folder. A changed descendant invalidates the indexed classification of its ancestors.
+
+The Windows Toolhelp reader in core.process_names is shared by virtual-disk runtime validation and advisory application checks. The latter maps exact executable basenames to a fixed product list and never infers a GPU workload from Python. POSIX uses a bounded, cancellable /bin/ps query with no argument listing. Neither application checks nor missing matches grant operation authority.

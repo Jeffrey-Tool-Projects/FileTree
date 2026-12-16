@@ -13,7 +13,11 @@ from je_file_tree.core.pacing import give_way
 
 _MEDIA = ("appdata/roaming/adobe/common", "library/application support/adobe/common")
 _ADOBE_SUFFIXES = (".pek", ".cfa", ".ims")
+_RULE_APPS = {"teams_web": "Teams", "unity_upm": "Unity", "cuda_jit": "NVIDIA CUDA", "cupy_kernel": "CuPy"}
 _APP_NAMES = {
+    "slack": "Slack", "steam": "Steam", "epicgameslauncher": "Epic Games Launcher",
+    "teams": "Teams", "spotify": "Spotify", "com.spotify.client": "Spotify",
+    "battle.net": "Battle.net", "zoom": "Zoom", "com.microsoft.teams": "Teams",
     "code": "VS Code", "code - insiders": "VS Code Insiders", "vscodium": "VSCodium",
     "discord": "Discord", "us.zoom.xos": "Zoom", "com.apple.dt.xcode": "Xcode", "unity": "Unity",
     "npm-cache": "npm", ".npm": "npm", "pip": "pip", "firefox": "Firefox", "chrome": "Chrome",
@@ -35,6 +39,8 @@ def application_hint(node: Node, key: str) -> str:
     if not node.path:
         return ""
     parts = PurePath(node.path).parts
+    if key in _RULE_APPS:
+        return _RULE_APPS[key]
     if key == "build_output":
         return str(PurePath(node.path).parent)
     for part in reversed(parts):
