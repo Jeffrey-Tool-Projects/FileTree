@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-18 | 2026-12-16 | 補充第 19～28 階段的操作情境與驗收順序 | #done #docs | [2026-12](2026-12.md) |
 | U-20261216-17 | 2026-12-16 | 建立同次掃描的集中審查清單 | #done #cleanup | [2026-12](2026-12.md) |
 | U-20261216-16 | 2026-12-16 | 依可用記憶體調節自動讀取及跨分頁分析 | #done #performance | [2026-12](2026-12.md) |
 | U-20261216-15 | 2026-12-16 | 優先讀取掃描樹上選取的等待中資料夾 | #done #performance | [2026-12](2026-12.md) |
