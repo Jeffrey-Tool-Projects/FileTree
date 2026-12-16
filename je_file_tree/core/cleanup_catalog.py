@@ -72,6 +72,8 @@ DETAILS = {
     "unity_upm": RuleDetails("cache", 30, "manual", "unity_upm", "unity_upm", True),
     "teams_web": RuleDetails("cache", 30, "manual", "teams_web", "teams_web", True),
     "game_cache": RuleDetails("cache", 30, "manual", "game_cache", "game_cache", True),
+    "cuda_jit": RuleDetails("cache", 30, "manual", "cuda_jit", "cuda_jit", True),
+    "cupy_kernel": RuleDetails("cache", 30, "manual", "cupy_kernel", "cupy_kernel", True),
     "compiler_cache": RuleDetails("cache", 30, "manual", "compiler_cache", "compiler_cache", True),
     "package_caches": RuleDetails("cache", 30, "manual", "package_caches", "package_caches", True),
     "offline_cache": RuleDetails("application_state", 30, "manual", "offline_cache", "offline_cache"),
@@ -183,6 +185,9 @@ RULES: tuple[Rule, ...] = (
     Rule("game_cache", details=DETAILS["game_cache"], folders=(
         "AppData/Local/UnrealEngine/Common/DerivedDataCache", "ProgramData/Blizzard Entertainment/Battle.net/Cache",
         "Library/ShaderCache", ".godot/imported")),
+    Rule("cuda_jit", details=DETAILS["cuda_jit"], folders=(
+        "AppData/Roaming/NVIDIA/ComputeCache", ".nv/ComputeCache")),
+    Rule("cupy_kernel", details=DETAILS["cupy_kernel"], folders=(".cupy/kernel_cache",)),
     Rule("compiler_cache", details=DETAILS["compiler_cache"], folders=(
         ".cache/deno/gen", "Library/Caches/deno/gen", "AppData/Local/deno/gen",
         ".gradle/caches/transforms-3", ".gradle/caches/transforms-4")),

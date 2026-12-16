@@ -171,12 +171,28 @@ def _sensitive(entry: Node) -> bool:
     return entry.name.casefold() in _PRIVATE_FILES
 
 
+_CUPY_BINARY = re.compile(r"[a-fA-F0-9]{32,64}(?:_[0-9]+)?\.(?:cubin|hsaco|ltoir)")
+_CUDA_ENTRY = re.compile(r"[a-fA-F0-9_-]+")
+
+
+def _gpu_entry(key: str, folder: Node, entry: Node) -> bool:
+    """Reject mixed contents, including saved kernel sources and model data."""
+    if entry.is_link or entry.error:
+        return False
+    if key == "cupy_kernel":
+        return not entry.is_dir and _CUPY_BINARY.fullmatch(entry.name) is not None
+    if entry.parent is folder and entry.name == "index":
+        return not entry.is_dir
+    return _CUDA_ENTRY.fullmatch(entry.name) is not None
+
+
 def _inactive_candidates(found: dict[str, list[Node]], cutoff: float,
                          cancel: threading.Event | None, expiry: CleanupExpiry | None) -> dict[str, list[Node]] | None:
     """Matched trees are disjoint. Visit each file at most once, using only the scanned metadata."""
     inactive: dict[str, list[Node]] = defaultdict(list)
     visited = 0
     for key, candidates in found.items():
+        gpu = key in ("cuda_jit", "cupy_kernel")
         for candidate in candidates:
             path = candidate.path
             if path and private_path(path):
@@ -187,7 +203,7 @@ def _inactive_candidates(found: dict[str, list[Node]], cutoff: float,
                     if stopped(cancel):
                         return None
                 visited += 1
-                if _sensitive(entry):
+                if _sensitive(entry) or gpu and entry is not candidate and not _gpu_entry(key, candidate, entry):
                     break
                 if not entry.is_dir and (accessed := entry.accessed) is not None and accessed > cutoff:
                     if expiry is not None:
@@ -643,9 +659,24 @@ class RebuildableMatcher:
         return self._matcher.folder_key(_parts(node.path), self._names[node.parent], node, ignore_age=True) is not None
 
 
+def _gpu_evidence(node: Node, key: str) -> bool:
+    if not node.file_count or {"systemprofile", "serviceprofiles"}.intersection(_parts(node.path)):
+        return False
+    if key == "cuda_jit":
+        return any(child.name == "index" and not child.is_dir and not child.is_link and not child.error
+                   for child in node.children)
+    return any(not child.is_dir and _CUPY_BINARY.fullmatch(child.name) for child in node.children)
+
+
 def _has_evidence(node: Node, rule: Rule) -> bool:
+    if rule.key in ("cuda_jit", "cupy_kernel"):
+        return _gpu_evidence(node, rule.key)
     if rule.key != "build_output":
         return rule.key != "game_cache" or _game_cache_evidence(node)
+    return _build_evidence(node)
+
+
+def _build_evidence(node: Node) -> bool:
     if node.name.casefold() == "__pycache__":
         return bool(node.children) and all(not child.is_dir and not child.is_link and child.error is None
                                           and child.name.casefold().endswith(".pyc")

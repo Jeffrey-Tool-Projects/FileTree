@@ -72,6 +72,19 @@
 | 23　副本比較 #175 | 多欄同步縮放照片，以時間軸與關鍵影格比較影片。分辨連拍、縮放、轉碼、封存內容及相似資料夾。可偏好原始格式、高解析度、指定位置或新舊版本 | 相似檔案須人工判斷。受保護及固定項目不得選取，每組至少保留一份，操作前重新驗證內容及檔案身分 |
 | 24　檔案整理與搜尋 #176 | 雙窗格預覽批次改名、移動、複製與命名衝突。工作佇列支援暫停、取消及驗證。以 AND、OR、NOT 組合大小、日期和排除條件，可收藏、顯示即時容量及批次匯出 | 跨磁碟複製中斷或驗證失敗時保留來源。預覽與實際結果逐筆核對，搜尋統計須與匯出的篩選結果一致 |
 
+### GPU 快取規則
+
+第 21 階段首批採用獨立開關與保留天數。兩條規則都預設 30 天、手動審核，預覽時可檢視調整前後的項目與容量。請先停止 GPU 工作，首次重新執行時可能需要編譯。
+
+| 規則 | 辨識依據 | 保留條件 |
+| --- | --- | --- |
+| NVIDIA CUDA | [Winapp2](https://github.com/MoscaDotTo/Winapp2/blob/master/Winapp2.ini#L24055) 提供候選位置。[NVIDIA CUDA 指南](https://docs.nvidia.com/cuda/archive/13.4.2/cuda-programming-guide/05-appendices/environment-variables.html) 記載 Windows 與 Linux 預設路徑。比對 `AppData/Roaming/NVIDIA/ComputeCache` 或 `.nv/ComputeCache` 尾段，另要求一般檔案 `index` | 系統帳戶路徑、缺索引、子項目名稱含十六進位字元及底線或連字號以外的字元都略過 |
+| CuPy | [CuPy 環境設定](https://docs.cupy.dev/en/stable/reference/environment.html) 與[編譯器原始碼](https://github.com/cupy/cupy/blob/main/cupy/cuda/compiler.py) 提供預設位置與輸出格式。比對 `.cupy/kernel_cache` 下具雜湊檔名的 `.cubin`、`.hsaco`、`.ltoir` | 保留混有除錯原始碼、模型、子目錄或不明格式的整個快取 |
+
+規則只讀掃描到的路徑與中繼資料，未讀取檔案內容。索引與檔名限制是 FileTree 的保守篩選條件，可能漏列其他版本及自訂位置。兩條規則都排除 `systemprofile`、`ServiceProfiles` 路徑和連結。應用程式是否仍在執行仍須由使用者確認。
+
+[CCleaner 的分析與結果畫面](https://support.ccleaner.com/s/article/custom-clean-s-analysis-and-results-function?change=true&language=en_US) 與 [CleanMyMac 的系統垃圾審查](https://macpaw.com/support/cleanmymac/knowledgebase/system-junk) 用於比較預覽及逐項確認流程。這兩份公開說明未用來判定 GPU 檔案是否可移除。
+
 ## 第三批　容量趨勢、排程與發布
 
 | 階段與待辦 | 使用者可見的變更 | 驗收情境 |

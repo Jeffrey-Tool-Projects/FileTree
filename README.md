@@ -54,6 +54,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - Recent actions shows where each queued item came from, including after an undo attempt. The item CSV lists those sources in `review_sources`.
 - The completion panel shows free space on the scan root’s volume immediately before and after the batch, separately from changes between scans. Moving files to Trash may free no space.
 - Check each queued item’s details before moving it. FileTree warns when the system lacks Undo or the folder exceeds the entry limit. Verified items can be offered for Undo for up to eight seconds.
+- Smart cleanup lists NVIDIA CUDA and CuPy compilation caches for manual review after 30 days by default. Adjust retention separately, stop GPU jobs first and allow time for recompilation. Folders with unrecognized contents are skipped.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

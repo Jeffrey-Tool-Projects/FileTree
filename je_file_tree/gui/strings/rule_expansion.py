@@ -3,6 +3,34 @@
 _LABELS = {
     "policy_grade": ("{grade} · {label}",) * 5,
     "policy_download": ("May redownload", "可能重新下載", "可能重新下载", "再ダウンロードあり", "재다운로드 가능"),
+    "cleanup_cuda_jit": ("NVIDIA CUDA compilation cache", "NVIDIA CUDA 編譯快取", "NVIDIA CUDA 编译缓存",
+                         "NVIDIA CUDA コンパイルキャッシュ", "NVIDIA CUDA 컴파일 캐시"),
+    "cleanup_cuda_jit_tip": (
+        "Default NVIDIA ComputeCache with an index. Check that no GPU jobs are running.",
+        "只列出含索引的 NVIDIA 預設 ComputeCache。請確認 GPU 工作已停止。",
+        "仅列出包含索引的 NVIDIA 默认 ComputeCache。请确认 GPU 任务已停止。",
+        "インデックスがある NVIDIA の既定の ComputeCache が対象です。GPU 処理を停止してください。",
+        "인덱스가 있는 NVIDIA 기본 ComputeCache만 표시합니다. GPU 작업을 중지하세요."),
+    "cleanup_rebuild_cuda_jit": (
+        "CUDA may recompile kernels on the next run, slowing startup.",
+        "下次執行時 CUDA 可能需要重新編譯核心，啟動會比較慢。",
+        "下次运行时 CUDA 可能需要重新编译内核，启动会较慢。",
+        "次回の実行時に CUDA がカーネルを再コンパイルし、起動が遅くなることがあります。",
+        "다음 실행 시 CUDA가 커널을 다시 컴파일하여 시작이 느려질 수 있습니다."),
+    "cleanup_cupy_kernel": ("CuPy kernel cache", "CuPy 核心快取", "CuPy 内核缓存",
+                            "CuPy カーネルキャッシュ", "CuPy 커널 캐시"),
+    "cleanup_cupy_kernel_tip": (
+        "Only compiled binaries in .cupy/kernel_cache. Close notebooks and GPU jobs before moving.",
+        "僅列出只含編譯檔的 .cupy/kernel_cache。請先關閉筆記本並停止 GPU 工作。",
+        "仅列出只含编译文件的 .cupy/kernel_cache。请先关闭笔记本并停止 GPU 任务。",
+        "コンパイル済みファイルのみの .cupy/kernel_cache が対象です。ノートブックと GPU 処理を終了してください。",
+        "컴파일된 파일만 있는 .cupy/kernel_cache가 대상입니다. 노트북과 GPU 작업을 종료하세요."),
+    "cleanup_rebuild_cupy_kernel": (
+        "The first use of each kernel may take longer while CuPy recompiles it.",
+        "CuPy 需要重新編譯時，每個核心首次執行會比較慢。",
+        "CuPy 需要重新编译时，每个内核首次运行会较慢。",
+        "CuPy が再コンパイルする場合、各カーネルの初回実行に時間がかかります。",
+        "CuPy가 다시 컴파일하면 각 커널의 첫 실행에 시간이 더 걸릴 수 있습니다."),
     "cleanup_teams_web": ("Teams web cache", "Teams 網頁快取", "Teams 网页缓存",
                           "Teams の Web キャッシュ", "Teams 웹 캐시"),
     "cleanup_teams_web_tip": (
@@ -64,14 +92,19 @@ _LABELS = {
                      "{count} 件 · {size}", "{count}개 · {size}"),
     "policy_version": ("Rule updates", "規則更新紀錄", "规则更新记录", "ルールの更新履歴", "규칙 업데이트 내역"),
     "policy_notes": (
+        "2026-12-16 · Review CUDA and CuPy compilation caches separately.\n"
         "2026-12-15 · Teams, game engines, Battle.net and build caches now have separate manual reviews.\n"
         "2026-12-14 · Added Unity UPM and protected recently accessed files when access times are available.",
+        "2026-12-16 · CUDA 與 CuPy 編譯快取可分別設定保留天數及手動審查。\n"
         "2026-12-15 · Teams、遊戲引擎、Battle.net 和編譯快取新增手動審查分類。\n"
         "2026-12-14 · 新增 Unity UPM，並在有存取紀錄時保護近期存取的檔案。",
+        "2026-12-16 · CUDA 与 CuPy 编译缓存可分别设置保留天数及手动审核。\n"
         "2026-12-15 · Teams、游戏引擎、Battle.net 和编译缓存新增手动审核分类。\n"
         "2026-12-14 · 新增 Unity UPM，并在有访问记录时保护近期访问的文件。",
+        "2026-12-16 · CUDA と CuPy のキャッシュを個別に確認し、保持日数を設定できます。\n"
         "2026-12-15 · Teams、ゲームエンジン、Battle.net、ビルドキャッシュに手動確認を追加。\n"
         "2026-12-14 · Unity UPM と、アクセス時刻が記録されている最近のファイルの保護を追加。",
+        "2026-12-16 · CUDA 및 CuPy 캐시를 별도로 검토하고 보관 기간을 설정할 수 있습니다.\n"
         "2026-12-15 · Teams, 게임 엔진, Battle.net 및 빌드 캐시에 수동 검토를 추가했습니다.\n"
         "2026-12-14 · Unity UPM과 접근 기록이 있는 최근 파일 보호를 추가했습니다."),
 }

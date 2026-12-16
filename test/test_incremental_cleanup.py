@@ -154,3 +154,25 @@ def test_shallow_refresh_withdraws_recently_touched_empty_child(tmp_path):
     assert not unchanged_listing(root, fresh)
     assert refill(root, fresh) == {"empty"}
     assert not cleanup.find_cleanup(root)
+
+
+def test_nested_gpu_cache_update_cannot_reuse_clean_result(tmp_path):
+    cache = tmp_path / ".nv/ComputeCache"
+    nested = cache / "0"
+    nested.mkdir(parents=True)
+    (cache / "index").write_bytes(b"index")
+    (nested / "ab12").write_bytes(b"data")
+    age_tree(tmp_path)
+    root = scan(tmp_path).root
+    cancel = threading.Event()
+    before = analyse_cleanup(root, None, cancel)
+    _check(before)
+    group, = before.groups
+    assert group.key == "cuda_jit"
+    branch = _child(group.nodes[0], "0")
+    (nested / "source.cu").write_bytes(b"keep")
+    age_tree(tmp_path)
+    assert refill(branch, scan(nested).root) is not None
+    after = analyse_cleanup(root, None, cancel, previous=before, changed=(branch,))
+    _check(after)
+    assert not after.groups
