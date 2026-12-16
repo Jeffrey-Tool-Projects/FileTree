@@ -9,6 +9,7 @@ handles and memory return to their baseline. Each run prints one JSON line per m
 
     py -3 -m tools.measure_stress synthetic --nodes 5000000
     py -3 -m tools.measure_stress cycles --count 1000
+    py -3 -m tools.measure_stress documents --documents 50000 --family 1000
 """
 
 from __future__ import annotations
@@ -83,6 +84,31 @@ def run_synthetic(nodes: int, per_folder: int) -> None:
         result = step()
         print(json.dumps({"step": name, "seconds": round(time.perf_counter() - start, 2),
                           "peak_mib": round(_peak() / 2**20), "ok": result is not None}), flush=True)
+
+
+def run_documents(documents: int, family: int, words: int) -> None:
+    """Group generated in-memory documents: ``family``-sized families of edited copies plus 1,001 identical ones."""
+    from je_file_tree.core.similar_documents import _groups, sketch  # noqa: PLC0415
+
+    root = Node("synthetic-documents", True, children=[])
+    signatures = {}
+    start = time.perf_counter()
+    for number in range(documents):
+        group = number // family
+        text = [f"g{group}w{index}" for index in range(words)]
+        text[number % words] = f"edit{number}"
+        signatures[Node(f"d{number}.txt", False, size=words, parent=root)] = sketch(text, 4)
+    same = [f"same{index}" for index in range(words)]
+    for number in range(1001):
+        signatures[Node(f"same{number}.txt", False, size=words, parent=root)] = sketch(same, 4)
+    print(json.dumps({"step": "sketch", "documents": len(signatures), "seconds": round(time.perf_counter() - start, 2),
+                      "peak_mib": round(_peak() / 2**20)}), flush=True)
+    start = time.perf_counter()
+    groups, limited = _groups(signatures, 0.8, threading.Event())
+    sizes = sorted((len(group.files) for group in groups), reverse=True)
+    print(json.dumps({"step": "group", "seconds": round(time.perf_counter() - start, 2), "groups": len(groups),
+                      "largest": sizes[:3], "smallest": sizes[-1:] if sizes else [], "limited": limited,
+                      "peak_mib": round(_peak() / 2**20)}), flush=True)
 
 
 def _process_counts() -> dict[str, int]:
@@ -162,9 +188,15 @@ def main() -> None:
     synthetic.add_argument("--per-folder", type=int, default=1000)
     cycles = sub.add_parser("cycles")
     cycles.add_argument("--count", type=int, default=1000)
+    documents = sub.add_parser("documents")
+    documents.add_argument("--documents", type=int, default=50_000)
+    documents.add_argument("--family", type=int, default=1000)
+    documents.add_argument("--words", type=int, default=120)
     args = parser.parse_args()
     if args.command == "synthetic":
         run_synthetic(args.nodes, args.per_folder)
+    elif args.command == "documents":
+        run_documents(args.documents, args.family, args.words)
     else:
         run_cycles(args.count)
 

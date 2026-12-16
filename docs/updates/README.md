@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-75 | 2026-12-17 | 相似文件改用分段雜湊分組，修正相同文件漏列與記憶體失控 | #incident #duplicates #performance | [2026-12-b](2026-12-b.md) |
 | U-20261217-74 | 2026-12-17 | 任務結果改由工作本身回報，不再把消失的工作記為完成 | #incident #tasks | [2026-12-b](2026-12-b.md) |
 | U-20261217-73 | 2026-12-17 | 修正 {name} 被當成流水號、根目錄 {parent} 與跨規則同名目的地 | #incident #organize | [2026-12-b](2026-12-b.md) |
 | U-20261217-72 | 2026-12-17 | CacheClip 與 .dropbox.cache 改為只盤點，略過副檔名保護任何深度 | #incident #cleanup | [2026-12-b](2026-12-b.md) |

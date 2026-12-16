@@ -1,9 +1,11 @@
 """Documents with similar text, or a similar structure (keys, tags, columns), found by shingle sketches.
 
 Each document is reduced to the set of its overlapping token runs ("shingles"); two documents are similar
-when those sets overlap (Jaccard similarity). A bottom-k sketch keeps the ``SKETCH`` smallest shingle
-hashes of each document, so memory stays bounded and a pair's similarity is estimated from the merged
-sketch (Broder 1997). Only documents that share sketch values are compared, never all pairs.
+when those sets overlap (Jaccard similarity). A one-permutation signature keeps the smallest shingle hash
+in each of ``SKETCH`` hash ranges (512 bytes per document), and the share of equal ranges estimates the
+similarity. Only documents that agree on a whole LSH band are compared, a band at a time and against at
+most ``_LEADERS`` representatives per bucket, so neither identical copies nor large families need all
+pairs (U-20261217-75 measures 50,000 documents).
 
 The text mode compares words, ignoring case and punctuation: edited copies, exports and versions of one
 report. The structure mode compares JSON keys, XML/HTML tags, YAML keys or CSV header names in order:
@@ -17,10 +19,11 @@ families of four edited versions were grouped exactly; see U-20261217-67 and U-2
 
 from __future__ import annotations
 
-import heapq
 import re
 import threading
 import zipfile
+import zlib
+from array import array
 from collections import defaultdict
 from collections.abc import Callable
 from hashlib import blake2b
@@ -38,10 +41,14 @@ TEXT_SUFFIXES = frozenset({
     ".srt", ".docx", ".odt"})
 _PACKAGES = {".docx": "word/document.xml", ".odt": "content.xml"}
 READ_LIMIT = 2 << 20
-SKETCH = 128
+SKETCH = 64  # hash ranges per signature
+_RANGE_SHIFT = 58  # the top 6 bits of a 64-bit hash choose its range
+_RANGE_MASK = (1 << _RANGE_SHIFT) - 1
+_EMPTY = (1 << 64) - 1
+_BANDS, _ROWS = 16, 4  # LSH: documents sharing all four values of any band are compared
+_LEADERS = 64  # representatives kept per bucket
 _SHINGLE = {"text": 4, "structure": 3}
 _MAX_FILES = 50_000
-_MIN_SHARED = 4  # sketch values two documents must share before they are compared
 _WORD = re.compile(r"\w+", re.UNICODE)
 _TAG = re.compile(r"<\s*([A-Za-z][\w:.-]*)")
 _KEY = re.compile(r'"([^"\\]{1,80})"\s*:')
@@ -62,8 +69,9 @@ def read_text(node: Node) -> str | None:
                 with zipfile.ZipFile(stream) as package, package.open(_PACKAGES[suffix]) as part:
                     return _MARKUP.sub(" ", part.read(READ_LIMIT).decode("utf-8", "replace"))
             data = stream.read(READ_LIMIT)
-    except (OSError, KeyError, zipfile.BadZipFile, ValueError):
-        return None
+    except (OSError, KeyError, ValueError, EOFError, NotImplementedError, RuntimeError, zipfile.BadZipFile,
+            zlib.error):
+        return None  # a damaged, encrypted or unsupported archive is skipped; the batch goes on
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", "replace")
     if b"\0" in data[:4096]:
@@ -87,24 +95,32 @@ def tokens(text: str, suffix: str, mode: str) -> list[str]:
     return [line.split(None, 1)[0] if line.strip() else "" for line in text.splitlines()[:5000]]
 
 
-def sketch(words: list[str], size: int) -> tuple[int, ...]:
-    """The ``SKETCH`` smallest 64-bit hashes of the document's shingles, sorted."""
+def sketch(words: list[str], size: int) -> array:
+    """A one-permutation signature: the smallest shingle hash in each of ``SKETCH`` hash ranges.
+
+    Aligned per range, so two signatures compare position by position and split into LSH bands; stored
+    as an ``array`` of ``SKETCH`` 64-bit values (512 bytes), an empty range holding ``_EMPTY``.
+    """
     if len(words) < size:
         shingles = {" ".join(words)} if words else set()
     else:
         shingles = {" ".join(words[index:index + size]) for index in range(len(words) - size + 1)}
-    hashes = (int.from_bytes(blake2b(shingle.encode("utf-8", "surrogatepass"), digest_size=8).digest(), "little")
-              for shingle in shingles)
-    return tuple(sorted(heapq.nsmallest(SKETCH, hashes)))
+    signature = array("Q", [_EMPTY]) * SKETCH
+    for shingle in shingles:
+        value = int.from_bytes(blake2b(shingle.encode("utf-8", "surrogatepass"), digest_size=8).digest(), "little")
+        position, rest = value >> _RANGE_SHIFT, value & _RANGE_MASK
+        signature[position] = min(signature[position], rest)
+    return signature
 
 
-def similarity(left: tuple[int, ...], right: tuple[int, ...]) -> float:
-    """Estimated Jaccard similarity of two bottom-k sketches."""
-    if not left or not right:
-        return 0.0
-    merged = heapq.nsmallest(SKETCH, set(left) | set(right))
-    common = set(left) & set(right)
-    return sum(1 for value in merged if value in common) / len(merged)
+def similarity(left: array, right: array) -> float:
+    """Estimated Jaccard similarity: equal ranges among the ranges either document filled."""
+    used = equal = 0
+    for first, second in zip(left, right, strict=True):
+        if first != _EMPTY or second != _EMPTY:
+            used += 1
+            equal += first == second
+    return equal / used if used else 0.0
 
 
 def similar_documents(root: Node, mode: str, min_size: int, difference: int, cancel: threading.Event,
@@ -116,13 +132,13 @@ def similar_documents(root: Node, mode: str, min_size: int, difference: int, can
     if mode not in _SHINGLE or not 0 <= difference <= 100:  # noqa: PLR2004 - a percentage
         raise ValueError("invalid document comparison")
     sketches, read, skipped, limited = _sketches(root, mode, min_size, cancel, progress)
-    groups = _groups(sketches, 1 - difference / 100, cancel)
-    return SimilarPhotoResult(groups, read, skipped, difference, limited=limited)
+    groups, capped = _groups(sketches, 1 - difference / 100, cancel)
+    return SimilarPhotoResult(groups, read, skipped, difference, limited=limited or capped)
 
 
 def _sketches(root: Node, mode: str, min_size: int, cancel: threading.Event,
-              progress: Callable[[int, int], None]) -> tuple[dict[Node, tuple[int, ...]], int, int, bool]:
-    sketches: dict[Node, tuple[int, ...]] = {}
+              progress: Callable[[int, int], None]) -> tuple[dict[Node, array], int, int, bool]:
+    sketches: dict[Node, array] = {}
     seen: set[tuple[int, int]] = set()
     read = skipped = 0
     for node in root.iter_files():
@@ -151,21 +167,17 @@ def _sketches(root: Node, mode: str, min_size: int, cancel: threading.Event,
     return sketches, read, skipped, False
 
 
-def _groups(sketches: dict[Node, tuple[int, ...]], threshold: float,
-            cancel: threading.Event) -> list[SimilarPhotoGroup]:
-    holders: dict[int, list[Node]] = defaultdict(list)
-    for node, values in sketches.items():
-        for value in values:
-            holders[value].append(node)
-    shared: dict[tuple[int, int], int] = defaultdict(int)
-    order = {node: index for index, node in enumerate(sketches)}
-    for nodes in holders.values():
-        check_cancel(cancel)
-        if len(nodes) > 1 and len(nodes) <= 1000:  # noqa: PLR2004 - a value common to everything says nothing
-            for index, left in enumerate(nodes):
-                for right in nodes[index + 1:]:
-                    shared[(order[left], order[right])] += 1
+def _groups(sketches: dict[Node, array], threshold: float,
+            cancel: threading.Event) -> tuple[list[SimilarPhotoGroup], bool]:
+    """Union documents that share an LSH band bucket and pass the similarity check; bounded work and memory.
+
+    One band is bucketed at a time (one dictionary entry per document). Inside a bucket every member is
+    compared with at most ``_LEADERS`` representatives, so a family of any size, identical copies included,
+    costs linear time instead of all pairs. A bucket that needs more representatives sets ``limited``:
+    some similar pairs may then be missing, and the panel says so.
+    """
     nodes = list(sketches)
+    signatures = [sketches[node] for node in nodes]
     parent = list(range(len(nodes)))
 
     def find(item: int) -> int:
@@ -174,20 +186,55 @@ def _groups(sketches: dict[Node, tuple[int, ...]], threshold: float,
             item = parent[item]
         return item
 
-    for (left, right), count in shared.items():
+    limited = False
+    for band in range(_BANDS):
         check_cancel(cancel)
-        if count >= min(_MIN_SHARED, len(sketches[nodes[left]]), len(sketches[nodes[right]])) and similarity(
-                sketches[nodes[left]], sketches[nodes[right]]) >= threshold:
-            parent[find(left)] = find(right)
-    members: dict[int, list[Node]] = defaultdict(list)
-    for index, node in enumerate(nodes):
-        members[find(index)].append(node)
+        low = band * _ROWS
+        buckets: dict[bytes, list[int]] = defaultdict(list)
+        for index, signature in enumerate(signatures):
+            rows = signature[low:low + _ROWS]
+            if any(value != _EMPTY for value in rows):
+                buckets[rows.tobytes()].append(index)
+        for members in buckets.values():
+            if len(members) > 1:
+                limited |= _merge(members, signatures, threshold, find, parent, cancel)
+        del buckets
+    return _collect(nodes, signatures, find, cancel), limited
+
+
+def _merge(members: list[int], signatures: list[array], threshold: float, find, parent: list[int],
+           cancel: threading.Event) -> bool:
+    """Join each member to the first similar representative; True when the representative cap was hit."""
+    leaders: list[int] = []
+    capped = False
+    for count, member in enumerate(members):
+        if count % 1024 == 0:
+            check_cancel(cancel)
+            give_way()
+        for leader in leaders:
+            if find(leader) == find(member) or similarity(signatures[leader], signatures[member]) >= threshold:
+                parent[find(member)] = find(leader)
+                break
+        else:
+            if len(leaders) < _LEADERS:
+                leaders.append(member)
+            else:
+                capped = True
+    return capped
+
+
+def _collect(nodes: list[Node], signatures: list[array], find, cancel: threading.Event) -> list[SimilarPhotoGroup]:
+    members: dict[int, list[int]] = defaultdict(list)
+    for index in range(len(nodes)):
+        members[find(index)].append(index)
     groups = []
-    for files in members.values():
-        if len(files) > 1:
-            files.sort(key=lambda node: (-node.size, node.path or node.name))
-            first = sketches[files[0]]
-            groups.append(SimilarPhotoGroup(files, [round(100 * (1 - similarity(first, sketches[node])))
-                                                    for node in files]))
+    for indexes in members.values():
+        check_cancel(cancel)
+        if len(indexes) > 1:
+            indexes.sort(key=lambda index: (-nodes[index].size, nodes[index].path or nodes[index].name))
+            first = signatures[indexes[0]]
+            groups.append(SimilarPhotoGroup([nodes[index] for index in indexes],
+                                            [round(100 * (1 - similarity(first, signatures[index])))
+                                             for index in indexes]))
     groups.sort(key=lambda group: -sum(node.size for node in group.files))
     return groups

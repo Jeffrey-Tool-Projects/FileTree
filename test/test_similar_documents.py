@@ -109,3 +109,73 @@ def test_duplicates_panel_runs_the_document_search_for_review_only(qapp, tmp_pat
     finally:
         panel.stop(wait=True)
         panel.deleteLater()
+
+
+def test_one_thousand_and_one_identical_documents_form_one_group(tmp_path):
+    for number in range(1001):
+        (tmp_path / f"copy{number:04d}.txt").write_text(_REPORT, encoding="utf-8")
+    result = _search(scan(tmp_path).root)
+    assert [len(group.files) for group in result.groups] == [1001] and not result.limited
+    assert set(result.groups[0].distances) == {0}
+
+
+def test_large_families_stay_separate_and_linear():
+    from je_file_tree.core.similar_documents import _groups, sketch
+
+    root = Node("owned-docs", True, children=[])
+    sketches = {}
+    for family in range(5):
+        words = [f"family{family}word{index}" for index in range(300)]
+        for member in range(400):
+            edited = list(words)
+            edited[member % 300] = f"edit{member}"
+            node = Node(f"f{family}-{member}.txt", False, size=1, parent=root)
+            sketches[node] = sketch(edited, 4)
+    groups, limited = _groups(sketches, 0.8, threading.Event())
+    assert sorted(len(group.files) for group in groups) == [400] * 5 and not limited
+    assert all(len({node.name.split("-")[0] for node in group.files}) == 1 for group in groups)
+
+
+def test_a_bucket_needing_too_many_representatives_is_reported_as_limited(monkeypatch):
+    from array import array
+
+    from je_file_tree.core import similar_documents as module
+
+    monkeypatch.setattr(module, "_LEADERS", 2)
+    root = Node("owned-docs", True, children=[])
+    sketches = {}
+    for number in range(3):
+        values = array("Q", [7, 7, 7, 7] + [number * 1000 + index for index in range(module.SKETCH - 4)])
+        sketches[Node(f"d{number}", False, size=1, parent=root)] = values
+    groups, limited = module._groups(sketches, 0.9, threading.Event())
+    assert groups == [] and limited, "three unlike documents share a band; the third cannot be checked"
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(PhotoSearchCancelledError):
+        module._groups(sketches, 0.9, cancel)
+
+
+def test_damaged_encrypted_and_unsupported_archives_are_skipped_without_stopping(tmp_path):
+    (tmp_path / "a.txt").write_text(_REPORT, encoding="utf-8")
+    (tmp_path / "b.txt").write_text(_REPORT, encoding="utf-8")
+    (tmp_path / "not-a-zip.docx").write_bytes(b"PK\x03\x04 broken")
+    with zipfile.ZipFile(tmp_path / "missing-part.docx", "w") as package:
+        package.writestr("other.xml", "<x/>")
+    with zipfile.ZipFile(tmp_path / "corrupt.docx", "w", compression=zipfile.ZIP_DEFLATED) as package:
+        package.writestr("word/document.xml", _REPORT * 3)
+    data = bytearray((tmp_path / "corrupt.docx").read_bytes())
+    start = data.index(b"word/document.xml") + len("word/document.xml")
+    for offset in range(start + 10, start + 60):
+        data[offset] ^= 0xFF
+    (tmp_path / "corrupt.docx").write_bytes(bytes(data))
+    with zipfile.ZipFile(tmp_path / "odd-method.docx", "w") as package:
+        package.writestr("word/document.xml", _REPORT)
+    data = bytearray((tmp_path / "odd-method.docx").read_bytes())
+    for marker in (b"PK\x03\x04", b"PK\x01\x02"):
+        at = data.index(marker)
+        method = at + (8 if marker == b"PK\x03\x04" else 10)
+        data[method:method + 2] = (99).to_bytes(2, "little")  # an unknown compression method
+    (tmp_path / "odd-method.docx").write_bytes(bytes(data))
+    result = _search(scan(tmp_path).root)
+    assert [sorted(node.name for node in group.files) for group in result.groups] == [["a.txt", "b.txt"]]
+    assert result.skipped == 4
