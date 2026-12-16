@@ -108,7 +108,9 @@ def test_same_root_independent_claims_and_pruning(monitored, tmp_path):
     assert monitor._claim(expected=config, selected=peer) is None
 
 
-def test_ready_schedule_runs_with_blocked_peer_and_reports_are_escaped(monitored, qapp, tmp_path, monkeypatch):
+@pytest.mark.parametrize("template", ["full", "cleanup"])
+def test_ready_schedule_runs_with_blocked_peer_and_reports_are_escaped(
+        monitored, qapp, tmp_path, monkeypatch, template):
     source = tmp_path / "source"
     source.mkdir()
     candidate = source / "sample.dmp"
@@ -119,6 +121,7 @@ def test_ready_schedule_runs_with_blocked_peer_and_reports_are_escaped(monitored
     assert folder.parent == tmp_path
     monkeypatch.setattr(checks, "cpu_busy", lambda: 90)
     plan = MonitorConfig(True, name="=CMD<tag>", roots=(str(source),), policy=CleanupPolicy(),
+                         report_template=template,
                          automation=Automation(reports=True, export_reports=True, budget_alerts=True))
     main = MonitorConfig(True, roots=plan.roots, schedules=(plan,), remember_notices=True,
                          automation=Automation(cpu_limit=50))
@@ -139,6 +142,7 @@ def test_ready_schedule_runs_with_blocked_peer_and_reports_are_escaped(monitored
     assert "=CMD&lt;tag&gt;" in html and "<tag>" not in html
     with next(folder.glob("*.csv")).open(encoding="utf-8-sig", newline="") as stream:
         header, row = csv.reader(stream)
+    assert (i18n.tr("trend_change") in header) == (template == "full")
     assert len(header) == len(row) and row[0].endswith(plan.name) and not row[0].startswith("=")
     proposal, = monitor.reports.values()
     binding = ProposalSettings.capture(settings)

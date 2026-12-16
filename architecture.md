@@ -2526,3 +2526,5 @@ The volume overview, home dashboard and background worker derive the same SHA-25
 The capacity worker snapshots ready mount points separately from writable capacity. With local mount notifications enabled, only successful polls advance the baseline. A known device change at the same path counts as an arrival. A simultaneous low-space warning takes tray precedence while both events remain in activity history.
 
 A non-default priority selects schedule JSON v4. Versions 1 through 3 default to normal. The dispatcher checks eligible plans from high to low and rotates peers independently after successful claims. Priority is excluded from the schedule fingerprint so changing the order preserves receipts.
+
+Schedule presets edit the interval, priority and report template in the dialog draft. A non-default template selects schedule JSON v5. Both export formats project the same summary fields and preserve incomplete coverage and unknown values. Local history retains the full summary independently.

@@ -111,14 +111,19 @@ def export_folder(settings: QSettings) -> Path | None:
 class ReportWriter(QThread):
     """Replace a single bounded pair of opt-in summaries per schedule and root with escaped text."""
 
-    def __init__(self, folder: Path, name: str, root: str, summary: Summary, parent: QObject) -> None:
+    def __init__(self, folder: Path, name: str, root: str, summary: Summary, parent: QObject,
+                 *, template: str = "full") -> None:
         super().__init__(parent)
         self.folder, self.error = folder, ""
         self.stem = "scan-" + _key(root, name)
-        self.columns = tuple(tr(key) for key in (
+        keys = (
             "auto_name", "history_time", "column_path", "automation_coverage", "history_logical",
-            "trend_change", "automation_count", "automation_bytes"))
-        self.row = (name or tr("auto_default"), *summary.cells(root, "B"))
+            "trend_change", "automation_count", "automation_bytes")
+        values = (name or tr("auto_default"), *summary.cells(root, "B"))
+        excluded = {"full": (), "growth": ("automation_count", "automation_bytes"),
+                    "cleanup": ("history_logical", "trend_change")}[template]
+        selected = [(tr(key), cell) for key, cell in zip(keys, values, strict=True) if key not in excluded]
+        self.columns, self.row = zip(*selected, strict=True)
 
     def run(self) -> None:
         """Never interpret source paths or names as report destinations."""

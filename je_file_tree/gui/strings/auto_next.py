@@ -1,6 +1,18 @@
 """Named background plans, local condition checks and opt-in reports."""
 
 _LABELS = {
+    "plans_choose": ("Choose a preset…", "選擇排程情境…", "选择计划预设…", "プリセットを選択…", "프리셋 선택…"),
+    "plans_apply": ("Apply preset", "套用情境", "应用预设", "プリセットを適用", "프리셋 적용"),
+    "plans_hours": ("Every {hours} h", "每 {hours} 小時", "每 {hours} 小时", "{hours} 時間ごと", "{hours}시간마다"),
+    "plans_preset_general": ("General", "一般", "常规", "一般", "일반"),
+    "plans_preset_gaming": ("Gaming", "遊戲", "游戏", "ゲーム", "게임"),
+    "plans_preset_developer": ("Development", "開發", "开发", "開発", "개발"),
+    "plans_preset_media": ("Media", "影音", "影音", "メディア", "미디어"),
+    "plans_preset_advanced": ("Advanced", "進階", "高级", "詳細", "고급"),
+    "plans_template": ("Export template", "匯出報表範本", "导出报表模板", "出力テンプレート", "내보내기 서식"),
+    "plans_template_full": ("Full summary", "完整摘要", "完整摘要", "全項目", "전체 요약"),
+    "plans_template_growth": ("Size changes", "容量變化", "容量变化", "容量の変化", "용량 변화"),
+    "plans_template_cleanup": ("Cleanup candidates", "清理候選", "清理候选", "整理候補", "정리 후보"),
     "plans_priority": ("Schedule priority", "排程優先順序", "计划优先级", "予定の優先度", "일정 우선순위"),
     "plans_priority_high": ("High", "高", "高", "高", "높음"),
     "plans_priority_normal": ("Normal", "一般", "普通", "標準", "보통"),

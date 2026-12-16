@@ -651,7 +651,8 @@ class BackgroundMonitor(QObject):
         folder = automation_reports.export_folder(self.settings)
         if folder is None:
             raise OSError("Report directory unavailable")
-        writer = automation_reports.ReportWriter(folder, plan.name, root, report, self)
+        writer = automation_reports.ReportWriter(folder, plan.name, root, report, self,
+                                                 template=plan.report_template)
         self._writers.add(writer)
         writer.finished.connect(lambda: after_threads((writer,), lambda: self._export_finished(writer), self))
         writer.start()

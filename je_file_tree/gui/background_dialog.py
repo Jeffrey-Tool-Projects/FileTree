@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 
 from je_file_tree.core.automation import CADENCES, Automation
 from je_file_tree.core.background import (
-    MAX_ADDITIONAL, MAX_CONFIG_BYTES, MAX_NAME, MAX_ROOTS, PRIORITIES, MonitorConfig,
+    MAX_ADDITIONAL, MAX_CONFIG_BYTES, MAX_NAME, MAX_ROOTS, PRIORITIES, REPORT_TEMPLATES, MonitorConfig,
 )
 from je_file_tree.core.cleanup_policy import load_policy
 from je_file_tree.gui.autostart import Registration
@@ -21,6 +21,15 @@ from je_file_tree.gui.dialog_cards import DialogCheckBox, DialogRow, dialog_body
 from je_file_tree.gui.i18n import current_language, tr
 from je_file_tree.gui.schedule_transfer import SchedulePreview, read_schedules, save_schedules
 from je_file_tree.gui.window_fit import fit_window
+
+
+_PRESETS = {
+    "general": (24, "normal", "full"),
+    "gaming": (168, "low", "cleanup"),
+    "developer": (8, "normal", "growth"),
+    "media": (48, "low", "growth"),
+    "advanced": (2, "high", "full"),
+}
 
 
 class BackgroundDialog(QDialog):
@@ -89,13 +98,14 @@ class BackgroundDialog(QDialog):
             layout.addRow(self.remember)
             layout.addRow(self.mount_alerts)
             self._plans(layout)
+        self._presets(layout)
         self.priority = QComboBox()
         for priority in PRIORITIES:
             self.priority.addItem(tr("plans_priority_" + priority), priority)
         self.priority.setCurrentIndex(self.priority.findData(config.priority))
         self._line(layout, "plans_priority", self.priority)
         self._automation(layout, config.automation)
-        self._conditions(layout, config.automation)
+        self._conditions(layout, config)
         if not self.named:
             self._line(layout, "activity_limit", self.growth)
         layout.addRow(tr("background_roots"), self.roots)
@@ -104,6 +114,28 @@ class BackgroundDialog(QDialog):
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
         layout.addRow(buttons)
+
+    def _presets(self, form: QFormLayout) -> None:
+        self.preset = QComboBox()
+        self.preset.addItem(tr("plans_choose"))
+        for key, (hours, priority, template) in _PRESETS.items():
+            self.preset.addItem(" · ".join((tr("plans_preset_" + key), tr("plans_hours", hours=str(hours)),
+                                           tr("plans_priority_" + priority), tr("plans_template_" + template))), key)
+        self.apply_preset = QPushButton(tr("plans_apply"))
+        self.apply_preset.setAutoDefault(False)
+        self.apply_preset.setEnabled(False)
+        self.preset.currentIndexChanged.connect(lambda index: self.apply_preset.setEnabled(index > 0))
+        self.apply_preset.clicked.connect(self._apply_preset)
+        form.addRow(DialogRow(self.preset, self.apply_preset, stretch=0))
+
+    def _apply_preset(self) -> None:
+        """Change only the visible draft. Keep all constraints and opt-ins intact."""
+        hours, priority, template = _PRESETS[self.preset.currentData()]
+        self.cadence.setCurrentIndex(self.cadence.findData("interval"))
+        self.interval.setValue(hours)
+        self.priority.setCurrentIndex(self.priority.findData(priority))
+        self.report_template.setCurrentIndex(self.report_template.findData(template))
+        self.preset.setCurrentIndex(0)
 
     def _automation(self, layout: QFormLayout, options: Automation) -> None:
         self.form = layout
@@ -153,7 +185,8 @@ class BackgroundDialog(QDialog):
         label.setBuddy(control)
         layout.addRow(label, control)
 
-    def _conditions(self, form: QFormLayout, options: Automation) -> None:
+    def _conditions(self, form: QFormLayout, config: MonitorConfig) -> None:
+        options = config.automation
         self.begin = QTimeEdit(QTime(*divmod(options.window_start, 60)))
         self.end = QTimeEdit(QTime(*divmod(options.window_end, 60)))
         for field in (self.begin, self.end):
@@ -177,6 +210,11 @@ class BackgroundDialog(QDialog):
         explanation.setWordWrap(True)
         form.addRow(explanation)
         form.addRow(self.export_reports)
+        self.report_template = QComboBox()
+        for template in REPORT_TEMPLATES:
+            self.report_template.addItem(tr("plans_template_" + template), template)
+        self.report_template.setCurrentIndex(self.report_template.findData(config.report_template))
+        self._line(form, "plans_template", self.report_template)
         self.restore = QPushButton(tr("auto_shared"))
         self.restore.setEnabled(self.policy is not None)
         self.restore.clicked.connect(self._shared_policy)
@@ -258,7 +296,9 @@ class BackgroundDialog(QDialog):
     def _load_draft(self, config: MonitorConfig) -> None:
         """Keep local monitoring, startup, notification history and growth alerts unchanged."""
         options = config.automation
+        self.preset.setCurrentIndex(0)
         self.name.setText(config.name)
+        self.report_template.setCurrentIndex(self.report_template.findData(config.report_template))
         self.priority.setCurrentIndex(self.priority.findData(config.priority))
         self.threshold.setValue(config.threshold)
         self.interval.setValue(config.interval_hours)
@@ -352,7 +392,7 @@ class BackgroundDialog(QDialog):
         return MonitorConfig(self.enabled.isChecked(), self.threshold.value(), self.interval.value(),
                              tuple(self.roots.item(index).text() for index in range(self.roots.count())), options,
                              self.name.text().strip(), self.policy, tuple(self.schedules), self.remember.isChecked(),
-                             priority=self.priority.currentData())
+                             priority=self.priority.currentData(), report_template=self.report_template.currentData())
 
     def _add(self) -> None:
         if self.roots.count() >= MAX_ROOTS:
