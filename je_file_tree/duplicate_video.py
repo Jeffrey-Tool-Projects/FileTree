@@ -46,7 +46,8 @@ def _program(path: str) -> str | None:
     return None
 
 
-def _run(program: str, data: bytes, cancel: threading.Event, *, audio: bool = False) -> bytes:
+def _run(program: str, data: bytes, cancel: threading.Event, *, audio: bool = False,
+         at_ms: int | None = None) -> bytes:
     scale = f"scale={_SIDE}:{_SIDE}:force_original_aspect_ratio=decrease,pad={_SIDE}:{_SIDE}:(ow-iw)/2:(oh-ih)/2"
     formats = _FORMATS + ",mp3,wav,flac,ogg,aac" if audio else _FORMATS
     command = [
@@ -57,7 +58,11 @@ def _run(program: str, data: bytes, cancel: threading.Event, *, audio: bool = Fa
         command.extend(("-i", "pipe:0", "-map", "0:a:0", "-t", "12", "-vn", "-threads", "1",
                         "-ac", "1", "-ar", "4000", "-f", "s16le", "-fs", "96000", "pipe:1"))
     else:
-        command.extend(("-skip_frame", "nokey", "-i", "pipe:0", "-map", "0:V:0", "-frames:v", str(_LIMIT),
+        if at_ms is None:
+            command.extend(("-skip_frame", "nokey"))
+        else:
+            scale = f"setpts=PTS-STARTPTS,select=gte(t\\,{at_ms / 1000:.3f})," + scale
+        command.extend(("-i", "pipe:0", "-map", "0:V:0", "-frames:v", str(_LIMIT if at_ms is None else 1),
                         "-vf", scale, "-fps_mode", "passthrough", "-threads", "1", "-pix_fmt", "rgb24",
                         "-f", "rawvideo", "pipe:1"))
     env = os.environ.copy()
@@ -80,7 +85,7 @@ def _run(program: str, data: bytes, cancel: threading.Event, *, audio: bool = Fa
         return output
 
 
-def _sample(node: Node, cancel: threading.Event, *, audio: bool) -> bytes:
+def _sample(node: Node, cancel: threading.Event, *, audio: bool, at_ms: int | None = None) -> bytes:
     if cancel.is_set():
         raise ArchiveCancelledError
     program = _program(os.environ.get("PATH", ""))
@@ -93,7 +98,7 @@ def _sample(node: Node, cancel: threading.Event, *, audio: bool) -> bytes:
         if cancel.is_set():
             raise ArchiveCancelledError
         with opened(node) as source:
-            samples = _run(program, source.read(_PREFIX), cancel, audio=audio)
+            samples = _run(program, source.read(_PREFIX), cancel, audio=audio, at_ms=at_ms)
         return samples
     except OSError:
         return b""
@@ -111,6 +116,16 @@ def keyframes(node: Node, cancel: threading.Event) -> tuple[Image.Image, ...]:
     samples = _sample(node, cancel, audio=False)
     return tuple(Image.frombytes("RGB", (_SIDE, _SIDE), samples[i:i + _FRAME_BYTES])
                  for i in range(0, len(samples) - _FRAME_BYTES + 1, _FRAME_BYTES))
+
+
+def frame_at(node: Node, cancel: threading.Event, at_ms: int) -> Image.Image | None:
+    """First decoded frame at or after the requested offset within the verified prefix."""
+    if at_ms < 0:
+        raise ValueError("Negative video offset")
+    samples = _sample(node, cancel, audio=False, at_ms=at_ms)
+    if len(samples) != _FRAME_BYTES:
+        return None
+    return Image.frombytes("RGB", (_SIDE, _SIDE), samples)
 
 
 def video_thumbnail(node: Node, cancel: threading.Event) -> bytes | None:

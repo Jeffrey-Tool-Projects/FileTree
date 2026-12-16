@@ -104,6 +104,17 @@ class _Member(QWidget):
         self.image = QLabel()
         self.image.setAlignment(Qt.AlignCenter)
         self.image.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.picture = QPixmap()
+        self.frame = QLabel()
+        self.frame.setWordWrap(True)
+        self.frame.setAlignment(Qt.AlignCenter)
+        self.frame_view = QScrollArea()
+        self.frame_view.setMinimumHeight(145)
+        self.frame_view.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self.frame_view.setWidgetResizable(True)
+        self.frame_view.setWidget(self.frame)
+        self.frame_view.hide()
+        self.frame.hide()
         self.preview = _ZoomPreview(self.image)
         self.preview.unit = dialog.unit
         self.keep = QPushButton(tr("duplicates_keep_selected"))
@@ -111,9 +122,10 @@ class _Member(QWidget):
         self.keep.setVisible(dialog.exact)
         self.keep.clicked.connect(lambda: dialog.choose(self.index()))
         layout = QVBoxLayout(self)
-        for widget in (self.position, self.description, self.keep, self.image, self.preview):
+        for widget in (self.position, self.description, self.keep, self.image, self.frame_view, self.preview):
             layout.addWidget(widget)
         layout.setStretchFactor(self.preview, 1)
+        layout.setStretchFactor(self.frame_view, 1)
         self.previous = self.position.value()
         self.position.valueChanged.connect(lambda value: dialog.switch(self, value))
         self.update_copy()
@@ -147,13 +159,35 @@ class _Member(QWidget):
             values.append(tr("dupe_quality", pixels=pixels, tags=facts.tags))
             if facts.image_format:
                 values.append(tr("dupe_decoded", fmt=facts.image_format))
+            if facts.video_seconds is not None:
+                duration = f"{facts.video_seconds:.3f} s" if facts.video_seconds else tr("size_unknown")
+                values.append(tr("dupe_length", duration=duration))
             if facts.detail:
                 values.append(tr("dupe_detail_score", score=f"{facts.detail / 10:.1f}"))
         self.description.setPlainText("\n".join(values))
         self.preview.set_node(node, active=True)
         self.zoom(self.dialog.zoom.value())
 
+    def set_video(self, active: bool) -> None:
+        self.picture = QPixmap()
+        self.frame.clear()
+        self.frame.setMinimumSize(0, 0)
+        self.frame_view.setVisible(active)
+        self.frame.setVisible(active)
+        self.preview.setVisible(not active)
+        if active:
+            self.preview.enabled.setChecked(False)
+            self.image.hide()
+        else:
+            self.zoom(self.dialog.zoom.value())
+
     def zoom(self, percent: int) -> None:
+        if not self.frame.isHidden():
+            if not self.picture.isNull():
+                pixmap = _scaled(self.picture, percent)
+                self.frame.setMinimumSize(pixmap.size())
+                self.frame.setPixmap(pixmap)
+            return
         index = self.index()
         icon = index.data(Qt.DecorationRole)
         self.image.clear()
@@ -193,7 +227,12 @@ class CopyComparison(WorkerDialog):
         self.three = QCheckBox(tr("group_three"))
         self.three.setVisible(self.count >= _THREE_COLUMNS)
         layout.addWidget(DialogRow(self.pin, self.three))
+        self.timeline = None
         self._build_members(layout, index.row())
+        if len(self.quality) == self.count and all(q.video_seconds is not None for q in self.quality.values()):
+            from je_file_tree.gui.video_timeline import VideoTimeline  # noqa: PLC0415 - optional video decoder
+            self.timeline = VideoTimeline(self)
+            layout.insertWidget(layout.count() - 1, self.timeline)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -213,6 +252,8 @@ class CopyComparison(WorkerDialog):
         views = [member.preview.viewport for member in self.members]
         _link_scroll([view.horizontalScrollBar() for view in views])
         _link_scroll([view.verticalScrollBar() for view in views])
+        _link_scroll([m.frame_view.horizontalScrollBar() for m in self.members])
+        _link_scroll([m.frame_view.verticalScrollBar() for m in self.members])
         self._toggle_middle(False)
         self.pin.toggled.connect(self.left.position.setDisabled)
         self.three.toggled.connect(self._toggle_middle)
@@ -235,6 +276,8 @@ class CopyComparison(WorkerDialog):
         else:
             self.middle.preview.set_node(None, active=False)
             self.middle.preview.enabled.setChecked(False)
+        if self.timeline:
+            self.timeline.refresh()
 
     def switch(self, member: _Member, value: int) -> None:
         """Swap visible copies on collision, skipping a locked reference when stepping."""
@@ -250,6 +293,8 @@ class CopyComparison(WorkerDialog):
                 other.display(member.previous)
                 break
         member.display(value)
+        if self.timeline:
+            self.timeline.refresh()
 
     def _build_suggestions(self, layout: QVBoxLayout) -> None:
         self.strategy = QComboBox()
@@ -320,6 +365,8 @@ class CopyComparison(WorkerDialog):
             self.shutdown()
 
     def shutdown(self, *, wait: bool = True) -> None:
+        if self.timeline:
+            self.timeline.stop(wait=wait)
         for member in self.members:
             member.preview.set_node(None, active=False)
             member.preview.stop(wait=wait)

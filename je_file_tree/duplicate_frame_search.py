@@ -43,8 +43,9 @@ def _quality(node: Node, frames: tuple[Image.Image, ...]) -> MediaQuality:
         with opened(node) as stream:
             info = read_media(stream, node.size, extension_of(node.name), require_duration=False)
     except (OSError, MediaError):
-        return MediaQuality(detail=detail)
-    return MediaQuality(info.width, info.height, int(bool(info.title)) + int(bool(info.artist)), detail)
+        return MediaQuality(detail=detail, video_seconds=0)
+    return MediaQuality(info.width, info.height, int(bool(info.title)) + int(bool(info.artist)), detail,
+                        video_seconds=info.duration if 0 < info.duration <= 30 * 86400 else 0)
 
 
 def _frames(node, cancel):

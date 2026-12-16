@@ -44,6 +44,7 @@ class MediaQuality:
     tags: int = 0
     detail: int = 0
     image_format: str = ""
+    video_seconds: float | None = None  # None for non-video, zero for unknown duration
 
 
 @dataclass(frozen=True, slots=True)

@@ -122,6 +122,7 @@ def find_similar_media(root: Node, *, min_size: int = 1 << 20, seconds: int = DE
             identities.add(identity)
         if progress is not None:
             progress(len(files), skipped)
-    quality = {node: MediaQuality(info.width, info.height, int(bool(info.title)) + int(bool(info.artist)))
+    quality = {node: MediaQuality(info.width, info.height, int(bool(info.title)) + int(bool(info.artist)),
+                                  video_seconds=info.duration if info.kind == VIDEO else None)
                for node, info in files}
     return SimilarPhotoResult(group_media(files, seconds, cancel), len(files), skipped, seconds, {}, limited, quality)

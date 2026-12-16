@@ -22,6 +22,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
 from je_file_tree.core.similar_photos import MediaQuality, PhotoSearchCancelledError
 from je_file_tree.duplicate_frame_search import similar_frames
+from je_file_tree.gui import video_timeline
 from je_file_tree.gui.copy_comparison import CopyComparison
 from je_file_tree.gui.duplicate_scope import ScopeDialog
 from je_file_tree.gui.duplicates_panel import DuplicatesPanel
@@ -178,11 +179,19 @@ def test_keyframe_previews_cancellation_and_nonexact_video_candidates(tmp_path):
     result = similar_frames(root, 1, 8, cancel, _progress)
     assert result.files_read == 2 and len(result.groups) == 1
     first = root.children[0]
+    start = duplicate_video.frame_at(first, cancel, 0)
+    later = duplicate_video.frame_at(first, cancel, 600)
+    assert start and later and start.tobytes() != later.tobytes()
+    assert duplicate_video.frame_at(first, cancel, 2000) is None
+    assert later.tobytes() == duplicate_video.keyframes(first, cancel)[2].tobytes()
     image = duplicate_video.video_thumbnail(first, cancel)
     assert image and image.startswith(b"\x89PNG")
     (tmp_path / first.name).write_bytes(b"changed")
     assert duplicate_video.video_thumbnail(first, cancel) is None
+    assert duplicate_video.frame_at(first, cancel, 0) is None
     cancel.set()
+    with pytest.raises(ArchiveCancelledError):
+        duplicate_video.frame_at(first, cancel, 0)
     with pytest.raises(ArchiveCancelledError):
         duplicate_video.video_thumbnail(first, cancel)
 
@@ -273,3 +282,70 @@ def test_preferred_source_format_uses_decoded_content_only(qapp, tmp_path):
     finally:
         panel.stop(wait=True)
         panel.close()
+
+
+@pytest.fixture
+def video_dialog(qapp, tmp_path, monkeypatch):
+    make_tree(tmp_path, {"one.avi": b"a", "two.avi": b"b", "three.avi": b"c"})
+    root = scan(tmp_path).root
+    files = list(root.iter_files())
+    panel = DuplicatesPanel()
+    panel.model.set_groups([("clips", files)], "auto")
+    index = panel.model.index(0, 0, panel.model.index(0, 0))
+    quality = {node: MediaQuality(video_seconds=2 if node is files[0] else 4) for node in files}
+    started = threading.Event()
+
+    def sample(_node, stop, at_ms):
+        if at_ms == 0:
+            started.set()
+            stop.wait(3)
+            return Image.new("RGB", (4, 4), "red")
+        return Image.new("RGB", (4, 4), "blue")
+
+    monkeypatch.setattr(video_timeline, "frame_at", sample)
+    monkeypatch.setattr(video_timeline, "keyframes", lambda *_args: (Image.new("RGB", (4, 4), "green"),))
+    dialog = CopyComparison(index, "auto", panel, exact=False, quality=quality)
+    dialog.setAttribute(Qt.WA_DontShowOnScreen)
+    dialog.show()
+    try:
+        yield dialog, panel, started
+    finally:
+        dialog.reject()
+        dialog.shutdown()
+        panel.stop(wait=True)
+        panel.close()
+
+
+def test_video_timeline_discards_stale_frames(qapp, video_dialog):
+    dialog, _, started = video_dialog
+    timeline = dialog.timeline
+    assert not started.is_set()
+    timeline.mode.setCurrentIndex(1)
+    _wait(qapp, started.is_set)
+    timeline.seconds.setValue(1)
+    assert dialog.left.frame.pixmap().isNull()
+    dialog.three.click()
+    _wait(qapp, lambda: all(not m.frame.pixmap().isNull() for m in dialog.members))
+    assert dialog.left.frame.pixmap().toImage().pixelColor(0, 0).blue() == 255
+    timeline.slider.setValue(3000)
+    assert dialog.left.frame.pixmap().isNull()
+    _wait(qapp, lambda: not dialog.right.frame.pixmap().isNull())
+    assert dialog.left.frame.text() == video_timeline.tr("dupe_ended")
+    timeline.mode.setCurrentIndex(2)
+    _wait(qapp, lambda: not dialog.left.frame.pixmap().isNull())
+    timeline.mode.setCurrentIndex(3)
+    _wait(qapp, lambda: dialog.left.frame.text() == video_timeline.tr("dupe_no_frame"))
+    assert dialog.left.frame.pixmap().isNull() and not dialog.choice.isValid()
+    timeline.mode.setCurrentIndex(0)
+    assert dialog.left.frame.isHidden() and not dialog.left.preview.isHidden()
+
+
+def test_video_timeline_closes_during_decode_on_reset(qapp, video_dialog):
+    dialog, panel, started = video_dialog
+    timeline = dialog.timeline
+    timeline.mode.setCurrentIndex(1)
+    _wait(qapp, started.is_set)
+    panel.model.set_groups([], "auto")
+    _wait(qapp, lambda: not dialog.isVisible() and timeline.worker is None)
+    assert not timeline.timer.isActive() and not dialog.choice.isValid()
+    assert all(m.frame.pixmap().isNull() for m in dialog.members)
