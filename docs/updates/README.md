@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-16 | 2026-12-16 | 依可用記憶體調節自動讀取及跨分頁分析 | #done #performance | [2026-12](2026-12.md) |
 | U-20261216-15 | 2026-12-16 | 優先讀取掃描樹上選取的等待中資料夾 | #done #performance | [2026-12](2026-12.md) |
 | U-20261216-14 | 2026-12-16 | 整批重複檔案共用一次空間查詢 | #done #performance | [2026-12](2026-12.md) |
 | U-20261216-13 | 2026-12-16 | 限制清理審查的並行試算工作 | #done #performance | [2026-12](2026-12.md) |

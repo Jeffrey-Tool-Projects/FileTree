@@ -293,7 +293,7 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 - Home shows a collapsible guide and counts of scanning tabs and tabs with cleanup suggestions. In Standard mode, open More tools for less common analyses. Settings controls both sidebar and page animations.
 
 - Select a waiting folder in the live tree to read it next. In-progress reads finish normally.
-- Automatic scans adjust folder reads to storage type and CPU load. Turn this off in Options to use a fixed worker count. Stopping a scan keeps processed entries and marks interrupted folders as incomplete. A pending system call may delay stopping.
+- Automatic scans adapt to drive type, CPU load and available memory. Low memory also limits automatic media reads and simultaneous background analyses. Turn this off in Options to use a fixed worker count. Stopping a scan keeps processed entries and marks interrupted folders as incomplete. A pending system call may delay stopping.
 
 ## Features
 

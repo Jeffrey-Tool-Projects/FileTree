@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+
+from je_file_tree.core.memory_load import reader_limit
 
 
 @dataclass(order=True, slots=True)
@@ -39,13 +42,23 @@ class AnalysisQueue:
             self._sequence += 1
             ticket = _Request(0 if interactive else 1, self._sequence)
             self._waiting.append(ticket)
-            try:
-                while not cancel.is_set() and (not self._free or min(self._waiting) is not ticket):
+        admitted = False
+        due = 0.0
+        limit = self._limit
+        try:
+            while not cancel.is_set():
+                if self._limit > 1 and time.monotonic() >= due:
+                    limit = reader_limit(self._limit, inventory=True)
+                    due = time.monotonic() + 0.5
+                with self._ready:
+                    if self._limit - self._free < limit and min(self._waiting) is ticket:
+                        if not cancel.is_set():
+                            self._free -= 1
+                            admitted = True
+                        break
                     self._ready.wait(0.05)
-                admitted = not cancel.is_set()
-                if admitted:
-                    self._free -= 1
-            finally:
+        finally:
+            with self._ready:
                 self._waiting.remove(ticket)
                 self._ready.notify_all()
         try:

@@ -12,6 +12,11 @@ from je_file_tree.gui import window_scans
 from je_file_tree.gui.window_settings import AUTO_CPU_KEY, read_flag
 
 
+@pytest.fixture(autouse=True)
+def _isolate_cpu_readings(monkeypatch):
+    monkeypatch.setattr(cpu_load, "reader_limit", lambda ceiling: ceiling)
+
+
 class _Machine:
     """Eight processors whose other programs keep ``others`` of them busy; this process uses ``own``."""
 

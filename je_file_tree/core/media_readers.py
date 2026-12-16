@@ -36,7 +36,8 @@ class ReaderGovernor:
 
     def __init__(self, ceiling: int):
         self.cpu = WorkerGovernor(ceiling)
-        self.limit = self.io_limit = ceiling
+        self.limit = self.cpu.limit
+        self.io_limit = ceiling
         self.samples = 0
         self.elapsed = 0.0
 

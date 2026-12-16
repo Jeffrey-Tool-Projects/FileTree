@@ -2450,3 +2450,5 @@ CleanupReview retains at most two estimate workers so one stale OS disk query do
 Savings calculations read allocation_identity from packed metadata without constructing a full Snapshot. Per-group duplicate estimates skip free-space queries and use the single measurement collected for the whole root. Cancellation before or after this query suppresses the result.
 
 Each ScanWorker owns a ScanFocus. The live tree publishes a node reference, never a path to open. Both the folder crawler and table walk may only promote a key already present in their pending dictionaries. Other entries keep depth-first order and their original paths or table references.
+
+memory_load samples available physical memory from Windows GlobalMemoryStatusEx or Linux MemAvailable. Adaptive folder and media admission use 128 MiB per concurrent reader as a scheduling threshold. AnalysisQueue uses 512 MiB per simultaneous inventory and samples outside the queue lock. Both allow at least one job. Missing readings leave existing ceilings intact. These thresholds do not bound the size of the retained scan tree.
