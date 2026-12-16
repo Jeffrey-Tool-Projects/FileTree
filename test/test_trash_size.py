@@ -137,3 +137,23 @@ def test_fragment_units_and_windows_failures_do_not_become_fallback_estimates(mo
     monkeypatch.setattr(allocation, "_known_cluster", lambda _path: None)
     assert allocation.allocation_unit("D:/") is None
     assert allocation.cluster_size("D:/") == allocation.DEFAULT_CLUSTER
+
+
+def test_mac_home_trash_belongs_to_the_system_root_across_the_data_volume(tmp_path, monkeypatch):
+    class Home(type(tmp_path)):
+        def stat(self, **_options):
+            return SimpleNamespace(st_dev=-7)  # the data volume, unlike the sealed system volume
+
+    home = Home(tmp_path / "home")
+    monkeypatch.setattr(trash, "_data_device", lambda _root: -7)
+    assert home / ".Trash" in trash._locations(tmp_path, home, home, 42, "darwin")
+    monkeypatch.setattr(trash, "_data_device", lambda _root: None)
+    assert trash._locations(tmp_path, home, home, 42, "darwin") == [tmp_path / ".Trashes" / "42"]
+
+
+def test_only_the_system_root_is_paired_with_the_mac_data_volume(tmp_path, monkeypatch):
+    monkeypatch.setattr(trash, "_MAC_DATA_VOLUME", tmp_path)
+    assert trash._data_device(Path("/")) == tmp_path.stat().st_dev
+    assert trash._data_device(tmp_path) is None
+    monkeypatch.setattr(trash, "_MAC_DATA_VOLUME", tmp_path / "missing")
+    assert trash._data_device(Path("/")) is None

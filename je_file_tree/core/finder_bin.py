@@ -22,6 +22,7 @@ MAX_ROOTS = 256
 _ERROR_BYTES = 64 * 1024
 _SCRIPT = 'tell application "Finder" to empty the trash'
 MountProvider = Callable[[], tuple[str, ...]]
+_FINDER_METADATA = ".DS_Store"  # skipped by ``trash_items`` as well; Finder may write it again after emptying
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,7 +137,9 @@ def _inventory(fd: int, path: Path, roots: tuple[str, ...], cancel: threading.Ev
                 entry = _entry(os.stat(name, dir_fd=folder, follow_symlinks=False), (*parts, name))
                 if str(path.joinpath(*entry.parts)) in roots or unpack_snapshot(entry.snapshot).device != device:
                     raise OSError("Mounted entry inside Finder Trash")
-                entries.append(entry)
+                entries.append(entry)  # every entry, Finder's own view settings too: a change refuses approval
+                if not parts and name == _FINDER_METADATA and not entry.directory:
+                    continue  # Finder's view settings, not an item: an otherwise empty Trash is empty
                 count += int(not parts)
                 if entry.directory:
                     identities[entry.parts] = entry.snapshot
