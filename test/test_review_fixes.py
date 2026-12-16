@@ -20,7 +20,7 @@ def test_worker_captures_every_failure_and_releases_taken_work(tmp_path, monkeyp
     crawler = scanner._Crawler(root, str(tmp_path), scanner.ScanOptions(workers=1))
     failure = RuntimeError("owned worker failure")
 
-    def fail(*_args):
+    def fail(*_args, **_options):
         raise failure
 
     @contextlib.contextmanager
@@ -73,7 +73,7 @@ def test_first_failure_survives_priority_cleanup_failure(tmp_path, monkeypatch):
         finally:
             raise second
 
-    def fail(*_args):
+    def fail(*_args, **_options):
         raise first
 
     monkeypatch.setattr(scanner, "background_priority", priority)
@@ -106,10 +106,10 @@ def test_partial_worker_startup_failure_joins_started_threads(tmp_path, monkeypa
             joined.append(thread)
         return original_join(thread, *args, **kwargs)
 
-    def read(*args):
+    def read(*args, **options):
         entered.set()
         assert release.wait(5)
-        return original_read(*args)
+        return original_read(*args, **options)
 
     monkeypatch.setattr(threading.Thread, "start", start)
     monkeypatch.setattr(threading.Thread, "join", join)

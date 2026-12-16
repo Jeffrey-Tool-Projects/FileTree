@@ -203,6 +203,19 @@ def _heif(data: bytes) -> Dimensions | None:
 # 256x171) with the full picture in a sub-image, so reading it as an ordinary TIFF misstates the size.
 RAW_SUFFIXES = frozenset({".nef", ".dng", ".arw", ".cr2", ".raw"})
 _NEW_SUBFILE_TYPE = 254
+_TIFF_MAGIC = (b"II*\0", b"MM\0*")
+
+
+def _tiff(data: bytes, size: int) -> Dimensions | None:
+    """A TIFF's first image size from Pillow's header reader, never Qt's.
+
+    Qt's TIFF plugin crashed the process (segmentation fault) on a small valid TIFF on the Linux CI
+    runner (run 49821298152), and Pillow reads the same directory without decoding pixels.
+    """
+    result = _pillow(data)
+    if result is None and len(data) < size:
+        raise EOFError  # the first image's directory lies past this prefix: read more
+    return result
 _TIFF_LONG = 4
 
 
@@ -211,7 +224,7 @@ def tiff_preview_first(data: bytes) -> bool:
 
     True as well when that first image's entry lies beyond ``data``: its role is then unknown.
     """
-    if data[:4] not in (b"II*\0", b"MM\0*"):
+    if data[:4] not in _TIFF_MAGIC:
         return False
     order = "<" if data[:2] == b"II" else ">"
     try:
@@ -260,7 +273,8 @@ def probe_picture(stream: BinaryIO, size: int, suffix: str, cancel: threading.Ev
         try:
             # A raw file's preview size is not the photo's: report the size as unknown instead.
             preview = suffix in RAW_SUFFIXES and tiff_preview_first(data)
-            result = None if preview else _probe(data, size, suffix, picture)
+            result = None if preview else _tiff(data, size) if data[:4] in _TIFF_MAGIC else _probe(
+                data, size, suffix, picture)
         except EOFError:
             if len(data) >= size:
                 raise MalformedImageError("Incomplete image header") from None

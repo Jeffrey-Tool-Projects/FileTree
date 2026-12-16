@@ -131,13 +131,13 @@ def test_adaptive_scan_reads_no_more_folders_at_once_than_allowed(tmp_path, monk
     lock, reading, most = threading.Lock(), [0], [0]
     read_folder = scanner._read_folder
 
-    def counted(*args):
+    def counted(*args, **options):
         with lock:
             reading[0] += 1
             most[0] = max(most[0], reading[0])
         try:
             threading.Event().wait(0.002)
-            return read_folder(*args)
+            return read_folder(*args, **options)
         finally:
             with lock:
                 reading[0] -= 1
@@ -168,13 +168,13 @@ def test_allowed_threads_change_while_the_scan_runs(tmp_path, monkeypatch):
     lock, reading, most = threading.Lock(), [0], [0]
     read_folder = scanner._read_folder
 
-    def counted(*args):
+    def counted(*args, **options):
         with lock:
             reading[0] += 1
             most[0] = max(most[0], reading[0])
         try:
             threading.Event().wait(0.005)
-            return read_folder(*args)
+            return read_folder(*args, **options)
         finally:
             with lock:
                 reading[0] -= 1

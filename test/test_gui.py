@@ -381,10 +381,10 @@ def _gated_scan(monkeypatch: pytest.MonkeyPatch, root: Path) -> threading.Event:
     gate = threading.Event()
     real = scanner._read_folder
 
-    def gated(folder, path, *rest):
+    def gated(folder, path, *rest, **options):
         if path != str(root):
             gate.wait(10)
-        return real(folder, path, *rest)
+        return real(folder, path, *rest, **options)
 
     monkeypatch.setattr(scanner, "_read_folder", gated)
     monkeypatch.setattr(window_scans, "ScanOptions", functools.partial(ScanOptions, workers=1))

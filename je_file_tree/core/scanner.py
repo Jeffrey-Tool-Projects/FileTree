@@ -411,9 +411,10 @@ class _Crawler:
         while (task := self._take()) is not None:
             try:
                 give_way()
-                extra = () if self._native is None and self._cancel is None else (self._native, self._cancel)
+                extra = {} if self._native is None and self._cancel is None else {
+                    "native": self._native, "cancel": self._cancel}
                 read = _read_folder(task[0], task[1], self._options, self._allocation, self._excluded, self._mounts,
-                                    *extra)
+                                    **extra)
                 self._finish(task[0], task[1], read)
                 del read  # drop a wide folder's work list before blocking on the next directory
             except BaseException as error:  # noqa: BLE001 - handed to the calling thread, which re-raises it
@@ -482,7 +483,7 @@ def _add_to_ancestors(folder: Node, read: _FolderRead) -> None:
 def _read_folder(folder: Node, path: str, options: ScanOptions, allocation: Allocation,  # noqa: PLR0913
                  excluded: Excluded | None = None,
                  boundaries: frozenset[str] | MountSurvey = frozenset(),
-                 native: _NativeRead | None = None, cancel: threading.Event | None = None) -> _FolderRead:
+                 *, native: _NativeRead | None = None, cancel: threading.Event | None = None) -> _FolderRead:
     """Add ``folder``'s entries as its children and report what was found."""
     read = _FolderRead(cancel=cancel)
     try:

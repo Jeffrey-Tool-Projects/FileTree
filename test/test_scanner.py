@@ -207,9 +207,9 @@ def test_setting_cancel_stops_the_scan(sample_tree: Path) -> None:
 def _slow_reads(monkeypatch: pytest.MonkeyPatch, delay: float) -> None:
     real = scanner._read_folder
 
-    def slow(*args: object):
+    def slow(*args: object, **options: object):
         time.sleep(delay)
-        return real(*args)
+        return real(*args, **options)
 
     monkeypatch.setattr(scanner, "_read_folder", slow)
 

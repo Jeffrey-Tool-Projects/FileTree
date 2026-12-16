@@ -176,3 +176,11 @@ def test_gif_whose_first_frame_exceeds_the_header_read_is_still_animated():
     noise.save(still, "GIF")
     assert not animation_hint(still, ".gif")
     assert not animation_hint(io.BytesIO(buffer.getvalue()[:still.tell() // 2]), ".gif"), "a cut file is no animation"
+
+
+@pytest.mark.parametrize("suffix", [".tif", ".tiff", ".dng"])
+def test_tiff_headers_are_read_by_pillow_never_by_the_qt_plugin(suffix):
+    def qt(_data):
+        pytest.fail("Qt's TIFF plugin crashed on Linux; TIFF headers go to Pillow")
+
+    assert _probe(_tiff_with_subfile_type(0), suffix, qt) == (160, 120)

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from je_file_tree.core import history
-from je_file_tree.core.compare import load_saved
+from je_file_tree.core.compare import folder_key, load_saved
 from je_file_tree.core.history import HistoryCancelledError, ScanHistory, load_history, root_key
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanOptions, scan
@@ -97,7 +97,7 @@ def test_backslash_names_round_trip_where_backslash_is_not_a_separator(tmp_path,
         with pytest.raises(ValueError, match="folder name"):
             load_history(entry)
     else:
-        assert "dev-disk-by\\x2duuid" in load_history(entry).folders
+        assert folder_key("dev-disk-by\\x2duuid") in load_history(entry).folders  # keys use "/" everywhere
 
 
 def test_latest_and_retained_history_use_instants_across_offsets(tmp_path):
