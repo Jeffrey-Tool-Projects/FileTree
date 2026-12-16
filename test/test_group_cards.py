@@ -278,3 +278,53 @@ def test_batch_measurements_remain_distinct_from_later_scans(qapp, sample_tree):
     panel.show_summary(summary, root, baseline)
     assert panel.batch.isHidden() and "799 B" not in panel.report_text()
     panel.close()
+
+
+@pytest.mark.parametrize("group_panel", [DuplicatesPanel], indirect=True)
+def test_three_copies_share_zoom_and_pin_without_deciding(group_panel, monkeypatch):
+    panel, files = group_panel
+    dialog = CopyComparison(_entry(panel, 2), "auto", panel, exact=False)
+    dialog.setAttribute(Qt.WA_DontShowOnScreen)
+    dialog.show()
+    assert dialog.middle.isHidden()
+    dialog.zoom.setValue(175)
+    dialog.three.click()
+    assert dialog.middle.isVisible()
+    assert dialog.middle.index().data(NODE_ROLE) is files[1]
+    assert dialog.middle.preview.percent == 175
+    dialog.zoom.setValue(250)
+    assert all(m.preview.percent == 250 for m in (dialog.left, dialog.middle, dialog.right))
+    dialog.pin.click()
+    assert not dialog.left.position.isEnabled()
+    dialog.left.position.setValue(4)
+    assert dialog.left.position.value() == 1
+    dialog.strategy.setCurrentIndex(dialog.strategy.findData("newest"))
+    dialog.suggest.click()
+    assert dialog.left.index().data(NODE_ROLE) is files[0]
+    assert dialog.right.index().data(NODE_ROLE) is files[-1]
+    dialog.right.position.setValue(2)
+    assert dialog.middle.index().data(NODE_ROLE) is files[-1]
+    assert dialog.right.index().data(NODE_ROLE) is files[1]
+    dialog.middle.keep.click()
+    assert not dialog.choice.isValid()
+    monkeypatch.setattr(PreviewPane, "_previewable", lambda pane: pane._node is not None)
+    dialog.middle.preview.enabled.setChecked(True)
+    assert dialog.middle.preview._timer.isActive()
+    dialog.three.click()
+    assert not dialog.middle.preview._timer.isActive()
+    assert dialog.middle.preview._node is None
+    dialog.three.click()
+    assert not dialog.middle.preview.enabled.isChecked()
+    panel.set_root(None)
+    assert not dialog.isVisible() and not dialog.choice.isValid()
+
+
+@pytest.mark.parametrize("group_panel", [DuplicatesPanel], indirect=True)
+def test_only_visible_third_member_can_be_kept(group_panel):
+    panel, files = group_panel
+    dialog = CopyComparison(_entry(panel, 1), "auto", panel, exact=True)
+    dialog.middle.keep.click()
+    assert not dialog.choice.isValid()
+    dialog.three.click()
+    dialog.middle.keep.click()
+    assert dialog.choice.data(NODE_ROLE) is files[2]

@@ -202,3 +202,42 @@ def test_prune_removes_one_sided_exact_match(qapp, tmp_path):
     finally:
         panel.stop(wait=True)
         panel.deleteLater()
+
+
+def test_three_photo_previews_scroll_together_and_fit(qapp, tmp_path):
+    for n in range(3):
+        Image.new("RGB", (500 + n * 20, 300), "yellow").save(tmp_path / f"{n}.png")
+    panel = DuplicatesPanel()
+    panel.set_root(scan(tmp_path).root)
+    try:
+        _search(panel, "photos", qapp)
+        index = panel.model.index(0, 0, panel.model.index(0, 0))
+        dialog = CopyComparison(index, "B", panel, exact=False, quality=panel._photos.quality)
+        dialog.setAttribute(Qt.WA_DontShowOnScreen)
+        dialog.resize(1150, 720)
+        dialog.show()
+        assert not dialog.three.isHidden()
+        dialog.three.click()
+        dialog.zoom.setValue(400)
+        for member in dialog.members:
+            member.preview.enabled.setChecked(True)
+        _wait(qapp, lambda: all(not m.preview.picture.pixmap().isNull() for m in dialog.members))
+        qapp.processEvents()
+        for member in dialog.members:
+            assert member.width() < dialog.width() / 2
+            assert member.image.isHidden()
+        bars = [m.preview.viewport.horizontalScrollBar() for m in dialog.members]
+        assert all(bar.maximum() > 0 for bar in bars)
+        bars[1].setSliderPosition(bars[1].maximum() // 2)
+        assert all(abs(bar.value() / bar.maximum() - 0.5) < 0.01 for bar in bars)
+        dialog.zoom.setValue(300)
+        qapp.processEvents()
+        assert all(abs(bar.value() / bar.maximum() - 0.5) < 0.01 for bar in bars)
+        dialog.middle.preview.enabled.setChecked(False)
+        assert dialog.middle.preview.viewport.isHidden()
+        assert dialog.middle.preview.original.isNull()
+        dialog.reject()
+        dialog.shutdown()
+    finally:
+        panel.stop(wait=True)
+        panel.close()

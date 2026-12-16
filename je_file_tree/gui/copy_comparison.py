@@ -1,12 +1,13 @@
-"""Compare two captured members side by side, without reading either unless preview is requested."""
+"""Compare up to three members side by side, without reading files unless preview is requested."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QSignalBlocker, Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QLineEdit,
-    QDialogButtonBox, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QFileDialog, QLineEdit,
+    QDialogButtonBox, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy,
+    QSpinBox, QVBoxLayout, QWidget,
 )
 
 from je_file_tree.core.duplicates_compare import recommend
@@ -21,15 +22,51 @@ from je_file_tree.gui.tree_model import NODE_ROLE
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
 
 
+_THREE_COLUMNS = 3
+
+
 def _scaled(pixmap: QPixmap, percent: int) -> QPixmap:
     return pixmap.scaledToWidth(max(1, pixmap.width() * percent // 100), Qt.SmoothTransformation)
 
 
+def _link_scroll(bars) -> None:
+    """Share relative travel across different image sizes and retain it as previews arrive."""
+    fraction = 0.0
+
+    def align() -> None:
+        for bar in bars:
+            bar.setValue(round(fraction * bar.maximum()))
+
+    def moved(source) -> None:
+        nonlocal fraction
+        if source.maximum():
+            fraction = source.sliderPosition() / source.maximum()
+            align()
+
+    for bar in bars:
+        bar.actionTriggered.connect(lambda _action, source=bar: moved(source))
+        bar.rangeChanged.connect(align)
+
+
 class _ZoomPreview(PreviewPane):
-    def __init__(self):
+    def __init__(self, thumbnail: QLabel):
         super().__init__()
+        self.thumbnail = thumbnail
+        self.viewport = QScrollArea()
+        self.viewport.setAlignment(Qt.AlignCenter)
+        self.viewport.setMinimumHeight(140)
+        self.viewport.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self.viewport.setWidget(self.picture)
+        self.layout().addWidget(self.viewport, 1)
+        self.viewport.hide()
         self.percent = 100
         self.original = QPixmap()
+
+    def set_node(self, node: Node | None, *, active: bool) -> None:
+        self.original = QPixmap()
+        self.viewport.hide()
+        self.thumbnail.setVisible(not self.thumbnail.pixmap().isNull())
+        super().set_node(node, active=active)
 
     def _ready(self, worker, preview, image):
         if worker is not self._current:
@@ -38,11 +75,14 @@ class _ZoomPreview(PreviewPane):
         if image is not None:
             self.original = QPixmap.fromImage(image)
             self.scale_picture(self.percent)
+            self.thumbnail.hide()
+            self.viewport.show()
 
     def scale_picture(self, percent: int) -> None:
         self.percent = percent
         if not self.original.isNull() and not self.picture.pixmap().isNull():
             self.picture.setPixmap(_scaled(self.original, percent))
+            self.picture.adjustSize()
 
 
 class _Member(QWidget):
@@ -53,16 +93,18 @@ class _Member(QWidget):
         self.position.setPrefix(tr(label) + "  ")
         self.position.setAccessibleName(tr(label))
         self.position.setRange(1, dialog.count)
+        self.position.setKeyboardTracking(False)
         self.position.setSuffix(f" / {dialog.count}")
         self.position.setValue(position + 1)
         self.description = QPlainTextEdit()
         self.description.setReadOnly(True)
         self.description.setTabChangesFocus(True)
         self.description.setAccessibleName(tr(label))
-        self.description.setMinimumHeight(150)
+        self.description.setMinimumHeight(125)
         self.image = QLabel()
         self.image.setAlignment(Qt.AlignCenter)
-        self.preview = _ZoomPreview()
+        self.image.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.preview = _ZoomPreview(self.image)
         self.preview.unit = dialog.unit
         self.keep = QPushButton(tr("duplicates_keep_selected"))
         self.keep.setAutoDefault(False)
@@ -71,7 +113,9 @@ class _Member(QWidget):
         layout = QVBoxLayout(self)
         for widget in (self.position, self.description, self.keep, self.image, self.preview):
             layout.addWidget(widget)
-        self.position.valueChanged.connect(self.update_copy)
+        layout.setStretchFactor(self.preview, 1)
+        self.previous = self.position.value()
+        self.position.valueChanged.connect(lambda value: dialog.switch(self, value))
         self.update_copy()
 
     def index(self) -> QModelIndex:
@@ -79,6 +123,12 @@ class _Member(QWidget):
         if not group.isValid():
             return QModelIndex()
         return group.model().index(self.position.value() - 1, 0, group)
+
+    def display(self, value: int) -> None:
+        with QSignalBlocker(self.position):
+            self.position.setValue(value)
+        self.previous = value
+        self.update_copy()
 
     def update_copy(self) -> None:
         index = self.index()
@@ -98,8 +148,8 @@ class _Member(QWidget):
             if facts.detail:
                 values.append(tr("dupe_detail_score", score=f"{facts.detail / 10:.1f}"))
         self.description.setPlainText("\n".join(values))
-        self.zoom(self.dialog.zoom.value())
         self.preview.set_node(node, active=True)
+        self.zoom(self.dialog.zoom.value())
 
     def zoom(self, percent: int) -> None:
         index = self.index()
@@ -109,7 +159,7 @@ class _Member(QWidget):
             image = icon.pixmap(112, 112)
             if not image.isNull():
                 self.image.setPixmap(_scaled(image, percent))
-        self.image.setVisible(isinstance(icon, QIcon))
+        self.image.setVisible(not self.image.pixmap().isNull() and self.preview.viewport.isHidden())
         self.preview.scale_picture(percent)
 
 
@@ -125,27 +175,74 @@ class CopyComparison(WorkerDialog):
         self.count = index.model().rowCount(index.parent())
         self.choice = QPersistentModelIndex()
         self.setWindowTitle(tr("group_compare"))
-        fit_window(self, 820, 570)
+        fit_window(self, 1020 if self.count >= _THREE_COLUMNS else 820, 680)
         layout = QVBoxLayout(self)
         hint = QLabel(index.parent().data(Qt.ToolTipRole) or index.parent().data())
         hint.setTextFormat(Qt.PlainText)
         hint.setWordWrap(True)
         layout.addWidget(hint)
         self._build_suggestions(layout)
+        self.pin = QCheckBox(tr("group_pin"))
+        self.three = QCheckBox(tr("group_three"))
+        self.three.setVisible(self.count >= _THREE_COLUMNS)
+        layout.addWidget(DialogRow(self.pin, self.three))
+        self._build_members(layout, index.row())
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        index.model().modelAboutToBeReset.connect(self.cancel)
+
+    def _build_members(self, layout: QVBoxLayout, row: int) -> None:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         content = QWidget()
         members = QHBoxLayout(content)
         self.left = _Member(self, "group_left", 0)
-        self.right = _Member(self, "group_right", index.row() or 1)
-        members.addWidget(self.left, 1)
-        members.addWidget(self.right, 1)
+        self.middle = _Member(self, "group_middle", 0)
+        self.right = _Member(self, "group_right", row or 1)
+        self.members = (self.left, self.middle, self.right)
+        for member in self.members:
+            members.addWidget(member, 1)
+        views = [member.preview.viewport for member in self.members]
+        _link_scroll([view.horizontalScrollBar() for view in views])
+        _link_scroll([view.verticalScrollBar() for view in views])
+        self._toggle_middle(False)
+        self.pin.toggled.connect(self.left.position.setDisabled)
+        self.three.toggled.connect(self._toggle_middle)
+        self.zoom.valueChanged.connect(self._zoom)
         scroll.setWidget(content)
         layout.addWidget(scroll)
-        buttons = QDialogButtonBox(QDialogButtonBox.Close)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
-        index.model().modelAboutToBeReset.connect(self.cancel)
+
+    def _zoom(self, value: int) -> None:
+        for member in self.members:
+            if not member.isHidden():
+                member.zoom(value)
+
+    def _toggle_middle(self, visible: bool) -> None:
+        visible = visible and self.count >= _THREE_COLUMNS and self.group.isValid()
+        self.middle.setVisible(visible)
+        self.middle.setEnabled(visible)
+        if visible:
+            used = {self.left.position.value(), self.right.position.value()}
+            self.middle.display(next(i for i in range(1, _THREE_COLUMNS + 1) if i not in used))
+        else:
+            self.middle.preview.set_node(None, active=False)
+            self.middle.preview.enabled.setChecked(False)
+
+    def switch(self, member: _Member, value: int) -> None:
+        """Swap visible copies on collision, skipping a locked reference when stepping."""
+        if not self.group.isValid() or not member.position.isEnabled():
+            with QSignalBlocker(member.position):
+                member.position.setValue(member.previous)
+            return
+        if self.pin.isChecked() and value == self.left.position.value():
+            candidate = value + (1 if value > member.previous else -1)
+            value = candidate if 1 <= candidate <= self.count else member.previous
+        for other in self.members:
+            if other is not member and not other.isHidden() and other.previous == value:
+                other.display(member.previous)
+                break
+        member.display(value)
 
     def _build_suggestions(self, layout: QVBoxLayout) -> None:
         self.strategy = QComboBox()
@@ -164,7 +261,6 @@ class CopyComparison(WorkerDialog):
         self.zoom.setValue(100)
         self.zoom.setPrefix(tr("dupe_zoom") + " ")
         self.zoom.setSuffix("%")
-        self.zoom.valueChanged.connect(lambda value: (self.left.zoom(value), self.right.zoom(value)))
         layout.addWidget(DialogRow(self.strategy, self.suggest, self.zoom, stretch=0))
         self.path = QLineEdit()
         self.pick = QPushButton(tr("choose_folder_title"))
@@ -197,9 +293,9 @@ class CopyComparison(WorkerDialog):
         self.notice.setVisible(selected is None)
         if selected is not None:
             position = files.index(selected) + 1
-            if self.right.position.value() == position:
-                self.right.position.setValue(1 if position != 1 else 2)
-            self.left.position.setValue(position)
+            if position != self.left.position.value():
+                target = self.right if self.pin.isChecked() else self.left
+                target.position.setValue(position)
 
     def choose(self, index: QModelIndex) -> None:
         if self.exact and self.group.isValid() and index.parent() == self.group and index.data(NODE_ROLE) is not None:
@@ -215,7 +311,7 @@ class CopyComparison(WorkerDialog):
             self.shutdown()
 
     def shutdown(self, *, wait: bool = True) -> None:
-        for member in (self.left, self.right):
+        for member in self.members:
             member.preview.set_node(None, active=False)
             member.preview.stop(wait=wait)
 
