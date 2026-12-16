@@ -49,5 +49,7 @@
 
 ### 發布
 
+- **#181**（第一優先）[待驗證] CI 的「Linux / Python 3.12」工作在全部測試通過後（run 49852148525：4,680 項通過），直譯器結束時發生區段錯誤，並出現 Qt 警告「QObject: shared QObject was deleted directly」，導致工作失敗。12 月 15 日的 b9e4206 沒有此問題；從 16823ca 起才出現，中間約有 70 個提交，分屬兩個工作階段。macOS 與 Windows 不會發生；本機 Windows 以近期變更的 1,555 項測試重跑，也沒有出現該警告。需要 Linux 環境找出是哪個物件在 QApplication 之後才被刪除（本機 WSL 無法使用，Docker 未啟動）。
+- **#182**（第一優先）CI 的「Windows owned MSI installation」工作失敗：commit 0afb154 新增的 `tools/prepare_packages.py` 執行環境檢查拒絕實際建置出的 ZIP，錯誤為「Standalone ZIP lacks a complete unambiguous runtime」（run 49842152767、49852148525）。該變更屬於另一個工作階段，請由該變更的作者修正 `mandatory`／`required` 清單，或調整建置內容。
 - **#47**（第二優先）[受阻] 須設定使用者的 Azure Artifact Signing Public Trust 帳戶、設定檔及 OIDC 環境識別資訊，以啟用自選的版本簽署流程，詳見 `docs/windows-signing.md`。接著驗證實際含時間戳記的 EXE 與 MSI 簽章，以及下載成品的雜湊值。目前沒有可用的簽署憑證或服務環境。macOS Developer ID 簽署與公證也需要使用者尚未提供的憑證，未簽署的建置無法證明簽署流程或 SmartScreen 信譽。
 - **#48**（第三優先）[受阻] 須針對確切的已發布版本成品，提交審查過的 winget、Scoop 與 Chocolatey 草稿，並驗證實際套件平台的安裝與升級。使用者目前尚未提供發布所需的權杖或帳戶。
