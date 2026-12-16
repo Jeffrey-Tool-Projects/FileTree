@@ -2528,3 +2528,5 @@ The capacity worker snapshots ready mount points separately from writable capaci
 A non-default priority selects schedule JSON v4. Versions 1 through 3 default to normal. The dispatcher checks eligible plans from high to low and rotates peers independently after successful claims. Priority is excluded from the schedule fingerprint so changing the order preserves receipts.
 
 Schedule presets edit the interval, priority and report template in the dialog draft. A non-default template selects schedule JSON v5. Both export formats project the same summary fields and preserve incomplete coverage and unknown values. Local history retains the full summary independently.
+
+The optional tools.measure_workspace_soak harness runs the application workspace offscreen with private settings. Each cycle checks the published scan totals and candidate paths against a controlled mutation and records process samples with psutil. Successful shutdown emits the final completion record.
