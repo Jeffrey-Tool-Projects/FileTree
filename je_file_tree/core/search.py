@@ -6,7 +6,7 @@ import heapq
 import math
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 
 from je_file_tree.core.analysis import category_of, extension_of
@@ -18,6 +18,7 @@ from je_file_tree.core.search_terms import Observations, compile_terms, name_mat
 
 ANY, FILES, FOLDERS = "any", "files", "folders"
 KINDS = (ANY, FILES, FOLDERS)
+_CHECK_INTERVAL = 256
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,14 +75,25 @@ class SearchResult:
     rows: MatchRows | None = field(default=None, repr=False, compare=False)
 
 
+def _batches(nodes: Sequence[Node], cancel: threading.Event) -> Iterator[Node]:
+    for offset in range(0, len(nodes), _CHECK_INTERVAL):
+        if cancel.is_set():
+            return
+        yield from nodes[offset:offset + _CHECK_INTERVAL]
+
+
+def _interruptible(nodes: Sequence[Node], cancel: threading.Event | None) -> Iterable[Node]:
+    return nodes if cancel is None or len(nodes) <= _CHECK_INTERVAL else _batches(nodes, cancel)
+
+
 def search(root: Node, query: Query | str, limit: int = 1000,
            cancel: threading.Event | None = None, *, now: float | None = None,
            capture: bool = False) -> SearchResult | None:
     """Every entry beneath ``root`` (files and folders, not ``root`` itself) that ``query`` accepts.
 
     A plain string is a name query. The matches are listed largest first; a query with no condition
-    finds nothing. Returns None when ``cancel`` is set before the search is done (checked once per
-    folder). ``now`` (a POSIX time) is what the age conditions count back from.
+    finds nothing. Checks cancellation between folders and within wide listings and rankings.
+    Returns None on cancellation. ``now`` (a POSIX time) is what the age conditions count back from.
     With capture enabled, retain traversal rows and their contributions for full CSV export.
     """
     included = bytearray() if capture else None
@@ -94,10 +106,14 @@ def search(root: Node, query: Query | str, limit: int = 1000,
         bounds = _Bounds(name_matcher(query.exclude), query.min_depth, query.max_depth)
         collected = None if test is None else _collect(root, test, cancel, by_name=False,
                                                        bounds=bounds, included=included)
+    if cancel is not None and cancel.is_set():
+        return None
     if collected is None:
-        return None if cancel is not None and cancel.is_set() else SearchResult([], 0, 0)
+        return SearchResult([], 0, 0)
     found, size = collected
-    largest = heapq.nlargest(limit, found, key=_size) if limit > 0 else []
+    largest = heapq.nlargest(limit, _interruptible(found, cancel), key=_size) if limit > 0 else []
+    if cancel is not None and cancel.is_set():
+        return None
     return SearchResult(largest, len(found), size, MatchRows(found, included) if included is not None else None)
 
 
@@ -142,7 +158,7 @@ def _collect(root: Node, test: Callable[..., object], cancel: threading.Event | 
         if bounds.stops(above):
             continue
         counts = bounds.deep_enough(depth)
-        for child in folder.children:
+        for child in _interruptible(folder.children, cancel):
             if excluded is not None and excluded(child.name) is not None:
                 continue
             matched = counts and bool(test(child.name if by_name else child))
