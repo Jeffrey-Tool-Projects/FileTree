@@ -30,7 +30,7 @@ from je_file_tree.core.analysis import (
 )
 from je_file_tree.core.formatting import format_count, format_share, format_size, format_time
 from je_file_tree.core.node import Node, folder_holding, outermost
-from je_file_tree.core.scanner import scan
+from je_file_tree.core.scanner import ScanOptions, scan
 
 
 def test_json_export_handles_folders_deeper_than_python_recursion_limit(tmp_path: Path) -> None:
@@ -111,6 +111,23 @@ def test_detach_subtracts_from_every_folder_above(sample_tree: Path) -> None:
     assert (root.size, root.file_count, _child(root, "photos").size) == (800, 3, 200)
     root.detach()  # the root has no parent: nothing happens
     assert root.size == 800
+
+
+def test_removing_or_rescanning_an_excluded_folder_keeps_folder_counts(tmp_path: Path) -> None:
+    (tmp_path / "a" / "node_modules").mkdir(parents=True)
+    (tmp_path / "a" / "keep").mkdir()
+    root = scan(tmp_path, options=ScanOptions(exclude=("node_modules",))).root
+    a = _child(root, "a")
+    assert (root.dir_count, a.dir_count) == (2, 1), "the scanner leaves excluded folders out of the count"
+    excluded = _child(a, "node_modules")
+    fresh = scan(tmp_path / "a" / "node_modules").root
+    excluded.replace_with(fresh)
+    assert (root.dir_count, a.dir_count) == (3, 2), "a rescanned excluded folder now counts"
+    fresh.detach()
+    assert (root.dir_count, a.dir_count) == (2, 1)
+    again = scan(tmp_path, options=ScanOptions(exclude=("node_modules",))).root
+    _child(_child(again, "a"), "node_modules").detach()
+    assert again.dir_count == 2, "removing an excluded folder subtracts nothing it never added"
 
 
 def test_outermost_keeps_each_entry_once_and_leaves_out_those_inside_another(sample_tree: Path) -> None:

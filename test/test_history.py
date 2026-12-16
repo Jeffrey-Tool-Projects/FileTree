@@ -89,6 +89,17 @@ def test_surrogate_names_round_trip_with_exact_byte_limit(tmp_path, monkeypatch,
     assert store.read(root.name).entries == [entry]
 
 
+def test_backslash_names_round_trip_where_backslash_is_not_a_separator(tmp_path, monkeypatch):
+    root = Node(str(tmp_path / "source"), True, children=[])
+    root.children.append(Node("dev-disk-by\\x2duuid", True, parent=root))
+    entry = ScanHistory(tmp_path / "history").save(root)
+    if os.name == "nt":
+        with pytest.raises(ValueError, match="folder name"):
+            load_history(entry)
+    else:
+        assert "dev-disk-by\\x2duuid" in load_history(entry).folders
+
+
 def test_latest_and_retained_history_use_instants_across_offsets(tmp_path):
     root = Node(str(tmp_path / "source"), True)
     store = ScanHistory(tmp_path / "history")

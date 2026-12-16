@@ -8,6 +8,16 @@ from dataclasses import dataclass, field
 
 from je_file_tree.core.snapshot import snapshot_times
 
+# ``Node.error`` of a folder the exclusions skipped (re-exported by ``core/scanner.py``).
+# The scanner leaves such a folder out of its parents' ``dir_count``, so removing or
+# replacing it must not subtract a folder it never added.
+EXCLUDED = "excluded: skipped by the exclusions"
+
+
+def _own_folder(node: Node) -> int:
+    """1 when ``node`` itself is counted in its parents' ``dir_count``, else 0."""
+    return int(node.is_dir and not node.is_link and node.error != EXCLUDED)
+
 
 @dataclass(slots=True, eq=False)
 class Node:
@@ -127,7 +137,7 @@ class Node:
             return
         parent.children.remove(self)
         self.parent = None
-        folders = self.dir_count + (1 if self.is_dir and not self.is_link else 0)
+        folders = self.dir_count + _own_folder(self)
         _subtract_totals(parent, self.size, self.allocated, self.file_count, folders)
 
     def replace_with(self, new: Node) -> None:
@@ -147,7 +157,7 @@ class Node:
         size = new.size - self.size
         allocated = new.allocated - self.allocated
         files = new.file_count - self.file_count
-        folders = new.dir_count - self.dir_count
+        folders = new.dir_count + _own_folder(new) - self.dir_count - _own_folder(self)
         node: Node | None = parent
         while node is not None:
             node.size += size
@@ -247,7 +257,7 @@ def detach_many(nodes: Iterable[Node]) -> None:
             child.parent = None
         _subtract_totals(parent, sum(child.size for child in removed), sum(child.allocated for child in removed),
                          sum(child.file_count for child in removed),
-                         sum(child.dir_count + (child.is_dir and not child.is_link) for child in removed))
+                         sum(child.dir_count + _own_folder(child) for child in removed))
 
 
 def _subtract_totals(parent: Node, size: int, allocated: int, files: int, folders: int) -> None:

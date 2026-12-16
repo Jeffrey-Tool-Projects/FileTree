@@ -404,6 +404,11 @@ class ScanHistory:
             total -= entry.disk_bytes
 
 
+# Characters that would turn one saved name into a path. A backslash is an ordinary name character
+# on POSIX, so a tree saved there must load again (only Windows treats it as a separator).
+_NAME_SEPARATORS = tuple({"/", "\0", os.sep, os.altsep or "/"})
+
+
 def _folder_record(piece: str, entry: HistoryEntry, is_root: bool) -> tuple[dict, bool]:
     opened = piece.endswith(_CHILDREN)
     data = json.loads(piece[:-len(_CHILDREN)] + "}" if opened else piece)
@@ -412,7 +417,7 @@ def _folder_record(piece: str, entry: HistoryEntry, is_root: bool) -> tuple[dict
     if data["size"] < 0:
         raise ValueError("Invalid history folder size")
     if not is_root and (not data["name"] or data["name"] in {".", ".."}
-                        or any(character in data["name"] for character in ("/", "\\", "\0"))):
+                        or any(character in data["name"] for character in _NAME_SEPARATORS)):
         raise ValueError("Invalid history folder name")
     if is_root and (data["name"] != entry.root or data["size"] != entry.size):
         raise ValueError("History root does not match its header")

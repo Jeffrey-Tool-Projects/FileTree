@@ -13,6 +13,7 @@ import stat
 import threading
 
 from je_file_tree.core.node import Node
+from je_file_tree.core.pacing import give_way
 from je_file_tree.core.scanner import EXCLUDED, HIDDEN_OMITTED
 from je_file_tree.core.snapshot import stable_snapshot, unpack_snapshot
 
@@ -183,7 +184,10 @@ class ScanIndex:
                     if cancel.is_set() or node.error not in (None, EXCLUDED, HIDDEN_OMITTED):
                         self.db.rollback()
                         return None
-                    if node.is_dir or not (path := node.path):
+                    if node.is_dir:
+                        give_way()  # once per folder, so a million-file publish never holds up the window
+                        continue
+                    if not (path := node.path):
                         continue
                     stamp = fingerprint(stable_snapshot(node.snapshot)) if node.snapshot else b""
                     batch.append((_path(path), stamp))

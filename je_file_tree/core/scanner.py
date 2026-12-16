@@ -31,7 +31,7 @@ from je_file_tree.core import mft_scan, native_scan
 from je_file_tree.core.allocation import Allocation, OrdinaryAllocation, allocation_for, ordinary_allocation
 from je_file_tree.core.cpu_load import WorkerGovernor
 from je_file_tree.core.exclusions import Excluded, exclusion_test
-from je_file_tree.core.node import PACE_EVERY, Node
+from je_file_tree.core.node import EXCLUDED, PACE_EVERY, Node
 from je_file_tree.core.hard_links import HardLinkAccounting, account_hard_links
 from je_file_tree.core.owner_id import file_owner
 from je_file_tree.core.mounts import MOUNT_BOUNDARY, MountChangedError, MountSurvey, boundary_path, mount_points
@@ -72,7 +72,6 @@ _WINDOWS_PATH_TOO_LONG = 206  # ERROR_FILENAME_EXCED_RANGE
 
 # ``Node.error`` of a folder the scan never got to because it was stopped.
 NOT_SCANNED = "not scanned: the scan was stopped first"
-EXCLUDED = "excluded: skipped by the exclusions"
 HIDDEN_OMITTED = "excluded: hidden entries omitted"
 PARTIAL_FOLDER = "incomplete: some entries could not be read"
 KEPT = "kept: read before and not read again"  # a subfolder ``ScanOptions.keep`` names (``core/refresh.py``)
