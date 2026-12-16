@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-90 | 2026-12-17 | 文字判斷改用 C 層計數控制字元，媒體快速模式暖讀重新量測 | #performance #media | [2026-12-b](2026-12-b.md) |
 | U-20261217-89 | 2026-12-17 | 100 萬個實體檔案掃描壓測，一般與低記憶體模式 | #stress #performance #scan | [2026-12-b](2026-12-b.md) |
 | U-20261217-88 | 2026-12-17 | 圖片影片改為工作區內的頁面，開啟期間保留掃描鎖定 | #gui #workspace #media | [2026-12-b](2026-12-b.md) |
 | U-20261217-87 | 2026-12-17 | 說明文件補上媒體原始錯誤、縮圖清除、比較群組鍵盤、熱度圖選日與排程掃描警示 | #docs | [2026-12-b](2026-12-b.md) |

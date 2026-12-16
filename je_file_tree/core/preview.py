@@ -22,6 +22,9 @@ MAX_LINES = 400
 MAX_LINE = 2000
 MAX_MEMBERS = 200
 _CONTROLS = frozenset(range(32)) - {9, 10, 12, 13, 27}
+# The same bytes for ``bytes.translate``, which counts them in C: 8 KiB took about 0.6 ms as a generator
+# and a few microseconds this way (repeat media reads re-check deferred .ts files, U-20261217-90).
+_CONTROL_BYTES = bytes(sorted(_CONTROLS))
 _MOST_CONTROLS = .02
 _BOMS = ((codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16"))
 
@@ -68,7 +71,8 @@ def read_preview(node: Node, readers: dict[str, ArchiveReader], cancel: threadin
 def decode(data: bytes, *, whole: bool) -> str | None:
     """Text in UTF-8, or UTF-16 with a byte-order mark; None for anything else."""
     encoding = next((name for mark, name in _BOMS if data.startswith(mark)), "utf-8")
-    if encoding != "utf-16" and data and sum(byte in _CONTROLS for byte in data) > _MOST_CONTROLS * len(data):
+    if (encoding != "utf-16" and data
+            and len(data) - len(data.translate(None, _CONTROL_BYTES)) > _MOST_CONTROLS * len(data)):
         return None
     try:
         # A final character cut by the limit is no reason to call a file binary.
