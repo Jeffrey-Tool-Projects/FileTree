@@ -2462,3 +2462,5 @@ JournalApproval freezes the checked rows’ origins beside their cleanup or dupl
 TrashWorker exposes the immutable BatchObservation used by the journal. CleanupCompletion and RecentActions use the same formatter for the reviewed ceiling, logical bytes moved and observed free-space change. A later scan updates only the separate scan comparison. The completion panel issues no extra disk queries.
 
 ReviewModel uses scanned file and folder counts including the selected directory itself. It reads the native Windows or Linux inventory limit and the same offer duration as TrashUndo. This preflight performs no filesystem reads and grants no undo authority. Only the worker can prepare an exact native inverse operation.
+
+The GUI preflight reuses a negative namespace check only for consecutive simple leaf names below a canonical Windows drive folder outside managed trees and their ancestors. The first entry is checked independently. Refusal disables sharing for the remaining siblings. No decision survives the pass. The worker still resolves each parent and checks the actual target before moving it.

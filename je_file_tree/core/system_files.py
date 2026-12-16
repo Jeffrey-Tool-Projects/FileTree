@@ -45,6 +45,26 @@ def system_file(path: str, *, platform: str = sys.platform,
     return None
 
 
+def ordinary_children(path: str | None, *, platform: str = sys.platform,
+                      environ: Mapping[str, str] | None = None) -> bool:
+    """Prove ordinary leaf names here cannot enter a managed namespace during one review pass."""
+    if not path or platform != "win32":
+        return False
+    if ntpath.normpath(path) != path:
+        return False
+    parent = ntpath.normcase(path)
+    drive, tail = ntpath.splitdrive(parent)
+    if (len(drive) != _DRIVE_LENGTH or drive[1] != ':' or not tail.startswith('\\')
+            or tail == '\\' or tail.split('\\', 2)[1] in _VOLUME):
+        return False
+    env = os.environ if environ is None else environ
+    windows = env.get('WINDIR') or env.get('SystemRoot', '')
+    _, namespaces = _namespaces(windows, env.get('ProgramData', ''))
+    prefix = parent + '\\'
+    return all(parent != exact and not parent.startswith(subtree) and not exact.startswith(prefix)
+               for exact, subtree, _ in namespaces)
+
+
 _VOLUME = {
     'pagefile.sys': SystemFile('pagefile', 'memory'),
     'swapfile.sys': SystemFile('swapfile', 'memory'),

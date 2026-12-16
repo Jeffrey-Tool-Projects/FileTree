@@ -25,7 +25,7 @@ from je_file_tree.core.operations import MoveResult, MoveSummary
 from je_file_tree.core.permanent_delete import DeleteResult
 from je_file_tree.core.protected import Protection, protected_places, protection_of
 from je_file_tree.core.savings import Savings
-from je_file_tree.core.system_files import system_file
+from je_file_tree.core.system_files import ordinary_children, system_file
 from je_file_tree.gui import elevation, file_actions, notices, shell_integration
 from je_file_tree.gui.bin_dialog import BinDialog
 from je_file_tree.gui.bin_labels import BinLabels
@@ -1429,8 +1429,23 @@ def _ancestry(node: Node) -> Iterator[Node]:
 def _partition_managed(nodes: list[Node]) -> tuple[list[Node], list[Node]]:
     """Separate system-managed entries before presenting a review or confirmation."""
     blocked, allowed = [], []
+    previous = None
+    plain = None
     for node in nodes:
-        (blocked if system_file(node.path) is not None else allowed).append(node)
+        parent = node.parent
+        if parent is not previous:
+            previous, plain = parent, None
+        elif parent is not None and plain is None:
+            plain = ordinary_children(parent.path)
+        name = node.name
+        if plain and name not in ("", ".", "..") and "\\" not in name and "/" not in name and ":" not in name:
+            allowed.append(node)
+        elif system_file(node.path) is not None:
+            # A refusal in this sibling run rules out sharing any decision for the rest of it.
+            plain = False
+            blocked.append(node)
+        else:
+            allowed.append(node)
     return allowed, blocked
 
 
