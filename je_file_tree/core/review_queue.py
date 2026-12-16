@@ -1,0 +1,134 @@
+"""Per-scan proposals. A review selection is never permission to perform a filesystem operation."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+
+from je_file_tree.core.duplicates import DuplicateGroup
+from je_file_tree.core.node import Node
+
+
+class Source(StrEnum):
+    CLEANUP = "smart_cleanup"
+    MEDIA = "action_media_distribution"
+    DUPLICATES = "tab_duplicates"
+    RECLAIM = "reclaim_action"
+
+
+@dataclass(slots=True)
+class _Entry:
+    path: str
+    snapshot: bytes
+    sources: set[Source]
+    group: DuplicateGroup | None
+
+
+@dataclass(slots=True)
+class ReviewPlan:
+    sources: dict[Node, set[Source]]
+    rejected: list[Node]
+
+
+def _ancestors(node: Node):
+    parent = node.parent
+    while parent is not None:
+        yield parent
+        parent = parent.parent
+
+
+def _missing(nodes: Iterable[Node]) -> set[Node]:
+    """Check each parent list once, including detached ancestors left with old parent pointers."""
+    expected: dict[Node, set[Node]] = {}
+    for candidate in nodes:
+        node = candidate
+        while (parent := node.parent) is not None:
+            children = expected.setdefault(parent, set())
+            if node in children:
+                break
+            children.add(node)
+            node = parent
+    missing = set()
+    for parent, children in expected.items():
+        children.difference_update(parent.children)
+        missing.update(children)
+    return missing
+
+
+def _duplicate_members(groups: Sequence[DuplicateGroup]) -> dict[Node, DuplicateGroup | None]:
+    """Map eligible extras to their evidence, keeping undecided groups and keepers blocked."""
+    members = {}
+    for group in groups:
+        decided = group.kept in group.files
+        for member in group.files:
+            members[member] = group if decided and member is not group.kept and member not in members else None
+    return members
+
+
+class ReviewQueue:
+    """Store original path, identity and provenance. Recheck against the current tree before review."""
+
+    def __init__(self, root: Node) -> None:
+        self.root = root
+        self._entries: dict[Node, _Entry] = {}
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def add(self, nodes: Iterable[Node], source: Source, groups: Sequence[DuplicateGroup] = ()) -> int:
+        """Return the number refused. Keep distinct hard-link names for the savings calculation."""
+        membership = _duplicate_members(groups)
+        protected_folders = {parent for member in membership for parent in _ancestors(member)}
+        physical = bool(self.root.path)
+        rejected = 0
+        for node in nodes:
+            group = membership.get(node)
+            if (not physical or node is self.root or node.snapshot is None or node.error or node.is_link
+                    or not node.is_in(self.root) or not (path := node.path)
+                    or source == Source.DUPLICATES and group is None
+                    or node in membership and group is None or node in protected_folders):
+                rejected += 1
+                continue
+            entry = self._entries.setdefault(node, _Entry(path, node.snapshot, set(), group))
+            entry.sources.add(source)
+            if entry.group is None:
+                entry.group = group
+        return rejected
+
+    def remove(self, nodes: Iterable[Node]) -> None:
+        """Drop a processed subtree, including any separately staged descendants."""
+        removed = set(nodes)
+        if not removed:
+            return
+        self._entries = {node: item for node, item in self._entries.items()
+                         if node not in removed and removed.isdisjoint(_ancestors(node))}
+
+    def plan(self, groups: Sequence[DuplicateGroup] = ()) -> ReviewPlan:
+        """Return only attached, unchanged entries. Preserve every source when collapsing descendants."""
+        members = _duplicate_members(groups)
+        blocked = {parent for node in members for parent in _ancestors(node) if parent in self._entries}
+        missing = _missing(self._entries)
+        accepted: dict[Node, set[Source]] = {}
+        rejected = []
+        for node, item in self._entries.items():
+            group = members.get(node)
+            if (node in blocked or node in missing or not missing.isdisjoint(_ancestors(node))
+                    or node.error or node.is_link or not node.is_in(self.root)
+                    or node.snapshot != item.snapshot or node.path != item.path
+                    or item.group is not None and item.group is not group
+                    or node in members and group is None):
+                rejected.append(node)
+            else:
+                accepted[node] = item.sources.copy()
+        sources = {}
+        for node, origins in accepted.items():
+            outer = node
+            for parent in _ancestors(node):
+                if parent in accepted:
+                    outer = parent
+            if outer is node:
+                sources[node] = origins
+            else:
+                accepted[outer].update(origins)
+        return ReviewPlan(sources, rejected)
