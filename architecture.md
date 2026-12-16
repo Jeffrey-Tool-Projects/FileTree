@@ -2554,3 +2554,5 @@ Directory workers pool exact basename strings after enumeration and before publi
 The workspace cycle probe requires an actual canceled scan signal, a completed replacement scan, and destruction of the modal media dialog and its reader before each cycle counts. Its offscreen process uses private temporary settings and fixtures. Stop-call latency and observed thread completion are reported separately.
 
 Core search checks cancellation during both traversal and top-k ranking. Only wide cancelable inputs take the batched iterator path. Post-stage checks discard partial matches and CSV contribution flags together.
+
+Duplicate hashing feeds ordered results from a bounded deque into regrouping for both prefix and full-content rounds. The reader computes byte totals from equal-size buckets and closes its pending iterator on early exit. The worker pool joins all running reads before returning.

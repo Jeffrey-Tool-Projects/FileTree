@@ -18,8 +18,9 @@ import hashlib
 import os
 import sys
 import threading
-from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable
+from collections import Counter, defaultdict, deque
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from typing import BinaryIO
@@ -142,7 +143,7 @@ def find_duplicates(root: Node, *, min_size: int = DEFAULT_MIN_SIZE, workers: in
     ``progress`` is called (from the reading threads) after every file read; ``cancel`` is checked
     before every file and every 1 MB, and ``DuplicateSearchCancelledError`` is raised once it is set.
     """
-    reader = _Reader(progress, cancel, index)
+    reader = _Reader(progress, cancel, index, workers=workers)
     same_size = [files for files in _by_size(root, max(min_size, 1), cancel).values() if len(files) > 1]
     if index is not None:
         same_size = _candidates(same_size, index, cancel, head=True)
@@ -165,10 +166,10 @@ def find_duplicates(root: Node, *, min_size: int = DEFAULT_MIN_SIZE, workers: in
 def _by_size(root: Node, min_size: int, cancel: threading.Event | None) -> dict[int, list[Node]]:
     sizes: dict[int, list[Node]] = defaultdict(list)
     for node in root.iter_nodes():
+        if stopped(cancel):
+            raise DuplicateSearchCancelledError
         if node.is_dir:
             give_way()
-            if stopped(cancel):
-                raise DuplicateSearchCancelledError
         elif not node.is_link and node.size >= min_size and node.error is None:
             sizes[node.size].append(node)
     return sizes
@@ -206,7 +207,8 @@ class _Reader:
     """Hashes files on a thread pool, counting what it read."""
 
     def __init__(self, progress: ProgressCallback | None, cancel: threading.Event | None,
-                 index: ScanIndex | None = None) -> None:
+                 index: ScanIndex | None = None, *, workers: int = DEFAULT_WORKERS) -> None:
+        self._window = max(1, workers) * 4
         self._index = index
         self._progress = progress
         self._cancel = cancel
@@ -221,18 +223,30 @@ class _Reader:
 
     def round(self, pool: ThreadPoolExecutor, groups: list[list[Node]], *, whole: bool) -> list[list[Node]]:
         """Split each group into groups of two or more with the same hash (of the head, or ``whole``)."""
-        files = [node for group in groups for node in group]
         with self._lock:
-            self._files_total += len(files)
-            self._bytes_total += sum(node.size if whole else min(node.size, HEAD_BYTES) for node in files)
-        futures = [pool.submit(self._hash, node, whole) for node in files]
+            self._files_total += sum(map(len, groups))
+            self._bytes_total += sum((files[0].size if whole else min(files[0].size, HEAD_BYTES)) * len(files)
+                                     for files in groups if files)
+        with closing(self._hashes(pool, groups, whole)) as hashes:
+            return _regroup(groups, hashes)
+
+    def _hashes(self, pool: ThreadPoolExecutor, groups: list[list[Node]],
+                whole: bool) -> Iterator[tuple[tuple[int, int], bytes] | None]:
+        """Bound queued reads while preserving the order used for hard-link deduplication."""
+        pending = deque()
         try:
-            hashes = [future.result() for future in futures]
-        except DuplicateSearchCancelledError:
-            for future in futures:
+            for files in groups:
+                for node in files:
+                    self._check()
+                    pending.append(pool.submit(self._hash, node, whole))
+                    if len(pending) == self._window:
+                        yield pending.popleft().result()
+            while pending:
+                self._check()
+                yield pending.popleft().result()
+        finally:
+            for future in pending:
                 future.cancel()
-            raise
-        return _regroup(groups, hashes)
 
     def _hash(self, node: Node, whole: bool) -> tuple[tuple[int, int], bytes] | None:
         """``(file identity, hash)`` of ``node``'s head or whole content; None when it cannot be read."""

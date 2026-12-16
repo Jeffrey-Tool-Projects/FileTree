@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -16,8 +17,53 @@ from je_file_tree.core.duplicates import (
     find_duplicates,
 )
 from je_file_tree.core.scanner import scan
+from je_file_tree.core.node import Node
 
 LONG = bytes(range(256)) * 400  # 102,400 bytes: more than the head that is compared first
+
+
+def test_duplicate_reads_bound_uncollected_futures(tmp_path, monkeypatch):
+    make_tree(tmp_path, {f"{i}.bin": b"copy" for i in range(80)})
+    root = scan(tmp_path).root
+    submit = ThreadPoolExecutor.submit
+    waiting = peak = 0
+
+    def track(pool, fn, *args, **kwargs):
+        nonlocal waiting, peak
+        future = submit(pool, fn, *args, **kwargs)
+        waiting += 1
+        peak = max(peak, waiting)
+        result = future.result
+
+        def collect():
+            nonlocal waiting
+            waiting -= 1
+            return result()
+
+        future.result = collect
+        return future
+
+    monkeypatch.setattr(ThreadPoolExecutor, "submit", track)
+    result = find_duplicates(root, workers=2, min_size=1)
+    assert waiting == 0 and 2 <= peak <= 8
+    assert len(result.groups) == 1 and result.groups[0].files == root.children
+
+
+def test_stop_during_submission_does_not_queue_the_rest(monkeypatch):
+    root = Node("root", True, children=[Node(str(i), False, size=1) for i in range(1000)])
+    cancel = threading.Event()
+    submitted = []
+    submit = ThreadPoolExecutor.submit
+
+    def stop_after_first(pool, fn, *args, **kwargs):
+        submitted.append(args[0])
+        cancel.set()
+        return submit(pool, fn, *args, **kwargs)
+
+    monkeypatch.setattr(ThreadPoolExecutor, "submit", stop_after_first)
+    with pytest.raises(DuplicateSearchCancelledError):
+        find_duplicates(root, workers=1, min_size=1, cancel=cancel)
+    assert len(submitted) == 1
 
 
 @pytest.fixture
