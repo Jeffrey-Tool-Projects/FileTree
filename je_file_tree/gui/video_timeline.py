@@ -6,7 +6,7 @@ from dataclasses import replace
 import math
 import threading
 
-from PySide6.QtCore import QThread, QTimer, Qt
+from PySide6.QtCore import QSignalBlocker, QThread, QTimer, Qt
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QSlider, QVBoxLayout, QWidget
 
@@ -19,6 +19,7 @@ from je_file_tree.gui.tree_model import NODE_ROLE
 
 _MAX_SECONDS = 30 * 86400
 _TIME = 1
+_MAX_TICKS = (1 << 31) - 1
 
 
 class _Frames(QThread):
@@ -77,7 +78,7 @@ class VideoTimeline(QWidget):
         self.seconds.setKeyboardTracking(False)
         durations = [q.video_seconds for q in dialog.quality.values()]
         limit = max((d for d in durations if d and 0 < d <= _MAX_SECONDS), default=60)
-        self.slider.setRange(0, math.ceil(limit * 1000))
+        self._set_limit(math.ceil(limit * 1000))
         self.seconds.setRange(0, _MAX_SECONDS if not all(durations) else limit)
         self.hint = QLabel(tr("dupe_prefix"))
         self.hint.setWordWrap(True)
@@ -85,16 +86,29 @@ class VideoTimeline(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(DialogRow(self.mode, self.slider, self.seconds, stretch=1))
         layout.addWidget(self.hint)
-        self.slider.valueChanged.connect(lambda value: self.seconds.setValue(value / 1000))
+        self.slider.valueChanged.connect(self._slide)
         self.seconds.valueChanged.connect(self._seek)
         self.mode.currentIndexChanged.connect(self.refresh)
         self.refresh()
 
-    def _seek(self, seconds: float) -> None:
-        offset = round(seconds * 1000)
-        if offset > self.slider.maximum():
-            self.slider.setMaximum(offset)
-        self.slider.setValue(offset)
+    def _set_limit(self, milliseconds: int) -> None:
+        self.limit_ms = milliseconds
+        self.tick_ms = max(1, math.ceil(milliseconds / _MAX_TICKS))
+        self.slider.setRange(0, math.ceil(milliseconds / self.tick_ms))
+
+    def _slide(self, value: int) -> None:
+        self.seconds.setValue(min(value * self.tick_ms, self.limit_ms) / 1000)
+
+    def offset_ms(self) -> int:
+        """Keep precise spin-box input even when the slider needs larger ticks."""
+        return round(self.seconds.value() * 1000)
+
+    def _seek(self) -> None:
+        offset = self.offset_ms()
+        with QSignalBlocker(self.slider):
+            if offset > self.limit_ms:
+                self._set_limit(offset)
+            self.slider.setValue(round(offset / self.tick_ms))
         self.refresh()
 
     def refresh(self) -> None:
@@ -102,6 +116,7 @@ class VideoTimeline(QWidget):
         mode = self.mode.currentIndex()
         self.slider.setVisible(mode == _TIME)
         self.seconds.setVisible(mode == _TIME)
+        self.hint.setText(tr("dupe_seek" if mode == _TIME else "dupe_prefix"))
         self.hint.setVisible(bool(mode))
         for member in self.dialog.members:
             node = member.index().data(NODE_ROLE)
@@ -121,7 +136,7 @@ class VideoTimeline(QWidget):
         if self.worker or not self.targets or not self.dialog.group.isValid():
             return
         nodes = [node for _, node in self.targets]
-        self.worker = _Frames(self, nodes, self.mode.currentIndex(), self.slider.value())
+        self.worker = _Frames(self, nodes, self.mode.currentIndex(), self.offset_ms())
         self.worker.finished.connect(self._finished)
         self.worker.start()
 

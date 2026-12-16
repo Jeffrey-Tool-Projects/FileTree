@@ -65,7 +65,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - When media checks detect changes, choose Refresh changed files. FileTree relists affected folders and reopens the original survey with updated files. Reader settings carry over and selections start empty.
 - Compare up to three copies. Lock the left copy as a reference and enable picture previews to zoom and scroll together.
 - Choose a preferred image format in a similar-photo group to see its highest-resolution match. The detected format alone cannot establish which photo is the original.
-- Compare video candidates by time or by the first three keyframes. Optional FFmpeg reads only the first 8 MiB of each file, so later frames may be unavailable.
+- Use the timeline to compare a chosen time across videos with optional FFmpeg. Keyframe search still samples up to three frames from the first 8 MiB. Slow or unsupported inputs may not display a frame.
 - Use **Matching ZIP contents** to compare member paths and bytes without extracting files to disk. Empty folders and metadata are ignored. Review matches manually.
 - **Similar folders** finds pairs sharing at least 80% of their combined distinct direct file names, with at least two files each. Open a pair to inspect the scanned trees and verify selected files.
 - **Possible photo bursts** groups similar images from the same camera model taken up to two seconds apart. Photos without an EXIF model or original capture time are skipped. Review each group manually.

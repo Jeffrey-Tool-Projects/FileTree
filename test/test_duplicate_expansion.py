@@ -349,3 +349,78 @@ def test_video_timeline_closes_during_decode_on_reset(qapp, video_dialog):
     _wait(qapp, lambda: not dialog.isVisible() and timeline.worker is None)
     assert not timeline.timer.isActive() and not dialog.choice.isValid()
     assert all(m.frame.pixmap().isNull() for m in dialog.members)
+
+
+def test_timeline_reaches_late_frame_without_expanding_keyframe_search(tmp_path, monkeypatch):
+    program = duplicate_video._program(os.environ.get("PATH", ""))
+    if program is None:
+        pytest.skip("Optional FFmpeg unavailable")
+    target = tmp_path / "long clip.avi"
+    source = ("color=c=red:size=640x360:rate=10:duration=3[a];"
+              "color=c=blue:size=640x360:rate=10:duration=1[b];[a][b]concat=n=2:v=1:a=0")
+    command = [program, "-v", "error", "-f", "lavfi", "-i", source, "-r", "10", "-threads", "1",
+               "-c:v", "rawvideo", "-pix_fmt", "yuv420p", str(target)]
+    subprocess.run(command, check=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # noqa: S603
+    node, = scan(tmp_path).root.iter_files()
+    assert node.size > 12 << 20
+    cancel = threading.Event()
+    calls = []
+    launch = subprocess.Popen
+
+    def observe(args, **kwargs):
+        assert str(target) not in args
+        calls.append((args, kwargs["stdin"]))
+        return launch(args, **kwargs)
+
+    monkeypatch.setattr(duplicate_video.subprocess, "Popen", observe)
+    late = duplicate_video.frame_at(node, cancel, 3700)
+    assert late and late.getpixel((56, 56))[2] > 200
+    assert calls[0][1] != subprocess.PIPE and calls[0][1].closed
+    assert "fd:" in calls[0][0]
+    assert duplicate_video.keyframes(node, cancel)[0].getpixel((56, 56))[0] > 200
+    assert calls[-1][1] == subprocess.PIPE
+    assert duplicate_video.frame_at(node, cancel, 5000) is None
+    run = duplicate_video._run
+    deadlines = []
+
+    def no_seek(program, stream, stop, **kwargs):
+        deadlines.append(kwargs["deadline"])
+        if kwargs.get("seek"):
+            stream.read(123)
+            raise duplicate_video._SeekError
+        assert os.lseek(stream.fileno(), 0, os.SEEK_CUR) == 0
+        return run(program, stream, stop, **kwargs)
+
+    monkeypatch.setattr(duplicate_video, "_run", no_seek)
+    fallback = duplicate_video.frame_at(node, cancel, 3700)
+    assert fallback and fallback.tobytes() == late.tobytes()
+    assert len(deadlines) == 2 and deadlines[0] == deadlines[1]
+
+
+def test_timeline_long_duration_does_not_overflow_slider(video_dialog):
+    dialog, _, _ = video_dialog
+    dialog.quality = {n: MediaQuality(video_seconds=30 * 86400) for n in dialog.quality}
+    timeline = video_timeline.VideoTimeline(dialog)
+    timeline.seconds.setValue(2_500_000.001)
+    assert timeline.offset_ms() == 2_500_000_001
+    timeline.slider.setValue(timeline.slider.maximum())
+    assert timeline.seconds.value() == 30 * 86400
+
+
+def test_seek_rechecks_file_after_decoder_returns(tmp_path, monkeypatch):
+    path = tmp_path / "changed.avi"
+    path.write_bytes(b"recorded")
+    node, = scan(tmp_path).root.iter_files()
+    calls = []
+
+    def change(_program, stream, _cancel, **_kwargs):
+        calls.append(stream)
+        os.utime(path, (1_600_000_000, 1_600_000_000))
+        return bytes(duplicate_video._FRAME_BYTES)
+
+    monkeypatch.setattr(duplicate_video, "_program", lambda _path: "decoder")
+    monkeypatch.setattr(duplicate_video, "_run", change)
+    assert duplicate_video.frame_at(node, threading.Event(), 100) is None
+    assert len(calls) == 1 and calls[0].closed
+    assert duplicate_video.frame_at(node, threading.Event(), 100) is None
+    assert len(calls) == 1

@@ -325,7 +325,7 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 
 - Choose a preferred image format in a similar-photo group to see its highest-resolution match. The detected format alone cannot establish which photo is the original.
 
-- Compare video candidates by time or by the first three keyframes. Optional FFmpeg reads only the first 8 MiB of each file, so later frames may be unavailable.
+- Use the timeline to compare a chosen time across videos with optional FFmpeg. Keyframe search still samples up to three frames from the first 8 MiB. Slow or unsupported inputs may not display a frame.
 
 - Use **Matching ZIP contents** to compare member paths and bytes without extracting files to disk. Empty folders and metadata are ignored. Review matches manually.
 

@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
+from typing import BinaryIO
 
 from PIL import Image
 
@@ -46,12 +47,12 @@ def _program(path: str) -> str | None:
     return None
 
 
-def _run(program: str, data: bytes, cancel: threading.Event, *, audio: bool = False,
-         at_ms: int | None = None) -> bytes:
+def _command(program: str, *, audio: bool, at_ms: int | None, seek: bool) -> list[str]:
     scale = f"scale={_SIDE}:{_SIDE}:force_original_aspect_ratio=decrease,pad={_SIDE}:{_SIDE}:(ow-iw)/2:(oh-ih)/2"
     formats = _FORMATS + ",mp3,wav,flac,ogg,aac" if audio else _FORMATS
     command = [
-        program, "-v", "quiet", "-nostdin", "-protocol_whitelist", "pipe", "-format_whitelist", formats,
+        program, "-v", "quiet", "-nostdin", "-protocol_whitelist", "fd" if seek else "pipe",
+        "-format_whitelist", formats,
         "-max_alloc", str(64 << 20), "-max_streams", "64", "-threads", "1", "-filter_threads", "1",
     ]
     if audio:
@@ -60,19 +61,35 @@ def _run(program: str, data: bytes, cancel: threading.Event, *, audio: bool = Fa
     else:
         if at_ms is None:
             command.extend(("-skip_frame", "nokey"))
+        elif seek:
+            command.extend(("-ss", f"{at_ms / 1000:.3f}"))
         else:
             scale = f"setpts=PTS-STARTPTS,select=gte(t\\,{at_ms / 1000:.3f})," + scale
-        command.extend(("-i", "pipe:0", "-map", "0:V:0", "-frames:v", str(_LIMIT if at_ms is None else 1),
+        command.extend(("-i", "fd:" if seek else "pipe:0", "-map", "0:V:0",
+                        "-frames:v", str(_LIMIT if at_ms is None else 1),
                         "-vf", scale, "-fps_mode", "passthrough", "-threads", "1", "-pix_fmt", "rgb24",
                         "-f", "rawvideo", "pipe:1"))
+    return command
+
+
+def _run(program: str, data: bytes | BinaryIO, cancel: threading.Event, *, audio: bool = False,
+         at_ms: int | None = None, seek: bool = False, deadline: float | None = None) -> bytes:
+    if cancel.is_set():
+        raise ArchiveCancelledError
+    if deadline is None:
+        deadline = time.monotonic() + _TIMEOUT
+    if time.monotonic() >= deadline:
+        raise TimeoutError
+    command = _command(program, audio=audio, at_ms=at_ms, seek=seek)
+    payload = data if isinstance(data, bytes) else None
     env = os.environ.copy()
     env.pop("FFREPORT", None)
-    with subprocess.Popen(  # noqa: S603 # nosec B603 - fixed executable, pipe-only operands
-        command, cwd=os.path.dirname(program), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    with subprocess.Popen(  # noqa: S603 # nosec B603 - fixed executable and standard handles only
+        command, cwd=os.path.dirname(program), env=env, stdin=subprocess.PIPE if payload is not None else data,
+        stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     ) as process, ThreadPoolExecutor(max_workers=1) as writer:
-        deadline = time.monotonic() + _TIMEOUT
-        io_task = writer.submit(process.communicate, data)
+        io_task = writer.submit(process.communicate, payload)
         while not wait((io_task,), timeout=0.05).done:
             if cancel.is_set() or time.monotonic() >= deadline:
                 process.kill()
@@ -82,7 +99,24 @@ def _run(program: str, data: bytes, cancel: threading.Event, *, audio: bool = Fa
         output, _ = io_task.result()
         if cancel.is_set():
             raise ArchiveCancelledError
+        if seek and process.returncode:
+            raise _SeekError
         return output
+
+
+class _SeekError(Exception):
+    """The decoder rejected the seekable descriptor or could not seek this input."""
+
+
+def _timeline_sample(program: str, source: BinaryIO, cancel: threading.Event, at_ms: int) -> bytes:
+    deadline = time.monotonic() + _TIMEOUT
+    try:
+        return _run(program, source, cancel, at_ms=at_ms, seek=True, deadline=deadline)
+    except _SeekError:
+        # Share the original deadline with decoders that can only read stdin sequentially.
+        # FFmpeg inherits the OS handle. A buffered seek can leave that handle past the header.
+        os.lseek(source.fileno(), 0, os.SEEK_SET)
+        return _run(program, source, cancel, at_ms=at_ms, deadline=deadline)
 
 
 def _sample(node: Node, cancel: threading.Event, *, audio: bool, at_ms: int | None = None) -> bytes:
@@ -98,7 +132,10 @@ def _sample(node: Node, cancel: threading.Event, *, audio: bool, at_ms: int | No
         if cancel.is_set():
             raise ArchiveCancelledError
         with opened(node) as source:
-            samples = _run(program, source.read(_PREFIX), cancel, audio=audio, at_ms=at_ms)
+            if at_ms is None:
+                samples = _run(program, source.read(_PREFIX), cancel, audio=audio)
+            else:
+                samples = _timeline_sample(program, source, cancel, at_ms)
         return samples
     except OSError:
         return b""
@@ -119,7 +156,7 @@ def keyframes(node: Node, cancel: threading.Event) -> tuple[Image.Image, ...]:
 
 
 def frame_at(node: Node, cancel: threading.Event, at_ms: int) -> Image.Image | None:
-    """First decoded frame at or after the requested offset within the verified prefix."""
+    """First decoded frame at or after the requested offset in the verified file."""
     if at_ms < 0:
         raise ValueError("Negative video offset")
     samples = _sample(node, cancel, audio=False, at_ms=at_ms)
