@@ -3,10 +3,10 @@
 from collections.abc import Sequence
 import os
 
-from PySide6.QtCore import QSortFilterProxyModel, Qt
+from PySide6.QtCore import QSignalBlocker, QSortFilterProxyModel, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableView, QVBoxLayout, QWidget,
+    QHeaderView, QLineEdit, QMessageBox, QSplitter, QPlainTextEdit, QPushButton, QTableView, QVBoxLayout, QWidget,
 )
 
 from je_file_tree.core.export import export_table_csv
@@ -34,6 +34,18 @@ def namespace_reason(item: NamespaceItem) -> str:
 class NamespaceModel(_TableModel[NamespaceItem]):
     """Read-only exact source/destination/status rows, with complete text available for copying."""
 
+    def __init__(self, parent: QWidget) -> None:
+        self.outcomes: dict[Node, str] | None = None
+        super().__init__(parent)
+
+    def publish_results(self, outcomes: dict[Node, str]) -> None:
+        self.outcomes = outcomes
+        if self.rowCount():
+            self.dataChanged.emit(self.index(0, 5), self.index(self.rowCount() - 1, 5))
+
+    def _outcome(self, item: NamespaceItem) -> str:
+        return "" if self.outcomes is None else self.outcomes.get(item.node, tr("batch_pending"))
+
     def build_columns(self) -> Sequence[Column[NamespaceItem]]:
         """Each displayed destination is the exact name execution may attempt."""
         return (
@@ -44,12 +56,13 @@ class NamespaceModel(_TableModel[NamespaceItem]):
                    lambda item: os.path.basename(item.destination).lower()),
             Column("namespace_destination", lambda item: item.destination, lambda item: item.destination.lower()),
             Column("namespace_status", namespace_reason, namespace_reason),
+            Column("batch_result", self._outcome, self._outcome),
         )
 
     def extra_data(self, row: NamespaceItem, role: int) -> str | None:
         """Keep paths and refusal reasons literal in tooltips."""
         if role == Qt.ItemDataRole.ToolTipRole:
-            return f"{row.source}\n{row.destination}\n{namespace_reason(row)}"
+            return f"{row.source}\n{row.destination}\n{namespace_reason(row)}\n{self._outcome(row)}".rstrip()
         return None
 
 
@@ -72,9 +85,12 @@ class NamespaceDialog(WorkerDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(self.hint)
         layout.addLayout(self.fields)
-        for widget in (self.collision, self.preview_button, self.view, self.status, self.output,
+        for widget in (self.collision, self.preview_button, self.panes, self.status, self.output,
                        self.apply_button, self.stop_button, self.close_buttons):
-            layout.addWidget(widget, 1 if widget is self.view else 0)
+            layout.addWidget(widget, 1 if widget is self.panes else 0)
+        help_text = QLabel(tr("batch_selection_hint"))
+        help_text.setWordWrap(True)
+        layout.insertWidget(layout.indexOf(self.panes), help_text)
         self._query()
 
     def _build_controls(self) -> None:
@@ -127,14 +143,46 @@ class NamespaceDialog(WorkerDialog):
         self.proxy = QSortFilterProxyModel(self)
         self.proxy.setSourceModel(self.model)
         self.proxy.setSortRole(SORT_ROLE)
-        self.view = QTableView()
-        self.view.setModel(self.proxy)
-        self.view.setSortingEnabled(True)
-        self.view.setTextElideMode(Qt.TextElideMode.ElideMiddle)
-        self.view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        for column, width in enumerate((150, 330, 150, 330, 170)):
-            self.view.setColumnWidth(column, text_scaled(width))
-        install_copy(self.view)
+        self.panes = QSplitter(Qt.Orientation.Horizontal)
+        self.panes.setChildrenCollapsible(False)
+        self.view = self._pane("namespace_source", (0, 1))
+        self.target_view = self._pane("namespace_destination", (2, 3, 4))
+        self.target_view.setSelectionModel(self.view.selectionModel())
+        self.panes.setSizes([420, 660])
+        header = self.target_view.horizontalHeader()
+        header.moveSection(header.visualIndex(3), 5)
+        for view, peer in ((self.view, self.target_view), (self.target_view, self.view)):
+            view.verticalScrollBar().valueChanged.connect(peer.verticalScrollBar().setValue)
+            view.horizontalHeader().sortIndicatorChanged.connect(self._align_sort)
+        self.view.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+
+    def _pane(self, title: str, columns: tuple[int, ...]) -> QTableView:
+        view = QTableView()
+        self.panes.addWidget(view)
+        view.setAccessibleName(tr(title))
+        view.setModel(self.proxy)
+        view.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        view.setSortingEnabled(True)
+        view.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        view.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        view.setWordWrap(False)
+        view.setAlternatingRowColors(True)
+        for column, width in enumerate((150, 255, 150, 280, 160, 140)):
+            view.setColumnWidth(column, text_scaled(width))
+            view.setColumnHidden(column, column not in columns)
+        header = view.horizontalHeader()
+        header.setMinimumSectionSize(text_scaled(90))
+        header.setSectionResizeMode(columns[1], QHeaderView.ResizeMode.Stretch)
+        install_copy(view)
+        return view
+
+    def _align_sort(self, column: int, order: Qt.SortOrder) -> None:
+        for view in (self.view, self.target_view):
+            header = view.horizontalHeader()
+            with QSignalBlocker(header):
+                header.setSortIndicator(column, order)
 
     def _browse(self) -> None:
         path = QFileDialog.getExistingDirectory(self, tr("menu_move_folder"), self.destination.text())
@@ -251,6 +299,8 @@ class NamespaceDialog(WorkerDialog):
         outcomes.update((item.node, namespace_reason(item)) for item, _ in result.skipped)
         self.records = [(item.source, item.destination, outcomes.get(item.node, tr("batch_pending")))
                         for item in self.operation.plan.items]
+        self.model.publish_results(outcomes)
+        self.target_view.showColumn(5)
         self.save_results.show()
         return [f"{source}\n→ {target}\n{status}" for source, target, status in self.records]
 

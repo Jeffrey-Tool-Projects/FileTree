@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QTableView, QWidget
 
 from test_gui import _wait
@@ -270,3 +271,88 @@ def test_search_receives_verified_different_suffix_results_only(qapp, tmp_path):
         panel.stop(wait=True)
         view.close()
         view.deleteLater()
+
+
+@pytest.mark.parametrize("mode", ["rename", "move", "copy"])
+def test_batch_panes_keep_pairs_and_report_actual_results(qapp, files, monkeypatch, mode):
+    root, target = files
+    parent = QWidget()
+    dialog = (CopyDialog(root, root.children, "auto", parent, copy_only=True) if mode == "copy"
+              else NamespaceDialog(root, root.children, "auto", parent, rename=mode == "rename"))
+    try:
+        if mode != "rename":
+            (target / "item.TXT").write_bytes(b"existing")
+            dialog.destination.setText(str(target))
+            dialog._query()
+        _wait(qapp, lambda: dialog.plan is not None)
+        left, right = dialog.view, dialog.target_view
+        assert left.isColumnHidden(2) and right.isColumnHidden(0)
+        assert not right.isColumnHidden(4) and right.isColumnHidden(5)
+        pairs = {item.source: item.destination for item in dialog.plan.items}
+        left.selectRow(0)
+        chosen = left.model().index(0, 1).data()
+        right.sortByColumn(2, Qt.SortOrder.DescendingOrder)
+        assert left.selectionModel().selectedRows(1)[0].data() == chosen
+        assert right.selectionModel().selectedRows(3)[0].data() == pairs[chosen]
+        for i in range(2):
+            assert right.model().index(i, 3).data() == pairs[left.model().index(i, 1).data()]
+        monkeypatch.setattr(QMessageBox, "exec", lambda _: QMessageBox.StandardButton.Yes)
+        dialog._apply()
+        _wait(qapp, lambda: dialog._reported)
+        assert not right.isColumnHidden(5)
+        actual = {left.model().index(i, 1).data(): right.model().index(i, 5).data() for i in range(2)}
+        assert actual == {src: outcome for src, _, outcome in dialog.records}
+        assert list(actual.values()).count(tr("batch_success")) == (2 if mode == "rename" else 1)
+        if mode != "rename":
+            assert (target / "item.TXT").read_bytes() == b"existing"
+    finally:
+        dialog.shutdown()
+        dialog.reject()
+
+
+def test_batch_pane_scroll_and_invalidation(qapp, files):
+    root, target = files
+    source = Path(root.path)
+    for number in range(50):
+        (source / f"photo-{number}.jpg").write_bytes(b"original")
+    root = scan(source).root
+    parent = QWidget()
+    dialog = NamespaceDialog(root, root.children, "auto", parent, rename=False)
+    try:
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.destination.setText(str(target))
+        dialog._query()
+        dialog.show()
+        _wait(qapp, lambda: dialog.plan is not None and dialog.view.verticalScrollBar().maximum() > 0)
+        left, right = dialog.view, dialog.target_view
+        for view in (left, right):
+            bar = view.verticalScrollBar()
+            bar.setValue(bar.maximum() if view is left else 2)
+            assert left.rowAt(0) == right.rowAt(0) > 0
+            assert left.rowViewportPosition(bar.value()) == right.rowViewportPosition(bar.value())
+        right.selectRow(3)
+        assert left.selectionModel().selectedRows(1)[0].row() == 3
+        dialog.destination.clear()
+        assert left.model().rowCount() == right.model().rowCount() == 0
+        assert not dialog.apply_button.isEnabled()
+    finally:
+        dialog.shutdown()
+        dialog.reject()
+
+
+def test_batch_cancel_before_first_pair_matches_export(qapp, files, monkeypatch):
+    root, _ = files
+    parent = QWidget()
+    dialog = NamespaceDialog(root, root.children, "auto", parent, rename=True)
+    try:
+        _wait(qapp, lambda: dialog.plan is not None)
+        monkeypatch.setattr(QMessageBox, "exec", lambda _: QMessageBox.StandardButton.Yes)
+        monkeypatch.setattr("je_file_tree.gui.namespace_worker.execute_namespace",
+                            lambda *_args, **_kw: moves.NamespaceResult(canceled=True))
+        dialog._apply()
+        _wait(qapp, lambda: dialog._reported)
+        assert dialog.records[0][2] == tr("batch_pending")
+        assert dialog.model.index(0, 5).data() == tr("batch_pending")
+    finally:
+        dialog.shutdown()
+        dialog.reject()
