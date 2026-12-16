@@ -463,11 +463,14 @@ def _read_folder(folder: Node, path: str, options: ScanOptions, allocation: Allo
             listing_context = (boundaries.listing(path, folder.snapshot) if isinstance(boundaries, MountSurvey)
                                else _path_listing(path))
             with listing_context as entries:
-                listing = list(entries)
-                _record_entries(folder, listing, options, allocation, excluded, boundaries, read)
+                children = _record_entries(folder, entries, options, allocation, excluded, boundaries, read)
+            # Publish only after enumeration and descriptor cleanup both succeeded.
+            cast(list[Node], folder.children).extend(children)
     except MountChangedError:
         raise
     except OSError as error:
+        if native is None:
+            read = _FolderRead()  # discard unpublished counts and queued folders on a broken listing
         folder.error = _describe(error)
         read.errors.append((path, folder.error))
         return read
@@ -484,14 +487,16 @@ def _path_listing(path: str) -> Iterator[Iterator[os.DirEntry[str]]]:
         yield entries
 
 
-def _record_entries(folder: Node, listing: list[os.DirEntry[str]], options: ScanOptions, allocation: Allocation,
-                    excluded: Excluded | None, boundaries: frozenset[str] | MountSurvey, read: _FolderRead) -> None:
-    children = cast(list[Node], folder.children)  # folders are always created with a list
+def _record_entries(folder: Node, listing: Iterator[os.DirEntry[str]], options: ScanOptions, allocation: Allocation,
+                    excluded: Excluded | None, boundaries: frozenset[str] | MountSurvey,
+                    read: _FolderRead) -> list[Node]:
+    children: list[Node] = []
     for entry in listing:
         child = _entry_node(entry, options, read, allocation, excluded)
         if child is not None:
             _adopt(folder, child, entry.path, boundaries, read)
             children.append(child)
+    return children
 
 
 def _adopt(folder: Node, child: Node, path: str, boundaries: frozenset[str] | MountSurvey,

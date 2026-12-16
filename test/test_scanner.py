@@ -6,6 +6,7 @@ import os
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,42 @@ from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanProgr
 
 def _child(node: Node, name: str) -> Node:
     return next(child for child in node.children if child.name == name)
+
+
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_wide_folder_reads_metadata_as_it_lists_without_publishing_failed_listing(tmp_path, monkeypatch, disconnect):
+    for name in ("one", "two"):
+        (tmp_path / name).write_bytes(b"abc")
+    recorded = []
+    record = scanner._entry_node
+    listing = scanner.MountSurvey.listing
+
+    def observe(entry, *args):
+        recorded.append(entry.name)
+        return record(entry, *args)
+
+    def entries(source):
+        first = next(source)
+        yield first
+        assert recorded == [first.name]
+        if disconnect:
+            raise PermissionError(13, "disconnected")
+        yield from source
+
+    @contextmanager
+    def watched(survey, path, snapshot):
+        with listing(survey, path, snapshot) as source:
+            yield entries(source)
+
+    monkeypatch.setattr(scanner, "_native_reader", lambda *_: (None, ("", "")))
+    monkeypatch.setattr(scanner.MountSurvey, "listing", watched)
+    monkeypatch.setattr(scanner, "_entry_node", observe)
+    result = scan(tmp_path)
+    if disconnect:
+        assert result.root.error == scanner.ACCESS_DENIED and result.errors
+        assert not result.root.children and result.root.size == result.root.file_count == 0
+    else:
+        assert result.root.file_count == 2 and result.root.size == 6 and not result.errors
 
 
 @pytest.mark.parametrize("workers", [1, 4])

@@ -2436,3 +2436,5 @@ ResultsView dispatches mouse navigation to the active breadcrumb history. Only e
 ScanWorkspace updates the visible Home page on scan activity and cleanup summary changes. Home stores only the guide preference in home/guide. The standard toolbar shares actions with More tools unless the user has customized it. A media shortcut can open a dialog on completion only in the active workspace tab or a standalone window. Page changes share navigation_motion with the sidebar.
 
 For adaptive folder walks, _Crawler passes the root snapshot device to storage_kind once before creating threads. The CPU governor and thread pool use the same device ceiling bounded by the user's choice. Fixed workers and MFT table reads bypass the device probe.
+
+The Python folder reader consumes each directory entry inside the pinned listing context. It stages only nodes and aggregates, committing the children after the context exits. A failed iterator discards the staged folder queue and counters.
