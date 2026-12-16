@@ -9,16 +9,15 @@ The text mode compares words, ignoring case and punctuation: edited copies, expo
 report. The structure mode compares JSON keys, XML/HTML tags, YAML keys or CSV header names in order:
 files filled from the same template. Both are heuristics for review; they never authorise an operation.
 At most ``READ_LIMIT`` bytes are read per file (DOCX/ODT text comes from its main XML part); links,
-unreadable entries and additional hard-link names are skipped; a file whose size changed since the scan
-is reported as skipped. Measured 2026-12-17 (Windows, Python 3.14, one thread): 2,000 generated 4 KiB
-text files in 500 families of four edited versions were grouped exactly in 4.4-5.0 s once cached, and
-28.6 s for the first read right after they were written.
+unreadable entries and additional hard-link names are skipped; a file that changed since the scan
+is reported as skipped (it is read through ``archives.opened``, which checks its recorded identity).
+Measured 2026-12-17 (Windows, Python 3.14, one thread): 2,000 generated 4 KiB text files in 500
+families of four edited versions were grouped exactly; see U-20261217-67 and U-20261217-70 for times.
 """
 
 from __future__ import annotations
 
 import heapq
-import os
 import re
 import threading
 import zipfile
@@ -27,6 +26,7 @@ from collections.abc import Callable
 from hashlib import blake2b
 
 from je_file_tree.core.analysis import extension_of
+from je_file_tree.core.archives import opened
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.similar_photos import SimilarPhotoGroup, SimilarPhotoResult, check_cancel
@@ -49,33 +49,26 @@ _YAML_KEY = re.compile(r"^\s*([\w.-]{1,80})\s*:", re.MULTILINE)
 _MARKUP = re.compile(r"<[^>]+>")
 
 
-def read_text(path: str, suffix: str, expected: int) -> str | None:
-    """Up to ``READ_LIMIT`` bytes as text; None when the file changed size or cannot be read as a document."""
+def read_text(node: Node) -> str | None:
+    """Up to ``READ_LIMIT`` bytes of a recorded file as text, through a verified no-follow descriptor.
+
+    None when the file changed since the scan, is a link or a cloud placeholder (``archives.opened``
+    refuses those), or cannot be read as a document.
+    """
+    suffix = extension_of(node.name)
     try:
-        data = _read_package(path, suffix, expected) if suffix in _PACKAGES else _read_plain(path, expected)
+        with opened(node) as stream:
+            if suffix in _PACKAGES:
+                with zipfile.ZipFile(stream) as package, package.open(_PACKAGES[suffix]) as part:
+                    return _MARKUP.sub(" ", part.read(READ_LIMIT).decode("utf-8", "replace"))
+            data = stream.read(READ_LIMIT)
     except (OSError, KeyError, zipfile.BadZipFile, ValueError):
-        return None
-    if data is None:
         return None
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", "replace")
     if b"\0" in data[:4096]:
         return None  # binary content under a text suffix
     return data.decode("utf-8-sig", "replace")
-
-
-def _read_package(path: str, suffix: str, expected: int) -> bytes | None:
-    if os.stat(path, follow_symlinks=False).st_size != expected:
-        return None
-    with zipfile.ZipFile(path) as package, package.open(_PACKAGES[suffix]) as part:
-        return _MARKUP.sub(" ", part.read(READ_LIMIT).decode("utf-8", "replace")).encode("utf-8")
-
-
-def _read_plain(path: str, expected: int) -> bytes | None:
-    with open(path, "rb") as stream:
-        if os.fstat(stream.fileno()).st_size != expected:
-            return None
-        return stream.read(READ_LIMIT)
 
 
 def tokens(text: str, suffix: str, mode: str) -> list[str]:
@@ -146,7 +139,7 @@ def _sketches(root: Node, mode: str, min_size: int, cancel: threading.Event,
                 skipped += 1
                 continue
             seen.add(identity)
-        text = read_text(node.path, suffix, node.size) if node.path else None
+        text = read_text(node) if node.path else None
         if text is None:
             skipped += 1
         else:

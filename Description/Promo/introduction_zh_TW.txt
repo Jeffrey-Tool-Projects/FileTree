@@ -28,7 +28,7 @@
 
 [size=3][url=https://jeffrey-tool-projects.github.io/FileTree/assets/main_window_zh-TW.png]開啟繁體中文介面大圖[/url][/size]
 
-[size=3]左邊展開資料夾，中間看每一項占多少空間，右邊是掃描統計。[/size][/div]
+[size=3]最左邊切換頁面，中間展開資料夾看每一項占多少空間，右邊的總覽卡片按一下就能查看可清理項目、重複檔案或大型檔案。[/size][/div]
 
 [hr]
 

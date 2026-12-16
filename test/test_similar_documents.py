@@ -53,7 +53,9 @@ def test_changed_files_hard_links_and_cancel_are_respected(tmp_path):
     first = tmp_path / "a.txt"
     first.write_text(_REPORT, encoding="utf-8")
     root = scan(tmp_path).root
-    assert read_text(str(first), ".txt", first.stat().st_size + 1) is None, "a size change since the scan"
+    assert read_text(root.children[0]) is not None
+    first.write_text(_REPORT + " more", encoding="utf-8")
+    assert read_text(root.children[0]) is None, "a change since the scan"
     cancel = threading.Event()
     cancel.set()
     with pytest.raises(PhotoSearchCancelledError):
