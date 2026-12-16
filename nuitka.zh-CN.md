@@ -61,6 +61,8 @@ python -m tools.require_native_reader
 
 模块不存在或与这个 Python 不一致时，最后一条命令会以错误结束。不做这些步骤也能照常编译，只是改用 Python 读取，扫描结果相同。模块不需要用户的电脑安装 Visual C++ 可再发行组件包：它自带 C++ 运行时，只加载 `python3.dll` 与 `KERNEL32.dll`。发布工作流会执行这些步骤，接着运行 `python -m tools.require_native_reader --compiled build/standalone/start_file_tree.dist`；编译文件夹里没有模块时，发布会停止。
 
+在 Windows 上构建文件夹版和单文件版时，`tools/build_nuitka.py` 都会加载 `tools/filetree.nuitka-package.config.yml`，将构建所用 Python 基础安装目录中的稳定 ABI 库 `python3.dll` 放到发行目录的根目录。原生读取模块依赖该文件，仅有 `python312.dll` 等版本专用库无法加载模块。编译后会同时检查模块和稳定 ABI 库。
+
 ## 2. 编译
 
 在仓库根目录、激活虚拟环境后运行。`tools/build_nuitka.py` 会找出 PySide6 装在哪里，再用 §3 的选项运行 Nuitka，也会打印完整的命令。

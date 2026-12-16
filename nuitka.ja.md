@@ -61,6 +61,8 @@ python -m tools.require_native_reader
 
 モジュールがない場合や、この Python と結果が一致しない場合、最後のコマンドはエラーで終了します。これらの手順を省いてもビルドはできますが、スキャンは Python の読み取りで行われ、結果は同じです。このモジュールは利用者のコンピューターに Visual C++ 再頒布可能パッケージを必要としません。C++ ランタイムを内蔵し、`python3.dll` と `KERNEL32.dll` だけを読み込みます。リリース ワークフローはこれらの手順を実行し、続けて `python -m tools.require_native_reader --compiled build/standalone/start_file_tree.dist` を実行します。ビルド フォルダーにモジュールがない場合、リリースは停止します。
 
+Windows のフォルダー版と単一ファイル版では、`tools/build_nuitka.py` が `tools/filetree.nuitka-package.config.yml` を読み込み、ビルド用 Python のベース環境から安定 ABI ライブラリ `python3.dll` を配布ディレクトリの直下に配置します。`python312.dll` などのバージョン固有のライブラリだけではネイティブ読み取りモジュールを読み込めません。ビルド後にモジュールと安定 ABI ライブラリの両方を確認します。
+
 ## 2.ビルドする
 
 仮想環境をアクティブにして、リポジトリ ルートからこれらを実行します。 `tools/build_nuitka.py` は、PySide6 がインストールされている場所を見つけ、§3 のオプションを使用して Nuitka を実行します。また、完全なコマンドも出力されます。
