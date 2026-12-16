@@ -1,6 +1,8 @@
 """Five-language analysis profiles and post-scan navigation."""
 
 _LABELS = {
+    "pane_auto": ("Fit pane automatically", "依視窗寬度自動顯示", "根据窗口宽度自动显示",
+                  "ウィンドウ幅に合わせて自動表示", "창 너비에 맞춰 자동 표시"),
     "home_network": ("Network", "網路磁碟", "网络磁盘", "ネットワーク", "네트워크"),
     "home_removable": ("Removable", "可移除裝置", "可移动设备", "リムーバブル", "이동식 장치"),
     "home_shortcuts": ("Choose a folder to analyse", "選擇功能，再選要掃描的資料夾", "选择功能，再选择要扫描的文件夹",

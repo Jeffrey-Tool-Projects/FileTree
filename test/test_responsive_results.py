@@ -5,6 +5,8 @@ from PySide6.QtCore import Qt
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
 
 from je_file_tree.core.scanner import scan
+from je_file_tree.gui.app import create_window
+from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.results_view import CLEANUP_TAB, CONTENTS_TAB, DUPLICATES_PAGE, GIT_TAB, SUGGESTIONS_PAGE
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.text_size import text_size_controller
@@ -51,6 +53,36 @@ def test_side_panes_yield_to_the_active_page_then_return(shown, qapp):
     _settle(qapp)
     assert results.tree.isVisible() and results.info_pane.isVisible()
     assert results.tabs.currentIndex() == CONTENTS_TAB
+
+
+def test_pane_preferences_survive_restart_and_restore_independently(shown, qapp):
+    nav = shown.results.navigation
+    nav.tree.click()
+    nav.details.click()
+    other = create_window(shown.settings)
+    try:
+        other.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        other.resize(1320, 800)
+        view = other.results
+        view.show_outcome(shown.results.outcome)
+        other.pages.setCurrentIndex(RESULTS_PAGE)
+        other.show()
+        _settle(qapp)
+        assert view.info_pane.isVisible() and not view.tree.isVisible()
+        other.change_language("zh-TW")
+        action = view.navigation.tree.actions()[0]
+        assert action.text() == tr("pane_auto")
+        action.trigger()
+        _settle(qapp)
+        assert view.tree.isVisible() and view.info_pane.isVisible()
+        view.navigation.details.actions()[0].trigger()
+        _settle(qapp)
+        assert view.tree.isVisible() and not view.info_pane.isVisible()
+        assert not shown.settings.contains("panes/tree") and not shown.settings.contains("panes/details")
+    finally:
+        other.close()
+        _wait(qapp, lambda: other._close_ready)
+        other.deleteLater()
 
 
 def test_explicit_pane_choices_survive_resize_and_font_changes(shown, qapp):

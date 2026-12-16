@@ -689,6 +689,8 @@ class ResultsView(QWidget):
         self.charts.retranslate()
         self.capacity.retranslate()
         self.highlights.retranslate()
+        for action in self._pane_auto:
+            action.setText(tr("pane_auto"))
         self.quick_actions.setAccessibleName(tr("overview_navigation"))
         self.smart_cleanup.setText(tr("smart_cleanup"))
         self.smart_cleanup.setToolTip(tr("highlights_cleanup_hint"))
@@ -891,6 +893,9 @@ class ResultsView(QWidget):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         """Track the available viewport, even while the results page overflows it."""
+        if (event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
+                and self._history_click(watched, event.button())):
+            return True
         if watched is self.parentWidget() and event.type() == QEvent.Type.Resize:
             self._responsive_layout()
         if event.type() == QEvent.Type.Resize and watched is not self.tree and watched is self.info_pane.viewport():
@@ -903,6 +908,20 @@ class ResultsView(QWidget):
                 self._show_more_rows(current)
                 return True
         return super().eventFilter(watched, event)
+
+    def _history_click(self, watched: QObject, button: Qt.MouseButton) -> bool:
+        if button not in (Qt.MouseButton.BackButton, Qt.MouseButton.ForwardButton):
+            return False
+        if self.tabs.currentIndex() == CONTENTS_TAB:
+            history, target = self.contents.breadcrumbs, self.contents.active.viewport()
+        elif self.tabs.currentIndex() == CHART_TAB:
+            history, target = self.breadcrumbs, self.charts.current_chart()
+        else:
+            return False
+        if watched is not self.tree.viewport() and watched is not target:
+            return False
+        history.step(-1 if button == Qt.MouseButton.BackButton else 1)
+        return True
 
     def _connect_tree_selection(self) -> None:
         self.tree.selectionModel().currentChanged.connect(self._tree_current_changed)
@@ -1138,6 +1157,9 @@ class ResultsView(QWidget):
         column.addWidget(self.tabs, 1)
         self._fill_navigation_pane()
         self._fill_info_pane()
+        for target in (self.tree.viewport(), self.contents.view.viewport(), self.contents.tiles.viewport(),
+                       self.charts.treemap, self.charts.bars, self.charts.sunburst, self.charts.tree):
+            target.installEventFilter(self)
         self.overview.problems_requested.connect(lambda: self.tabs.setCurrentIndex(PROBLEMS_TAB))
         self.tabs.currentChanged.connect(self._responsive_layout)
         self.navigation.width_changed.connect(self._responsive_layout)
@@ -1152,12 +1174,31 @@ class ResultsView(QWidget):
         column.addWidget(self.tree_filter.line)
         column.addWidget(self.tree, 1)
         self._pane_choices: dict[QToolButton, bool] = {}
+        self._pane_auto = []
         for button, pane in ((self.navigation.tree, self._left), (self.navigation.details, self.info_pane)):
+            if self._navigation_settings is not None:
+                choice = self._navigation_settings.value(self._pane_key(button))
+                if choice in ("show", "hide"):
+                    self._pane_choices[button] = choice == "show"
+            button.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
+            action = button.addAction(tr("pane_auto"))
+            action.triggered.connect(lambda _checked=False, source=button: self._choose_pane(source, None))
+            self._pane_auto.append(action)
             button.toggled.connect(pane.setVisible)
             button.clicked.connect(lambda checked, source=button: self._choose_pane(source, checked))
 
-    def _choose_pane(self, button: QToolButton, checked: bool) -> None:
-        self._pane_choices[button] = checked
+    def _pane_key(self, button: QToolButton) -> str:
+        return "panes/tree" if button is self.navigation.tree else "panes/details"
+
+    def _choose_pane(self, button: QToolButton, checked: bool | None) -> None:
+        if checked is None:
+            self._pane_choices.pop(button, None)
+            if self._navigation_settings is not None:
+                self._navigation_settings.remove(self._pane_key(button))
+        else:
+            self._pane_choices[button] = checked
+            if self._navigation_settings is not None:
+                self._navigation_settings.setValue(self._pane_key(button), "show" if checked else "hide")
         self._responsive_layout()
 
     def _fill_info_pane(self) -> None:

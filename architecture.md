@@ -2430,3 +2430,5 @@ WelcomePage stores pinned folder paths separately from recent scans. ScanControl
 ScanDashboard reads at most three top folders from the current result. Its totals emit navigation requests only while a result exists. The allocation command requires the current capacity ledger. The details pane keeps its selectable labels.
 
 DriveWorker publishes capacity before classifying storage. The GUI updates existing buttons by root and ignores superseded probes. The storage_kind module shares local and network hints with media readers. Labels do not grant access to a device or change scan paths.
+
+ResultsView dispatches mouse navigation to the active breadcrumb history. Only explicit pane clicks save panes/tree or panes/details. The context action removes the corresponding override, allowing the existing width and text-size calculation to take over.
