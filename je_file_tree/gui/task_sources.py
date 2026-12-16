@@ -15,12 +15,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, QThread, QTimer
 from PySide6.QtWidgets import QAbstractButton
 
 from je_file_tree.core.duplicates import DuplicateProgress
 from je_file_tree.core.formatting import format_count, format_size
-from je_file_tree.core.task_registry import Task, TaskControls, TaskRegistry, TaskState
+from je_file_tree.core.task_registry import Priority, Task, TaskControls, TaskRegistry, TaskState
 from je_file_tree.gui.folder_refresh import ListingWorker
 from je_file_tree.gui.i18n import format_duration, tr
 from je_file_tree.gui.task_scheduler import INVENTORIES
@@ -137,20 +137,26 @@ class TaskFeed(QObject):
             case "scan":
                 title, kind = tr("task_scan"), "task_scan"
                 controls = TaskControls(pause=lambda: self._pause_scan(worker),
-                                        cancel=lambda: window._worker is worker and window.stop_scan())
+                                        cancel=lambda: window._worker is worker and window.stop_scan(),
+                                        prioritize=lambda priority: thread_priority(worker, priority))
             case "cleanup":
                 panel = window.results.cleanup
                 title, kind = tr("tab_cleanup"), "tab_cleanup"
+
+                def prioritize(priority: Priority, worker=worker) -> None:
+                    INVENTORIES.set_priority(worker._cancel, int(priority))  # a queued analysis moves in line
+                    thread_priority(worker, priority)  # a running one is scheduled accordingly
+
                 controls = TaskControls(
                     pause=worker.control.toggle,
                     cancel=lambda: panel._current is worker and panel.cancel_analysis(),
-                    rerun=lambda: panel.refresh(interactive=True),
-                    prioritize=lambda priority: INVENTORIES.set_priority(worker._cancel, int(priority)))
+                    rerun=lambda: panel.refresh(interactive=True), prioritize=prioritize)
             case "duplicates":
                 panel = window.results.duplicates
                 title, kind = tr("tab_duplicates"), "tab_duplicates"
                 controls = TaskControls(pause=worker.control.toggle,
-                                        cancel=lambda: panel._worker is worker and panel.stop_button.click())
+                                        cancel=lambda: panel._worker is worker and panel.stop_button.click(),
+                                        prioritize=lambda priority: thread_priority(worker, priority))
             case "follow":
                 title, kind = tr("action_follow_changes"), "action_follow_changes"
                 controls = TaskControls(rerun=window._follow.apply_pending)
@@ -176,7 +182,8 @@ class TaskFeed(QObject):
             cancel = lambda: getattr(dialog, "worker", None) is worker and stop()  # noqa: E731
         else:
             cancel = None
-        return dialog.windowTitle(), "", TaskControls(pause=pause, cancel=cancel)
+        return dialog.windowTitle(), "", TaskControls(pause=pause, cancel=cancel,
+                                                      prioritize=lambda priority: thread_priority(worker, priority))
 
     def _pause_scan(self, worker: object) -> None:
         if self.window._worker is not worker:
@@ -244,6 +251,18 @@ class TaskFeed(QObject):
         follow = self.window._follow
         reason = "task_wait_follow_manual" if follow.mode in ("manual", "paused") else "task_wait_follow_due"
         self.registry.wait(task_id, reason)
+
+
+_THREAD_PRIORITY = {Priority.HIGH: QThread.Priority.HighPriority, Priority.NORMAL: QThread.Priority.NormalPriority,
+                    Priority.LOW: QThread.Priority.LowPriority}
+
+
+def thread_priority(worker: object, priority: Priority) -> bool:
+    """Ask the OS to schedule a running worker thread at ``priority``; False when it is not running."""
+    if isinstance(worker, QThread) and worker.isRunning():
+        worker.setPriority(_THREAD_PRIORITY[Priority(priority)])
+        return True
+    return False
 
 
 def _operation_outcome(args: tuple) -> tuple[TaskState, str | None]:

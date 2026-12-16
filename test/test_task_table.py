@@ -187,3 +187,64 @@ def _until(predicate):
     while not predicate():
         assert time.monotonic() < deadline
         time.sleep(0.01)
+
+
+def test_priority_reaches_a_running_worker_thread(qapp):
+    import threading
+
+    from PySide6.QtCore import QThread
+
+    from je_file_tree.core.task_registry import Priority
+    from je_file_tree.gui.task_sources import thread_priority
+
+    release = threading.Event()
+
+    class Busy(QThread):
+        def run(self):
+            release.wait(5)
+
+    worker = Busy()
+    assert not thread_priority(worker, Priority.LOW), "a thread that is not running is left alone"
+    worker.start()
+    try:
+        _until(worker.isRunning)
+        assert thread_priority(worker, Priority.LOW) and worker.priority() == QThread.Priority.LowPriority
+        assert thread_priority(worker, Priority.HIGH) and worker.priority() == QThread.Priority.HighPriority
+    finally:
+        release.set()
+        worker.wait(5000)
+
+
+def test_dialog_tasks_show_progress_and_stop_only_their_own_worker(window, qapp, tmp_path):
+    from PySide6.QtCore import QThread
+
+    from je_file_tree.core.pacing import TaskControl
+    from je_file_tree.gui.media_distribution import MediaDialog
+
+    _, root = _source(window, tmp_path)
+    dialog = MediaDialog(root, "auto", partial=False, parent=window)
+    stops = []
+    dialog.stop.setEnabled(True)
+    dialog.stop.clicked.connect(lambda: stops.append(True))
+
+    class Reading(QThread):
+        completed, total = 3, 12
+        control = TaskControl()
+
+        def isRunning(self):  # noqa: N802 - Qt's name
+            return True
+
+    worker = Reading()
+    dialog.worker = worker
+    window._path_dialogs.add(dialog)
+    feed = feed_for(window)
+    try:
+        feed.sync()
+        task = next(task for task in feed.registry.snapshot() if task.kind == "dialog")
+        assert (task.done, task.total) == (3, 12)
+        dialog.worker = Reading()  # the dialog moved on to another read
+        assert feed.registry.request(task.id, "cancel") and not stops, "never stops a different worker"
+    finally:
+        window._path_dialogs.discard(dialog)
+        dialog.worker = None
+        dialog.deleteLater()
