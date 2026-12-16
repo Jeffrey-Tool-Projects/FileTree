@@ -11,8 +11,8 @@ import time
 from PySide6.QtCore import QBuffer, QIODevice, QSignalBlocker, Qt, Signal, QThread, QTimer
 from PySide6.QtGui import QImageReader, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialogButtonBox, QLabel, QLineEdit, QProgressBar, QPushButton, QTableView,
-    QTabWidget, QWidget,
+    QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog, QLabel, QLineEdit, QMessageBox, QProgressBar,
+    QPushButton, QTableView, QTabWidget, QWidget,
 )
 
 from je_file_tree import media_properties
@@ -25,6 +25,7 @@ from je_file_tree.core.media_distribution import (
     media_distribution,
 )
 from je_file_tree.core.media_cache import IndexedMediaCache, MediaCache
+from je_file_tree.core.media_flags import FLAGS, bitrate, export_media, media_flags
 from je_file_tree.core.scan_index import open_index
 from je_file_tree.gui.index_options import configured_index
 from je_file_tree.core.media_readers import reader_count
@@ -37,7 +38,7 @@ from je_file_tree.gui.dialog_cards import DialogCards, DialogCheckBox, DialogRow
 from je_file_tree.gui.elided_label import ElidedLabel
 from je_file_tree.gui.i18n import format_duration, tr
 from je_file_tree.gui.list_transfer import install_copy
-from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.gui.scan_worker import ExportWorker, wait_for
 from je_file_tree.core.pacing import TaskControl
 from je_file_tree.gui.tables import Column, _TableModel
 from je_file_tree.gui.text_scale import text_scaled
@@ -238,6 +239,15 @@ def _format(entry: MediaFile) -> str:
     return extension_of(entry.node.name).lstrip(".").upper()
 
 
+def _bitrate(entry: MediaFile) -> str:
+    rate = bitrate(entry)
+    return tr("media_bitrate_value", rate=f"{rate / 1e6:,.1f}") if rate is not None else ""
+
+
+def _flags(entry: MediaFile) -> str:
+    return " · ".join(tr(f"media_flag_{flag}") for flag in media_flags(entry))
+
+
 def _duration(entry: MediaFile) -> str:
     return format_duration(entry.duration) if entry.duration else ""
 
@@ -269,6 +279,8 @@ class MediaFilesModel(_TableModel[MediaFile]):
             Column("media_survey_format", _format, _format),
             Column("media_survey_duration", _duration, lambda f: f.duration),
             Column("media_survey_codec", lambda f: f.codec, lambda f: f.codec),
+            Column("media_bitrate", _bitrate, lambda f: bitrate(f) or 0, numeric=True),
+            Column("media_flags", _flags, media_flags, tip=_flags),
         )
 
 
@@ -377,6 +389,8 @@ class MediaDialog(WorkerDialog):
         self.kind.addItem(tr("gallery_animation"), "animated")
         self.kind.addItem(tr("distribution_vector"), "vector")
         self.kind.addItem(tr("distribution_issues"), "issues")
+        for flag in FLAGS:
+            self.kind.addItem(tr(f"media_flag_{flag}"), f"flag:{flag}")
         self.filter_row = DialogRow(self.kind, self.filter, stretch=1)
         self.kind.currentIndexChanged.connect(self._filter_files)
         self._debounce = QTimer(self)
@@ -422,9 +436,14 @@ class MediaDialog(WorkerDialog):
         layout.addWidget(self.path)
         layout.addWidget(self.counted)
         layout.addWidget(self.selection)
+        self.export = QPushButton(tr("media_export"))
+        self.export.setEnabled(False)
+        self.export.setAutoDefault(False)
+        self.export.setToolTip(tr("media_export_tip"))
+        self.export.clicked.connect(self._export)
         layout.addWidget(DialogRow(self.read, self.retry, self.pause, self.stop, self.details, self.all_files,
                                    self.back, self.inspect_file, self.reveal, self.queue_button,
-                                   self.trash, close, stretch=11))
+                                   self.trash, self.export, close, stretch=12))
 
     def _build_file_actions(self) -> None:
         self.trash = QPushButton(tr("action_trash"))
@@ -693,7 +712,8 @@ class MediaDialog(WorkerDialog):
             item = self._source[self._offset]
             self._offset += 1
             matches = (not kind or item.kind == kind or kind == "animated" and item.animated
-                       or kind == "vector" and item.canvas or kind == "issues" and item.issue)
+                       or kind == "vector" and item.canvas or kind == "issues" and item.issue
+                       or kind.startswith("flag:") and kind[5:] in media_flags(item))
             if matches and (
                     not text or text in (item.node.path or item.node.name).casefold() or text in item.codec.casefold()
                     or text in _duration(item).casefold()
@@ -733,6 +753,22 @@ class MediaDialog(WorkerDialog):
 
     def _selected_files(self) -> list[MediaFile]:
         return [self.files.row_at(index.row()) for index in self.file_table.selectionModel().selectedRows()]
+
+    def _export(self) -> None:
+        """Write every surveyed file, failures and their reasons included, to a CSV file off the GUI thread."""
+        distribution = self.distribution
+        if distribution is None or self._closed or self.findChild(ExportWorker) is not None:
+            return
+        file, _ = QFileDialog.getSaveFileName(self, tr("media_export"), "media.csv", tr("csv_filter"))
+        if not file:
+            return
+        entries = list(distribution.entries)
+        worker = ExportWorker(lambda: export_media(entries, file), self)
+        worker.done.connect(lambda count: self.status.setText(tr("media_exported", count=format_count(count))))
+        worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("media_export"),
+                                                               tr("export_failed", reason=reason)))
+        worker.finished.connect(worker.deleteLater)
+        worker.start()
 
     def _selection_changed(self) -> None:
         entries = self._selected_files()
@@ -791,6 +827,7 @@ class MediaDialog(WorkerDialog):
         self.read.setEnabled(False)
         self.reader_row.setEnabled(False)
         self.all_files.setEnabled(False)
+        self.export.setEnabled(False)
         self.stop.setEnabled(True)
         self.stop.show()
         self.pause.setText(tr("scan_pause"))
@@ -869,6 +906,7 @@ class MediaDialog(WorkerDialog):
             mode = tr("media_quick" if worker.quick else "media_full")
             self.status.setText(f"{self.status.text()} · {mode} · {stats}")
         self.all_files.setEnabled(bool(self.distribution and self.distribution.sizes))
+        self.export.setEnabled(bool(self.distribution and self.distribution.entries))
         retry = self.distribution is not None and self.distribution.can_retry
         self.retry.setEnabled(retry)
         self.retry.setVisible(retry)
