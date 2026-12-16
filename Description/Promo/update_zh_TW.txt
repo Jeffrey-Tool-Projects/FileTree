@@ -26,7 +26,8 @@
 [size=5][b]智慧清理[/b][/size]
 
 [list]
-[*][size=4]新增 DaVinci Resolve 算繪快取、Telegram 桌面版快取、Dropbox 的 .dropbox.cache 與 OBS 記錄，都需要手動確認。[/size]
+[*][size=4]新增 Telegram 桌面版快取與 OBS 記錄，需要手動確認；Resolve 算繪快取與 Dropbox 保留副本只列入盤點，不會建議清理。[/size]
+[*][size=4]設為不建議的副檔名，連建議資料夾裡面的檔案也會受到保護。[/size]
 [*][size=4]清理政策可以設定不建議的副檔名、最小容量，以及每條規則保留最新的幾項。[/size]
 [/list]
 

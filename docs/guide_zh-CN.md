@@ -211,7 +211,7 @@ Unity 包注册表缓存默认满 30 天后供手动审核，离线工作建议�
 
 - “选项 → 后台任务”用一个列表显示所有运行中的任务，包括进度、速度、剩余时间（速度稳定后才显示）、优先级和等待原因。可暂停、停止、重新运行或全部停止，并选择实时、均衡、节能、手动或暂停更新。
 
-- 清理策略新增规则搜索、风险等级、匹配路径、容量对比和导出。Teams、Battle.net、Unreal、Unity、Godot、Deno、Gradle 和 Android 缓存需手动审核。手动审查规则另涵盖 DaVinci Resolve 的 CacheClip、Telegram 桌面版缓存、Dropbox 的 .dropbox.cache 和 OBS 日志，账号密钥、素材、同步文件和模型不列入。建议筛选可跳过指定扩展名、低于容量门槛的项目及每条规则最新的项目。
+- 清理策略新增规则搜索、风险等级、匹配路径、容量对比和导出。Teams、Battle.net、Unreal、Unity、Godot、Deno、Gradle 和 Android 缓存需手动审核。手动审查规则另涵盖 Telegram 桌面版缓存（须有缓存数据库）和 OBS 日志；Resolve 的 CacheClip 和 Dropbox 的 .dropbox.cache 只列入盘点。建议筛选可跳过指定扩展名（也保护建议文件夹内的文件）、低于容量门槛的项目及每条规则最新的项目。
 
 - 图片和视频分析可复用本次运行中验证的文件头，自动调整线程并预览。支持跨文件夹和磁盘比较名称、大小、扩展名及视频关键帧。视频取样需要 FFmpeg，相似结果仅供审核。
 

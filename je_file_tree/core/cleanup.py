@@ -705,7 +705,33 @@ def _gpu_evidence(node: Node, key: str) -> bool:
     return any(not child.is_dir and _CUPY_BINARY.fullmatch(child.name) for child in node.children)
 
 
+_CACHE_ENTRY = re.compile(r"[0-9A-Za-z_-]{1,64}")
+
+
+def _chat_cache_evidence(node: Node) -> bool:
+    """A Telegram cache database: a ``binlog`` file and only extensionless regular files, at any depth.
+
+    A picture, document or any named file in the folder means it is not (only) the cache: never suggest it.
+    """
+    found_binlog = False
+    folders = [node]
+    while folders:
+        folder = folders.pop()
+        for child in folder.children:
+            if child.is_link or child.error is not None:
+                return False
+            if child.is_dir:
+                folders.append(child)
+            elif "." in child.name.lstrip(".") or not _CACHE_ENTRY.fullmatch(child.name):
+                return False
+            else:
+                found_binlog = found_binlog or child.name == "binlog"
+    return found_binlog
+
+
 def _has_evidence(node: Node, rule: Rule) -> bool:
+    if rule.key == "chat_caches":
+        return _chat_cache_evidence(node)
     if rule.key in ("cuda_jit", "cupy_kernel"):
         return _gpu_evidence(node, rule.key)
     if rule.key != "build_output":

@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-72 | 2026-12-17 | CacheClip 與 .dropbox.cache 改為只盤點，略過副檔名保護任何深度 | #incident #cleanup | [2026-12-b](2026-12-b.md) |
 | U-20261217-71 | 2026-12-17 | 任務中心關閉時也記錄背景工作 | #snapshot #tasks | [2026-12-b](2026-12-b.md) |
 | U-20261217-70 | 2026-12-17 | 第 29～38 階段整合審查與本機壓測 | #snapshot #review #performance | [2026-12-b](2026-12-b.md) |
 | U-20261217-69 | 2026-12-17 | 容量增長原因推斷、單日增量與歷史保留期 | #snapshot #history | [2026-12-b](2026-12-b.md) |

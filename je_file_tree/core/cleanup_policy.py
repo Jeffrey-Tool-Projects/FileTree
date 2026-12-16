@@ -33,6 +33,8 @@ _MAX_SIZE = 1 << 60
 class SuggestionFilter:
     """Narrow what every rule suggests: ignored file extensions, a size floor and the newest entries kept.
 
+    An ignored extension protects the file wherever it is: a suggested folder that holds one at any depth
+    is dropped, for every rule (built-in, cache retention or user-written) and every incremental update.
     ``keep_newest`` keeps that many of each rule's most recently modified entries out of the list
     (for example the latest installer or the latest cache generation). Filters only ever remove
     suggestions; they never add one or weaken a rule's risk.
@@ -65,8 +67,7 @@ class SuggestionFilter:
         ignored = frozenset(self.ignore_extensions)
         result: dict[str, list[Node]] = {}
         for key, nodes in found.items():
-            kept = [node for node in nodes if node.size >= self.min_size
-                    and (node.is_dir or os.path.splitext(node.name)[1].casefold() not in ignored)]
+            kept = [node for node in nodes if node.size >= self.min_size and not _holds(node, ignored)]
             if self.keep_newest and kept:
                 newest = set(sorted(kept, key=lambda node: -node.modified)[:self.keep_newest])
                 kept = [node for node in kept if node not in newest]
@@ -78,6 +79,26 @@ class SuggestionFilter:
         """The JSON form stored in a policy document."""
         return {"ignore_extensions": list(self.ignore_extensions), "min_size": self.min_size,
                 "keep_newest": self.keep_newest}
+
+
+def _holds(node: Node, ignored: frozenset[str]) -> bool:
+    """Whether ``node`` is, or holds at any depth, a file with an ignored extension (no recursion).
+
+    A folder that contains one is dropped whole: checking the folder would remove the protected file too.
+    """
+    if not ignored:
+        return False
+    if not node.is_dir:
+        return os.path.splitext(node.name)[1].casefold() in ignored
+    folders = [node]
+    while folders:
+        folder = folders.pop()
+        for child in folder.children:
+            if child.is_dir:
+                folders.append(child)
+            elif os.path.splitext(child.name)[1].casefold() in ignored:
+                return True
+    return False
 
 
 def _filter_from(value: object) -> SuggestionFilter:

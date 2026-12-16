@@ -90,9 +90,7 @@ DETAILS = {
     "dev_caches": RuleDetails("cache", 30, "manual", "dev_caches", "dev_caches", True),
     "build_output": RuleDetails("build", 7, "manual", "build_output", "build_output", True),
     "old_installers": RuleDetails("downloads", 90, "manual", "old_installers", "old_installers"),
-    "media_caches": RuleDetails("cache", 30, "manual", "media_caches", "media_caches", True),
     "chat_caches": RuleDetails("cache", 30, "manual", "chat_caches", "chat_caches", True),
-    "sync_caches": RuleDetails("cache", 30, "manual", "sync_caches", "sync_caches", True),
     EMPTY_FOLDERS: RuleDetails("application_state", 7, "manual", "empty_folders", "empty_folders"),
 }
 
@@ -152,18 +150,16 @@ RULES: tuple[Rule, ...] = (
         *(f"{base}/obs-studio/{place}" for base in ("AppData/Roaming", ".config", "Library/Application Support")
           for place in ("logs", "crashes")),
     )),
-    # DaVinci Resolve's render cache folder, rebuilt from the original footage, which is never matched.
-    # Adobe's Media Cache stays informational in the application storage list: it can hold other files.
-    Rule("media_caches", details=DETAILS["media_caches"], folders=("CacheClip",)),
+    # DaVinci Resolve's CacheClip, Adobe's Media Cache and Dropbox's .dropbox.cache are listed only in the
+    # application storage inventory: a folder of that name may hold personal or only-local data.
     # Telegram Desktop's downloaded-media and storage caches (Settings → Advanced → Manage local storage).
-    # The account keys elsewhere in ``tdata`` are never matched.
+    # The account keys elsewhere in ``tdata`` are never matched, and a folder qualifies only with the
+    # cache database's binlog and nothing but extensionless entries (``cleanup._chat_cache_evidence``).
     Rule("chat_caches", details=DETAILS["chat_caches"], folders=tuple(
         f"{base}/tdata/{account}/{cache}"
         for base in ("AppData/Roaming/Telegram Desktop", ".local/share/TelegramDesktop",
                      "Library/Application Support/Telegram Desktop")
         for account in ("user_data", "user_data#*") for cache in ("cache", "media_cache"))),
-    # Dropbox keeps recently deleted and changed files here for a few days and clears it by itself.
-    Rule("sync_caches", details=DETAILS["sync_caches"], folders=(".dropbox.cache",)),
     # Web applications can keep offline content here. Never preselect it as a web cache.
     Rule("offline_cache", details=DETAILS["offline_cache"], folders=(
         *(f"AppData/Local/{vendor}User Data/*/Service Worker/CacheStorage" for vendor in ("*/", "*/*/")),

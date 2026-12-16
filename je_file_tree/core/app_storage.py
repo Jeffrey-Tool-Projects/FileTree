@@ -15,7 +15,10 @@ from je_file_tree.core.pacing import give_way
 _MEDIA = ("appdata/roaming/adobe/common", "library/application support/adobe/common")
 _ADOBE_SUFFIXES = (".pek", ".cfa", ".ims")
 _RULE_APPS = {"teams_web": "Teams", "unity_upm": "Unity", "cuda_jit": "NVIDIA CUDA", "cupy_kernel": "CuPy",
-              "chat_caches": "Telegram", "sync_caches": "Dropbox"}
+              "chat_caches": "Telegram"}
+# Folders shown only as inventory: their names alone cannot prove the contents are regenerable or held
+# elsewhere (a "CacheClip" folder may be personal; .dropbox.cache can hold the only local copy).
+_INVENTORY_FOLDERS = {"cacheclip": ("DaVinci Resolve", "cache_render"), ".dropbox.cache": ("Dropbox", "sync_retained")}
 _APP_NAMES = {
     "slack": "Slack", "steam": "Steam", "epicgameslauncher": "Epic Games Launcher",
     "teams": "Teams", "spotify": "Spotify", "com.spotify.client": "Spotify",
@@ -59,6 +62,8 @@ def _special(node: Node) -> StorageRow | None:
     if node.is_dir:
         if reason := personal_storage_root(node):
             return StorageRow(node, "Apple" if reason == "cache_backup" else "Apple Mail", reason, True)
+        if inventory := _INVENTORY_FOLDERS.get(node.name.casefold()):
+            return StorageRow(node, inventory[0], inventory[1], True)
     elif node.name.casefold().endswith(_ADOBE_SUFFIXES):
         parent = PurePath(node.path).parent
         if parent.name.casefold() in ("peak", "media cache files"):
