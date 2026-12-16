@@ -27,8 +27,8 @@ def test_priority_only_reorders_pending_siblings(tmp_path, monkeypatch, choice, 
     expected, order = [], []
     read = scanner._read_folder
 
-    def observe(folder, path, *args):
-        result = read(folder, path, *args)
+    def observe(folder, path, *args, **options):
+        result = read(folder, path, *args, **options)
         if path == str(tmp_path):
             expected.extend(reversed([node for node, _ in result.subfolders]))
             if choice == "first":
@@ -57,12 +57,12 @@ def test_tree_selection_promotes_next_pending_folder(window, qapp, tmp_path, mon
     held, release = threading.Event(), threading.Event()
     queued, order = [], []
 
-    def observe(folder, path, *args):
+    def observe(folder, path, *args, **options):
         if path != str(tmp_path):
             order.append(Path(path).name)
             held.set()
             assert release.wait(10)
-        result = read(folder, path, *args)
+        result = read(folder, path, *args, **options)
         if path == str(tmp_path):
             queued.extend(node for node, _ in result.subfolders)
         return result

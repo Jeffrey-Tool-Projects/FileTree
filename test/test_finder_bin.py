@@ -199,7 +199,8 @@ def test_a_volume_trash_inside_a_search_only_trashes_folder_is_surveyed(owned_fi
     trashes.chmod(0o1333)  # as macOS creates it: others may search and add, never list
     try:
         plan = finder.prepare_finder_empty(provider)
-        assert plan.usage.complete, plan.usage.detail
-        assert str(private) in {scope.directory for scope in plan.scopes} and plan.usage.count == 2
+        survey = (plan.usage, [(scope.directory, scope.count) for scope in plan.scopes])
+        assert plan.usage.complete, survey
+        assert str(private) in {scope.directory for scope in plan.scopes} and plan.usage.count == 2, survey
     finally:
         trashes.chmod(0o755)
