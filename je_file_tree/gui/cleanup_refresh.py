@@ -36,14 +36,37 @@ def selected_entries(view: QTreeView, groups: list[CleanupGroup]) -> list[Node]:
     100k selected rows took 2.61 s via selectedRows() on Windows (2026-12-15).
     No Qt index per file is needed when a selection spans a contiguous group.
     """
-    if not view.model().nodes_available:
+    model = view.model()
+    if not model.nodes_available:
         return []
     nodes = []
     for span in view.selectionModel().selection():
         row = span.parent().row()
         if not span.left() and 0 <= row < len(groups):
             nodes.extend(groups[row].nodes[span.top():span.bottom() + 1])
+    tail_nodes = getattr(model, "tail_nodes", None)
+    if tail_nodes is not None:
+        for row in sorted(model.tails):
+            if row < len(groups):
+                nodes.extend(tail_nodes(row))
     return nodes
+
+
+def _load_for(model, row: int, runs: list[tuple[int, int]], current: int | None, count: int) -> None:
+    """Expose what a restored selection needs; a checked run to the end may stay hidden as a checked tail."""
+    expose = getattr(model, "expose", None)
+    if expose is None:
+        return
+    shown = model.rowCount(model.index(row, 0))
+    needed = current + 1 if current is not None else 0
+    tail = bool(runs) and runs[-1][1] == count - 1 and runs[-1][0] <= shown < count
+    beyond = [end for first, end in (runs[:-1] if tail else runs) if end >= shown]
+    needed = max([needed, *(end + 1 for end in beyond)])
+    if needed > shown:
+        expose(row, needed)
+        shown = model.rowCount(model.index(row, 0))
+    if tail and shown < count:
+        model.tails.add(row)
 
 
 @dataclass(slots=True)
@@ -114,21 +137,29 @@ class CleanupRefresh:
         view.verticalScrollBar().setValue(self.scroll)
 
     def _restore_group(self, view, group, parent, selection):
-        last = view.model().columnCount() - 1
+        model = view.model()
+        runs: list[tuple[int, int]] = []
+        current = None
         start = None
         for row, node in enumerate(group.nodes):
             if self.current and self._key(node) == self.current:
-                # Qt scrolls to the current child on show, reopening a closed group.
-                model = view.model()
-                target = model.index(row, 0, parent) if model.initially_expanded(parent.row()) else parent
-                view.selectionModel().setCurrentIndex(target, QItemSelectionModel.SelectionFlag.NoUpdate)
+                current = row
             if node in self.selected:
                 self.selected.remove(node)
                 if start is None:
                     start = row
             elif start is not None:
-                selection.select(view.model().index(start, 0, parent), view.model().index(row - 1, last, parent))
+                runs.append((start, row - 1))
                 start = None
         if start is not None:
-            selection.select(view.model().index(start, 0, parent),
-                             view.model().index(len(group.nodes) - 1, last, parent))
+            runs.append((start, len(group.nodes) - 1))
+        _load_for(model, parent.row(), runs, current, len(group.nodes))
+        if current is not None:
+            # Qt scrolls to the current child on show, reopening a closed group.
+            target = model.index(current, 0, parent) if model.initially_expanded(parent.row()) else parent
+            view.selectionModel().setCurrentIndex(target, QItemSelectionModel.SelectionFlag.NoUpdate)
+        last = model.columnCount() - 1
+        shown = model.rowCount(parent)
+        for first, end in runs:
+            if first < shown:
+                selection.select(model.index(first, 0, parent), model.index(min(end, shown - 1), last, parent))

@@ -1635,7 +1635,11 @@ scan totals. Closing cancels both workers and retains the window guard until the
 references, with optional explicit keeper and bounded photo-icon roles. Group indexes use ID zero;
 entry indexes use their one-based group number, avoiding per-cell Qt objects and row wrappers.
 Only requested display/tooltip roles format sizes, dates and paths. Every captured row is immediately
-addressable; group headers have no Node role, and entries remain selectable read-only leaves even
+addressable unless a subclass sets `batch_rows`: the clean-up model exposes a long group 4,000 members at
+a time through `canFetchMore`/`fetchMore`, and `GroupTree.fetch_visible` loads the next batch once a
+group's last loaded line is on screen. Checks on members not loaded yet live in `CleanupModel.tails`; a
+whole-group check sets them, clearing the last loaded member clears them, and `selected_entries`,
+totals and `CleanupRefresh` include them. Group headers have no Node role, and entries remain selectable read-only leaves even
 when their Nodes represent folders. Resets discard prior groups/icons and clear stale selections.
 A view marked with `open_groups_when_shown` (the clean-up list) that is hidden while it is filled
 opens its groups when it is next shown: Qt lays out every line of an opened group even in a hidden view,

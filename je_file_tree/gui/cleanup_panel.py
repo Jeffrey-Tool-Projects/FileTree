@@ -368,6 +368,7 @@ class CleanupPanel(QWidget):
     def select_all_entries(self) -> None:
         """Send all displayed suggestions to review, including those that require a manual check."""
         if self.select_all.isEnabled():
+            self.model.tails = {row for row in range(len(self._listed)) if self.model.hidden_count(row)}
             grouped_list.select_entries(self.model, self.view, skip_first=False)
             self.review_requested.emit([node for group in self._listed for node in group.nodes])
 
@@ -379,6 +380,7 @@ class CleanupPanel(QWidget):
         if not index.isValid():
             return
         group = index.parent() if index.parent().isValid() else index
+        self.model.tails = {group.row()} if self.model.hidden_count(group.row()) else set()
         grouped_list.select_group(self.model, self.view, group.row())
         self.review_requested.emit(self._listed[group.row()].nodes)
 

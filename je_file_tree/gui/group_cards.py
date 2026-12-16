@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QModelIndex, QRect, QSize, Qt, Signal
+from PySide6.QtCore import (
+    QEvent, QItemSelection, QItemSelectionModel, QModelIndex, QRect, QSize, QTimer, Qt, Signal,
+)
 from PySide6.QtGui import QIcon, QKeyEvent, QMouseEvent, QPainter, QPalette, QResizeEvent
 from PySide6.QtWidgets import (
     QButtonGroup, QHBoxLayout, QMenu, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
@@ -30,6 +32,40 @@ class GroupTree(QTreeView):
     keeper_controls = False
     cleanup_checks = False
     keeper_requested = Signal()
+
+    def setModel(self, model) -> None:
+        """Qt: also expose more members of a long group once its last loaded line scrolls into view."""
+        super().setModel(model)
+        if not hasattr(self, "_fetch_timer"):
+            self._fetch_timer = QTimer(self)
+            self._fetch_timer.setSingleShot(True)
+            self._fetch_timer.timeout.connect(self.fetch_visible)
+            self.verticalScrollBar().valueChanged.connect(lambda _value: self._fetch_timer.start(0))
+
+    def fetch_visible(self) -> None:
+        """Expose the next batch of every open group whose last loaded line is on screen (visible first)."""
+        model = self.model()
+        if not hasattr(model, "hidden_count"):
+            return
+        area = self.viewport().rect()
+        fetched = False
+        for row in range(model.rowCount()):
+            if not model.hidden_count(row):
+                continue
+            parent = model.index(row, 0)
+            if self.isExpanded(parent):
+                last = self.visualRect(model.index(model.rowCount(parent) - 1, 0, parent))
+                if last.isValid() and last.intersects(area):
+                    model.fetchMore(parent)
+                    fetched = True
+        if fetched:
+            self._fetch_timer.start(0)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        """Qt: a taller view may reveal the end of a group's loaded lines."""
+        super().resizeEvent(event)
+        if hasattr(self, "_fetch_timer"):
+            self._fetch_timer.start(0)
 
     def set_cards(self, enabled: bool) -> None:
         if self.cards == enabled:
@@ -85,6 +121,7 @@ class GroupTree(QTreeView):
             return
         rows = QItemSelection(self.model().index(0, 0, index), self.model().index(count - 1, 0, index))
         choice = flags.Deselect if index.data(Qt.CheckStateRole) == Qt.Checked else flags.Select
+        self.model().mark_tail(index.row(), choice == flags.Select)
         self.selectionModel().setCurrentIndex(index, flags.NoUpdate)
         self.selectionModel().select(rows, choice | flags.Rows)
 

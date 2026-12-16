@@ -42,12 +42,69 @@ def _matching(nodes: list[Node], text: str) -> list[Node]:
 
 
 class CleanupModel(GroupedListModel):
-    """Derive table and card checks from the same row selection used by review."""
+    """Derive table and card checks from the same row selection used by review.
+
+    A long group shows its first ``batch_rows`` members and loads more as they scroll into view.
+    Showing one 500,000-member group took 3.7 s before the first line was drawn: Qt lays out
+    every exposed line (Windows, offscreen, ``tools/measure_cleanup_review``, U-20261217-61).
+    Checks on members not loaded yet are kept per group in ``tails``: a whole-group check covers
+    them, and they stay checked only while the group's last loaded member does.
+    """
+
+    batch_rows = 4000
 
     def __init__(self, panel: CleanupPanel) -> None:
         super().__init__(panel)
         self.panel = panel
         self.totals: dict[int, tuple[int, int]] = {}
+        self.tails: set[int] = set()
+        self._tail_sizes: dict[tuple[int, int], int] = {}
+
+    def set_groups(self, *args, **kwargs) -> None:
+        """Forget checks of hidden members along with the captured groups."""
+        self.tails = set()
+        self._tail_sizes = {}
+        super().set_groups(*args, **kwargs)
+
+    def mark_tail(self, row: int, selected: bool) -> None:
+        """A whole-group check also checks (or clears) the members not loaded yet."""
+        if selected and self.hidden_count(row):
+            self.tails.add(row)
+        else:
+            self.tails.discard(row)
+
+    def rows_exposed(self, row: int, first: int, end: int) -> None:
+        """Newly loaded members of a checked tail arrive checked."""
+        if row in self.tails:
+            parent = self.index(row, 0)
+            rows = QItemSelection(self.index(first, 0, parent), self.index(end - 1, self.columnCount() - 1, parent))
+            if not self.hidden_count(row):
+                self.tails.discard(row)
+            self.panel.view.selectionModel().select(rows, QItemSelectionModel.Select)
+
+    def prune_tails(self) -> None:
+        """Clearing a group's last loaded member (or the whole selection) also clears its hidden members."""
+        selection = self.panel.view.selectionModel()
+        for row in list(self.tails):
+            shown = self.rowCount(self.index(row, 0))
+            if not self.hidden_count(row) or not shown or not selection.isSelected(
+                    self.index(shown - 1, 0, self.index(row, 0))):
+                self.tails.discard(row)
+
+    def tail_total(self, row: int) -> tuple[int, int]:
+        """Count and logical size of the hidden members of group ``row``."""
+        hidden = self.hidden_count(row)
+        if not hidden:
+            return 0, 0
+        key = (row, hidden)
+        if key not in self._tail_sizes:
+            self._tail_sizes[key] = sum(node.size for node in self._groups[row].nodes[-hidden:])
+        return hidden, self._tail_sizes[key]
+
+    def tail_nodes(self, row: int) -> tuple[Node, ...]:
+        """The checked hidden members of group ``row``, empty unless its tail is checked."""
+        hidden = self.hidden_count(row)
+        return self._groups[row].nodes[-hidden:] if row in self.tails and hidden else ()
 
     def initially_expanded(self, row: int) -> bool:
         """Skip layout of closed groups even when expansion was delayed until tab activation."""
@@ -70,7 +127,7 @@ class CleanupModel(GroupedListModel):
             count = self.totals.get(index.row(), (0, 0))[0]
             if not count:
                 return Qt.Unchecked
-            return Qt.Checked if count == self.rowCount(index) else Qt.PartiallyChecked
+            return Qt.Checked if count == self.member_count(index.row()) else Qt.PartiallyChecked
         value = super().data(index, role)
         if role == Qt.DisplayRole and not index.internalId():
             if not self.panel.view.cards and index.row() < len(self.panel.view.risks):
@@ -172,6 +229,8 @@ class CleanupTools(DialogRow):
     def selection_changed(self) -> None:
         """Use contiguous ranges for large selections instead of materialising every Qt index."""
         totals = {}
+        model = self.panel.model
+        model.prune_tails()
         for span in self.panel.view.selectionModel().selection() if not self.read_only else ():
             row = span.parent().row()
             if span.left() or not 0 <= row < len(self.panel._listed):
@@ -181,7 +240,10 @@ class CleanupTools(DialogRow):
             subtotal = group.size if span.height() == len(group.nodes) else sum(
                 group.nodes[i].size for i in range(span.top(), min(span.bottom() + 1, len(group.nodes))))
             totals[row] = (count + span.height(), size + subtotal)
-        model = self.panel.model
+        for row in model.tails if not self.read_only else ():
+            count, size = totals.get(row, (0, 0))
+            hidden, subtotal = model.tail_total(row)
+            totals[row] = (count + hidden, size + subtotal)
         model.totals = totals
         caption = model.caption(sum(n for n, _ in totals.values()), sum(s for _, s in totals.values()))
         if self.panel.selection.hidden:
@@ -194,15 +256,19 @@ class CleanupTools(DialogRow):
             return
         model = self.panel.model
         selection = QItemSelection()
+        tails = set()
         for row, group in enumerate(self.panel._listed):
             if not low or group.details.risk == "low":
                 parent = model.index(row, 0)
-                last = model.index(len(group.nodes) - 1, model.columnCount() - 1, parent)
+                last = model.index(model.rowCount(parent) - 1, model.columnCount() - 1, parent)
                 selection.select(model.index(0, 0, parent), last)
+                if model.hidden_count(row) and (not inverse or row not in model.tails):
+                    tails.add(row)
         selected = self.panel.view.selectionModel()
         if inverse:
             # Qt Toggle on disjoint tree parents can report inconsistent selectedRows().
             selection.merge(selected.selection(), QItemSelectionModel.Deselect)
+        model.tails = tails
         selected.select(selection, QItemSelectionModel.ClearAndSelect)
 
     def check_all(self) -> None:

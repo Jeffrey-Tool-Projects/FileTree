@@ -87,11 +87,14 @@ class GroupedListModel(QAbstractItemModel):
     Column titles are announced through ``titles``, the header's own model (see HeaderTitles).
     """
 
+    batch_rows = 0  # a subclass may expose a longer group this many rows at a time; 0 shows all at once
+
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.nodes_available = True
         self.titles = HeaderTitles(self)
         self._groups: tuple[_Group, ...] = ()
+        self._shown: list[int] = []
         self._icons: dict[Node, QIcon] = {}
         self._unit = "auto"
         self._kept_font = QFont()
@@ -106,6 +109,8 @@ class GroupedListModel(QAbstractItemModel):
                          for row, (title, nodes) in enumerate(groups))
         self.beginResetModel()
         self._groups = captured
+        batch = self.batch_rows
+        self._shown = [len(group.nodes) if not batch or len(group.nodes) <= batch else batch for group in captured]
         self._unit = unit
         self._icons = dict(icons) if icons is not None else {}
         self.endResetModel()
@@ -174,10 +179,10 @@ class GroupedListModel(QAbstractItemModel):
         if self._unit == unit:
             return
         self._unit = unit
-        for row, group in enumerate(self._groups):
-            if group.nodes:
+        for row, shown in enumerate(self._shown):
+            if shown:
                 parent = self.index(row, 0)
-                self.dataChanged.emit(self.index(0, 1, parent), self.index(len(group.nodes) - 1, 1, parent),
+                self.dataChanged.emit(self.index(0, 1, parent), self.index(shown - 1, 1, parent),
                                       [Qt.ItemDataRole.DisplayRole])
 
     def retranslate(self) -> None:
@@ -186,7 +191,7 @@ class GroupedListModel(QAbstractItemModel):
         for row, group in enumerate(self._groups):
             if group.kept is not None:
                 parent = self.index(row, 0)
-                for position, node in enumerate(group.nodes):
+                for position, node in enumerate(group.nodes[:self._shown[row]]):
                     if node is group.kept:
                         index = self.index(position, 0, parent)
                         self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole])
@@ -200,7 +205,7 @@ class GroupedListModel(QAbstractItemModel):
         if parent.column() != 0 or parent.internalId() != 0:
             return QModelIndex()
         return (self.createIndex(row, column, parent.row() + 1)
-                if row < len(self._groups[parent.row()].nodes) else QModelIndex())
+                if row < self._shown[parent.row()] else QModelIndex())
 
     def parent(self, index: ModelIndex) -> QModelIndex:
         """Entry cells share their group's first-column parent; groups have no parent."""
@@ -208,12 +213,47 @@ class GroupedListModel(QAbstractItemModel):
         return self.createIndex(group - 1, 0, 0) if group else QModelIndex()
 
     def rowCount(self, parent: ModelIndex = QModelIndex()) -> int:  # noqa: B008
-        """Expose every captured member immediately, including members outside the viewport."""
+        """The exposed members of a group: all of them unless ``batch_rows`` holds back a long tail."""
         if not parent.isValid():
             return len(self._groups)
         if parent.column() != 0 or parent.internalId() != 0:
             return 0
-        return len(self._groups[parent.row()].nodes)
+        return self._shown[parent.row()]
+
+    def member_count(self, row: int) -> int:
+        """Every captured member of group ``row``, exposed or not."""
+        return len(self._groups[row].nodes)
+
+    def hidden_count(self, row: int) -> int:
+        """Members of group ``row`` not exposed to the view yet."""
+        return len(self._groups[row].nodes) - self._shown[row]
+
+    def canFetchMore(self, parent: ModelIndex) -> bool:
+        """Qt: a group still holds back members."""
+        return (parent.isValid() and parent.internalId() == 0 and parent.column() == 0
+                and self.hidden_count(parent.row()) > 0)
+
+    def fetchMore(self, parent: ModelIndex) -> None:
+        """Qt: expose the next batch of a group's members."""
+        if self.canFetchMore(parent):
+            self.expose(parent.row(), self._shown[parent.row()] + self.batch_rows)
+
+    def expose(self, row: int, count: int) -> None:
+        """Expose at least the first ``count`` members of group ``row`` (all of them at most)."""
+        count = min(count, len(self._groups[row].nodes))
+        first = self._shown[row]
+        if count <= first:
+            return
+        self.beginInsertRows(self.index(row, 0), first, count - 1)
+        self._shown[row] = count
+        self.endInsertRows()
+        self.rows_exposed(row, first, count)
+
+    def rows_exposed(self, row: int, first: int, end: int) -> None:
+        """Hook: members ``first`` up to ``end`` of group ``row`` were just exposed."""
+
+    def mark_tail(self, row: int, selected: bool) -> None:
+        """Hook: a whole-group check was set or cleared; a batched model applies it to hidden members."""
 
     def columnCount(self, parent: ModelIndex = QModelIndex()) -> int:  # noqa: B008
         """Name, size, folder and modified time."""
@@ -221,6 +261,8 @@ class GroupedListModel(QAbstractItemModel):
 
     def hasChildren(self, parent: ModelIndex = QModelIndex()) -> bool:  # noqa: B008
         """Only nonempty groups have children; entries never expand or inspect the Node tree."""
+        if parent.isValid() and parent.internalId() == 0 and parent.column() == 0:
+            return bool(self._groups[parent.row()].nodes)
         return self.rowCount(parent) > 0
 
     def flags(self, index: ModelIndex) -> Qt.ItemFlag:
