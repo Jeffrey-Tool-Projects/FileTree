@@ -14,6 +14,7 @@ from je_file_tree.gui.result_highlights import ElidedButton
 from je_file_tree.gui.insight_cards import InsightCards
 from je_file_tree.gui.overview_insights import InsightSources
 from je_file_tree.gui.result_overview import ResultOverview
+from je_file_tree.gui.task_sources import feed_for
 
 if TYPE_CHECKING:
     from je_file_tree.gui.main_window import MainWindow
@@ -207,8 +208,13 @@ class AnalysisStatus(QToolButton):
         super().hideEvent(event)
 
     def refresh(self) -> None:
-        """Count the source scan and visible or queued analyses, without probing any worker."""
+        """Count the source scan and visible or queued analyses, without probing any worker.
+
+        The same once-a-second sample feeds the task center's list, so a task that starts and ends while
+        the task center is closed still appears in its history.
+        """
         owner = self.owner
+        feed_for(owner).sync()
         results = owner.results
         count = sum((owner._worker is not None, results.cleanup.busy, results.duplicates.running,
                      results.changes.busy, results.search.busy, results.users.busy, results.programs.busy,

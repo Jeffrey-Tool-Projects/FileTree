@@ -84,3 +84,17 @@ def test_stop_all_stops_every_cancellable_task_and_history_survives_reopening(wi
         assert reopened.tasks.feed is feed_for(window)
     finally:
         reopened.close()
+
+
+def test_status_counter_records_tasks_while_the_task_center_is_closed(window, qapp, tmp_path):
+    _, root = _source(window, tmp_path)
+    _wait(qapp, lambda: not window.results.cleanup.busy)
+    duplicates = window.results.duplicates
+    duplicates._worker = DuplicatesWorker(root, 1, duplicates)
+    try:
+        window.analysis_status.refresh()
+    finally:
+        duplicates._worker = None
+    window.analysis_status.refresh()
+    history = feed_for(window).registry.snapshot()
+    assert [task.state for task in history if task.kind == "tab_duplicates"] == [TaskState.DONE]
