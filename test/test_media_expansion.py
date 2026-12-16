@@ -259,3 +259,80 @@ def test_format_report_times_verified_reads_and_opens_diagnostics(qapp, window, 
     finally:
         dialog.reject()
         dialog.deleteLater()
+
+
+def test_quick_video_headers_defer_ffprobe_without_poisoning_full_scan(tmp_path):
+    (tmp_path / "native.mp4").write_bytes(mp4(12, 640, 360))
+    (tmp_path / "other.ts").write_bytes(b"video trailer")
+    root = scan(tmp_path).root
+    calls = []
+
+    def fallback(stream, size, cancel):
+        calls.append(stream.read())
+        return (800, 600)
+
+    full = MediaReaders(None, fallback, MediaCache())
+    quick = replace(full, quick=True)
+    stop = threading.Event()
+    first = media_distribution(root, quick, stop)
+    assert not calls and first.read == first.unknown == 1 and first.failed == 0
+    assert first.can_retry and any(e.issue == Issue.DEFERRED for e in first.entries)
+    assert sum(b.size for b in first.sizes) == root.size
+    complete = media_distribution(root, full, stop)
+    assert calls == [b"video trailer"] and complete.read == 2 and complete.cached == 1
+    warm = media_distribution(root, quick, stop)
+    assert warm.cached == 2 and warm == complete and len(calls) == 1
+    (tmp_path / "other.ts").write_bytes(b"changed")
+    changed = media_distribution(root, quick, stop)
+    assert any(e.issue == Issue.CHANGED for e in changed.entries) and len(calls) == 1
+
+
+def test_quick_retry_runs_full_for_deferred_video_only(window, qapp, tmp_path, monkeypatch):
+    from je_file_tree.gui import media_distribution as gui
+
+    (tmp_path / "native.mp4").write_bytes(mp4(12, 640, 360))
+    (tmp_path / "other.ts").write_bytes(b"video trailer")
+    calls = []
+
+    def probe(stream, size, cancel):
+        calls.append(stream.read())
+        return (800, 600)
+
+    monkeypatch.setattr(gui, "probe_video", probe)
+    dialog = MediaDialog(scan(tmp_path).root, "MB", partial=False, parent=window)
+    dialog.setAttribute(Qt.WA_DontShowOnScreen)
+    try:
+        dialog.show()
+        assert not dialog.mode.currentData()
+        dialog.mode.setCurrentIndex(dialog.mode.findData(True))
+        dialog.read.click()
+        _wait(qapp, lambda: dialog.worker is None)
+        assert not calls and dialog.distribution.can_retry
+        assert dialog.retry.text() == tr("media_retry_full")
+        dialog.retry.click()
+        _wait(qapp, lambda: dialog.worker is None)
+        assert calls == [b"video trailer"] and dialog.distribution.read == 2
+        assert not dialog.retry.isEnabled()
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+def test_quick_survey_never_inherits_failed_full_video_diagnosis(tmp_path):
+    (tmp_path / "clip.ts").write_bytes(b"unresolved")
+    root = scan(tmp_path).root
+    calls = []
+
+    def fail(*args):
+        calls.append(1)
+        raise ValueError
+
+    readers = MediaReaders(None, fail, MediaCache())
+    stop = threading.Event()
+    result = media_distribution(root, readers, stop)
+    assert result.entries[0].issue == Issue.HEADER
+    quick = media_distribution(root, replace(readers, quick=True), stop)
+    assert not quick.cached and quick.entries[0].issue == Issue.DEFERRED and calls == [1]
+    assert media_distribution(root, readers, stop).cached == 1
+    absent = media_distribution(root, MediaReaders(None, None), stop)
+    assert absent.entries[0].issue == Issue.FFPROBE

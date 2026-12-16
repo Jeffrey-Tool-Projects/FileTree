@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-36 | 2026-12-16 | 媒體分析可選快速讀取或完整讀取 | #done #media | [2026-12](2026-12.md) |
 | U-20261216-35 | 2026-12-16 | 圖片與影片新增六種分類瀏覽與明細操作 | #done #media | [2026-12](2026-12.md) |
 | U-20261216-34 | 2026-12-16 | 圖片與影片新增格式統計及逐檔診斷 | #done #media | [2026-12](2026-12.md) |
 | U-20261216-33 | 2026-12-16 | 限縮 Epic Games Launcher 快取名稱並補齊 macOS 路徑 | #done #cleanup | [2026-12](2026-12.md) |

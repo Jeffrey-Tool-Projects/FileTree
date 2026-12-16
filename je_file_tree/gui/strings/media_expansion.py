@@ -1,6 +1,23 @@
 """Media analysis controls and progress."""
 
 _LABELS = {
+    "media_mode": ("Video reading mode", "影片讀取模式", "视频读取模式", "動画の読み取りモード", "동영상 읽기 모드"),
+    "media_full": ("Full", "完整讀取", "完整读取", "完全読み取り", "전체 읽기"),
+    "media_quick": ("Quick", "快速讀取", "快速读取", "高速読み取り", "빠른 읽기"),
+    "media_mode_hint": (
+        "Quick uses verified cache entries and built-in headers. Full can also use FFprobe for missing dimensions.",
+        "快速讀取使用已驗證快取與內建檔頭解析。完整讀取可再用 FFprobe 補查缺少的影片尺寸。",
+        "快速读取使用已验证缓存和内置文件头解析。完整读取还可用 FFprobe 补查缺失的视频尺寸。",
+        "高速では検証済みのキャッシュと内蔵解析を使います。完全では不明な動画サイズを FFprobe でも確認します。",
+        "빠른 읽기는 검증된 캐시와 내장 분석기를 사용합니다. 전체 읽기는 FFprobe로 동영상 크기도 확인합니다."),
+    "media_retry_full": ("Retry unresolved in full", "完整重試未解析項目", "完整重试未解析项",
+                         "未解決項目を完全読み取り", "미확인 항목 전체 읽기"),
+    "distribution_reason_deferred": (
+        "Quick mode skipped FFprobe. Retry in full to check the video dimensions.",
+        "快速讀取已略過 FFprobe，可完整重試以確認影片尺寸。",
+        "快速读取已跳过 FFprobe，可完整重试以确认视频尺寸。",
+        "高速読み取りでは FFprobe を省略しました。完全読み取りで動画サイズを確認できます。",
+        "빠른 읽기에서 FFprobe를 건너뛰었습니다. 전체 읽기로 동영상 크기를 확인하세요."),
     "media_group_hint": (
         "Folder totals cover direct files only. Camera and capture date read photo tags on demand. "
         "Files that changed or cannot be opened are skipped during tag checks.",

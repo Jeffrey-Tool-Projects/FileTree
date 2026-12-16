@@ -78,18 +78,20 @@ class MediaWorker(QThread):
         self.index_config = configured_index(parent)
         self.use_cache = True
         self.extended = False
+        self.quick = False
         self.workers = 0
         self.total = self.completed = 0
 
     def run(self) -> None:
-        refresh_video_probe()
+        if not self.quick:
+            refresh_video_probe()
         automatic = not self.workers
         self.workers = reader_count(self.root, self.workers)
         video = partial(probe_video, extended=True) if self.extended else probe_video
         with open_index(self.index_config if self.use_cache else None) as index:
             cache = IndexedMediaCache(index, _CACHE) if index else _CACHE
             readers = MediaReaders(partial(probe_picture, picture=picture_dimensions), video,
-                                   cache=cache if self.use_cache else None, workers=self.workers,
+                                   cache=cache if self.use_cache else None, workers=self.workers, quick=self.quick,
                                    on_total=self._set_total, animation=animation_hint,
                                    on_limit=self._limit if automatic else None)
             self.result = media_distribution(self.root, readers, self.cancel, self._progress, previous=self.previous)
@@ -346,7 +348,12 @@ class MediaDialog(WorkerDialog):
         self.readers.addItem(tr("media_survey_auto"), 0)
         for n in (1, 2, 4, 8):
             self.readers.addItem(tr("media_survey_readers", n=n), n)
-        self.reader_row = DialogRow(self.readers, self.cache, self.extended)
+        self.mode = QComboBox()
+        self.mode.setAccessibleName(tr("media_mode"))
+        self.mode.setToolTip(tr("media_mode_hint"))
+        self.mode.addItem(tr("media_full"), False)
+        self.mode.addItem(tr("media_quick"), True)
+        self.reader_row = DialogRow(self.mode, self.readers, self.cache, self.extended)
         self.filter = QLineEdit()
         self.filter.setAccessibleName(tr("media_survey_filter"))
         self.filter.setPlaceholderText(tr("media_survey_filter"))
@@ -460,7 +467,7 @@ class MediaDialog(WorkerDialog):
         install_copy(self.issue_table)
         self.issue_table.selectionModel().selectionChanged.connect(self._update_details)
         self.tabs.addTab(self.issue_table, tr("distribution_issues"))
-        self.retry = QPushButton(tr("distribution_retry"))
+        self.retry = QPushButton(tr("media_retry_full"))
         self.retry.setAutoDefault(False)
         self.retry.setEnabled(False)
         self.retry.clicked.connect(lambda: self._start(retry=True))
@@ -756,6 +763,7 @@ class MediaDialog(WorkerDialog):
         self.retry.hide()
         self.retry.setEnabled(False)
         worker = self.worker = MediaWorker(self.root, self, self.distribution if retry else None)
+        worker.quick = not retry and self.mode.currentData()
         worker.use_cache = self.cache.isChecked()
         worker.extended = retry and self.extended.isChecked()
         worker.workers = self.readers.currentData()
@@ -819,7 +827,8 @@ class MediaDialog(WorkerDialog):
             self._display(result)
             stats = tr("media_survey_stats", threads=worker.workers, cached=format_count(result.cached),
                        time=format_duration(worker.control.elapsed))
-            self.status.setText(f"{self.status.text()} · {stats}")
+            mode = tr("media_quick" if worker.quick else "media_full")
+            self.status.setText(f"{self.status.text()} · {mode} · {stats}")
         self.all_files.setEnabled(bool(self.distribution and self.distribution.sizes))
         retry = self.distribution is not None and self.distribution.can_retry
         self.retry.setEnabled(retry)

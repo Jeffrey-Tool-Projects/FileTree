@@ -78,13 +78,14 @@ class MissingDimensionsError(ValueError):
 @dataclass(frozen=True, slots=True)
 class MediaReaders:
     picture: Callable[[BinaryIO, int, str, threading.Event], Resolution | VectorCanvas | None]
-    video: Callable[[BinaryIO, int, threading.Event], Resolution | MediaInfo | None]
+    video: Callable[[BinaryIO, int, threading.Event], Resolution | MediaInfo | None] | None
     cache: MediaCache | None = None
     workers: int = _READERS
     version: int = PARSER_VERSION
     on_total: Callable[[int], None] | None = None
     on_limit: Callable[[int], None] | None = None
     animation: Callable[[BinaryIO, str], bool] | None = None
+    quick: bool = False
 
 
 class PictureHeaderLimitError(ValueError):
@@ -100,6 +101,7 @@ class Issue(StrEnum):
     TEXT = "text"
     VECTOR = "vector"
     FFPROBE = "ffprobe"
+    DEFERRED = "deferred"
     DENIED = "denied"
     MISSING = "missing"
     IO = "io"
@@ -246,7 +248,7 @@ def _video(stream: BinaryIO, size: int, suffix: str, readers: MediaReaders,
         except (ValueError, OverflowError, ArchiveError):
             pass
         stream.seek(0)
-    return readers.video(stream, size, cancel)
+    return None if readers.quick or readers.video is None else readers.video(stream, size, cancel)
 
 
 _PROBE_ERRORS = {
@@ -276,7 +278,7 @@ def _probe(stream: BinaryIO, node: Node, readers: MediaReaders, cancel: threadin
                     raise MissingDimensionsError
                 duration = size.duration if 0 < size.duration <= 30 * 86400 else 0.0
                 return MediaFile(node, (size.width, size.height), duration=duration, codec=size.codec)
-            missing = Issue.FFPROBE
+            missing = Issue.DEFERRED if readers.quick else Issue.FFPROBE
         if size is not None and min(size) <= 0:
             raise ValueError("Invalid dimensions")
         animated = bool(size and readers.animation and suffix in _PICTURES and readers.animation(stream, suffix))
@@ -307,7 +309,7 @@ def _measure(job: _Job, readers: MediaReaders, cancel: threading.Event) -> Media
                 with os.fdopen(descriptor, "rb", closefd=False) as stream:
                     entry = _probe(stream, node, readers, cancel)
         if (cache is not None and not cancel.is_set()
-                and entry.issue not in (Issue.TIMEOUT, Issue.FFPROBE)):
+                and entry.issue not in (Issue.TIMEOUT, Issue.FFPROBE, Issue.DEFERRED)):
             header = stored or Header(entry.resolution, entry.issue, entry.canvas, entry.duration,
                                       entry.codec, entry.animated)
             cache.store(node, readers.version, header, persist=not entry.cached)
@@ -435,7 +437,10 @@ def _batches(candidates: Iterator[tuple[int, Node]], readers: MediaReaders,
         headers = readers.cache.hints([job.node for job in jobs], readers.version)
         batch = []
         seen = set()
-        for job, header in zip(jobs, headers, strict=True):
+        for job, hint in zip(jobs, headers, strict=True):
+            header = hint
+            if readers.quick and header and header.issue and extension_of(job.name) in _VIDEOS:
+                header = None
             job.hint = header
             if batch and (header is None or len(batch) >= _CACHED_RUN or job.identity in seen):
                 yield batch
