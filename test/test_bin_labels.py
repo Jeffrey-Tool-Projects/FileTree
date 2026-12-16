@@ -16,6 +16,7 @@ from je_file_tree.gui.i18n import tr
 
 def _volume(root, *, ready=True, total=1000):
     return SimpleNamespace(rootPath=lambda: root, isValid=lambda: True, isReady=lambda: ready,
+                           fileSystemType=lambda: b"",
                            bytesTotal=lambda: total, bytesAvailable=lambda: 500, displayName=lambda: root)
 
 

@@ -1,6 +1,8 @@
 """Five-language analysis profiles and post-scan navigation."""
 
 _LABELS = {
+    "home_network": ("Network", "網路磁碟", "网络磁盘", "ネットワーク", "네트워크"),
+    "home_removable": ("Removable", "可移除裝置", "可移动设备", "リムーバブル", "이동식 장치"),
     "home_shortcuts": ("Choose a folder to analyse", "選擇功能，再選要掃描的資料夾", "选择功能，再选择要扫描的文件夹",
                        "機能を選んでからフォルダーを選択", "기능을 선택한 후 검사할 폴더를 선택하세요"),
     "home_pin": ("Pin folder", "釘選資料夾", "固定文件夹", "フォルダーを固定", "폴더 고정"),

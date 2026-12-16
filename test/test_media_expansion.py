@@ -77,10 +77,9 @@ def test_explicit_retry_bypasses_cached_diagnosis_and_survives_cancel(tmp_path):
 
 def test_device_or_manual_reader_limits(tmp_path, monkeypatch):
     root = scan(tmp_path).root
-    monkeypatch.setattr(media_readers, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(media_readers.os, "cpu_count", lambda: 16)
     for kind, workers in (("hdd", 1), ("nvme", 4), ("network", 2), ("usb", 2), ("unknown", 2)):
-        monkeypatch.setattr(media_readers, "_windows_kind", lambda _, kind=kind: kind)
+        monkeypatch.setattr(media_readers, "storage_kind", lambda _, kind=kind, **_kw: kind)
         assert media_readers.reader_count(root) == workers
     assert media_readers.reader_count(root, 1000) == 8
     assert media_readers.reader_count(root, -2) == 1

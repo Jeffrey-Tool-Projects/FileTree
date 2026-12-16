@@ -45,6 +45,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - Each new scan tab opens the scan dashboard when its first results arrive. Hiding the dashboard or choosing another view takes precedence. Rescans keep your view.
 - Choose Smart cleanup, Largest files, Duplicates or Picture and video sizes on Home, then select a folder. Pin frequently used folders for one-click scans.
 - On the scan dashboard, select a total to open the chart, disk allocation details, largest files or root folder. Bars show each leading folder’s share of the scan.
+- Home shows capacity first, then adds detected NVMe, SSD, HDD, USB, removable or network labels to drive cards.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

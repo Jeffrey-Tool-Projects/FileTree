@@ -2428,3 +2428,5 @@ Each ResultsView opens the dashboard once on first results in all three modes. A
 WelcomePage stores pinned folder paths separately from recent scans. ScanControls clears the requested destination on replacement, cancellation or explicit navigation. Only the current scan's successful result may launch a shortcut. Normal scans retain the dashboard default.
 
 ScanDashboard reads at most three top folders from the current result. Its totals emit navigation requests only while a result exists. The allocation command requires the current capacity ledger. The details pane keeps its selectable labels.
+
+DriveWorker publishes capacity before classifying storage. The GUI updates existing buttons by root and ignores superseded probes. The storage_kind module shares local and network hints with media readers. Labels do not grant access to a device or change scan paths.

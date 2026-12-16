@@ -4,9 +4,10 @@ large icons, then the recently scanned folders; any of them is scanned in one cl
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import os
+import sys
 import threading
 import time
 
@@ -29,6 +30,8 @@ from PySide6.QtWidgets import (
 
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
 from je_file_tree.core.recurring import RecurringProposal
+from je_file_tree.core.disks import physical_disks
+from je_file_tree.core.storage_kind import storage_kind
 from je_file_tree.core.trash_size import TrashUsage
 from je_file_tree.gui.background_settings import configuration
 from je_file_tree.gui.bin_labels import bin_caption, bin_key
@@ -104,6 +107,7 @@ class DriveSnapshot:
     name: str
     total: int
     available: int
+    kind: str = "unknown"
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +124,7 @@ class DriveWorker(QThread):
     """Discover native volumes on a cancellable worker, publishing copied values only."""
 
     ready = Signal(object)
+    identified = Signal(object)
     failed = Signal(str)
 
     def __init__(self, parent: QWidget) -> None:
@@ -129,17 +134,38 @@ class DriveWorker(QThread):
     def run(self) -> None:
         """An in-progress OS query remains owned; canceled results never refresh the UI."""
         try:
-            rows = []
+            rows, sources = [], []
             for volume in drives():
                 if self.cancel.is_set():
                     return
                 rows.append(DriveSnapshot(volume.rootPath(), volume.displayName(),
                                           volume.bytesTotal(), volume.bytesAvailable()))
+                sources.append(volume)
             if not self.cancel.is_set():
                 self.ready.emit(tuple(rows))
+                self._identify(sources)
         except (OSError, ValueError) as error:
             if not self.cancel.is_set():
                 self.failed.emit(str(error))
+
+    def _identify(self, sources: list[QStorageInfo]) -> None:
+        kinds = {}
+        for volume in sources:
+            if self.cancel.is_set():
+                return
+            root = volume.rootPath()
+            filesystem = bytes(volume.fileSystemType()).decode("ascii", "replace")
+            kinds[root] = storage_kind(root, filesystem=filesystem)
+        if sys.platform == "darwin" and "unknown" in kinds.values() and not self.cancel.is_set():
+            survey = physical_disks(cancel=self.cancel)
+            if survey:
+                for disk in survey.disks:
+                    for partition in disk.partitions:
+                        for mount in partition.mounts:
+                            if kinds.get(mount) == "unknown":
+                                kinds[mount] = "usb" if disk.bus.upper() == "USB" else disk.media
+        if kinds and not self.cancel.is_set():
+            self.identified.emit(kinds)
 
 
 class WelcomePage(QWidget):
@@ -434,6 +460,7 @@ class WelcomePage(QWidget):
         worker = DriveWorker(self)
         self._drive_worker = worker
         worker.ready.connect(lambda rows: self._show_drives(worker, rows))
+        worker.identified.connect(lambda kinds: self._show_kinds(worker, kinds))
         worker.failed.connect(lambda reason: not self._closed and self._drives_title.setToolTip(reason))
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._drive_finished(worker), self))
         worker.start()
@@ -445,6 +472,13 @@ class WelcomePage(QWidget):
         self._drives_title.setToolTip("")
         self._fill_drives()
         self.drives_changed.emit()
+
+    def _show_kinds(self, worker: DriveWorker, kinds: dict[str, str]) -> None:
+        if self._closed or worker is not self._drive_worker or worker.cancel.is_set() or self._drive_refresh_pending:
+            return
+        self.drive_rows = tuple(replace(row, kind=kinds.get(row.root, "unknown")) for row in self.drive_rows)
+        for card, row in zip(self.drive_cards, self.drive_rows, strict=True):
+            _drive_title(card.button, row)
 
     def _drive_finished(self, worker: DriveWorker) -> None:
         self._drive_worker = None
@@ -623,13 +657,9 @@ class WelcomePage(QWidget):
     def _drive_widgets(self, volume: DriveSnapshot, threshold: int) -> tuple[QPushButton, QProgressBar, QLabel, QLabel]:
         """One drive's scan button, fill bar and free-space text; the scan path stays the native root."""
         root = volume.root
-        shown = QDir.toNativeSeparators(root)
-        name = volume.name or shown
-        title = f"{name}  ({shown})" if name != shown else shown
-        button = ElidedButton(title.replace("&", "&&"))
+        button = ElidedButton()
+        _drive_title(button, volume)
         button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        button.setAccessibleName(title)
-        button.setToolTip(tr("welcome_drive_tip", path=title))
         button.clicked.connect(lambda _checked=False, path=root: self.scan_requested.emit(path))
         known = 0 <= volume.available <= volume.total and volume.total > 0
         share = (volume.total - volume.available) / volume.total if known else 0
@@ -702,6 +732,19 @@ class WelcomePage(QWidget):
             tile.clicked.connect(lambda _checked=False, path=folder: self.scan_requested.emit(path))
             self._recent_box.addWidget(tile, number // self._tile_columns, number % self._tile_columns)
         reflow_grid(self._recent_box, self._tile_columns, _TILE_COLUMNS)
+
+
+def _drive_title(button: QPushButton, volume: DriveSnapshot) -> None:
+    shown = QDir.toNativeSeparators(volume.root)
+    name = volume.name or shown
+    title = f"{name}  ({shown})" if name != shown else shown
+    labels = {"nvme": "NVMe", "ssd": "SSD", "hdd": "HDD", "usb": "USB",
+              "network": tr("home_network"), "removable": tr("home_removable")}
+    if label := labels.get(volume.kind):
+        title = f"{label}  ·  {title}"
+    button.setText(title.replace("&", "&&"))
+    button.setAccessibleName(title)
+    button.setToolTip(tr("welcome_drive_tip", path=title))
 
 
 class DriveCard(QFrame):
