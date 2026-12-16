@@ -2532,3 +2532,5 @@ Schedule presets edit the interval, priority and report template in the dialog d
 The optional tools.measure_workspace_soak harness runs the application workspace offscreen with private settings. Each cycle checks the published scan totals and candidate paths against a controlled mutation and records process samples with psutil. Successful shutdown emits the final completion record.
 
 Windows journal polling still validates the watched directory and journal cursor every cycle. Empty ranges skip the payload read. A monotonic two-second deadline bounds idle mount checks, with immediate validation before resolving hard links or publishing relevant changes.
+
+Draft generation uses the native reader checker’s runtime paths and validates ZIP payload CRCs before writing any package metadata. This complements the native module build check and does not install an MSI.

@@ -13,10 +13,12 @@ import tempfile
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.build_msi import _version  # noqa: E402
+from tools.require_native_reader import COMPILED_FILES  # noqa: E402
 from tools.msi_metadata import read_properties  # noqa: E402
 from je_file_tree.core.no_replace import anchored_directory, directory_stamps, rename_no_replace  # noqa: E402
 
@@ -45,6 +47,7 @@ def _zip_payload(path: Path, version: str) -> None:
     prefix = f"FileTree-{version}-windows-standalone"
     required = {"filetree.exe", "qt6core.dll", "qwindows.dll", "qtbase_zh_tw.qm", "qtbase_zh_cn.qm",
                 "qtbase_ja.qm", "qtbase_ko.qm"}
+    mandatory = {f"{prefix}/{part}".casefold() for part in ("FileTree.exe", *COMPILED_FILES)}
     names = set()
     found = set()
     with zipfile.ZipFile(path) as archive:
@@ -54,14 +57,23 @@ def _zip_payload(path: Path, version: str) -> None:
                     or "\\" in entry.filename or ":" in entry.filename or entry.flag_bits & 1
                     or mode not in (0, stat.S_IFREG, stat.S_IFDIR) or entry.filename.casefold() in names):
                 raise ValueError("Standalone ZIP contains unsafe, linked, encrypted or duplicate entries")
-            names.add(entry.filename.casefold())
+            key = entry.filename.casefold()
+            names.add(key)
+            if key in mandatory and (entry.is_dir() or mode == stat.S_IFDIR or not entry.file_size):
+                raise ValueError("Standalone ZIP contains an empty runtime entry")
             leaf = name.name.casefold()
             if leaf in required:
                 if leaf in found or entry.is_dir() or mode == stat.S_IFDIR or not entry.file_size:
                     raise ValueError("Standalone ZIP contains an empty or ambiguous runtime entry")
                 found.add(leaf)
-    if f"{prefix}/FileTree.exe".casefold() not in names or found != required:
-        raise ValueError("Standalone ZIP lacks a complete unambiguous runtime")
+        if not mandatory <= names or found != required:
+            raise ValueError("Standalone ZIP lacks a complete unambiguous runtime")
+        try:
+            damaged = archive.testzip()
+        except (zlib.error, NotImplementedError, EOFError) as error:
+            raise ValueError("Standalone ZIP has corrupt or unsupported content") from error
+        if damaged is not None:
+            raise ValueError("Standalone ZIP contains a corrupt entry")
 
 
 def _product(properties: dict[str, str], version: str) -> str:

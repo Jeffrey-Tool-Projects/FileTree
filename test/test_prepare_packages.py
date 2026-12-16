@@ -19,7 +19,8 @@ def _assets(tmp_path, monkeypatch):
     msi.write_bytes(b"owned MSI fixture; native database is mocked")
     archive = tmp_path / "FileTree-1.2.3-windows-standalone.zip"
     with zipfile.ZipFile(archive, "w") as payload:
-        for name in ("FileTree.exe", "PySide6/Qt6Core.dll", "PySide6/plugins/platforms/qwindows.dll",
+        for name in ("FileTree.exe", "python3.dll", "je_file_tree/_native.pyd",
+                     "PySide6/Qt6Core.dll", "PySide6/plugins/platforms/qwindows.dll",
                      "PySide6/translations/qtbase_zh_TW.qm", "PySide6/translations/qtbase_zh_CN.qm",
                      "PySide6/translations/qtbase_ja.qm", "PySide6/translations/qtbase_ko.qm"):
             payload.writestr("FileTree-1.2.3-windows-standalone/" + name, b"owned runtime fixture")
@@ -140,3 +141,31 @@ def test_linked_release_file_refuses_before_metadata(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "lstat", linked)
     with pytest.raises(ValueError, match="ordinary"):
         packager.prepare_drafts(tmp_path, "1.2.3", tmp_path / "drafts")
+
+
+@pytest.mark.parametrize("runtime", ["python3.dll", "je_file_tree/_native.pyd"])
+@pytest.mark.parametrize("defect", ["missing", "misplaced", "empty"])
+def test_missing_or_misplaced_native_runtime_refuses_drafts(tmp_path, monkeypatch, runtime, defect):
+    _msi, archive = _assets(tmp_path, monkeypatch)
+    prefix = "FileTree-1.2.3-windows-standalone/"
+    with zipfile.ZipFile(archive) as payload:
+        entries = {name: payload.read(name) for name in payload.namelist()}
+    data = entries.pop(prefix + runtime)
+    if defect == "misplaced":
+        entries[prefix + "other/" + runtime] = data
+    elif defect == "empty":
+        entries[prefix + runtime] = b""
+    with zipfile.ZipFile(archive, "w") as payload:
+        for path, content in entries.items():
+            payload.writestr(path, content)
+    with pytest.raises(ValueError, match="runtime"):
+        packager.prepare_drafts(tmp_path, "1.2.3", tmp_path / "drafts")
+    assert not (tmp_path / "drafts").exists()
+
+
+def test_corrupt_payload_refuses_drafts_even_when_directory_is_readable(tmp_path, monkeypatch):
+    _msi, archive = _assets(tmp_path, monkeypatch)
+    archive.write_bytes(archive.read_bytes().replace(b"owned runtime", b"wrong runtime", 1))
+    with pytest.raises(ValueError, match="corrupt"):
+        packager.prepare_drafts(tmp_path, "1.2.3", tmp_path / "drafts")
+    assert not (tmp_path / "drafts").exists()
