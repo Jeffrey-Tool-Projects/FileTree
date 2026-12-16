@@ -138,3 +138,16 @@ def test_concurrent_progress_reports_keep_a_consistent_record():
     assert record.state == TaskState.RUNNING and 0 <= record.done < 40_000
     with pytest.raises(ValueError):
         registry.finish(task.id, TaskState.RUNNING)
+
+
+def test_a_task_gone_without_a_report_is_never_counted_as_a_success():
+    registry = TaskRegistry()
+    plain, _ = registry.submit("survey", "plain", "Users")
+    asked, _ = registry.submit("scan", "asked", "Scan", controls=TaskControls(cancel=lambda: None))
+    registry.request(asked.id, "cancel")
+    registry.finish_unreported(plain.id)
+    registry.finish_unreported(asked.id)
+    states = {task.id: task.state for task in registry.snapshot()}
+    assert states == {plain.id: TaskState.ENDED, asked.id: TaskState.CANCELLED}
+    registry.finish(plain.id, TaskState.DONE)
+    assert {task.id: task.state for task in registry.snapshot()}[plain.id] == TaskState.ENDED, "ends once"

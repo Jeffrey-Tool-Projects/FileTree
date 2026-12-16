@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QLineEdit, QMenu, QPushButton, QToolBar, QToolButt
 
 from je_file_tree.core.trash_size import TrashUsage
 from je_file_tree.gui import elevation, layout_profiles, shell_integration
+from je_file_tree.gui.task_sources import feed_for
 from je_file_tree.gui.layout_dialog import manage_layouts
 from je_file_tree.gui.bin_labels import bin_key
 from je_file_tree.gui.change_watch import supported as follow_supported
@@ -151,6 +152,7 @@ class WindowMenus:
         self.results.tool_requested.connect(self._open_tool)
         self._apply_interface(self.results.navigation.profile.mode)
         self.analysis_status = AnalysisStatus(self)
+        feed_for(self)  # the task list samples from now on, even before the task center opens
         self.statusBar().addPermanentWidget(self.analysis_status)
 
     def _open_tool(self, key: str) -> None:

@@ -49,7 +49,7 @@ def test_running_analyses_are_listed_controlled_and_finished_when_their_worker_e
         cleanup._current = None
         dialog.refresh()
         finished = [task for task in tasks.model.tasks if task.kind == "tab_cleanup"]
-        assert finished and finished[0].state == TaskState.DONE
+        assert finished and finished[0].state == TaskState.ENDED, "gone without a report is never a success"
     finally:
         cleanup._current = None
         duplicates._worker = None
@@ -74,6 +74,8 @@ def test_stop_all_stops_every_cancellable_task_and_history_survives_reopening(wi
         duplicates._worker = None
         dialog.refresh()
         assert not dialog.tasks.stop_all.isEnabled()
+        stopped_task = next(task for task in dialog.tasks.model.tasks if task.kind == "tab_duplicates")
+        assert stopped_task.state == TaskState.CANCELLED, "a stop was asked for"
     finally:
         duplicates._worker = None
         dialog.close()
@@ -86,15 +88,102 @@ def test_stop_all_stops_every_cancellable_task_and_history_survives_reopening(wi
         reopened.close()
 
 
-def test_status_counter_records_tasks_while_the_task_center_is_closed(window, qapp, tmp_path):
+def _state(window, kind):
+    return [task.state for task in feed_for(window).registry.snapshot() if task.kind == kind]
+
+
+def test_outcomes_come_from_the_workers_own_signals(window, qapp, tmp_path):
     _, root = _source(window, tmp_path)
     _wait(qapp, lambda: not window.results.cleanup.busy)
     duplicates = window.results.duplicates
-    duplicates._worker = DuplicatesWorker(root, 1, duplicates)
+    feed = feed_for(window)
+    outcomes = []
+    for signal_name, args in (("failed", ("disk unplugged",)), ("cancelled", ()), ("succeeded", (None,))):
+        worker = DuplicatesWorker(root, 1, duplicates)
+        duplicates._worker = worker
+        feed.sync()
+        getattr(worker, signal_name).emit(*args)
+        duplicates._worker = None
+        feed.sync()
+        task = next(task for task in feed.registry.snapshot() if task.key.endswith(str(id(worker))))
+        outcomes.append((task.state, task.error))
+    assert outcomes == [(TaskState.FAILED, "disk unplugged"), (TaskState.CANCELLED, None), (TaskState.DONE, None)]
+
+
+def test_quick_restart_keeps_the_old_task_and_its_controls_off_the_new_worker(window, qapp, tmp_path):
+    _, root = _source(window, tmp_path)
+    _wait(qapp, lambda: not window.results.cleanup.busy)
+    duplicates = window.results.duplicates
+    feed = feed_for(window)
+    clicks = []
+    duplicates.stop_button.setEnabled(True)
+    duplicates.stop_button.clicked.connect(lambda: clicks.append(True))
+    old = DuplicatesWorker(root, 1, duplicates)
+    duplicates._worker = old
+    feed.sync()
+    old_task = feed.registry.find(f"duplicates:{id(old)}")
+    old.isRunning = lambda: True  # a replaced search is still winding down when the next one starts
+    new = DuplicatesWorker(root, 1, duplicates)
+    duplicates._worker = new
     try:
-        window.analysis_status.refresh()
+        feed.sync()
+        new_task = feed.registry.find(f"duplicates:{id(new)}")
+        assert new_task is not None and new_task.id != old_task.id
+        feed.registry.request(old_task.id, "cancel")
+        assert not clicks and not new.control.is_set(), "the old task's controls never stop the new search"
+        old.failed.emit("old search failed")
+        assert next(task for task in feed.registry.snapshot() if task.id == old_task.id).state == TaskState.FAILED
+        assert feed.registry.find(f"duplicates:{id(new)}").state != TaskState.FAILED
     finally:
         duplicates._worker = None
-    window.analysis_status.refresh()
-    history = feed_for(window).registry.snapshot()
-    assert [task.state for task in history if task.kind == "tab_duplicates"] == [TaskState.DONE]
+
+
+def test_a_hidden_window_still_records_tasks_on_its_own_timer(window, qapp, tmp_path):
+    _, root = _source(window, tmp_path)
+    _wait(qapp, lambda: not window.results.cleanup.busy)
+    assert not window.isVisible() and feed_for(window).timer.isActive()
+    duplicates = window.results.duplicates
+    worker = DuplicatesWorker(root, 1, duplicates)
+    duplicates._worker = worker
+    try:
+        _wait(qapp, lambda: feed_for(window).registry.find(f"duplicates:{id(worker)}") is not None, timeout=5)
+        worker.succeeded.emit(None)
+    finally:
+        duplicates._worker = None
+    _wait(qapp, lambda: TaskState.DONE in _state(window, "tab_duplicates"), timeout=5)
+
+
+def test_priority_moves_a_waiting_analysis_in_the_shared_queue():
+    import threading
+
+    from je_file_tree.gui.task_scheduler import AnalysisQueue
+
+    queue = AnalysisQueue(1)
+    gate, first, second = threading.Event(), threading.Event(), threading.Event()
+    order = []
+
+    def wait(cancel, name):
+        with queue.slot(cancel) as admitted:
+            if admitted:
+                order.append(name)
+
+    with queue.slot(threading.Event()):
+        threads = [threading.Thread(target=wait, args=(first, "first")),
+                   threading.Thread(target=wait, args=(second, "second"))]
+        threads[0].start()
+        _until(lambda: queue.counts[2] == 1)
+        threads[1].start()
+        _until(lambda: queue.counts[2] == 2)
+        assert queue.set_priority(second, 0) and not queue.set_priority(gate, 0)
+    for thread in threads:
+        thread.join(5)
+    assert order == ["second", "first"]
+
+
+def _until(predicate):
+    import time
+
+    deadline = time.monotonic() + 5
+    while not predicate():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)

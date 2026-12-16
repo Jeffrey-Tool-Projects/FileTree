@@ -31,9 +31,10 @@ class TaskState(StrEnum):
     DONE = "done"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    ENDED = "ended"  # gone without reporting how it ended: never shown as a success
 
 
-FINISHED = frozenset((TaskState.DONE, TaskState.FAILED, TaskState.CANCELLED))
+FINISHED = frozenset((TaskState.DONE, TaskState.FAILED, TaskState.CANCELLED, TaskState.ENDED))
 _PAIR = 2  # samples needed for any rate
 
 
@@ -248,6 +249,13 @@ class TaskRegistry:
                 if task_id in other.depends_on and other.state not in FINISHED:
                     self._settle(other)
             self._trim()
+
+    def finish_unreported(self, task_id: int) -> None:
+        """A task's worker is gone without an outcome: stopped if a stop was asked for, else just ended."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            stopping = task is not None and task.state == TaskState.STOPPING
+        self.finish(task_id, TaskState.CANCELLED if stopping else TaskState.ENDED)
 
     def request(self, task_id: int, action: str) -> bool:
         """Forward ``pause``, ``cancel`` or ``rerun`` to the owner; False when unsupported or finished."""

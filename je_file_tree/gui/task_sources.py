@@ -1,61 +1,106 @@
 """Feed the window's background work into one ``TaskRegistry`` for the task center.
 
 Every source keeps its own worker. ``TaskFeed.sync`` samples presentation data only (it never inspects a
-working tree or joins a thread), registers one task per running worker, reports progress and waiting
-reasons, and finishes a task when its worker is gone. A worker that is still the same object keeps its
-task; a new worker for the same job is a new task, so reruns appear as separate rows.
+working tree or joins a thread), registers one task per worker and reports progress and waiting reasons.
+How a task ended comes from the worker itself: ``succeeded``/``done`` (finished), ``cancelled`` (stopped)
+and ``failed`` (failed, with the reason), connected when the task is registered, so the outcome is known
+even while the task center is closed or the tab is hidden. A worker that disappears without reporting
+an outcome is recorded as stopped when a stop was asked for and otherwise as "ended", never as a success.
+A new worker for the same job is a new task; the old task keeps following its own worker, and its controls
+act only on that worker, never on the one that replaced it. The feed samples once a second on its own
+timer (a few attribute reads), whether or not the window is visible.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QObject, QTimer
+from PySide6.QtWidgets import QAbstractButton
 
 from je_file_tree.core.duplicates import DuplicateProgress
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.task_registry import Task, TaskControls, TaskRegistry, TaskState
 from je_file_tree.gui.folder_refresh import ListingWorker
 from je_file_tree.gui.i18n import format_duration, tr
+from je_file_tree.gui.task_scheduler import INVENTORIES
 
 if TYPE_CHECKING:
     from je_file_tree.gui.main_window import MainWindow
 
 
 _SURVEYS = ("tab_users", "tab_programs", "tab_ai", "tab_git")  # result tabs that inventory the tree
+_SAMPLE_MS = 1000
 
 
-class TaskFeed:
+class TaskFeed(QObject):
     """Map live workers to registry tasks, keyed by the worker object itself."""
 
     def __init__(self, window: MainWindow, registry: TaskRegistry | None = None) -> None:
+        super().__init__(window)
         self.window = window
         self.registry = registry or TaskRegistry()
         self._tasks: dict[str, tuple[object, int]] = {}
+        self._following: dict[int, object] = {}  # task id -> worker whose own signals report the outcome
+        self.timer = QTimer(self)
+        self.timer.setInterval(_SAMPLE_MS)
+        self.timer.timeout.connect(self.sync)
+        self.timer.start()
 
     def sync(self) -> None:
-        """Register, update and finish tasks from the window's current workers."""
+        """Register and update tasks from the window's current workers; settle those that are gone."""
+        if getattr(self.window, "_closing", False):
+            return
         seen: set[str] = set()
         for slot, worker, update in self._sources():
             seen.add(slot)
-            task_id = self._task_for(slot, worker, update)
+            task_id = self._task_for(slot, worker)
             update(task_id)
         for slot in list(self._tasks):
             if slot not in seen:
-                _worker, task_id = self._tasks.pop(slot)
-                self.registry.finish(task_id, TaskState.DONE)
+                worker, task_id = self._tasks.pop(slot)
+                self._settle(task_id, worker)
+        for task_id, worker in list(self._following.items()):
+            if worker not in (entry[0] for entry in self._tasks.values()):
+                self._settle(task_id, worker)
 
-    def _task_for(self, slot: str, worker: object, update: Callable[[int], None]) -> int:
+    def _settle(self, task_id: int, worker: object) -> None:
+        """A worker left its slot: wait for its own report while it still runs, else record no outcome."""
+        running = getattr(worker, "isRunning", None)
+        if running is not None and running():
+            self._following[task_id] = worker
+            return
+        self._following.pop(task_id, None)
+        self.registry.finish_unreported(task_id)
+
+    def _task_for(self, slot: str, worker: object) -> int:
         current = self._tasks.get(slot)
         if current is not None and current[0] is worker:
             return current[1]
         if current is not None:
-            self.registry.finish(current[1], TaskState.DONE)
+            self._settle(current[1], current[0])  # replaced: the old task follows its own worker
         kind, title, target, controls, irreversible = self._describe(slot, worker)
         unit = "bytes" if kind == "tab_duplicates" else "items"  # duplicates report bytes read
         task, _created = self.registry.submit(kind, f"{slot}:{id(worker)}", title, target, controls=controls,
                                               irreversible=irreversible, unit=unit)
         self._tasks[slot] = (worker, task.id)
+        self._connect(task.id, worker)
         return task.id
+
+    def _connect(self, task_id: int, worker: object) -> None:
+        """Report the worker's real outcome; the registry is thread-safe, and a task ends only once."""
+        registry = self.registry
+
+        def ended(state: TaskState, reason: str | None = None) -> None:
+            registry.finish(task_id, state, reason)
+
+        for name, state in (("succeeded", TaskState.DONE), ("cancelled", TaskState.CANCELLED)):
+            if (signal := getattr(worker, name, None)) is not None:
+                signal.connect(lambda *_args, state=state: ended(state))
+        if (signal := getattr(worker, "failed", None)) is not None:
+            signal.connect(lambda reason: ended(TaskState.FAILED, str(reason)))
+        if (signal := getattr(worker, "done", None)) is not None:
+            signal.connect(lambda *args: ended(*_operation_outcome(args)))
 
     def _sources(self):
         window = self.window
@@ -76,7 +121,7 @@ class TaskFeed:
         for dialog in window._path_dialogs:
             worker = getattr(dialog, "worker", None)
             if worker is not None and hasattr(worker, "isRunning") and worker.isRunning():
-                yield f"dialog:{id(dialog)}", worker, self._running
+                yield f"dialog:{id(dialog)}", worker, self._dialog
         follow = window._follow
         if follow.enabled and follow.pending_count:
             yield "follow", follow, self._follow
@@ -90,17 +135,22 @@ class TaskFeed:
         title, target, irreversible = tr(slot) if slot in _SURVEYS else "", root, False
         match kind:
             case "scan":
-                title, controls = tr("task_scan"), TaskControls(pause=self._pause_scan, cancel=window.stop_scan)
-                kind = "task_scan"
+                title, kind = tr("task_scan"), "task_scan"
+                controls = TaskControls(pause=lambda: self._pause_scan(worker),
+                                        cancel=lambda: window._worker is worker and window.stop_scan())
             case "cleanup":
                 panel = window.results.cleanup
                 title, kind = tr("tab_cleanup"), "tab_cleanup"
-                controls = TaskControls(pause=worker.control.toggle, cancel=panel.cancel_analysis,
-                                        rerun=lambda: panel.refresh(interactive=True))
+                controls = TaskControls(
+                    pause=worker.control.toggle,
+                    cancel=lambda: panel._current is worker and panel.cancel_analysis(),
+                    rerun=lambda: panel.refresh(interactive=True),
+                    prioritize=lambda priority: INVENTORIES.set_priority(worker._cancel, int(priority)))
             case "duplicates":
                 panel = window.results.duplicates
                 title, kind = tr("tab_duplicates"), "tab_duplicates"
-                controls = TaskControls(pause=worker.control.toggle, cancel=panel.stop_button.click)
+                controls = TaskControls(pause=worker.control.toggle,
+                                        cancel=lambda: panel._worker is worker and panel.stop_button.click())
             case "follow":
                 title, kind = tr("action_follow_changes"), "action_follow_changes"
                 controls = TaskControls(rerun=window._follow.apply_pending)
@@ -109,12 +159,28 @@ class TaskFeed:
                 title = tr("task_delete_permanently" if irreversible else "action_trash")
                 target = format_count(len(worker.nodes))
             case "dialog":
-                dialog = next((d for d in window._path_dialogs if getattr(d, "worker", None) is worker), None)
-                title, target = dialog.windowTitle() if dialog is not None else "", ""
+                title, target, controls = self._dialog_task(worker)
         return kind, title, target or "", controls, irreversible
 
-    def _pause_scan(self) -> None:
-        worker = self.window._worker
+    def _dialog_task(self, worker: object) -> tuple[str, str, TaskControls]:
+        """A dialog's worker: its title, and pause/stop when the dialog offers them for that worker."""
+        dialog = next((d for d in self.window._path_dialogs if getattr(d, "worker", None) is worker), None)
+        if dialog is None:
+            return "", "", TaskControls()
+        control = getattr(worker, "control", None)
+        pause = control.toggle if hasattr(control, "toggle") else None
+        stop = getattr(dialog, "stop", None)
+        if isinstance(stop, QAbstractButton):  # a Stop button: press it only while it is for this worker
+            cancel = lambda: getattr(dialog, "worker", None) is worker and stop.isEnabled() and stop.click()  # noqa: E731
+        elif callable(stop):
+            cancel = lambda: getattr(dialog, "worker", None) is worker and stop()  # noqa: E731
+        else:
+            cancel = None
+        return dialog.windowTitle(), "", TaskControls(pause=pause, cancel=cancel)
+
+    def _pause_scan(self, worker: object) -> None:
+        if self.window._worker is not worker:
+            return  # this task's scan was replaced; never pause the new one
         if isinstance(worker, ListingWorker):
             worker.set_paused(not worker._pause.is_set())
         elif worker is not None:
@@ -164,10 +230,31 @@ class TaskFeed:
     def _running(self, task_id: int) -> None:
         self.registry.progress(task_id, 0)
 
+    def _dialog(self, task_id: int) -> None:
+        worker = next((entry[0] for entry in self._tasks.values() if entry[1] == task_id), None)
+        control = getattr(worker, "control", None)
+        progress = getattr(worker, "completed", None), getattr(worker, "total", None)
+        paused = bool(getattr(control, "paused", False))
+        if isinstance(progress[0], int) and isinstance(progress[1], int) and progress[1] > 0:
+            self.registry.progress(task_id, progress[0], progress[1], paused=paused)
+        else:
+            self.registry.progress(task_id, 0, paused=paused)
+
     def _follow(self, task_id: int) -> None:
         follow = self.window._follow
         reason = "task_wait_follow_manual" if follow.mode in ("manual", "paused") else "task_wait_follow_due"
         self.registry.wait(task_id, reason)
+
+
+def _operation_outcome(args: tuple) -> tuple[TaskState, str | None]:
+    """``done`` carries a result (an operation's moved/failed lists) or nothing (an analysis finished)."""
+    result = args[0] if args else None
+    failed = getattr(result, "failed", None)
+    if failed:
+        return TaskState.FAILED, tr("task_failed_count", count=format_count(len(failed)))
+    if getattr(result, "cancelled", False) is True:
+        return TaskState.CANCELLED, None
+    return TaskState.DONE, None
 
 
 def feed_for(window: MainWindow) -> TaskFeed:

@@ -6,7 +6,7 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from je_file_tree.core.memory_load import reader_limit
 
@@ -15,6 +15,7 @@ from je_file_tree.core.memory_load import reader_limit
 class _Request:
     priority: int
     sequence: int
+    owner: object = field(default=None, compare=False)
 
 
 class AnalysisQueue:
@@ -35,12 +36,26 @@ class AnalysisQueue:
         with self._ready:
             return self._limit - self._free, self._limit, len(self._waiting)
 
+    def set_priority(self, cancel: threading.Event, priority: int) -> bool:
+        """Move a still-waiting request (identified by its cancel event) to ``priority``; False once admitted.
+
+        Lower numbers are admitted first (0: the user asked, 1: automatic, 2: low). A running reader keeps
+        its slot: priority never preempts work already admitted.
+        """
+        with self._ready:
+            for ticket in self._waiting:
+                if ticket.owner is cancel:
+                    ticket.priority = priority
+                    self._ready.notify_all()
+                    return True
+        return False
+
     @contextmanager
     def slot(self, cancel: threading.Event, *, interactive: bool = False) -> Iterator[bool]:
         """Prefer explicit actions over queued automatic work. Never preempt a running reader."""
         with self._ready:
             self._sequence += 1
-            ticket = _Request(0 if interactive else 1, self._sequence)
+            ticket = _Request(0 if interactive else 1, self._sequence, cancel)
             self._waiting.append(ticket)
         admitted = False
         due = 0.0
