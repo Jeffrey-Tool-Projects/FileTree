@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from functools import partial
+import threading
 import time
 
 from PySide6.QtCore import QBuffer, QIODevice, QSignalBlocker, Qt, Signal, QThread, QTimer
@@ -13,7 +14,9 @@ from PySide6.QtWidgets import (
     QTabWidget, QWidget,
 )
 
+from je_file_tree import media_properties
 from je_file_tree.core.analysis import extension_of
+from je_file_tree.core.media_breakdown import DURATION_LIMITS, GROUP_FIELDS, group_media
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size, format_time
 from je_file_tree.core.media_distribution import (
     MAX_FILES, MAX_RESOLUTIONS, SIZE_LIMITS, Category, FormatReport, Issue, MediaBucket, MediaDistribution,
@@ -107,6 +110,35 @@ class MediaWorker(QThread):
             self.progress.emit(counts.copy())
 
 
+class GroupWorker(QThread):
+    """Keep optional EXIF reads and high-cardinality folder grouping off the GUI thread."""
+
+    def __init__(self, result: MediaDistribution, field: str, parent: QWidget):
+        super().__init__(parent)
+        self.result = result
+        self.field = field
+        self.cancel = threading.Event()
+        self.rows: list[MediaBucket] | None = None
+        self.skipped = 0
+
+    def _skip(self, _node: Node) -> None:
+        self.skipped += 1
+
+    def run(self) -> None:
+        self.rows = group_media(self.result.entries, self.field, self.cancel, media_properties.photo_tags, self._skip)
+
+
+def _breakdown_label(value) -> str:
+    if value is None:
+        return tr("size_unknown")
+    if isinstance(value, str):
+        return value
+    if value == len(DURATION_LIMITS):
+        return "≥ " + format_duration(DURATION_LIMITS[-1])
+    low = 0 if not value else DURATION_LIMITS[value - 1]
+    return f"{format_duration(low)} – < {format_duration(DURATION_LIMITS[value])}"
+
+
 class DistributionModel(_TableModel[MediaBucket]):
     def __init__(self, title: str, unit: str, parent: QWidget):
         self.title = title
@@ -116,6 +148,8 @@ class DistributionModel(_TableModel[MediaBucket]):
 
     def label(self, row: MediaBucket) -> str:
         value = row.value
+        if self.title == "media_breakdown":
+            return _breakdown_label(value)
         if value == Category.VECTOR:
             return tr("distribution_vector")
         if value is None:
@@ -132,10 +166,16 @@ class DistributionModel(_TableModel[MediaBucket]):
     def _share(self, row: MediaBucket) -> float:
         return row.size / self.total if self.total else 0.0
 
+    def _sort_group(self, row: MediaBucket):
+        if self.title == "media_breakdown":
+            return (row.value is not None, row.value)
+        if row.value == Category.VECTOR:
+            return (-1, -1)
+        return row.value if row.value is not None else (0, 0)
+
     def build_columns(self) -> tuple[Column[MediaBucket], ...]:
         return (Column("column_type", lambda row: tr("category_" + row.kind), lambda row: row.kind),
-                Column(self.title, self.label, lambda row: (-1, -1) if row.value == Category.VECTOR
-                       else row.value if row.value is not None else (0, 0)),
+                Column(self.title, self.label, self._sort_group, tip=self.label),
                 Column("column_files", lambda row: format_count(row.count), lambda row: row.count, numeric=True),
                 Column("column_size", lambda row: _media_size(row.size, self.unit), lambda row: row.size, numeric=True),
                 Column("column_share_total", lambda row: format_share(self._share(row)), self._share, numeric=True))
@@ -236,6 +276,7 @@ class MediaDialog(WorkerDialog):
         self.distribution: MediaDistribution | None = None
         self._build_issues()
         self._build_formats()
+        self._build_breakdown()
         self.requested_trash: list[Node] = []
         self.details = QPushButton(tr("distribution_files"))
         self.details.setEnabled(False)
@@ -271,6 +312,25 @@ class MediaDialog(WorkerDialog):
         self.pause.clicked.connect(self._toggle_pause)
         self._layout_dialog()
         self._show_details(False)
+
+    def _build_breakdown(self) -> None:
+        self.group_worker: GroupWorker | None = None
+        self.breakdown = self._tab("media_breakdown")
+        self.group_page = self.tabs.widget(self.tabs.count() - 1)
+        self.group_by = QComboBox()
+        self.group_by.setAccessibleName(tr("media_breakdown"))
+        for field in GROUP_FIELDS:
+            self.group_by.addItem(tr(field), field)
+        self.group_by.currentIndexChanged.connect(self._regroup)
+        self.group_status = QLabel()
+        self.group_status.setWordWrap(True)
+        self.group_stop = QPushButton(tr("disks_refresh"))
+        self.group_stop.setAutoDefault(False)
+        self.group_stop.setEnabled(False)
+        self.group_stop.clicked.connect(self._toggle_group)
+        self.group_row = DialogRow(self.group_by, self.group_status, self.group_stop, stretch=1)
+        self.group_row.hide()
+        self.tabs.currentChanged.connect(self._group_tab)
 
     def _build_controls(self) -> None:
         self.all_files = QPushButton(tr("media_survey_all"))
@@ -328,6 +388,7 @@ class MediaDialog(WorkerDialog):
         layout.addWidget(self.reader_row)
         layout.addWidget(self.issue_filter)
         layout.addWidget(self.filter_row)
+        layout.addWidget(self.group_row)
         layout.addWidget(self.tabs, 1)
         layout.addWidget(self.gallery.controls)
         layout.addWidget(self.file_table, 1)
@@ -440,7 +501,61 @@ class MediaDialog(WorkerDialog):
         self.tabs.addTab(cards, tr(key))
         return model
 
+    def _group_tab(self) -> None:
+        active = self.tabs.currentWidget() is self.group_page
+        self.group_row.setVisible(active)
+        if active and not self.breakdown.rowCount():
+            self._regroup()
+        elif not active and self.group_worker is not None:
+            self.group_worker.cancel.set()
+
+    def _toggle_group(self) -> None:
+        if self.group_worker is None:
+            self._regroup()
+        else:
+            self.group_worker.cancel.set()
+            self.group_stop.setEnabled(False)
+
+    def _regroup(self) -> None:
+        if self.group_worker is not None:
+            self.group_worker.cancel.set()
+        self.breakdown.set_rows(())
+        self.group_status.clear()
+        if self._closed or self.worker or self.distribution is None or self.tabs.currentWidget() is not self.group_page:
+            return
+        self.group_stop.setText(tr("action_stop"))
+        self.group_stop.setEnabled(True)
+        self.group_status.setText(tr("media_group_running"))
+        worker = self.group_worker = GroupWorker(self.distribution, self.group_by.currentData(), self)
+        worker.finished.connect(lambda: after_threads((worker,), lambda: self._group_ready(worker), self))
+        queue_worker(worker, lambda: not self._closed and not worker.cancel.is_set(), self,
+                     discarded=lambda: self._group_ready(worker))
+
+    def _group_ready(self, worker: GroupWorker) -> None:
+        worker.deleteLater()
+        if self.group_worker is not worker:
+            return
+        self.group_worker = None
+        if self._closed or worker.result is not self.distribution:
+            return
+        self.group_stop.setText(tr("disks_refresh"))
+        self.group_stop.setEnabled(self.worker is None)
+        if worker.cancel.is_set():
+            self.group_status.setText(tr("namespace_reason_cancelled"))
+            return
+        if worker.rows is None:
+            self.group_status.setText(tr("distribution_failed"))
+            return
+        self.breakdown.total = sum(row.size for row in worker.rows)
+        self.breakdown.set_rows(worker.rows)
+        summary = tr("media_group_summary", count=format_count(len(worker.rows)),
+                     size=_media_size(self.breakdown.total, self.unit))
+        if worker.skipped:
+            summary += f" · {tr('distribution_skip')} {format_count(worker.skipped)}"
+        self.group_status.setText(summary)
+
     def _show_details(self, visible: bool) -> None:
+        self.group_row.setVisible(not visible and self.tabs.currentWidget() is self.group_page)
         self.queue_button.setVisible(visible and hasattr(self.parent(), "review_queue"))
         for widget in (self.tabs, self.status, self.details, self.read, self.all_files, self.reader_row):
             widget.setVisible(not visible)
@@ -471,6 +586,8 @@ class MediaDialog(WorkerDialog):
             if entry.counted:
                 self.counted.setText(f"{tr('distribution_counted')} · {_counted(entry)}")
                 self.counted.show()
+        elif current is self.group_page:
+            self.hint.setText(tr("media_group_hint"))
         else:
             self.hint.setText(tr("media_format_hint" if formats else "distribution_hint"))
 
@@ -622,6 +739,10 @@ class MediaDialog(WorkerDialog):
     def _start(self, *, retry: bool = False) -> None:
         if self.worker is not None or self._closed:
             return
+        if self.group_worker is not None:
+            self.group_worker.cancel.set()
+        self.group_by.setEnabled(False)
+        self.group_stop.setEnabled(False)
         self.details.setEnabled(False)
         self.read.setEnabled(False)
         self.reader_row.setEnabled(False)
@@ -684,6 +805,8 @@ class MediaDialog(WorkerDialog):
         if self._closed:
             return
         self.read.setEnabled(True)
+        self.group_by.setEnabled(True)
+        self.group_stop.setEnabled(self.distribution is not None)
         self.reader_row.setEnabled(True)
         self.stop.setEnabled(False)
         result = worker.result
@@ -734,6 +857,7 @@ class MediaDialog(WorkerDialog):
 
     def _display(self, result: MediaDistribution) -> None:
         self.distribution = result
+        self._regroup()
         self._set_issues(result.entries)
         self.tabs.setTabText(2, f"{tr('distribution_issues')} ({format_count(self.issues.rowCount())})")
         total = sum(row.size for row in result.sizes)
@@ -756,6 +880,11 @@ class MediaDialog(WorkerDialog):
 
     def shutdown(self, *, wait: bool = True) -> None:
         self._closed = True
+        if self.group_worker is not None:
+            self.group_worker.cancel.set()
+        if wait:
+            for worker in self.findChildren(GroupWorker):
+                wait_for(worker)
         self._debounce.stop()
         self._more.stop()
         self.gallery.stop(wait=wait)

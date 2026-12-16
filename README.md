@@ -60,6 +60,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - The cleanup rules table shows the last local match across scan locations for each built-in rule. Only complete Smart Cleanup analyses with reviewable items update it. Previews leave it unchanged.
 - Exit Epic Games Launcher before reviewing its web cache. The cache rule matches only the Windows and macOS folders listed by Epic, leaving similarly named backups out.
 - In Images and Videos, open By format to compare success rates, cache hits and cumulative check time. Open a row for individual results. Vectors count as successes. Skips and shared hard links are excluded from the rate.
+- In Images and Videos, use Group by to explore direct parent folders, modification dates, video durations and codecs. Camera and capture date read photo tags on demand. Open a group to preview files or send a selection for review.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

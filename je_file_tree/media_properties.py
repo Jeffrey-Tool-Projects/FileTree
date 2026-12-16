@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
+from datetime import datetime
 from fractions import Fraction
 from io import BytesIO
 import threading
@@ -11,6 +13,7 @@ from PIL import Image, ImageCms
 from je_file_tree.core.archives import opened
 from je_file_tree.core.media_distribution import MediaFile
 from je_file_tree.core.media_info import VIDEO
+from je_file_tree.core.node import Node
 from je_file_tree.video_probe import inspect_streams
 
 _IMAGE_PREFIX = 8 << 20
@@ -49,6 +52,25 @@ def _video(data: dict) -> dict[str, str]:
                 result[label] = f"{float(number):.6g}{suffix}"
         except (ValueError, ZeroDivisionError, OverflowError):
             continue
+    return result
+
+
+def photo_tags(node: Node) -> dict[str, str]:
+    """Read a bounded prefix for opt-in grouping. Do not decode pixels or substitute edit time."""
+    with opened(node) as stream:
+        data = stream.read(1 << 20)
+    try:
+        with Image.open(BytesIO(data), formats=("PNG", "JPEG", "TIFF", "WEBP", "AVIF")) as image:
+            exif = image.getexif()
+            model = " ".join(_text(exif.get(key)) for key in (271, 272)).strip()
+            original = _text(exif.get(36867) or exif.get_ifd(34665).get(36867))
+    except (OSError, ValueError, TypeError, SyntaxError, IndexError, KeyError, OverflowError,
+            Image.DecompressionBombError):
+        return {}
+    result = {"camera": model}
+    if original:
+        with suppress(ValueError):
+            result["taken"] = datetime.strptime(original[:10], "%Y:%m:%d").date().isoformat()
     return result
 
 

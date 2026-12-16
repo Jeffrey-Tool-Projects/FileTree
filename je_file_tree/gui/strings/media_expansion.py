@@ -1,6 +1,19 @@
 """Media analysis controls and progress."""
 
 _LABELS = {
+    "media_group_hint": (
+        "Folder totals cover direct files only. Camera and capture date read photo tags on demand. "
+        "Files that changed or cannot be opened are skipped during tag checks.",
+        "資料夾只統計直屬檔案。選擇相機或拍攝日期時才會讀取照片標籤，並略過已變更或無法開啟的檔案。",
+        "文件夹仅统计直属文件。仅在选择相机或拍摄日期时读取照片标签，并跳过已更改或无法打开的文件。",
+        "フォルダーは直下のファイルのみ集計します。カメラと撮影日の選択時に写真のタグを読み、"
+        "変更済みまたは開けないファイルを除外します。",
+        "폴더 바로 아래의 파일만 집계합니다. 카메라 또는 촬영일을 선택할 때만 사진 태그를 읽으며 "
+        "변경되었거나 열 수 없는 파일은 건너뜁니다."),
+    "media_breakdown": ("Group by", "分類瀏覽", "分类浏览", "グループ別", "그룹별"),
+    "media_group_running": ("Grouping files…", "正在分類檔案…", "正在对文件分类…", "分類中…", "분류 중…"),
+    "media_group_summary": ("{count} groups · {size}", "{count} 組 · {size}", "{count} 组 · {size}",
+                            "{count} グループ · {size}", "{count}개 그룹 · {size}"),
     "media_formats": ("By format", "格式統計", "格式统计", "形式別", "형식별"),
     "media_rate": ("Success rate", "成功率", "成功率", "成功率", "성공률"),
     "media_attempts": ("Read / attempted", "成功／嘗試", "成功／尝试", "成功／試行", "성공 / 시도"),

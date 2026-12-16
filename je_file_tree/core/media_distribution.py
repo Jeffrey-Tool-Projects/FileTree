@@ -164,10 +164,10 @@ class MediaFile:
 
 @dataclass(slots=True)
 class MediaBucket:
-    """One media kind in an exact resolution or a half-open size band."""
+    """One media kind grouped by size, resolution or an explicitly selected attribute."""
 
     kind: str
-    value: Resolution | int | Category | None
+    value: Resolution | int | Category | str | None
     size: int = 0
     files: list[MediaFile] = field(default_factory=list)
 
