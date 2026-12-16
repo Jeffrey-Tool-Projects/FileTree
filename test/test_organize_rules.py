@@ -185,3 +185,30 @@ def test_template_rules_with_wrong_values_are_refused(field, value):
     document["rules"][0][field] = value
     with pytest.raises(ValueError):
         load_template(json.dumps(document))
+
+
+def _tagged_mp3(**tags: str) -> bytes:
+    import struct
+
+    frames = b""
+    for name, text in tags.items():
+        body = b"\3" + text.encode()
+        frames += name.encode() + struct.pack(">I", len(body)) + b"\0\0" + body
+    size = len(frames)
+    tag = b"ID3\3\0\0" + bytes((size >> 21 & 127, size >> 14 & 127, size >> 7 & 127, size & 127)) + frames
+    frame = b"\xff\xfb\x90\x00" + bytes(32)
+    return tag + frame + b"Xing" + struct.pack(">II", 1, 100) + bytes(500)
+
+
+def test_album_artist_and_title_tokens_come_from_the_audio_headers(tmp_path, monkeypatch):
+    root, source, _target = _tree(tmp_path, monkeypatch, ())
+    (source / "track01.mp3").write_bytes(_tagged_mp3(TIT2="Song", TPE1="Band", TALB="Live/2026"))
+    (source / "untagged.mp3").write_bytes(_tagged_mp3(TIT2="Only title"))
+    root = scan(source).root
+    tagged, untagged = sorted(root.children, key=lambda node: node.name)
+    assert media_facts(tagged)["album"] == "Live/2026"
+    template = RenameTemplate("{artist} - {album} - {n:2} {title}{ext}", facts=media_facts)
+    plan = moves.prepare_namespace(root, [tagged, untagged], pattern=template)
+    rows = sorted((Path(item.destination).name if item.destination else "", item.reason) for item in plan.items)
+    assert ("Band - Live 2026 - 01 Song.mp3", "") in rows, "a separator inside a tag becomes a space"
+    assert any(reason == "error" for _name, reason in rows), "an unknown album is an error, not a made-up name"

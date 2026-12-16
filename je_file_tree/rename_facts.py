@@ -1,4 +1,4 @@
-"""Media facts for rename templates: pixels, camera and capture date, artist and title.
+"""Media facts for rename templates: pixels, camera and capture date, artist, title and album.
 
 Read on the rename preview worker from a verified descriptor (``archives.opened``), at most 1 MiB of
 headers per file; pixels are never decoded. Unknown facts are simply missing, so a template that needs
@@ -34,7 +34,7 @@ def media_facts(node: Node) -> dict[str, str]:
             if suffix in _TIMED:
                 info = read_media(stream, node.size, suffix, require_duration=False)
                 values = {"width": info.width or "", "height": info.height or "", "artist": info.artist,
-                          "title": info.title}
+                          "title": info.title, "album": info.album}
                 return {key: str(value) for key, value in values.items() if value}
             data = stream.read(_PREFIX)
     except (OSError, ValueError, MediaError):

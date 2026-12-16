@@ -3,7 +3,7 @@
 Tokens: ``{name}`` ``{stem}`` ``{ext}`` ``{n}`` (``{n:3}`` pads to three digits), ``{date}`` (YYYY-MM-DD),
 ``{time}`` (HHMMSS), ``{year}`` ``{month}`` ``{day}`` from the recorded modification time, ``{parent}``
 (the folder name), and media facts ``{width}`` ``{height}`` ``{camera}`` ``{taken}`` ``{artist}``
-``{title}``. Media facts come from a caller-supplied ``facts`` function (read on the preview worker);
+``{title}`` ``{album}``. Media facts come from a caller-supplied ``facts`` function (read on the preview worker);
 a token whose value is unknown makes that entry an error instead of producing a misleading name.
 ``find``/``replace`` rewrite the stem first with a bounded regular expression (``name_regex``); the
 replacement is literal text, so no group reference or code is ever evaluated.
@@ -20,9 +20,9 @@ from pathlib import PurePath
 from je_file_tree.core.name_regex import name_regex
 from je_file_tree.core.node import Node
 
-_TOKEN = re.compile(r"\{(name|stem|ext|parent|date|time|year|month|day|width|height|camera|taken|artist|title"
+_TOKEN = re.compile(r"\{(name|stem|ext|parent|date|time|year|month|day|width|height|camera|taken|artist|title|album"
                     r"|n(?::([1-9]))?)\}")
-MEDIA_TOKENS = frozenset({"width", "height", "camera", "taken", "artist", "title"})
+MEDIA_TOKENS = frozenset({"width", "height", "camera", "taken", "artist", "title", "album"})
 _LIMIT = 255
 _UNSAFE = re.compile(r'[\\/:*?"<>|\0-\x1f]')
 

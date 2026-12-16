@@ -37,6 +37,7 @@ class MediaInfo:
     title: str = ""
     artist: str = ""
     codec: str = ""
+    album: str = ""
 
 
 def read_media(stream: BinaryIO, size: int, suffix: str, *, require_duration: bool = True) -> MediaInfo:
@@ -195,7 +196,7 @@ def _mp4(stream: BinaryIO, size: int) -> MediaInfo:
         elif kind == b"udta":
             tags |= _mp4_tags(body)
     return MediaInfo(VIDEO if width and height else AUDIO, duration, width, height, tags.get(b"\xa9nam", ""),
-                     tags.get(b"\xa9ART", ""))
+                     tags.get(b"\xa9ART", ""), album=tags.get(b"\xa9alb", ""))
 
 
 def _scaled(body: bytes) -> float:
@@ -406,7 +407,8 @@ def _flac(stream: BinaryIO, size: int) -> MediaInfo:
         offset += 4 + length
         if last:
             break
-    return MediaInfo(AUDIO, duration, title=tags.get("title", ""), artist=tags.get("artist", ""))
+    return MediaInfo(AUDIO, duration, title=tags.get("title", ""), artist=tags.get("artist", ""),
+                     album=tags.get("album", ""))
 
 
 def _ogg(stream: BinaryIO, size: int) -> MediaInfo:
@@ -427,7 +429,8 @@ def _ogg(stream: BinaryIO, size: int) -> MediaInfo:
     tail = _at(stream, max(0, size - _TAIL), _TAIL)
     last = tail.rfind(b"OggS")
     samples = struct.unpack_from("<q", tail, last + 6)[0]
-    return MediaInfo(AUDIO, (samples - skip) / rate, title=tags.get("title", ""), artist=tags.get("artist", ""))
+    return MediaInfo(AUDIO, (samples - skip) / rate, title=tags.get("title", ""), artist=tags.get("artist", ""),
+                     album=tags.get("album", ""))
 
 
 _MPEG1 = (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
@@ -447,7 +450,8 @@ def _mp3(stream: BinaryIO, size: int) -> MediaInfo:
         if data[offset] == 0xFF and data[offset + 1] & 0xE6 == 0xE2:  # noqa: PLR2004 - sync, layer III
             duration = _mp3_length(data[offset:], size - start - offset)
             if duration:
-                return MediaInfo(AUDIO, duration, title=tags.get("TIT2", ""), artist=tags.get("TPE1", ""))
+                return MediaInfo(AUDIO, duration, title=tags.get("TIT2", ""), artist=tags.get("TPE1", ""),
+                                 album=tags.get("TALB", ""))
     raise MediaError("no frame")
 
 
@@ -475,7 +479,7 @@ def _id3(data: bytes, version: int) -> dict[str, str]:
         raw = data[offset + 4:offset + 8]
         size = (raw[0] << 21 | raw[1] << 14 | raw[2] << 7 | raw[3]) if version >= 4 else int.from_bytes(raw, "big")  # noqa: PLR2004
         body = data[offset + 10:offset + 10 + size]
-        if name in ("TIT2", "TPE1") and body:
+        if name in ("TIT2", "TPE1", "TALB") and body:
             encoding = {0: "latin-1", 1: "utf-16", 2: "utf-16-be"}.get(body[0], "utf-8")
             tags[name] = " ".join(body[1:].decode(encoding, "replace").replace("\0", " ").split())[:_MAX_TEXT]
         offset += 10 + size

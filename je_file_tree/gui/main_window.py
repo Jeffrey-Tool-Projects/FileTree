@@ -47,6 +47,7 @@ from je_file_tree.gui.lazy_details import set_lazy_details
 from je_file_tree.gui.live_refresh import LiveRefresh
 from je_file_tree.gui.locale_font import apply_language_font
 from je_file_tree.gui.namespace_dialog import NamespaceDialog
+from je_file_tree.gui.organize_dialog import OrganizeDialog
 from je_file_tree.gui.node_text import node_name
 from je_file_tree.gui.operation_group import OperationGroup
 from je_file_tree.gui.permanent_delete import (
@@ -390,6 +391,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         menu.addAction(tr("menu_move_folder")).triggered.connect(lambda: self.show_namespace(picked))
         menu.addAction(tr("batch_copy")).triggered.connect(lambda: self.show_copy(picked, copy_only=True))
         menu.addAction(tr("menu_rename")).triggered.connect(lambda: self.show_namespace(picked, rename=True))
+        menu.addAction(tr("menu_organize")).triggered.connect(lambda: self.show_namespace(picked, organize=True))
         if any(entry.is_dir and not entry.is_link for entry in movable):
             menu.addAction(tr("menu_move_drive")).triggered.connect(lambda: self.show_copy(picked))
         if len(movable) == 1 and movable[0].is_dir and not movable[0].is_link:
@@ -400,7 +402,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if not shell_integration.show_properties(path, int(self.winId())):
             QMessageBox.warning(self, tr("menu_properties"), tr("properties_failed", path=path))
 
-    def show_namespace(self, nodes: Sequence[Node], *, rename: bool = False) -> None:
+    def show_namespace(self, nodes: Sequence[Node], *, rename: bool = False, organize: bool = False) -> None:
         """Review real selected entries; join operations and refresh the current affected scan scope."""
         outcome = self.results.outcome
         if (outcome is None or self._path_dialogs or self._worker is not None or self.operation_busy
@@ -410,7 +412,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         root = outcome.result.root
         if root.path is None:
             return
-        dialog = NamespaceDialog(root, nodes, self._unit, self, rename=rename)
+        dialog = (OrganizeDialog(root, nodes, self._unit, self, self.settings) if organize
+                  else NamespaceDialog(root, nodes, self._unit, self, rename=rename))
         self._undo.expire()
         self._path_dialogs.add(dialog)
         self._update_actions()
