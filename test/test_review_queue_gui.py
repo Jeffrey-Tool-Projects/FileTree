@@ -207,6 +207,14 @@ def _owned_bin(tmp_path, monkeypatch):
     return bin_dir, moved, messages
 
 
+def _assert_batch_space(window, records, video, dump):
+    observed, = [row.observation for row in records if row.observation is not None]
+    assert observed.delta == -110
+    assert observed.estimate == video.allocated + dump.allocated
+    report = window.results.completion.report_text()
+    assert "920 B" in report and "810 B" in report and "−110 B" in report
+
+
 def test_queue_dispatches_each_confirmed_item_once_through_worker(window, qapp, tmp_path, monkeypatch):
     path = _plan_tree(tmp_path)
     root = _scanned_plan(window, qapp, path)
@@ -218,6 +226,8 @@ def test_queue_dispatches_each_confirmed_item_once_through_worker(window, qapp, 
     controller.add([video, dump], Source.RECLAIM)
     controller.add([dump], Source.CLEANUP)
     bin_dir, moved, messages = _owned_bin(tmp_path, monkeypatch)
+    free = iter((920, 810))
+    monkeypatch.setattr(trash_worker, "_free", lambda _root: next(free))
 
     def review(dialog):
         assert not dialog.selected_nodes()
@@ -236,6 +246,7 @@ def test_queue_dispatches_each_confirmed_item_once_through_worker(window, qapp, 
 
     records = OperationJournal(tmp_path / "journal").recent().records
     assert len(records) == 2
+    _assert_batch_space(window, records, video, dump)
     by_path = {record.source: record for record in records}
     movie = by_path[str(path / "video.bin")]
     assert set(movie.origins) == {Source.MEDIA, Source.RECLAIM}

@@ -71,6 +71,10 @@ class TrashWorker(QThread):
         self._origin_errors: dict[str, str] = {}
         self._paths = {node.path: node for node in nodes}
 
+    @property
+    def observation(self) -> BatchObservation | None:
+        return self._audit.observation
+
     def cancel(self, *, discard_results: bool = False) -> None:
         """Skip remaining moves; closing may also discard view statistics, retaining actual outcomes."""
         self._cancel.set()

@@ -11,6 +11,7 @@ import pytest
 from test_gui import window as window  # noqa: PLC0414 - shared fixture
 from je_file_tree.core.node import Node
 from je_file_tree.core.formatting import format_size, format_time
+from je_file_tree.core.operation_journal import BatchObservation
 from je_file_tree.core.operations import MoveResult, MoveSummary, summarise_moves
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui import i18n
@@ -58,12 +59,15 @@ def test_summary_retains_selection_and_collapse_across_language_and_unit(window,
     selected = results.selected_node()
     completion = results.completion
     summary = MoveSummary(1, 2, 1, 4096, (("changed", 2),))
-    completion.show_summary(summary, outcome.result.root, outcome.capacity)
+    completion.show_summary(summary, outcome.result.root, outcome.capacity,
+                            observation=BatchObservation(4096, 8192, 6144))
     i18n.set_language(language)
     results.retranslate()
     results.set_unit("KB")
     assert completion.toggle.text().startswith(i18n.tr("completion_title"))
     assert "4.0 KB" in completion.counts.text()
+    assert completion.batch.text() == i18n.tr("audit_history_observed", estimate="4.0 KB", moved="4.0 KB",
+                                              before="8.0 KB", after="6.0 KB", delta="−2.0 KB")
     assert completion.counts.text() in completion.toggle.text()
     assert i18n.tr("trash_skip_changed") in completion.reasons.text()
     completion.toggle.setChecked(True)

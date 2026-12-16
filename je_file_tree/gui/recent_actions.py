@@ -15,11 +15,11 @@ from PySide6.QtWidgets import (
 from je_file_tree.core.cleanup_history import (
     PAGE_SIZE, ActionTotals, BatchSummary, CleanupHistory, export_history, summarise_history,
 )
-from je_file_tree.core.formatting import format_change, format_count, format_size
+from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.snapshot import unpack_snapshot
 from je_file_tree.core.operation_journal import JournalRead, OperationJournal, OperationRecord, export_journal
-from je_file_tree.gui.cleanup_text import title
+from je_file_tree.gui.cleanup_text import batch_space, title
 from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.trash_retry import entry_at
@@ -289,9 +289,7 @@ def _batch(batch: BatchSummary) -> str:
     if data is None:
         return ""
     moved = None if batch.totals.missing_sizes else batch.totals.logical_moved
-    return tr("audit_history_observed", estimate=_size(data.estimate), moved=_size(moved),
-              before=_size(data.before), after=_size(data.after),
-              delta=tr("size_unknown") if data.delta is None else format_change(data.delta))
+    return batch_space(data, moved)
 
 
 def _offer_ids(window: MainWindow) -> tuple[str, ...]:

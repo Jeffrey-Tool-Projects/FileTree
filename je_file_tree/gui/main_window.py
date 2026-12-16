@@ -901,6 +901,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.completion.show_summary(summary, outcome.result.root if outcome is not None else None,
                                              outcome.capacity if outcome is not None else None,
                                              estimate=worker.reviewed_estimate if worker is not None else None,
+                                             observation=worker.observation if worker is not None else None,
                                              failed=failed)
         changed = [*(node.parent for node in moved if node.parent is not None), *result.parents]
         shown = False  # whether the results already show everything this batch did

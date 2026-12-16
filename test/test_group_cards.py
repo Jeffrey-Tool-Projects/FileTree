@@ -10,6 +10,7 @@ from je_file_tree.core.cleanup import DETAILS, CleanupGroup
 from je_file_tree.core.coverage import Coverage
 from je_file_tree.core.duplicates import DuplicateGroup, DuplicateResult
 from je_file_tree.core.node import Node
+from je_file_tree.core.operation_journal import BatchObservation
 from je_file_tree.core.operations import MoveSummary
 from je_file_tree.core.savings import Savings
 from je_file_tree.core.scanner import scan
@@ -256,4 +257,24 @@ def test_completion_report_rechecks_only_later_matching_scan(qapp, sample_tree):
     assert panel._delta == 512
     panel.clear()
     assert panel.report_text() == "" and not panel._failures
+    panel.close()
+
+
+def test_batch_measurements_remain_distinct_from_later_scans(qapp, sample_tree):
+    outcome = analyse(scan(sample_tree))
+    root = outcome.result.root
+    panel = CleanupCompletion()
+    baseline = replace(outcome.capacity, measured_at=10, free=1000)
+    summary = MoveSummary(1, 0, 0, 512)
+    panel.show_summary(summary, root, baseline, observation=BatchObservation(768, 921, 921))
+    assert "921 B" in panel.report_text() and "768 B" in panel.report_text()
+    assert "0 B" in panel.batch.text()
+    panel.observe(root, replace(baseline, measured_at=20, free=756))
+    assert panel.report_text().count("−768 B") == 1
+    assert "−244 B" in panel.space.text() and "921 B" in panel.batch.text()
+    panel.show_summary(summary, root, baseline, observation=BatchObservation(None, None, 799))
+    assert i18n.tr("size_unknown") in panel.batch.text() and "799 B" in panel.batch.text()
+    assert "921 B" not in panel.report_text()
+    panel.show_summary(summary, root, baseline)
+    assert panel.batch.isHidden() and "799 B" not in panel.report_text()
     panel.close()
