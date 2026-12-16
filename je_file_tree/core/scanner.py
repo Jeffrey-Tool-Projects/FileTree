@@ -22,10 +22,10 @@ import stat
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import cast
+from typing import TypeVar, cast
 
 from je_file_tree.core import mft_scan, native_scan
 from je_file_tree.core.allocation import Allocation, OrdinaryAllocation, allocation_for, ordinary_allocation
@@ -53,6 +53,8 @@ _FILE_ATTRIBUTE_HIDDEN = 0x2
 DEFAULT_WORKERS = min(4, os.cpu_count() or 1)
 MAX_SCAN_WORKERS = 32
 _DEVICE_LIMITS = {"hdd": 2, "usb": 2, "removable": 2, "network": 4, "ssd": 4}
+_CANCEL_BATCH = 32
+_Entry = TypeVar("_Entry")
 
 
 _PAUSE_STEP = 0.05  # s between two looks at ``pause`` while a table walk is paused
@@ -163,6 +165,19 @@ class _FolderRead:
     size: int = 0
     allocated: int = 0
     errors: list[tuple[str, str]] = field(default_factory=list)
+    cancel: threading.Event | None = None
+    interrupted: bool = False
+
+    def entries(self, source: Iterable[_Entry]) -> Iterator[_Entry]:
+        """Keep small in-flight folders intact and stop larger reads at a batch boundary."""
+        if self.cancel is None:
+            yield from source
+            return
+        for index, entry in enumerate(source):
+            if index and index % _CANCEL_BATCH == 0 and self.cancel.is_set():
+                self.interrupted = True
+                return
+            yield entry
 
 
 def scan(path: str | os.PathLike[str], *, options: ScanOptions | None = None,  # noqa: PLR0913
@@ -174,7 +189,7 @@ def scan(path: str | os.PathLike[str], *, options: ScanOptions | None = None,  #
     ``on_root`` is called once with the (still empty) root before any folder is
     read, for showing the tree while it grows. ``progress`` is called about
     every ``progress_interval`` seconds (and once at the end). Both run on the
-    calling thread. Setting ``cancel`` stops the scan within one interval.
+    calling thread. Cancellation is cooperative and cannot interrupt a blocked system call.
     While ``pause`` is set, workers take no new folders; in-flight folder reads finish.
     Clearing it resumes within 0.1 seconds. Cancellation works while paused.
     Windows native directory entries use ordinary no-follow path stat even with a cached file ID,
@@ -302,8 +317,7 @@ class _Crawler:
         """Read every folder, reporting progress and watching ``cancel`` from this thread.
 
         The workers watch ``cancel`` too and take no new folder once it is set,
-        so a stop is immediate instead of up to one ``interval`` late; the
-        folders already being read finish.
+        and check it between batches of entries inside larger folders.
         """
         if cancel is not None and cancel.is_set():
             raise ScanCancelledError
@@ -381,9 +395,7 @@ class _Crawler:
         while (task := self._take()) is not None:
             try:
                 give_way()
-                # The native reader is an extra argument only when it is in use: the six-argument call
-                # is what tests and callers of the Python reader replace.
-                extra = () if self._native is None else (self._native,)
+                extra = () if self._native is None and self._cancel is None else (self._native, self._cancel)
                 read = _read_folder(task[0], task[1], self._options, self._allocation, self._excluded, self._mounts,
                                     *extra)
                 self._finish(task[0], task[1], read)
@@ -453,9 +465,9 @@ def _add_to_ancestors(folder: Node, read: _FolderRead) -> None:
 def _read_folder(folder: Node, path: str, options: ScanOptions, allocation: Allocation,  # noqa: PLR0913
                  excluded: Excluded | None = None,
                  boundaries: frozenset[str] | MountSurvey = frozenset(),
-                 native: _NativeRead | None = None) -> _FolderRead:
+                 native: _NativeRead | None = None, cancel: threading.Event | None = None) -> _FolderRead:
     """Add ``folder``'s entries as its children and report what was found."""
-    read = _FolderRead()
+    read = _FolderRead(cancel=cancel)
     try:
         if native is not None:
             _read_native(folder, path, native, _Reading(options, allocation, excluded, boundaries, read))
@@ -474,7 +486,9 @@ def _read_folder(folder: Node, path: str, options: ScanOptions, allocation: Allo
         folder.error = _describe(error)
         read.errors.append((path, folder.error))
         return read
-    if read.errors:
+    if read.interrupted:
+        folder.error = PARTIAL_FOLDER
+    elif read.errors:
         folder.error = HIDDEN_OMITTED if all(reason == HIDDEN_OMITTED for _, reason in read.errors) else PARTIAL_FOLDER
     else:
         folder.error = None
@@ -491,7 +505,7 @@ def _record_entries(folder: Node, listing: Iterator[os.DirEntry[str]], options: 
                     excluded: Excluded | None, boundaries: frozenset[str] | MountSurvey,
                     read: _FolderRead) -> list[Node]:
     children: list[Node] = []
-    for entry in listing:
+    for entry in read.entries(listing):
         child = _entry_node(entry, options, read, allocation, excluded)
         if child is not None:
             _adopt(folder, child, entry.path, boundaries, read)
@@ -627,13 +641,13 @@ class _TableWalk:
                 time.sleep(_PAUSE_STEP)
                 continue
             give_way()
-            self._read(*stack.pop())
+            self._read(*stack.pop(), cancel)
             if progress is not None and time.monotonic() >= report:
                 progress(crawler.snapshot())
                 report = time.monotonic() + interval
 
-    def _read(self, folder: Node, path: str, reference: int) -> None:
-        crawler, read = self._crawler, _FolderRead()
+    def _read(self, folder: Node, path: str, reference: int, cancel: threading.Event | None) -> None:
+        crawler, read = self._crawler, _FolderRead(cancel=cancel)
         try:
             rows = self._table.rows(reference, crawler.options.file_times)
         except OSError as error:
@@ -641,7 +655,9 @@ class _TableWalk:
             crawler.errors.append((path, folder.error))
             return
         found = self._rows(folder, path if path.endswith(os.sep) else path + os.sep, rows, read)
-        if read.errors:
+        if read.interrupted:
+            folder.error = PARTIAL_FOLDER
+        elif read.errors:
             hidden = all(reason == HIDDEN_OMITTED for _, reason in read.errors)
             folder.error = HIDDEN_OMITTED if hidden else PARTIAL_FOLDER
         else:
@@ -659,7 +675,7 @@ class _TableWalk:
         found: list[tuple[Node, str, int]] = []
         files = size = allocated = 0
         # This loop runs once per entry of the volume; names are bound outside it for that reason.
-        for name, kind, length, modified, snapshot, attributes in rows:
+        for name, kind, length, modified, snapshot, attributes in read.entries(rows):
             plain = (kind == a_file and not attributes & unusual) or kind == a_folder
             if not plain:
                 self._asked(folder, _NamedEntry(name, prefix + name, attributes), read, found)
@@ -718,7 +734,7 @@ def _read_native(folder: Node, path: str, native: _NativeRead, reading: _Reading
     hidden = 0 if options.include_hidden else _FILE_ATTRIBUTE_HIDDEN
     children = cast(list[Node], folder.children)  # folders are always created with a list
     files = size = allocated = 0
-    for name, kind, length, modified, snapshot, attributes in native.read(path, options.file_times):
+    for name, kind, length, modified, snapshot, attributes in read.entries(native.read(path, options.file_times)):
         if kind == native_scan.KIND_FILE and not attributes & unusual:
             if not options.include_hidden and (attributes & hidden or name.startswith(".")):
                 read.errors.append((os.path.join(path, name), HIDDEN_OMITTED))

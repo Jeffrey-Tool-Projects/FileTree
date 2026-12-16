@@ -8,6 +8,7 @@ import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -158,6 +159,38 @@ def test_progress_is_reported_from_the_calling_thread_and_ends_with_the_totals(s
     assert {thread for _, thread in calls} == {threading.current_thread()}
     last = calls[-1][0]
     assert (last.files, last.folders, last.size) == (6, 3, 1000)
+
+
+@pytest.mark.parametrize("reader", ["python", "native", "table"])
+def test_cancel_inside_wide_folder_keeps_only_processed_entries(tmp_path, monkeypatch, reader):
+    for i in range(100):
+        (tmp_path / str(i)).write_bytes(b"abc")
+    cancel = threading.Event()
+    original = scanner._entry_node
+    seen = []
+
+    def stop(entry, *args):
+        seen.append(entry.name)
+        cancel.set()
+        return original(entry, *args)
+
+    def rows(*_):
+        return [(str(i), scanner.native_scan.KIND_ASK_PYTHON, 0, 0.0, None, 0) for i in range(100)]
+
+    ordinary = scanner.OrdinaryAllocation(int, 0, 1, ())
+    native = scanner._NativeRead(rows, ordinary) if reader == "native" else None
+    if reader == "table":
+        source = scanner._TableRead(SimpleNamespace(root=1, rows=rows), ordinary)
+        monkeypatch.setattr(scanner, "_table_for", lambda *_: source)
+    monkeypatch.setattr(scanner, "_native_reader", lambda *_: (native, ("", "")))
+    monkeypatch.setattr(scanner, "_entry_node", stop)
+    with pytest.raises(ScanCancelledError) as stopped:
+        scan(tmp_path, cancel=cancel)
+    root = stopped.value.partial.root
+    assert 0 < len(seen) < 100
+    assert root.error == scanner.PARTIAL_FOLDER
+    assert root.file_count == len(seen) and root.size == 3 * len(seen)
+    assert {n.name for n in root.children} == set(seen)
 
 
 def test_setting_cancel_stops_the_scan(sample_tree: Path) -> None:

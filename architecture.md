@@ -2438,3 +2438,5 @@ ScanWorkspace updates the visible Home page on scan activity and cleanup summary
 For adaptive folder walks, _Crawler passes the root snapshot device to storage_kind once before creating threads. The CPU governor and thread pool use the same device ceiling bounded by the user's choice. Fixed workers and MFT table reads bypass the device probe.
 
 The Python folder reader consumes each directory entry inside the pinned listing context. It stages only nodes and aggregates, committing the children after the context exits. A failed iterator discards the staged folder queue and counters.
+
+All three scanner readers share _FolderRead.entries to check for cancellation while converting entries. A cancelled batch keeps only the processed prefix, propagates PARTIAL_FOLDER and leaves queued subfolders unread. OS calls and acquisition of native row buffers remain synchronous within the background worker.
