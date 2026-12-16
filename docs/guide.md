@@ -337,7 +337,7 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 
 - In Search, choose **Add filter → Combine filters…** to preview `(ext:jpg OR ext:png) AND size:>=10MB`. Each added filter applies to the previous group. Use `NOT name:"draft*"` to exclude drafts.
 
-- Batch rename, move and copy previews show sources on the left and destinations on the right. Sorting, scrolling and selection stay in sync. Confirmation processes every eligible row. Compare the status and result columns afterward.
+- Batch rename, move and copy previews show sources on the left and destinations on the right. Sorting, scrolling and selection stay in sync. Confirmation processes every eligible row. Compare the status and result columns afterward. Rename patterns also accept {n:3}, {date}, {time}, {year}, {month}, {day}, {parent}, {width}, {height}, {camera}, {taken}, {artist} and {title}, plus a regex find with literal replacement; moves can group files by type (Pictures, Videos, Documents, Installers, Archives, Other).
 
 - After confirming a batch rename, move or copy, use **Pause** to finish the current pair and its checks before starting another. **Resume** rechecks the next pair. **Stop** also works while queued or paused. Completed changes remain in place.
 

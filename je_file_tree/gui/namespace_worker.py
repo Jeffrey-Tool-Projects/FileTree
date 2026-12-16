@@ -7,6 +7,7 @@ import threading
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import QWidget
 
+from je_file_tree.core.rename_template import RenameTemplate
 from je_file_tree.core.namespace_moves import (
     BatchQueue, NamespacePlan, NamespaceResult, execute_namespace, prepare_namespace,
 )
@@ -22,7 +23,7 @@ class NamespaceRequest:
     root: Node
     nodes: tuple[Node, ...]
     directory: str | None
-    pattern: str | None
+    pattern: str | RenameTemplate | None
     collision: str
     group_by: str = ""
 

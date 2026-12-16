@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-68 | 2026-12-17 | 改名樣式擴充、依類型分組與整理範本規則 | #snapshot #organize | [2026-12-b](2026-12-b.md) |
 | U-20261217-67 | 2026-12-17 | 相似文件比對、串接保留條件與疊圖比較 | #snapshot #duplicates | [2026-12-b](2026-12-b.md) |
 | U-20261217-66 | 2026-12-17 | 檔案類型環形圖、修改時間與增長熱度圖 | #snapshot #charts | [2026-12-b](2026-12-b.md) |
 | U-20261217-65 | 2026-12-17 | 媒體清單標記解析度方向位元率並可匯出 | #snapshot #media | [2026-12-b](2026-12-b.md) |

@@ -1,0 +1,93 @@
+"""File name templates for batch renames: literal tokens, an optional regex replacement, nothing executable.
+
+Tokens: ``{name}`` ``{stem}`` ``{ext}`` ``{n}`` (``{n:3}`` pads to three digits), ``{date}`` (YYYY-MM-DD),
+``{time}`` (HHMMSS), ``{year}`` ``{month}`` ``{day}`` from the recorded modification time, ``{parent}``
+(the folder name), and media facts ``{width}`` ``{height}`` ``{camera}`` ``{taken}`` ``{artist}``
+``{title}``. Media facts come from a caller-supplied ``facts`` function (read on the preview worker);
+a token whose value is unknown makes that entry an error instead of producing a misleading name.
+``find``/``replace`` rewrite the stem first with a bounded regular expression (``name_regex``); the
+replacement is literal text, so no group reference or code is ever evaluated.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import PurePath
+
+from je_file_tree.core.name_regex import name_regex
+from je_file_tree.core.node import Node
+
+_TOKEN = re.compile(r"\{(name|stem|ext|parent|date|time|year|month|day|width|height|camera|taken|artist|title"
+                    r"|n(?::([1-9]))?)\}")
+MEDIA_TOKENS = frozenset({"width", "height", "camera", "taken", "artist", "title"})
+_LIMIT = 255
+_UNSAFE = re.compile(r'[\\/:*?"<>|\0-\x1f]')
+
+Facts = Callable[[Node], Mapping[str, str]]
+
+
+@dataclass(frozen=True, slots=True)
+class RenameTemplate:
+    """A validated pattern plus an optional find/replace on the stem."""
+
+    pattern: str
+    find: str = ""
+    replace: str = ""
+    facts: Facts | None = None
+
+    def __post_init__(self) -> None:
+        if not self.pattern or len(self.pattern) > _LIMIT or any(char in _TOKEN.sub("", self.pattern) for char in "{}"):
+            raise ValueError("Unsupported filename token")
+        if len(self.replace) > _LIMIT or _UNSAFE.search(self.replace):
+            raise ValueError("Replacement must be plain filename text")
+        if self.find:
+            name_regex(self.find)  # raises NameRegexError (a ValueError) for unsafe or invalid expressions
+
+    @property
+    def needs_facts(self) -> bool:
+        """Whether rendering reads media facts."""
+        return any(match[1] in MEDIA_TOKENS for match in _TOKEN.finditer(self.pattern))
+
+    def render(self, node: Node, number: int) -> str:
+        """The new name of ``node`` as entry ``number`` (1-based); ValueError when a value is unknown."""
+        stem, ext = PurePath(node.name).stem, PurePath(node.name).suffix
+        if self.find:
+            stem = name_regex(self.find).sub(lambda _match: self.replace, stem)
+        facts = self.facts(node) if self.needs_facts and self.facts is not None else {}
+        stamp = _stamp(node) if any(match[1] in ("date", "time", "year", "month", "day")
+                                    for match in _TOKEN.finditer(self.pattern)) else None
+
+        def value(match: re.Match[str]) -> str:
+            token = match[1]
+            if token.startswith("n"):
+                return str(number).zfill(int(match[2] or 0))
+            if token in MEDIA_TOKENS:
+                text = _clean(facts.get(token, ""))
+                if not text:
+                    raise ValueError(f"Unknown {{{token}}} for {node.name}")
+                return text
+            simple = {"name": stem + ext, "stem": stem, "ext": ext,
+                      "parent": node.parent.name if node.parent is not None else ""}
+            if token in simple:
+                return simple[token]
+            return stamp.strftime({"date": "%Y-%m-%d", "time": "%H%M%S", "year": "%Y", "month": "%m",
+                                   "day": "%d"}[token])
+
+        return _TOKEN.sub(value, self.pattern)
+
+
+def _stamp(node: Node) -> datetime:
+    if node.modified <= 0:
+        raise ValueError("Missing modification date")
+    try:
+        return datetime.fromtimestamp(node.modified)
+    except (OverflowError, OSError, ValueError) as error:
+        raise ValueError("Invalid modification date") from error
+
+
+def _clean(text: str) -> str:
+    """A media value as filename text: separators and control characters become spaces."""
+    return " ".join(_UNSAFE.sub(" ", text).split())[:64]

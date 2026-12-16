@@ -11,6 +11,8 @@ import re
 import stat
 import threading
 
+from je_file_tree.core.rename_template import RenameTemplate
+from je_file_tree.core.type_groups import TYPE_FOLDERS, type_group
 from je_file_tree.core.node import Node, outermost
 from je_file_tree.core.no_replace import DirectoryStamp, anchored_directory, directory_stamps, rename_no_replace
 from je_file_tree.core.operations import revalidate
@@ -96,9 +98,11 @@ class NamespaceResult:
     canceled: bool = False
 
 
-def _name(pattern: str | None, node: Node, number: int) -> str:
+def _name(pattern: str | RenameTemplate | None, node: Node, number: int) -> str:
     if pattern is None:
         return node.name
+    if isinstance(pattern, RenameTemplate):
+        return pattern.render(node, number)
     if len(pattern) > _NAME_LIMIT or any(char in _TOKEN.sub("", pattern) for char in "{}"):
         raise ValueError("Only {name}, {stem}, {ext}, {n} filename tokens are supported")
     values = dict(name=node.name, stem=Path(node.name).stem, ext=Path(node.name).suffix, n=str(number))
@@ -176,6 +180,8 @@ def _source_reason(node: Node, root: Node, places: Sequence[Protection], cancel:
 def _group_name(node: Node, group_by: str) -> str:
     if group_by == "extension":
         name = Path(node.name).suffix[1:].lower() or "_no_extension"
+    elif group_by == "type":
+        name = TYPE_FOLDERS[type_group(node)]
     else:
         if node.modified <= 0:
             raise ValueError("Missing modification date")
@@ -234,7 +240,7 @@ def _target_reason(source: str, target: str, node: Node, sources: Sequence[Node]
 
 
 def prepare_namespace(root: Node, nodes: Sequence[Node], *, directory: str | None = None,
-                      pattern: str | None = None, collision: str = "skip", group_by: str = "",
+                      pattern: str | RenameTemplate | None = None, collision: str = "skip", group_by: str = "",
                       cancel: threading.Event | None = None) -> NamespacePlan | None:
     """Build a read-only worker preview of every outermost source/destination, with bounded literal tokens.
 
@@ -245,7 +251,7 @@ def prepare_namespace(root: Node, nodes: Sequence[Node], *, directory: str | Non
     """
     if (directory is None) == (pattern is None) or collision not in ("skip", "rename"):
         raise ValueError("Choose one move-directory or rename-pattern and a supported collision choice")
-    if directory == "" or group_by not in ("", "year", "month", "extension") or (group_by and not directory):
+    if directory == "" or group_by not in ("", "year", "month", "extension", "type") or (group_by and not directory):
         raise ValueError("Choose an existing directory and a supported grouping")
     if not nodes or len(nodes) > MAX_ITEMS:
         raise ValueError("Review 1–1000 selected scan entries")

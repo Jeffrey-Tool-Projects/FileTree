@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 import os
+import re
 
 from PySide6.QtCore import QSignalBlocker, QSortFilterProxyModel, Qt
 from PySide6.QtWidgets import (
@@ -9,6 +10,8 @@ from PySide6.QtWidgets import (
     QHeaderView, QLineEdit, QMessageBox, QSplitter, QPlainTextEdit, QPushButton, QTableView, QVBoxLayout, QWidget,
 )
 
+from je_file_tree.core.rename_template import RenameTemplate
+from je_file_tree.rename_facts import media_facts
 from je_file_tree.core.export import export_table_csv
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.namespace_moves import NamespaceItem, NamespacePlan, NamespaceResult
@@ -29,6 +32,10 @@ def namespace_reason(item: NamespaceItem) -> str:
     if item.create_group and not item.reason:
         return tr("batch_new_group")
     return item.detail if item.reason == "error" else tr("namespace_reason_" + (item.reason or "ready"))
+
+
+# A rename pattern beyond {name} {stem} {ext} {n} needs a RenameTemplate (and may read media facts).
+_EXTENDED = re.compile(r"\{(?!(?:name|stem|ext|n)\})")
 
 
 class NamespaceModel(_TableModel[NamespaceItem]):
@@ -94,6 +101,16 @@ class NamespaceDialog(WorkerDialog):
         layout.insertWidget(layout.indexOf(self.panes), self.queue_label)
         self._query()
 
+    def _build_replacement(self) -> None:
+        """Find and replace fields for the rename pattern (a bounded expression and literal text)."""
+        self.find, self.replace = QLineEdit(), QLineEdit()
+        for field, key in ((self.find, "namespace_find"), (self.replace, "namespace_replace")):
+            field.setPlaceholderText(tr(key))
+            field.setAccessibleName(tr(key))
+            field.setToolTip(tr(key + "_tip"))
+            field.setVisible(self.rename)
+            field.textChanged.connect(self._invalidate)
+
     def _build_controls(self) -> None:
         self.hint = QLabel(tr("namespace_rename_hint" if self.rename else "namespace_move_hint"))
         self.hint.setWordWrap(True)
@@ -105,11 +122,15 @@ class NamespaceDialog(WorkerDialog):
         self.browse = QPushButton(tr("menu_move_folder"))
         self.browse.clicked.connect(self._browse)
         self.browse.setVisible(not self.rename)
+        self.destination.setToolTip(tr("namespace_tokens") if self.rename else "")
+        self._build_replacement()
         self.fields = QHBoxLayout()
         self.fields.addWidget(self.destination, 1)
+        self.fields.addWidget(self.find)
+        self.fields.addWidget(self.replace)
         self.fields.addWidget(self.browse)
         self.group_by = QComboBox()
-        for key in ("none", "year", "month", "extension"):
+        for key in ("none", "year", "month", "extension", "type"):
             self.group_by.addItem(tr("batch_group_" + key), "" if key == "none" else key)
         self.group_by.currentIndexChanged.connect(self._invalidate)
         self.group_by.setVisible(not self.rename)
@@ -218,9 +239,16 @@ class NamespaceDialog(WorkerDialog):
         self.apply_button.setEnabled(False)
         self.stop_button.setEnabled(True)
         value = self.destination.text()
+        pattern: str | RenameTemplate | None = value if self.rename else None
+        if self.rename and (self.find.text() or _EXTENDED.search(value)):
+            try:
+                pattern = RenameTemplate(value, self.find.text(), self.replace.text(), media_facts)
+            except ValueError as error:
+                self.stop_button.setEnabled(False)
+                self._failed(str(error))
+                return
         request = NamespaceRequest(self.root, self.nodes, None if self.rename else value,
-                                   value if self.rename else None, self.collision.currentData(),
-                                   self.group_by.currentData())
+                                   pattern, self.collision.currentData(), self.group_by.currentData())
         worker = self._preview_worker(request)
         self.worker = worker
         worker.ready.connect(lambda plan: self.worker is worker and self._show(plan))
