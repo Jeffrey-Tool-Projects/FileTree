@@ -2556,3 +2556,5 @@ The workspace cycle probe requires an actual canceled scan signal, a completed r
 Core search checks cancellation during both traversal and top-k ranking. Only wide cancelable inputs take the batched iterator path. Post-stage checks discard partial matches and CSV contribution flags together.
 
 Duplicate hashing feeds ordered results from a bounded deque into regrouping for both prefix and full-content rounds. The reader computes byte totals from equal-size buckets and closes its pending iterator on early exit. The worker pool joins all running reads before returning.
+
+The pytest session checks QThread.wait before scheduling a top-level widget for deletion. A timeout reports the owning widget and pending thread instead of proceeding with destruction. Shared QObject diagnostics use the original stderr descriptor for Python tracebacks under tee capture.

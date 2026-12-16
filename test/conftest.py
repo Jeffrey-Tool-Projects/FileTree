@@ -240,9 +240,8 @@ def qapp():
 def _orderly_shutdown() -> None:
     """Delete what the tests left, one window at a time, while Python and the application still exist.
 
-    Left to interpreter finalization, the Qt objects still alive were destroyed in an arbitrary order, after
-    the application: the Linux CI job crashed once every test had passed, after Qt warned "shared QObject was
-    deleted directly" (2026-12-16, run 49852148525). A window with a running thread is joined first. Should Qt
+    The Linux CI job crashed after pytest finished and Qt warned "shared QObject was deleted directly"
+    (2026-12-16, run 49852148525). Its native stack is unknown. Join a window's running threads first. Should Qt
     warn again here, the window being deleted and the Python stack are written out to find the owner.
     """
     import faulthandler
@@ -259,7 +258,8 @@ def _orderly_shutdown() -> None:
         sys.stderr.write(message + "\n")
         if "shared QObject" in message:
             sys.stderr.write(f"while deleting {current[0]}\n")
-            faulthandler.dump_traceback(sys.stderr)
+            # pytest's tee-sys capture stream need not have a native file descriptor.
+            faulthandler.dump_traceback(sys.__stderr__)
 
     previous = qInstallMessageHandler(report)
     try:
@@ -267,10 +267,10 @@ def _orderly_shutdown() -> None:
         for widget in QApplication.topLevelWidgets():
             if not shiboken6.isValid(widget):  # deleted with a window earlier in this loop
                 continue
-            for thread in widget.findChildren(QThread):
-                if thread.isRunning():
-                    thread.wait(5000)
             current[0] = f"{type(widget).__module__}.{type(widget).__name__}"
+            for thread in widget.findChildren(QThread):
+                if thread.isRunning() and not thread.wait(5000):
+                    raise TimeoutError(f"Cannot delete {current[0]} with running {type(thread).__name__}")
             widget.deleteLater()
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         current[0] = "(garbage collection)"
