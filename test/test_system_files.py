@@ -18,6 +18,23 @@ from je_file_tree.gui.scan_worker import analyse
 _ENV = {'WINDIR': 'C:\\CustomWindows', 'ProgramData': 'C:\\ProgramData'}
 
 
+def test_rules_follow_environment_changes_without_cached_target_decisions():
+    env = {'SystemRoot': 'Q:\\Windows', 'ProgramData': 'Q:\\Common\\..\\Data'}
+    windows = r'Q:\Windows\WinSxS\component'
+    delivery = r'Q:\Data\Microsoft\Windows\DeliveryOptimization\Cache\item'
+    for _ in range(2):
+        assert system_file(windows, platform='win32', environ=env) == SystemFile('winsxs', 'cleanup')
+        assert system_file(delivery, platform='win32', environ=env) == SystemFile('delivery', 'cleanup')
+        assert system_file(r'Q:\Windows\WinSxS-other', platform='win32', environ=env) is None
+        env.update(WINDIR='R:\\Windows', ProgramData='R:\\Data')
+        assert system_file(windows, platform='win32', environ=env) is None
+        assert system_file(delivery, platform='win32', environ=env) is None
+        assert system_file(r'Q:\hiberfil.sys', platform='win32', environ=env) is None
+        assert system_file(r'R:\hiberfil.sys', platform='win32', environ=env) == SystemFile('hibernate', 'power')
+        env.pop('WINDIR')
+        env['ProgramData'] = 'Q:\\Data'
+
+
 @pytest.mark.parametrize(('path', 'kind', 'tool'), [
     ('C:\\hiberfil.sys', 'hibernate', 'power'), ('D:\\pagefile.sys', 'pagefile', 'memory'),
     ('C:\\swapfile.sys', 'swapfile', 'memory'), ('D:\\WINDOWS.OLD\\Windows\\file', 'old', 'cleanup'),

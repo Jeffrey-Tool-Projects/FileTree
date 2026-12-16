@@ -529,9 +529,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
     def _without_managed(self, nodes: list[Node]) -> list[Node]:
         # 10k managed refusals: the old full warning label took 5.14 s to display.
-        blocked, allowed = [], []
-        for node in nodes:
-            (blocked if system_file(node.path) is not None else allowed).append(node)
+        allowed, blocked = _partition_managed(nodes)
         if blocked:
             self._show_skipped([(node, "system_managed") for node in blocked])
         return allowed
@@ -1402,6 +1400,14 @@ def _ancestry(node: Node) -> Iterator[Node]:
     while current is not None:
         yield current
         current = current.parent
+
+
+def _partition_managed(nodes: list[Node]) -> tuple[list[Node], list[Node]]:
+    """Separate system-managed entries before presenting a review or confirmation."""
+    blocked, allowed = [], []
+    for node in nodes:
+        (blocked if system_file(node.path) is not None else allowed).append(node)
+    return allowed, blocked
 
 
 def _movable(nodes: Sequence[Node]) -> list[Node]:
