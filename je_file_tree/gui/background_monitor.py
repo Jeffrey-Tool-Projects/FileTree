@@ -23,7 +23,7 @@ from je_file_tree.gui.activity import ActivityDialog, MAX_NOTICES, Notice, read_
 from je_file_tree.gui.home_dashboard import growth_rows
 from je_file_tree.gui.background_settings import (
     ATTEMPTS_KEY as RECEIPT_KEY, CONFIG_KEY, attempt_slot, configuration,
-    read_attempts, retain_attempts, schedule_policy,
+    read_attempts, retain_attempts, schedule_policy, volume_reserve,
 )
 from je_file_tree.gui.background_dialog import BackgroundDialog
 from je_file_tree.gui.background_worker import CapacityWorker, ConditionsWorker, ScheduledWorker
@@ -503,7 +503,9 @@ class BackgroundMonitor(QObject):
                 self._failed(worker.error)
             else:
                 try:
-                    for row in self.warnings.observe(worker.rows, self.config.threshold):
+                    reserves = {r.volume_id: value for r in worker.rows
+                                if (value := volume_reserve(self.settings, r.volume_id)) is not None}
+                    for row in self.warnings.observe(worker.rows, self.config.threshold, reserves):
                         text = tr("background_low_space", root=row.root,
                                   free=format_size(row.available), percent=str(round(100 * row.available / row.total)))
                         self._set_status("background_warning", text)

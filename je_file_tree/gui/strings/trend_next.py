@@ -1,6 +1,25 @@
 """Localized controls and feedback."""
 
 _LABELS = {
+    "volume_reserve": (
+        "Free space threshold", "可用空間門檻", "可用空间阈值", "空き容量のしきい値", "여유 공간 기준"),
+    "volume_inherit": ("Global", "沿用全域", "沿用全局", "共通設定", "전역 설정"),
+    "volume_apply": ("Apply to drive", "套用至此磁碟", "应用到此磁盘", "ドライブに適用", "이 드라이브에 적용"),
+    "volume_shortfall": (
+        "Short by {amount}", "尚缺 {amount}", "还差 {amount}", "あと {amount} 必要", "{amount} 부족"),
+    "volume_below": (
+        "Below free space threshold · {roots}", "低於可用空間門檻 · {roots}", "低于可用空间阈值 · {roots}",
+        "空き容量がしきい値未満 · {roots}", "여유 공간 기준 미달 · {roots}"),
+    "volume_reserve_hint": (
+        "Set a 1–50% free space warning for this drive. Choose Global for the shared threshold. "
+        "Tray alerts require background monitoring.",
+        "為這顆磁碟設定 1–50% 可用空間門檻，選「沿用全域」可恢復共用值。系統匣提醒需開啟背景監視。",
+        "为此磁盘设置 1–50% 可用空间阈值，选择「沿用全局」可恢复共享值。托盘提醒需要开启后台监控。",
+        "ドライブの空き容量のしきい値を 1～50% で設定します。共通設定に戻せます。"
+        "通知にはバックグラウンド監視が必要です。",
+        "드라이브 여유 공간 기준을 1~50%로 설정하거나 전역 설정을 사용하세요. "
+        "트레이 알림은 백그라운드 모니터링이 필요합니다.",
+    ),
     "trend_margin": (
         "SSD rated endurance remaining {percent}%", "SSD 額定耐寫餘量 {percent}%", "SSD 额定耐写余量 {percent}%",
         "SSD の定格耐久性の残り {percent}%", "SSD 정격 내구성 잔여율 {percent}%"),

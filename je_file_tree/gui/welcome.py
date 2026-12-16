@@ -33,7 +33,7 @@ from je_file_tree.core.recurring import RecurringProposal
 from je_file_tree.core.disks import physical_disks
 from je_file_tree.core.storage_kind import storage_kind
 from je_file_tree.core.trash_size import TrashUsage
-from je_file_tree.gui.background_settings import configuration
+from je_file_tree.gui.background_settings import configuration, volume_reserve, volume_token
 from je_file_tree.gui.bin_labels import bin_caption, bin_key
 from je_file_tree.gui.chart_palette import CATEGORY_COLOURS
 from je_file_tree.gui.cards import paint_badge
@@ -108,6 +108,7 @@ class DriveSnapshot:
     total: int
     available: int
     kind: str = "unknown"
+    volume_id: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,7 +140,7 @@ class DriveWorker(QThread):
                 if self.cancel.is_set():
                     return
                 rows.append(DriveSnapshot(volume.rootPath(), volume.displayName(),
-                                          volume.bytesTotal(), volume.bytesAvailable()))
+                                          volume.bytesTotal(), volume.bytesAvailable(), volume_id=volume_token(volume)))
                 sources.append(volume)
             if not self.cancel.is_set():
                 self.ready.emit(tuple(rows))
@@ -672,7 +673,8 @@ class WelcomePage(QWidget):
             QWidget.setTabOrder(previous, shortcut)
             previous = shortcut
         for index, volume in enumerate(self.drive_rows):
-            card = DriveCard(*self._drive_widgets(volume, threshold))
+            limit = volume_reserve(self.settings, volume.volume_id) or threshold
+            card = DriveCard(*self._drive_widgets(volume, limit))
             card.bin_label.setToolTip(tr("bin_labels_hint"))
             self._bin_labels[bin_key(volume.root)] = (volume.root, card.bin_label)
             self._drives.addWidget(card, index // self._drive_columns, index % self._drive_columns)

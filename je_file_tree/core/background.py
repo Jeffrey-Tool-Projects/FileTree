@@ -19,7 +19,7 @@ MAX_CONFIG_BYTES = 65536
 MAX_ATTEMPT_BYTES = 131072
 _MAX_ROOT_LENGTH = 1024
 _MAX_HOURS = 720
-_MAX_THRESHOLD = 50
+MAX_THRESHOLD = 50
 _AUTOMATION_VERSION = 2
 _PLAN_VERSION = 3
 MAX_ADDITIONAL = 7
@@ -67,7 +67,7 @@ class MonitorConfig:
 
     def __post_init__(self) -> None:
         if (type(self.enabled) is not bool or type(self.threshold) is not int
-                or not 1 <= self.threshold <= _MAX_THRESHOLD or type(self.interval_hours) is not int
+                or not 1 <= self.threshold <= MAX_THRESHOLD or type(self.interval_hours) is not int
                 or not 1 <= self.interval_hours <= _MAX_HOURS):
             raise ValueError("Invalid background monitoring options")
         if not isinstance(self.automation, Automation):
@@ -290,9 +290,12 @@ class CapacityObservation:
     root: str
     total: int
     available: int | None
+    volume_id: str = ""
 
     def __post_init__(self) -> None:
         _root(self.root)
+        if not isinstance(self.volume_id, str):
+            raise ValueError("Invalid volume identifier")
         if (type(self.total) is not int or self.total <= 0 or self.available is not None
                 and (type(self.available) is not int or not 0 <= self.available <= self.total)):
             raise ValueError("Invalid observed OS capacity")
@@ -302,13 +305,14 @@ class SpaceWarnings:
     """Warn once per low-space crossing; unknown observations do not falsely reset the latch."""
 
     def __init__(self) -> None:
-        self.low: set[str] = set()
+        self.low: set[tuple[str, str]] = set()
 
-    def observe(self, rows: Sequence[CapacityObservation], threshold: int = 10) -> tuple[CapacityObservation, ...]:
+    def observe(self, rows: Sequence[CapacityObservation], threshold: int = 10,
+                reserves: Mapping[str, int] | None = None) -> tuple[CapacityObservation, ...]:
         """Bound mounted observations; warnings are informational and never source-operation proposals."""
-        if type(threshold) is not int or not 1 <= threshold <= _MAX_THRESHOLD or len(rows) > MAX_VOLUMES:
+        if type(threshold) is not int or not 1 <= threshold <= MAX_THRESHOLD or len(rows) > MAX_VOLUMES:
             raise ValueError("Invalid background warning scope")
-        warnings, seen, low = [], set(), self.low.copy()
+        warnings, seen, low = [], set(), set()
         for row in rows:
             if not isinstance(row, CapacityObservation):
                 raise ValueError("Invalid background capacity observation")
@@ -316,13 +320,16 @@ class SpaceWarnings:
             if key in seen:
                 raise ValueError("Duplicate background capacity scopes")
             seen.add(key)
+            limit = reserves.get(row.volume_id, threshold) if reserves and row.volume_id else threshold
+            if type(limit) is not int or not 1 <= limit <= MAX_THRESHOLD:
+                raise ValueError("Invalid volume reserve")
+            identity = (key, row.volume_id)
             if row.available is None:
-                continue
-            if row.available * 100 < row.total * threshold:
-                if key not in low:
+                if identity in self.low:
+                    low.add(identity)
+            elif row.available * 100 < row.total * limit:
+                if identity not in self.low:
                     warnings.append(row)
-                low.add(key)
-            else:
-                low.discard(key)
-        self.low = low & seen
+                low.add(identity)
+        self.low = low
         return tuple(warnings)

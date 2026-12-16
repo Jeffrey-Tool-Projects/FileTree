@@ -124,3 +124,20 @@ def test_attempt_serialization_rejects_duplicate_or_unknown_authority_fields(tmp
         dump_attempts({"foreign": attempt})
     with pytest.raises(ValueError):
         load_attempts('{"version":1,"version":1,"attempts":[]}')
+
+
+def test_drive_specific_reserves_latch_by_device_and_ignore_unknown(tmp_path):
+    state = SpaceWarnings()
+    a = CapacityObservation(str(tmp_path / "a"), 1000, 150, "A")
+    b = CapacityObservation(str(tmp_path / "b"), 1000, 75, "B")
+    limits = {"A": 20, "B": 5}
+    assert state.observe((a, b), 10, limits) == (a,)
+    assert not state.observe((replace(a, available=None), b), 10, limits)
+    assert not state.observe((a, b), 10, limits)
+    assert not state.observe((replace(a, available=200), b), 10, limits)
+    assert state.observe((a, b), 10, limits) == (a,)
+    replacement = replace(a, volume_id="C", available=90)
+    assert state.observe((replacement, b), 10, limits) == (replacement,)
+    with pytest.raises(ValueError):
+        state.observe((a, b), 10, {"A": True})
+    assert not state.observe((replacement, b), 10, limits)

@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-62 | 2026-12-16 | 多磁碟可用空間門檻與不足量預覽 | #done #storage | [2026-12](2026-12.md) |
 | U-20261216-61 | 2026-12-16 | 過大的 MKV 尺寸欄位改為回報格式錯誤 | #incident #media | [2026-12](2026-12.md) |
 | U-20261216-60 | 2026-12-16 | 實體磁碟顯示 SSD 額定耐寫餘量與相鄰讀數的寫入增量 | #done #storage | [2026-12](2026-12.md) |
 | U-20261216-59 | 2026-12-16 | 資料夾變化可依應用程式淨增減排行查看明細 | #done #storage | [2026-12](2026-12.md) |

@@ -559,3 +559,21 @@ def test_an_unexpected_scheduled_scan_error_is_reported_as_a_failure(monitored, 
     wait_for(worker)
     assert worker.state == "failed" and "unexpected" in worker.error and worker.entry is None
     worker.deleteLater()
+
+
+def test_monitor_uses_volume_reserve_and_tracks_replacement(monitored, tmp_path):
+    from je_file_tree.gui.background_settings import save_reserve, volume_reserve
+
+    monitor = _enable(monitored)
+    monitor.timer.stop()
+    root = str(tmp_path)
+    disk_a = "a" * 64
+    disk_b = "b" * 64
+    save_reserve(monitored.settings, disk_a, 20)
+    assert volume_reserve(monitored.settings, disk_b) is None
+    for device, available in ((disk_a, 150), (disk_a, None), (disk_a, 150), (disk_b, 90), (disk_b, 90)):
+        worker = workers.CapacityWorker(monitor)
+        worker.rows = (CapacityObservation(root, 1000, available, device),)
+        monitor.capacity = worker
+        monitor._capacity_finished(worker)
+    assert len(monitor.tray.messages) == 2 and monitor.scan is None

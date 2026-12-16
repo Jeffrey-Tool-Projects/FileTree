@@ -246,6 +246,7 @@ class DialogActions:
         if self._worker is not None or self.operation_busy:
             return
         dialog = VolumesDialog(self._unit, self, settings=self.settings)
+        dialog.reserve_changed.connect(self.welcome.refresh_drives)
         dialog.scan_requested.connect(self.start_scan)
         try:
             dialog.exec()

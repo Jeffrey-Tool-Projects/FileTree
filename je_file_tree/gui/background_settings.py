@@ -2,9 +2,11 @@
 
 import hashlib
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QStorageInfo
 
-from je_file_tree.core.background import MonitorConfig, ScanAttempt, dump_attempts, load_attempts, load_config
+from je_file_tree.core.background import (
+    MAX_THRESHOLD, MonitorConfig, ScanAttempt, dump_attempts, load_attempts, load_config,
+)
 from je_file_tree.core.cleanup_policy import CleanupPolicy, load_policy
 
 CONFIG_KEY = "background_config"
@@ -51,3 +53,35 @@ def schedule_policy(settings: QSettings, plan: MonitorConfig) -> CleanupPolicy:
         return plan.policy
     value = settings.value("cleanup_policy", None)
     return CleanupPolicy() if value is None else load_policy(value)
+
+
+def volume_token(storage: QStorageInfo) -> str:
+    """Match the mounted root, OS device and filesystem across the three capacity readers."""
+    if not hasattr(storage, "device") or not hasattr(storage, "fileSystemType"):
+        return ""
+    device = bytes(storage.device())
+    if not device:
+        return ""
+    parts = (storage.rootPath().encode("utf-8", "surrogatepass"), device, bytes(storage.fileSystemType()))
+    return hashlib.sha256(b"\0".join(parts)).hexdigest()
+
+
+def volume_reserve(settings: QSettings | None, volume_id: str) -> int | None:
+    """A missing or malformed override inherits the global background threshold."""
+    if settings is None or not volume_id:
+        return None
+    raw = settings.value("volume_reserves/" + volume_id)
+    if isinstance(raw, str) and len(raw) <= len(str(MAX_THRESHOLD)) and raw.isdecimal():
+        raw = int(raw)
+    return raw if type(raw) is int and 1 <= raw <= MAX_THRESHOLD else None
+
+
+def save_reserve(settings: QSettings, volume_id: str, percent: int) -> None:
+    """Zero restores inheritance without changing the opt-in background switch."""
+    if not volume_id or type(percent) is not int or not 0 <= percent <= MAX_THRESHOLD:
+        raise ValueError("Invalid volume reserve")
+    key = "volume_reserves/" + volume_id
+    if percent:
+        settings.setValue(key, percent)
+    else:
+        settings.remove(key)

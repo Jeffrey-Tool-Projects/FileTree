@@ -22,6 +22,7 @@ from je_file_tree.core.recurring import (
 )
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.snapshot import stat_snapshot, unpack_snapshot
+from je_file_tree.gui.background_settings import volume_token
 
 
 _LOG = logging.getLogger(__name__)
@@ -74,7 +75,7 @@ class CapacityWorker(QThread):
                 if len(rows) >= MAX_VOLUMES:
                     raise ValueError("Too many mounted background capacity scopes")
                 rows.append(CapacityObservation(storage.rootPath(), storage.bytesTotal(),
-                                                available if available >= 0 else None))
+                                                available if available >= 0 else None, volume_token(storage)))
             if not self.cancel.is_set():
                 self.rows = tuple(rows)
         except (OSError, ValueError) as error:
