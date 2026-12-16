@@ -123,6 +123,39 @@ def test_outermost_keeps_each_entry_once_and_leaves_out_those_inside_another(sam
     assert outermost([]) == []
 
 
+def test_outermost_checks_shared_ancestry_once_per_sibling_run():
+    visits = []
+
+    class CountedFolder(Node):
+        def __getattribute__(self, attribute):
+            if attribute == "parent":
+                visits.append(1)
+            return super().__getattribute__(attribute)
+
+    root = CountedFolder("root", True)
+    left = CountedFolder("left", True, parent=root)
+    right = CountedFolder("right", True, parent=root)
+    files = [Node(str(i), False, parent=left) for i in range(1000)]
+    other = Node("other", False, parent=right)
+    assert outermost([*files, other, files[1], right]) == [*files, right]
+    assert len(visits) < 10
+    assert outermost(iter([other, files[0], left, files[1], other])) == [other, left]
+    assert outermost([*files, right, root]) == [root]
+
+
+def test_outermost_preserves_distinct_nodes_with_equal_values_and_unhashable_subclasses():
+    class EqualNode(Node):
+        __hash__ = None
+
+        def __eq__(self, other):
+            return self.name == other.name
+
+    parent = Node("folder", True)
+    a, b = (EqualNode("same", False, parent=parent) for _ in range(2))
+    result = outermost([a, b, a])
+    assert len(result) == 2 and result[0] is a and result[1] is b
+
+
 # --- analysis -------------------------------------------------------------
 
 

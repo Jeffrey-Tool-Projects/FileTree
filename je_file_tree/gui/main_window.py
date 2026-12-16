@@ -1451,5 +1451,5 @@ def _partition_managed(nodes: list[Node]) -> tuple[list[Node], list[Node]]:
 
 def _movable(nodes: Sequence[Node]) -> list[Node]:
     """What moving ``nodes`` to the Recycle Bin really moves: the outermost entries, never the scanned folder."""
-    return outermost(node for node in nodes if node.parent is not None)
+    return outermost([node for node in nodes if node.parent is not None])
 

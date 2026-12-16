@@ -168,19 +168,28 @@ def outermost(nodes: Iterable[Node], *, pace: Callable[[], object] | None = None
     several entries were picked. A worker passes ``pace`` (``pacing.give_way``): called every
     ``PACE_EVERY`` entries, so a long list never holds up the window (U-20261119-06).
     """
+    if pace is None and isinstance(nodes, (list, tuple)) and nodes:
+        parent = nodes[0].parent
+        # Siblings cannot contain each other. Plain Node uses identity equality and hashing.
+        if all(type(node) is Node and node.parent is parent for node in nodes):
+            return list(dict.fromkeys(nodes))
     chosen: dict[int, Node] = {}
     for count, node in enumerate(nodes):
         if pace is not None and count % PACE_EVERY == 0:
             pace()
         chosen.setdefault(id(node), node)
     kept: list[Node] = []
+    previous = None
+    include = True
     for count, node in enumerate(chosen.values()):
         if pace is not None and count % PACE_EVERY == 0:
             pace()
-        above = node.parent
-        while above is not None and id(above) not in chosen:
-            above = above.parent
-        if above is None:
+        if pace is not None or node.parent is not previous:
+            previous = above = node.parent
+            while above is not None and id(above) not in chosen:
+                above = above.parent
+            include = above is None
+        if include:
             kept.append(node)
     return kept
 

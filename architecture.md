@@ -2466,3 +2466,5 @@ ReviewModel uses scanned file and folder counts including the selected directory
 The GUI preflight reuses a negative namespace check only for consecutive simple leaf names below a canonical Windows drive folder outside managed trees and their ancestors. The first entry is checked independently. Refusal disables sharing for the remaining siblings. No decision survives the pass. The worker still resolves each parent and checks the actual target before moving it.
 
 CleanupReview uses FixedRowCards, a one-column QTableView over the same model and selection as the details table. Hidden headers and a fixed section height let Qt locate a distant row without a complete QListView layout. CardSwitch shares input, context menu and copy handling across both view types.
+
+For plain sibling nodes in a list or tuple, outermost uses ordered identity keys. Mixed inputs keep the two-pass identity map and reuse an ancestor check for consecutive siblings. Paced workers retain the complete per-entry traversal and both yield points.
