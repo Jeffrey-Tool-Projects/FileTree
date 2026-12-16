@@ -301,6 +301,23 @@ class CapacityObservation:
             raise ValueError("Invalid observed OS capacity")
 
 
+def mount_changes(previous: Mapping[str, str] | None,
+                  mounted: Sequence[tuple[str, str]]) -> tuple[dict[str, str], list[str]]:
+    """Baseline the first poll. Missing device identifiers do not prove a replacement."""
+    if len(mounted) > MAX_VOLUMES:
+        raise ValueError("Too many mounted volumes")
+    snapshot, arrivals = {}, []
+    for root, token in mounted:
+        key = _root(root)
+        if key in snapshot:
+            raise ValueError("Duplicate background mount points")
+        old = previous.get(key) if previous is not None else None
+        if previous is not None and (old is None or (token and old and token != old)):
+            arrivals.append(root)
+        snapshot[key] = token or old or ""
+    return snapshot, arrivals
+
+
 class SpaceWarnings:
     """Warn once per low-space crossing; unknown observations do not falsely reset the latch."""
 

@@ -8,7 +8,7 @@ import pytest
 
 from je_file_tree.core.background import (
     CapacityObservation, MAX_CONFIG_BYTES, MAX_ROOTS, MAX_VOLUMES, MonitorConfig,
-    ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts, load_attempts, load_config,
+    ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts, load_attempts, load_config, mount_changes,
 )
 
 
@@ -141,3 +141,16 @@ def test_drive_specific_reserves_latch_by_device_and_ignore_unknown(tmp_path):
     with pytest.raises(ValueError):
         state.observe((a, b), 10, {"A": True})
     assert not state.observe((replacement, b), 10, limits)
+
+
+def test_mount_snapshot_requires_distinct_roots_and_keeps_last_known_identity(tmp_path):
+    root = str(tmp_path)
+    original, changes = mount_changes(None, [(root, "a")])
+    assert not changes
+    assert mount_changes(original, [(root, "")]) == (original, [])
+    assert mount_changes(original, [(root, "a")]) == (original, [])
+    assert mount_changes(original, [(root, "b")])[1] == [root]
+    with pytest.raises(ValueError, match="Duplicate"):
+        mount_changes(original, [(root, "a"), (root + os.sep, "b")])
+    with pytest.raises(ValueError, match="Too many"):
+        mount_changes(original, [(root, "a")] * (MAX_VOLUMES + 1))

@@ -14,7 +14,7 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QSystemTrayIcon
 
 from je_file_tree.core.background import (
-    MonitorConfig, ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts,
+    MonitorConfig, ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts, mount_changes,
 )
 from je_file_tree.core.formatting import format_size
 from je_file_tree.core.recurring import RecurringProposal, binding_status
@@ -41,6 +41,7 @@ if TYPE_CHECKING:
 
 ATTEMPTS_KEY = RECEIPT_KEY
 _TICK_MS = 60000
+_MOUNT_KEY = "background_mount_alerts"
 _GROWTH_KEY = "background_growth_mib"
 
 
@@ -84,6 +85,7 @@ class BackgroundMonitor(QObject):
         self._writers: set[automation_reports.ReportWriter] = set()
         self.activity_action = QAction(self)
         self.activity_action.triggered.connect(self.show_activity)
+        self._mounts: dict[str, str] | None = None
         self.warnings = SpaceWarnings()
         self.active, self.closing = False, False
         self.error, self._status, self._detail = "", "background_off", ""
@@ -162,9 +164,11 @@ class BackgroundMonitor(QObject):
         except (OSError, ValueError) as error:
             startup_error = tr("background_startup_error", detail=str(error))
         dialog = BackgroundDialog(config, self.workspace, startup=startup, startup_error=startup_error)
+        dialog.mount_alerts.setChecked(self.settings.value(_MOUNT_KEY) == "yes")
         dialog.growth.setValue(self._growth_limit())
         try:
             if dialog.exec() == QDialog.DialogCode.Accepted:
+                self.settings.setValue(_MOUNT_KEY, "yes" if dialog.mount_alerts.isChecked() else "no")
                 self.settings.setValue(_GROWTH_KEY, dialog.growth.value())
                 self.configure(dialog.configuration())
                 if (startup is not None and dialog.startup.isChecked() != startup.installed
@@ -180,6 +184,7 @@ class BackgroundMonitor(QObject):
     def configure(self, config: MonitorConfig) -> None:
         """Persist opt-in and join previous work; changing settings never installs automatic startup."""
         self._stop_workers()
+        self._mounts = None
         self.timer.stop()
         self.tray.hide()
         self.settings.setValue(CONFIG_KEY, config.dumps())
@@ -505,7 +510,18 @@ class BackgroundMonitor(QObject):
                 try:
                     reserves = {r.volume_id: value for r in worker.rows
                                 if (value := volume_reserve(self.settings, r.volume_id)) is not None}
-                    for row in self.warnings.observe(worker.rows, self.config.threshold, reserves):
+                    mounts, arrivals = None, []
+                    if self.settings.value(_MOUNT_KEY) == "yes":
+                        mounts, arrivals = mount_changes(self._mounts, worker.mounted)
+                    warnings = self.warnings.observe(worker.rows, self.config.threshold, reserves)
+                    self._mounts = mounts
+                    low = {row.root for row in warnings}
+                    for root in arrivals:
+                        self._notice(Notice(datetime.now(), "background_mounted", root))
+                        if root not in low and QSystemTrayIcon.supportsMessages():
+                            self.tray.showMessage(tr("app_title"), tr("background_mounted", detail=root),
+                                                  QSystemTrayIcon.MessageIcon.Information)
+                    for row in warnings:
                         text = tr("background_low_space", root=row.root,
                                   free=format_size(row.available), percent=str(round(100 * row.available / row.total)))
                         self._set_status("background_warning", text)

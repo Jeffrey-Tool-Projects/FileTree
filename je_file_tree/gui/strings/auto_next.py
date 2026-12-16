@@ -1,6 +1,12 @@
 """Named background plans, local condition checks and opt-in reports."""
 
 _LABELS = {
+    "background_mount_alerts": (
+        "Notify when a volume is mounted", "掛載新磁碟時通知我", "挂载新磁盘时通知我",
+        "ボリュームのマウント時に通知する", "볼륨이 마운트되면 알림"),
+    "background_mounted": (
+        "Volume mounted · {detail}", "已掛載磁碟 · {detail}", "已挂载磁盘 · {detail}",
+        "マウント済み · {detail}", "볼륨 마운트됨 · {detail}"),
     "plans_import": ("Import schedules…", "匯入排程…", "导入计划…", "予定を読み込む…", "일정 가져오기…"),
     "plans_export": ("Export schedules…", "匯出排程…", "导出计划…", "予定を書き出す…", "일정 내보내기…"),
     "plans_main": ("Primary schedule", "主要排程", "主要计划", "メインの予定", "기본 일정"),

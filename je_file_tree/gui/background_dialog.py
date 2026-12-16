@@ -51,6 +51,7 @@ class BackgroundDialog(QDialog):
         self.interval = QSpinBox()
         self.interval.setRange(1, 720)
         self.interval.setValue(config.interval_hours)
+        self.mount_alerts = DialogCheckBox(tr("background_mount_alerts"))
         self.growth = QSpinBox()
         self.growth.setRange(0, 2_000_000_000)
 
@@ -84,6 +85,7 @@ class BackgroundDialog(QDialog):
             layout.addRow(self.startup_detail)
             layout.addRow(tr("background_threshold"), self.threshold)
             layout.addRow(self.remember)
+            layout.addRow(self.mount_alerts)
             self._plans(layout)
         self._automation(layout, config.automation)
         self._conditions(layout, config.automation)
@@ -138,6 +140,9 @@ class BackgroundDialog(QDialog):
     def _line(layout, key, control):
         label = QLabel(tr(key))
         label.setWordWrap(True)
+        # QFormLayout can allocate a narrower label than the width used to estimate its height.
+        label.setFixedWidth(16 * label.fontMetrics().height())
+        label.setMinimumHeight(label.heightForWidth(label.width()))
         label.setBuddy(control)
         layout.addRow(label, control)
 

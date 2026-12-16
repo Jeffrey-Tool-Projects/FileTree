@@ -54,32 +54,38 @@ class CapacityWorker(QThread):
     def __init__(self, parent: QObject) -> None:
         super().__init__(parent)
         self.cancel = threading.Event()
+        self.mounted: tuple[tuple[str, str], ...] = ()
         self.rows: tuple[CapacityObservation, ...] = ()
         self.error = ""
 
     def run(self) -> None:
         """Keep unavailable capacity unknown and retain errors until the owner joins."""
-        rows = []
+        rows, mounted = [], []
         try:
             for storage in QStorageInfo.mountedVolumes():
                 if self.cancel.is_set():
                     return
                 storage.refresh()
-                if not storage.isValid() or not storage.isReady() or storage.bytesTotal() <= 0:
+                if not storage.isValid() or not storage.isReady():
+                    continue
+                if len(mounted) >= MAX_VOLUMES:
+                    raise ValueError("Too many mounted background capacity scopes")
+                root, token = storage.rootPath(), volume_token(storage)
+                mounted.append((root, token))
+                if storage.bytesTotal() <= 0:
                     continue
                 available = storage.bytesAvailable()
                 # A disc image is read-only and full, and nothing can be written to it anyway. The macOS system
                 # volume is read-only too, but reports the free space of its container: that one counts.
                 if storage.isReadOnly() and available <= 0:
                     continue
-                if len(rows) >= MAX_VOLUMES:
-                    raise ValueError("Too many mounted background capacity scopes")
-                rows.append(CapacityObservation(storage.rootPath(), storage.bytesTotal(),
-                                                available if available >= 0 else None, volume_token(storage)))
+                rows.append(CapacityObservation(root, storage.bytesTotal(),
+                                                available if available >= 0 else None, token))
             if not self.cancel.is_set():
+                self.mounted = tuple(mounted)
                 self.rows = tuple(rows)
-        except (OSError, ValueError) as error:
-            self.error = str(error)
+        except Exception as error:  # noqa: BLE001 - a failed Qt worker must not publish an empty poll
+            self.error = str(error) or type(error).__name__
 
 
 class ScheduledWorker(QThread):

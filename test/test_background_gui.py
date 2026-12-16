@@ -141,6 +141,8 @@ def test_startup_dialog_cancel_has_no_native_effect_and_accept_is_separate_opt_i
 
     def reject(dialog):
         dialog.enabled.setChecked(True)
+        assert not dialog.mount_alerts.isChecked()
+        dialog.mount_alerts.setChecked(True)
         dialog.startup.setChecked(True)
         return QDialog.DialogCode.Rejected
 
@@ -150,11 +152,14 @@ def test_startup_dialog_cancel_has_no_native_effect_and_accept_is_separate_opt_i
 
     def accept(dialog):
         dialog.enabled.setChecked(True)
+        assert not dialog.mount_alerts.isChecked()
+        dialog.mount_alerts.setChecked(True)
         dialog.startup.setChecked(True)
         return QDialog.DialogCode.Accepted
 
     monkeypatch.setattr(BackgroundDialog, "exec", accept)
     monitored.background.configure_dialog()
+    assert monitored.settings.value("background_mount_alerts") == "yes"
     assert calls == [True] and service.configuration(monitored.settings).enabled
 
 
@@ -489,6 +494,7 @@ def test_a_read_only_volume_is_not_short_of_space(monitored, qapp, monkeypatch, 
     monkeypatch.setattr(workers.QStorageInfo, "mountedVolumes", lambda: volumes)
     worker = workers.CapacityWorker(monitored)
     _CAPACITY_RUN(worker)
+    assert worker.mounted == ((disc, ""), (disk, ""), (system, ""))
     assert not worker.error and [row.root for row in worker.rows] == [disk, system]  # a sealed system volume
 
 
@@ -577,3 +583,49 @@ def test_monitor_uses_volume_reserve_and_tracks_replacement(monitored, tmp_path)
         monitor.capacity = worker
         monitor._capacity_finished(worker)
     assert len(monitor.tray.messages) == 2 and monitor.scan is None
+
+
+def test_mount_alerts_only_for_arrivals_between_completed_polls(monitored, tmp_path):
+    monitor = _enable(monitored)
+    root = str(tmp_path)
+    a, b = (root, "a" * 64), (root, "b" * 64)
+
+    def poll(*mounted, canceled=False, error="", low=False):
+        worker = workers.CapacityWorker(monitor)
+        worker.mounted = mounted
+        if low:
+            worker.rows = (CapacityObservation(root, 100, 1, b[1]),)
+        if canceled:
+            worker.cancel.set()
+        worker.error = error
+        monitor.capacity = worker
+        monitor._capacity_finished(worker)
+
+    poll()
+    poll(a)
+    assert not monitor.tray.messages
+    monitored.settings.setValue("background_mount_alerts", "yes")
+    monitor.configure(monitor.config)
+    poll(a)
+    poll(canceled=True)
+    poll(error="unavailable")
+    poll(a)
+    assert not monitor.tray.messages
+    poll(b, low=True)
+    poll(b, low=True)
+    assert len(monitor.tray.messages) == 1 and root in monitor.tray.messages[0][1]
+    poll()
+    poll(b)
+    poll(b)
+    assert len(monitor.tray.messages) == 2 and monitor.scan is None
+    assert [n.detail for n in monitor.notices if n.key == "background_mounted"] == [root, root]
+
+
+def test_unexpected_mount_query_error_is_not_a_successful_empty_poll(monitored, monkeypatch):
+    def broken():
+        raise RuntimeError()
+
+    monkeypatch.setattr(workers.QStorageInfo, "mountedVolumes", broken)
+    worker = workers.CapacityWorker(monitored)
+    _CAPACITY_RUN(worker)
+    assert worker.error == "RuntimeError" and not worker.mounted

@@ -137,3 +137,25 @@ def test_transfer_refuses_nonprinting_paths_in_both_directions(tmp_path):
     target.write_text(config.dumps(), encoding="utf-8")
     with pytest.raises(ValueError):
         transfer.read_schedules(str(target))
+
+
+@pytest.mark.parametrize("code", list(i18n.LANGUAGES))
+def test_background_labels_fit_their_wrapped_text(qapp, code):
+    from PySide6.QtWidgets import QLabel
+
+    original = i18n.current_language()
+    i18n.set_language(code)
+    dialog = BackgroundDialog(MonitorConfig(), None)
+    try:
+        dialog.setAttribute(Qt.WA_DontShowOnScreen)
+        dialog.resize(640, 480)
+        dialog.show()
+        qapp.processEvents()
+        assert dialog.mount_alerts.isVisible()
+        labels = [label for label in dialog.findChildren(QLabel) if label.wordWrap() and label.buddy()]
+        assert labels
+        for label in labels:
+            assert label.height() >= label.heightForWidth(label.width()), label.text()
+    finally:
+        dialog.reject()
+        i18n.set_language(original)
