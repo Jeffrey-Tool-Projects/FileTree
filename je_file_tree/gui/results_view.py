@@ -11,6 +11,8 @@ tree (largest files, file types) fill in when the scan ends.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 import contextlib
 import dataclasses
 import html
@@ -129,7 +131,7 @@ from je_file_tree.gui.tree_model import (
     MoreRows,
 )
 from je_file_tree.gui.tree_filter import TreeFilter
-from je_file_tree.gui.treemap_widget import BY_AGE, BY_CHANGE, BY_FOLDER, COLOUR_MODES, LEVELS
+from je_file_tree.gui.treemap_widget import BY_AGE, BY_CHANGE, BY_FOLDER, BY_SIZE, COLOUR_MODES, LEVELS, SIZE_BANDS
 from je_file_tree.gui.tree_diagram import ORIENTATIONS
 from je_file_tree.gui.tree_columns import TreeColumns
 from je_file_tree.gui.type_locations import TypeLocationsModel, TypeLocationsWorker
@@ -1639,6 +1641,10 @@ class ResultsView(QWidget):
         """List the largest files with this extension (an empty one: files without) on Largest files."""
         self._show_focused(("type", extension))
 
+    def show_files_of_day(self, day: str) -> None:
+        """List the largest files last changed on one local day (YYYY-MM-DD) on the Largest files tab."""
+        self._show_focused(("day", day))
+
     def show_largest_of_age(self, age: str) -> None:
         """List the largest files last changed within this age group on the Largest files tab."""
         self._show_focused(("age", age))
@@ -1673,8 +1679,15 @@ class ResultsView(QWidget):
         kind, value = focus
         now = self._outcome.now if self._outcome else 0.0
 
-        def keep(node: Node) -> bool:
-            return extension_of(node.name) == value if kind == "type" else age_of(node.modified, now) == value
+        if kind == "day":
+            start = datetime.strptime(value, "%Y-%m-%d").timestamp()
+            end = (datetime.strptime(value, "%Y-%m-%d") + timedelta(days=1)).timestamp()
+
+            def keep(node: Node) -> bool:
+                return start <= node.modified < end
+        else:
+            def keep(node: Node) -> bool:
+                return extension_of(node.name) == value if kind == "type" else age_of(node.modified, now) == value
 
         self._type_locations_pane.setVisible(focus[0] == 'type')
         worker = TypeLocationsWorker(root, keep, self)
@@ -1707,6 +1720,8 @@ class ResultsView(QWidget):
         kind, value = self._focus or ("", "")
         if kind == "age":
             return tr(f"age_{value}")
+        if kind == "day":
+            return value
         return value or tr("no_extension")
 
     def _type_activated(self, index: QModelIndex) -> None:
@@ -1728,6 +1743,7 @@ class ResultsView(QWidget):
         self.tabs.addTab(_column(self.type_ring, self.types_cards), "")
         self.age_cards = CardSwitch(self.age_table, "age")
         self.modified_map = ModifiedPanel()
+        self.modified_map.day_chosen.connect(self.show_files_of_day)
         self.tabs.addTab(_column(self.age_cards, self.modified_map), "")
 
     def _type_slice_chosen(self, category: str) -> None:
@@ -1900,6 +1916,17 @@ class ResultsView(QWidget):
             self._legend.setToolTip(tr("age_colour_tip"))
             return ([(AGE_COLOURS[age], tr(f"age_{age}")) for age in AGES]
                     + [(UNKNOWN_AGE_COLOUR, tr("age_colour_unknown"))])
+        if self.charts.mode in (TREEMAP, SUNBURST) and self.charts.treemap.colour_mode == BY_SIZE:
+            self._legend.setToolTip(tr("size_colour_tip"))
+            labels = []
+            low = 0
+            for limit, colour in SIZE_BANDS:
+                text = (tr("size_band_below", size=format_size(limit, self._unit)) if low == 0 else
+                        tr("size_band_above", size=format_size(low, self._unit)) if limit is None else
+                        f"{format_size(low, self._unit)} – {format_size(limit, self._unit)}")
+                labels.append((colour, text))
+                low = limit or low
+            return labels
         if self.charts.mode in (TREEMAP, SUNBURST) and self.charts.treemap.colour_mode == BY_CHANGE:
             self._legend.setToolTip(tr("change_colour_tip"))
             if self.changes.saved is None:

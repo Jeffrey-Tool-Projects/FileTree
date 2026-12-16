@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-82 | 2026-12-17 | 熱度圖選日列出該日檔案，矩形圖與放射圖可依大小著色 | #done #charts | [2026-12-b](2026-12-b.md) |
 | U-20261217-81 | 2026-12-17 | 媒體快取命中不再開檔，純圖片暖讀降幅 87～91% | #snapshot #media #performance | [2026-12-b](2026-12-b.md) |
 | U-20261217-80 | 2026-12-17 | 媒體失敗保存原始錯誤，縮圖記憶體設上限並可清除 | #snapshot #media | [2026-12-b](2026-12-b.md) |
 | U-20261217-79 | 2026-12-17 | 背景工作與掃描歷史嵌入工作區，版面矩陣 80 組通過 | #snapshot #gui #navigation | [2026-12-b](2026-12-b.md) |

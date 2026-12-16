@@ -101,3 +101,44 @@ def test_pages_show_the_ring_and_heat_map_and_ring_filters_the_types(window, qap
     assert sum(map(sum, panel.result.sizes)) + panel.result.older >= 10
     results.wait_for_lists()
     assert panel._worker is None
+
+
+def test_choosing_a_heat_map_day_lists_that_days_files(window, qapp, tmp_path):
+    source, _root = _source(window, tmp_path)
+    day = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=3)
+    (source / "that-day.txt").write_bytes(b"x" * 50)
+    (source / "other-day.txt").write_bytes(b"y" * 60)
+    os.utime(source / "that-day.txt", (day.timestamp(), day.timestamp()))
+    other = (day - timedelta(days=1)).timestamp()
+    os.utime(source / "other-day.txt", (other, other))
+    results = window.results
+    from je_file_tree.gui.results_view import LARGEST_TAB
+    from je_file_tree.gui.scan_worker import analyse
+    results.show_outcome(analyse(scan(source)))
+    panel = results.modified_map
+    panel.compute()
+    _wait(qapp, lambda: panel.result is not None)
+    heat = panel.result
+    cell = next((row, column) for row in range(7) for column in range(heat.weeks)
+                if heat.day(row, column).date() == day.date())
+    panel.chart.cell_chosen.emit(*cell)
+    assert results.tabs.currentIndex() == LARGEST_TAB
+    _wait(qapp, lambda: results.largest_model.rowCount() > 0)
+    assert [node.name for node in results.largest_model.rows()] == ["that-day.txt"]
+    assert day.strftime("%Y-%m-%d") in results._focus_label.text()
+
+
+def test_size_colouring_bands_and_legend(window, qapp, tmp_path):
+    from je_file_tree.gui.charts import TREEMAP
+    from je_file_tree.gui.treemap_widget import BY_SIZE, SIZE_BANDS, size_band, size_colour
+
+    assert [size_band(size) for size in (0, (1 << 20) - 1, 1 << 20, 5 << 30, 50 << 30)] == [0, 0, 1, 4, 5]
+    node = Node("big.iso", False, size=50 << 30)
+    assert size_colour(node).name() == SIZE_BANDS[-1][1]
+    _source(window, tmp_path)
+    results = window.results
+    results.charts.set_mode(TREEMAP)
+    results.charts.set_colour_mode(BY_SIZE)
+    items = results._legend_items()
+    assert len(items) == len(SIZE_BANDS) and items[0][1].startswith("Under")
+    assert not results.charts.treemap.grab().isNull()

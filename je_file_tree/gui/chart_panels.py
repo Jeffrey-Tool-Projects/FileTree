@@ -62,13 +62,15 @@ def trend_growth(trend: HistoryTrend, limit: int = 12) -> GrowthGrid:
 class ModifiedPanel(QWidget):
     """Computes the heat map off the GUI thread the first time it is shown for a scan."""
 
+    day_chosen = Signal(str)  # a local date, YYYY-MM-DD, whose changed files should be listed
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.chart = HeatmapWidget()
         self.chart.setAccessibleName(tr("chart_modified_title"))
         self.caption = QLabel()
         self.caption.setWordWrap(True)
-        self.chart.cell_chosen.connect(lambda row, column: self.caption.setText(self.chart.text(row, column)))
+        self.chart.cell_chosen.connect(self._chosen)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         title = QLabel(tr("chart_modified_title"))
@@ -79,6 +81,12 @@ class ModifiedPanel(QWidget):
         self.result: ModifiedHeatmap | None = None
         self._root: Node | None = None
         self._worker: _HeatmapWorker | None = None
+
+    def _chosen(self, row: int, column: int) -> None:
+        """Describe the day and list its files (``day_chosen``); a day with nothing changed only describes it."""
+        self.caption.setText(self.chart.text(row, column))
+        if self.result is not None and self.result.counts[row][column]:
+            self.day_chosen.emit(self.result.day(row, column).strftime("%Y-%m-%d"))
 
     def set_root(self, root: Node | None, unit: str) -> None:
         """Forget the previous scan; compute again when shown."""
