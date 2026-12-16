@@ -335,6 +335,20 @@ def _file_lock(stream: BinaryIO, *, acquire: bool) -> None:
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB if acquire else fcntl.LOCK_UN)
 
 
+# What can still be undone after each recorded result (the ``undo`` export column).
+_UNDO = {"moved": "recycle_bin", "restored": "restored", "deleted": "irreversible", "partial": "irreversible",
+         "linked": "irreversible", "failed": "unchanged", "skipped": "unchanged"}
+
+
+def undo_status(record: OperationRecord) -> str:
+    """``recycle_bin`` (restorable), ``irreversible``, ``restored``, ``unchanged`` or ``unknown``.
+
+    Permanent deletion and replacing a duplicate with a hard link keep no copy, so neither can be undone
+    from FileTree; an event with only its approval recorded has an unknown result.
+    """
+    return _UNDO.get(record.outcome.status, "unknown")
+
+
 def export_journal(records: Sequence[OperationRecord], target: str | os.PathLike[str], *,
                    home: str | None = None) -> int:
     """Atomically export metadata CSV, replacing home-directory prefixes with {HOME}."""
@@ -342,7 +356,7 @@ def export_journal(records: Sequence[OperationRecord], target: str | os.PathLike
     with _atomic_file(target, encoding="utf-8-sig") as stream:
         writer = csv.writer(stream)
         writer.writerow(("time", "original_path", "identity", "reason", "result", "detail", "trash_destination",
-                         "batch", "logical_bytes", "review_sources"))
+                         "batch", "logical_bytes", "review_sources", "undo"))
         for record in records:
             status = "unknown" if record.outcome.status == "approved" else record.outcome.status
             detail = "approved only; final outcome unknown" if status == "unknown" else record.outcome.detail
@@ -350,7 +364,7 @@ def export_journal(records: Sequence[OperationRecord], target: str | os.PathLike
             cells = (record.timestamp, redact_home(record.source, home), str(record.identity), record.reason,
                      status, detail, redact_home(destination, home) if destination else "",
                      record.batch, str(record.logical) if record.logical is not None else "",
-                     "|".join(source.name.lower() for source in record.origins))
+                     "|".join(source.name.lower() for source in record.origins), undo_status(record))
             writer.writerow(spreadsheet_text(cell) for cell in cells)
     return len(records)
 

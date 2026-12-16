@@ -148,3 +148,20 @@ def test_completed_outcome_is_not_overwritten_by_an_older_approval_event(tmp_pat
     moved = approved.finished(OperationOutcome("moved"))
     journal.append([moved, replace(approved, timestamp=module._now())])
     assert journal.recent().records[0].outcome.status == "moved"
+
+
+def test_export_marks_what_can_still_be_undone(tmp_path):
+    import csv
+
+    from je_file_tree.core.operation_journal import undo_status
+    base = OperationRecord("id", "batch", "2026-12-17T00:00:00Z", str(tmp_path / "a"), (1, 2), "manual",
+                           OperationOutcome("approved"))
+    statuses = {"moved": "recycle_bin", "deleted": "irreversible", "linked": "irreversible",
+                "restored": "restored", "failed": "unchanged", "approved": "unknown", "compacted": "unknown"}
+    records = [replace(base, id=status, outcome=OperationOutcome(status)) for status in statuses]
+    assert [undo_status(record) for record in records] == list(statuses.values())
+    target = tmp_path / "actions.csv"
+    assert export_journal(records, target, home=str(tmp_path)) == len(records)
+    with target.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["undo"] for row in rows] == list(statuses.values())

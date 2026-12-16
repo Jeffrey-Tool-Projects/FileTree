@@ -244,7 +244,7 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 
 - Live cleanup reuses unchanged folders. It rechecks affected folders for built-in rule changes and runs a full analysis when exclusions, custom rules or age thresholds require it.
 
-- Open Options → Background tasks to pause a scan, restart cleanup analysis or choose live, balanced, power saving, manual or paused updates.
+- Open Options → Background tasks to see every running task in one list with progress, speed, time left (shown once the speed is steady), priority and why a task waits. Pause, stop, rerun or stop all from there, and choose live, balanced, power saving, manual or paused updates.
 
 - Search cleanup rules, preview paths and size changes, and export your policy. New manual rules cover Teams, Battle.net, Unreal, Unity, Godot, Deno, Gradle and Android build caches.
 

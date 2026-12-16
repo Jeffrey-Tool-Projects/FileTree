@@ -14,6 +14,8 @@ from je_file_tree.gui.folder_refresh import ListingWorker
 from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.gui.change_watch import MODES
 from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
+from je_file_tree.gui.task_sources import feed_for
+from je_file_tree.gui.task_table import TaskTable
 from je_file_tree.gui.i18n import format_duration, tr
 from je_file_tree.gui.window_fit import fit_window
 
@@ -55,6 +57,8 @@ class TaskCenter(QDialog):
         self.apply.clicked.connect(self.follow.apply_pending)
         self.pending = QLabel()
         layout = dialog_body(self)
+        self.tasks = TaskTable(feed_for(window))
+        layout.addWidget(self.tasks, 1)
         layout.addWidget(DialogRow(self.watch, self.mode, self.apply, stretch=1))
         layout.addWidget(self.pending)
         self.queue = QLabel()
@@ -62,12 +66,11 @@ class TaskCenter(QDialog):
         layout.addWidget(self.queue)
         self._task_rows(layout, window)
         self.inventories = self._section(layout, "cache_report")
-        layout.addStretch()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(500)
         self.refresh()
-        fit_window(self, 710, 680)
+        fit_window(self, 820, 860)
 
     def _task_rows(self, layout, window):
         self.scan = self._section(layout, "task_scan")
@@ -162,6 +165,7 @@ class TaskCenter(QDialog):
 
     def refresh(self) -> None:
         """Sample presentation data only. Never inspect a working tree or join a thread."""
+        self.tasks.refresh()
         owner = self.owner
         follow = self.follow
         active, limit, waiting = INVENTORIES.counts

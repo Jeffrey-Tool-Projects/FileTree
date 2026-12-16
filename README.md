@@ -27,7 +27,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 
 ### Background scans and reports
 
-- Open Options → Background tasks to pause a scan, restart cleanup analysis or choose live, balanced, power saving, manual or paused updates.
+- Open Options → Background tasks to see every running task in one list with progress, speed, time left (shown once the speed is steady), priority and why a task waits. Pause, stop, rerun or stop all from there, and choose live, balanced, power saving, manual or paused updates.
 - Live cleanup reuses unchanged folders. It rechecks affected folders for built-in rule changes and runs a full analysis when exclusions, custom rules or age thresholds require it. The previous summary stays visible while changes are batched for at least five seconds between automatic updates.
 - Opt in to daily, weekly or monthly background scans. Set idle and power conditions, alerts for folder budgets or cleanup amounts, and optional local CSV reports. Scans never delete files.
 - Application usage shows storage by source and folder growth between comparable saved scans from the past 24 hours.

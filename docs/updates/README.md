@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-62 | 2026-12-17 | 任務中心以單一清單列出所有背景工作 | #snapshot #tasks #gui | [2026-12-b](2026-12-b.md) |
 | U-20261217-61 | 2026-12-17 | 智慧清理長群組分批載入，全選仍涵蓋未載入項目 | #snapshot #performance #cleanup | [2026-12-b](2026-12-b.md) |
 | U-20261217-60 | 2026-12-17 | 縮短大量候選項目的送審與摘要時間 | #snapshot #performance | [2026-12-b](2026-12-b.md) |
 | U-20261217-13 | 2026-12-17 | 限制掃描時重複檔名的記憶體用量 | #done #performance | [2026-12](2026-12.md) |
