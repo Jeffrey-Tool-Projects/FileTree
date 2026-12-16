@@ -18,12 +18,13 @@ def title(key: str) -> str:
     return tr(f"cleanup_{key}")
 
 
-def explanation(key: str, details: RuleDetails | None = None) -> str:
+def explanation(key: str, details: RuleDetails | None = None, node: Node | None = None) -> str:
     """Full rule explanation for group tooltips and the review queue."""
     custom = key.startswith(CUSTOM_PREFIX)
     details = details or (_CUSTOM if custom else DETAILS[key])
+    days = details.age_for(node.path) if node and details.app_days else details.minimum_age
     return tr("cleanup_evidence", category=tr(f"cleanup_category_{details.category}"),
-              days=str(details.minimum_age), risk=tr(f"cleanup_risk_{details.level}"),
+              days=str(days), risk=tr(f"cleanup_risk_{details.level}"),
               evidence=tr("cleanup_custom_tip" if custom else f"cleanup_{key}_tip"),
               rebuild=tr(f"cleanup_rebuild_{details.rebuild}"))
 
@@ -40,7 +41,8 @@ def candidate_details(node: Node, key: str, details: RuleDetails, unit: str) -> 
     modified = format_time(node.modified) or tr("size_unknown")
     return "\n".join((f"{title(key)} · {tr(f'cleanup_risk_{details.level}')}", node.path or node.name,
                       source_information(node, key), f"{tr('column_modified')}  {modified}",
-                      f"{tr('overview_allocated')}  {format_size(node.allocated, unit)}", explanation(key, details),
+                      f"{tr('overview_allocated')}  {format_size(node.allocated, unit)}",
+                      explanation(key, details, node),
                       tr("cleanup_risk_protected" if details.level == "protected" else "clean_estimate")))
 
 

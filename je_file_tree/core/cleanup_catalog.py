@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from je_file_tree.core.cache_retention import cache_product
+
 EMPTY_FOLDERS = "empty_folders"
 STALE_WORKTREES = "stale_worktrees"
 _AI_DESKTOP_APPS = ("Claude", "Cursor", "Windsurf", "Antigravity", "LM Studio", "Kiro", "Trae", "CherryStudio", "Jan")
@@ -35,6 +37,12 @@ class RuleDetails:
     evidence: str = "manual"
     rebuild: str = "manual"
     rebuildable: bool = False
+    app_days: tuple[tuple[str, int], ...] = ()
+
+    def age_for(self, path: str) -> float:
+        if not self.app_days:
+            return self.minimum_age
+        return dict(self.app_days).get(cache_product(path), self.minimum_age)
 
     @property
     def level(self) -> CleanupRisk:

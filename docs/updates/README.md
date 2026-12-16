@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-30 | 2026-12-16 | 18 種應用程式與瀏覽器可分別設定快取保留天數 | #done #cleanup | [2026-12](2026-12.md) |
 | U-20261216-29 | 2026-12-16 | 智慧清理與審查可手動檢查應用程式執行狀態 | #done #cleanup | [2026-12](2026-12.md) |
 | U-20261216-28 | 2026-12-16 | 以本機程序名稱比對已知應用程式 | #done #cleanup | [2026-12](2026-12.md) |
 | U-20261216-27 | 2026-12-16 | 智慧清理分別辨識 NVIDIA CUDA 與 CuPy 編譯快取 | #done #cleanup | [2026-12](2026-12.md) |

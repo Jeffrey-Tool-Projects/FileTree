@@ -9,13 +9,14 @@ import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from PySide6.QtCore import QIODevice, QSaveFile, QThread, Qt, Signal
+from PySide6.QtCore import QIODevice, QSaveFile, QSignalBlocker, QThread, Qt, Signal
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
     QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QWidget,
 )
 
+from je_file_tree.core.cache_retention import PRODUCTS
 from je_file_tree.core.cleanup import DETAILS, RULES, RuleDetails
 from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting, load_policy
 from je_file_tree.core.cleanup_risk import find_reviewable
@@ -156,6 +157,23 @@ class CleanupPolicyDialog(WorkerDialog):
         self.paths.clicked.connect(lambda: self._show_paths(self.table.currentRow()))
         layout.addWidget(DialogRow(self.search, self.version, self.paths, stretch=0))
         layout.addWidget(self.table, 1)
+        self._app_days: dict[str, int] = {}
+        self.product = QComboBox()
+        self.product.addItems(PRODUCTS)
+        self.product.setAccessibleName(tr("policy_cache_product"))
+        self.product_age = QSpinBox()
+        self.product_age.setRange(-1, 36500)
+        self.product_age.setSpecialValueText(tr("policy_inherit"))
+        self.product_age.setAccessibleName(tr("policy_age"))
+        self.product.currentTextChanged.connect(self._show_age)
+        self.product_age.valueChanged.connect(self._edit_age)
+        self.product_label = QLabel(tr("policy_cache_product"))
+        self.product_label.setBuddy(self.product)
+        layout.addWidget(DialogRow(self.product_label, self.product, QLabel(tr("policy_age")), self.product_age,
+                                   stretch=1))
+        self.product_summary = QLabel()
+        self.product_summary.setWordWrap(True)
+        layout.addWidget(self.product_summary)
         exclusions_label = QLabel(tr("policy_exclusions"))
         exclusions_label.setWordWrap(True)
         layout.addWidget(exclusions_label)
@@ -208,7 +226,22 @@ class CleanupPolicyDialog(WorkerDialog):
             self.table.setCurrentCell(first, 1)
         self._sync_impact()
 
+    def _show_age(self) -> None:
+        with QSignalBlocker(self.product_age):
+            self.product_age.setValue(self._app_days.get(self.product.currentText(), -1))
+        self.product_age.setAccessibleName(tr("policy_age_for", rule=self.product.currentText()))
+
+    def _edit_age(self, days: int) -> None:
+        name = self.product.currentText()
+        if days < 0:
+            self._app_days.pop(name, None)
+        else:
+            self._app_days[name] = days
+        self._changed()
+
     def _defaults(self) -> None:
+        self._app_days.clear()
+        self._show_age()
         for key, (enabled, age) in self._controls.items():
             enabled.setChecked(True)
             age.setValue(int(DETAILS[key].minimum_age))
@@ -232,6 +265,10 @@ class CleanupPolicyDialog(WorkerDialog):
                 dialog.deleteLater()
 
     def _load(self, policy: CleanupPolicy) -> None:
+        self._app_days = dict(policy.app_days)
+        if self._app_days:
+            self.product.setCurrentText(next(iter(self._app_days)))
+        self._show_age()
         for key, (check, age) in self._controls.items():
             setting = policy.setting(key)
             check.setChecked(setting.enabled)
@@ -244,7 +281,7 @@ class CleanupPolicyDialog(WorkerDialog):
         settings = tuple(RuleSetting(key, check.isChecked(), age.value())
                          for key, (check, age) in self._controls.items())
         paths = tuple(line.strip() for line in self.exclusions.toPlainText().splitlines() if line.strip())
-        policy = CleanupPolicy(settings, paths, self._custom)
+        policy = CleanupPolicy(settings, paths, self._custom, tuple(sorted(self._app_days.items())))
         if len(policy.dumps()) > _IMPORT_LIMIT:
             raise ValueError("Policy exceeds the saved policy size limit")
         return policy
@@ -292,6 +329,8 @@ class CleanupPolicyDialog(WorkerDialog):
             dialog.deleteLater()
 
     def _changed(self) -> None:
+        self.product_summary.setText(" · ".join(f"{name} ({days})" for name, days in sorted(self._app_days.items())))
+        self.product_summary.setVisible(bool(self._app_days))
         if self._current is not None:
             self._current.stop()
         self._current = None

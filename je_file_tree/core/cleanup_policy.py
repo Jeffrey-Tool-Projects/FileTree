@@ -7,6 +7,7 @@ import os
 from dataclasses import dataclass, field, replace
 from pathlib import PurePath
 
+from je_file_tree.core.cache_retention import CACHE_RULES, PRODUCTS
 from je_file_tree.core.cleanup import DETAILS, RULES, Rule
 from je_file_tree.core.custom_rules import CustomRule, Guard, check_rules, from_document
 from je_file_tree.core.exclusions import Excluded, exclusion_test, is_path
@@ -17,7 +18,9 @@ _MAX_EXCLUSIONS = 1000
 _MAX_TEXT = 256_000
 _MAX_PATH = 32767
 _CUSTOM_VERSION = 2
+_APP_VERSION = 3
 _FIELDS = {1: {"version", "rules", "exclusions"}, _CUSTOM_VERSION: {"version", "rules", "exclusions", "custom"}}
+_FIELDS[_APP_VERSION] = _FIELDS[_CUSTOM_VERSION] | {"app_days"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +39,7 @@ class CleanupPolicy:
     overrides: tuple[RuleSetting, ...] = ()
     exclusions: tuple[str, ...] = ()
     custom: tuple[CustomRule, ...] = ()
+    app_days: tuple[tuple[str, int], ...] = ()
     _excluded: Excluded | None = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -53,6 +57,11 @@ class CleanupPolicy:
                 raise ValueError("invalid exclusion")
             if is_path(path) and not os.path.isabs(path):
                 raise ValueError("exclusion paths must be absolute")
+        products = set()
+        for name, days in self.app_days:
+            if name not in PRODUCTS or name in products or type(days) is not int or not 0 <= days <= _MAX_AGE:
+                raise ValueError("invalid application retention")
+            products.add(name)
         check_rules(self.custom)
         object.__setattr__(self, "_excluded", exclusion_test(self.exclusions))
 
@@ -63,7 +72,8 @@ class CleanupPolicy:
 
     def rules(self) -> tuple[Rule, ...]:
         """Built-in recognizers with effective ages; risk/evidence cannot be weakened by settings."""
-        return tuple(replace(rule, details=replace(rule.details, minimum_age=self.setting(rule.key).minimum_age))
+        return tuple(replace(rule, details=replace(rule.details, minimum_age=self.setting(rule.key).minimum_age,
+                                                  app_days=self.app_days if rule.key in CACHE_RULES else ()))
                      for rule in RULES if self.setting(rule.key).enabled) + tuple(rule.rule() for rule in self.custom)
 
     def guard(self) -> Guard | None:
@@ -89,8 +99,10 @@ class CleanupPolicy:
         """Validated JSON suitable for QSettings or an exported policy file."""
         rules = {setting.key: {"enabled": setting.enabled, "days": setting.minimum_age} for setting in self.overrides}
         value: dict[str, object] = {"version": 1, "rules": rules, "exclusions": list(self.exclusions)}
-        if self.custom:  # version 1 stays readable by earlier releases
+        if self.custom or self.app_days:  # version 1 stays readable by earlier releases
             value |= {"version": _CUSTOM_VERSION, "custom": [rule.document() for rule in self.custom]}
+        if self.app_days:
+            value |= {"version": _APP_VERSION, "app_days": dict(self.app_days)}
         return json.dumps(value, ensure_ascii=True, separators=(",", ":"))
 
 
@@ -114,7 +126,11 @@ def load_policy(text: str) -> CleanupPolicy:
     custom = value.get("custom", [])
     if not isinstance(custom, list):
         raise ValueError("invalid custom rules")
-    return CleanupPolicy(tuple(settings), tuple(value["exclusions"]), tuple(map(from_document, custom)))
+    days = value.get("app_days", {})
+    if not isinstance(days, dict):
+        raise ValueError("invalid application retention")
+    return CleanupPolicy(tuple(settings), tuple(value["exclusions"]), tuple(map(from_document, custom)),
+                         tuple(days.items()))
 
 
 def _unique_object(pairs: list[tuple[str, object]]) -> dict:

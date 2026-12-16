@@ -152,3 +152,35 @@ def test_cleanup_panel_policy_button_adjusts_new_rule_days_shorter_or_longer(qap
     finally:
         window.close()
         window.deleteLater()
+
+
+def test_app_age_edit_preview_restore_and_reload(qapp, tmp_path):
+    folder = tmp_path / "AppData/Roaming/Discord/GPUCache"
+    folder.mkdir(parents=True)
+    (folder / "data").write_bytes(b"1")
+    age_tree(tmp_path)
+    dialog = CleanupPolicyDialog(CleanupPolicy(), scan(tmp_path).root, "B")
+    save = dialog.buttons.button(QDialogButtonBox.StandardButton.Save)
+    try:
+        dialog.product.setCurrentText("Discord")
+        assert dialog.product_age.value() == -1
+        dialog.product_age.setValue(36500)
+        dialog.preview()
+        _wait(qapp, save.isEnabled)
+        assert str(folder) in dialog.samples.toPlainText()
+        dialog.product.setCurrentText("Slack")
+        assert dialog.product_age.value() == -1 and save.isEnabled()
+        dialog.product_age.setValue(0)
+        assert not save.isEnabled()
+        policy = load_policy(dialog.policy().dumps())
+        assert dict(policy.app_days) == {"Slack": 0, "Discord": 36500}
+        dialog._defaults()
+        assert not dialog.policy().app_days
+        dialog._load(policy)
+        dialog.product.setCurrentText("Discord")
+        assert dialog.product_age.value() == 36500
+        dialog.product_age.setValue(-1)
+        assert dict(dialog.policy().app_days) == {"Slack": 0}
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()

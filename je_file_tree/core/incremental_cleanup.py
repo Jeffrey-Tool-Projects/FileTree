@@ -37,7 +37,7 @@ def _branch(root: Node, node: Node) -> Node:
 def _rule_impact(old: CleanupPolicy | None, new: CleanupPolicy | None) -> RuleImpact | None:
     before = old or CleanupPolicy()
     after = new or CleanupPolicy()
-    if before.exclusions != after.exclusions or before.custom != after.custom:
+    if before.app_days != after.app_days or before.exclusions != after.exclusions or before.custom != after.custom:
         return None
     impact = RuleImpact()
     for rule in RULES:

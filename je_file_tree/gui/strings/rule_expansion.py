@@ -1,6 +1,9 @@
 """Rule catalogue and policy comparison controls."""
 
 _LABELS = {
+    "policy_cache_product": ("App or browser cache", "應用程式或瀏覽器快取", "应用或浏览器缓存",
+                             "アプリ・ブラウザーのキャッシュ", "앱 또는 브라우저 캐시"),
+    "policy_inherit": ("Use rule", "沿用規則", "沿用规则", "ルールに従う", "규칙 따르기"),
     "activity_check": ("Check running apps", "檢查執行狀態", "检查运行状态", "実行状況を確認", "실행 상태 확인"),
     "activity_refresh": ("Check again", "重新檢查", "重新检查", "再確認", "다시 확인"),
     "activity_wait": ("Checking local process names…", "正在比對本機執行中的程式名稱…", "正在比对本机进程名称…",

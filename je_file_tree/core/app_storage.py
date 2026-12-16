@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from pathlib import PurePath
 import threading
 
+from je_file_tree.core.cache_retention import CACHE_RULES, cache_product
 from je_file_tree.core.cleanup import CleanupGroup, _policy_boundaries, personal_storage_root
 from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.node import Node, PACE_EVERY
@@ -39,8 +40,9 @@ def application_hint(node: Node, key: str) -> str:
     if not node.path:
         return ""
     parts = PurePath(node.path).parts
-    if key in _RULE_APPS:
-        return _RULE_APPS[key]
+    product = cache_product(node.path) if key in CACHE_RULES else _RULE_APPS.get(key)
+    if product:
+        return product
     if key == "build_output":
         return str(PurePath(node.path).parent)
     for part in reversed(parts):

@@ -20,6 +20,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import PurePath
 from typing import TYPE_CHECKING
 
+from je_file_tree.core.cache_retention import CACHE_RULES, product_from_parts
 from je_file_tree.core.cleanup_catalog import (  # noqa: F401 - retain the public cleanup rule API
     DETAILS, EMPTY_FOLDERS, RULES, STALE_WORKTREES, CleanupRisk, Rule, RuleDetails,
 )
@@ -76,6 +77,8 @@ def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | No
     now = time.time() if now is None else now
     matcher = _Matcher(rules, now, policy.guard() if policy is not None else None, expiry)
     blocked, omitted = _policy_boundaries(root, policy, cancel, index)
+    if policy and policy.app_days:
+        _retain_caches(root, dict(policy.app_days), matcher, blocked, omitted, cancel, index)
     coverage = coverage or coverage_of(root, cancel=cancel)
     if coverage is None:
         return None
@@ -359,6 +362,37 @@ def _matches_git_pointer(folder: Node, parts: tuple[str, ...], child: Node) -> b
             and child.name.casefold() == ".git" and _is_git_worktree(folder, parts, child))
 
 
+def _retain_caches(root: Node, days: dict[str, int], matcher: _Matcher, blocked: set[Node], omitted: set[Node],
+                   cancel: threading.Event | None, index: CleanupIndex | None) -> None:
+    """Do not re-propose retained caches through an ancestor, empty folder or nested file rule."""
+    caches = _Matcher(tuple(rule for rule in RULES if rule.key in CACHE_RULES), 0)
+    for folder in index.listings if index is not None else root.iter_nodes():
+        if stopped(cancel):
+            return
+        if not folder.is_dir or not folder.name:
+            continue
+        if folder.parent not in omitted:
+            source = folder.parent is None or not folder.parent.name
+            if not source and not caches.may_name(folder.name.casefold()):
+                continue
+            parts = _parts(folder.path)
+            # A scan can begin inside a cache, even under a virtual multi-root node.
+            lengths = range(1, len(parts) + 1) if source else (len(parts),)
+            for end in lengths:
+                prefix = parts[:end]
+                if caches.folder_key(prefix, set(), folder, ignore_age=True):
+                    age = days.get(product_from_parts(prefix))
+                    if age is not None and not matcher.old_enough(folder, age):
+                        break
+            else:
+                continue
+            above = folder.parent
+            while above is not None and above not in blocked:
+                blocked.add(above)
+                above = above.parent
+        omitted.add(folder)
+
+
 def _policy_boundaries(root: Node, policy: CleanupPolicy | None,
                        cancel: threading.Event | None,
                        index: CleanupIndex | None = None) -> tuple[set[Node], set[Node]]:
@@ -548,7 +582,8 @@ class _Matcher:
                       node: Node, ignore_age: bool) -> bool:
         if anchored and index != 0:
             return False
-        if not ignore_age and not self.old_enough(node, rule.details.minimum_age):
+        days = rule.details.age_for(node.path) if rule.details.app_days else rule.details.minimum_age
+        if not ignore_age and not self.old_enough(node, days):
             return False
         if rule.beside and not _has_sign(rule, get_siblings()):
             return False

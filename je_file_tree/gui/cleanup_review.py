@@ -121,7 +121,7 @@ class ReviewModel(QAbstractTableModel):
             modified=format_time(node.modified), logical=format_size(node.size, self._unit),
             allocated=format_size(node.allocated, self._unit), risk=self.risk_text(row),
             protection=tr(f"protected_{protection.reason}") if protection else tr("review_not_protected"),
-            consequence=explanation(key, details) if key is not None else tr("review_manual_reason"))
+            consequence=explanation(key, details, node) if key is not None else tr("review_manual_reason"))
         if self.plan is not None:
             labels = " · ".join(tr(source.value).rstrip(".…") for source in sorted(self.plan.sources[node]))
             summary = "\n".join((tr("queue_sources", labels=labels), _undo_hint(node), summary))
