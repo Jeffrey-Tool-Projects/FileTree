@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-66 | 2026-12-17 | 檔案類型環形圖、修改時間與增長熱度圖 | #snapshot #charts | [2026-12-b](2026-12-b.md) |
 | U-20261217-65 | 2026-12-17 | 媒體清單標記解析度方向位元率並可匯出 | #snapshot #media | [2026-12-b](2026-12-b.md) |
 | U-20261217-64 | 2026-12-17 | 智慧清理新增三類快取規則與建議篩選 | #snapshot #cleanup | [2026-12-b](2026-12-b.md) |
 | U-20261217-63 | 2026-12-17 | 總覽八張卡片、頁面上一頁下一頁與導覽工具入口 | #snapshot #gui #navigation | [2026-12-b](2026-12-b.md) |

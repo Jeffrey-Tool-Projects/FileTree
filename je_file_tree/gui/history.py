@@ -22,6 +22,8 @@ from je_file_tree.core.history import HistoryCancelledError, HistoryEntry, Histo
 from je_file_tree.core.trends import HistoryTrend, TrendPoint, TrendQuery, query_trend
 from je_file_tree.core.node import Node
 from je_file_tree.gui.dialog_cards import DialogCards, DialogCheckBox, DialogRow, dialog_body
+from je_file_tree.gui.chart_panels import growth_data, trend_growth
+from je_file_tree.gui.insight_charts import HeatmapWidget
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.loaded_folder import LoadedFolderDialog
 from je_file_tree.gui.list_transfer import install_copy
@@ -308,6 +310,9 @@ class HistoryDialog(WorkerDialog):
                            (self.compare_cards, "trend_tab_compare")):
             cards.tiles.setAccessibleName(tr(key))
             self.tabs.addTab(cards, tr(key))
+        self.growth = HeatmapWidget()
+        self.growth.setAccessibleName(tr("chart_growth_title"))
+        self.tabs.addTab(self.growth, tr("chart_growth_title"))
         self.tabs.currentChanged.connect(lambda _index: self._selection())
         self.compare_button = QPushButton(tr("history_compare"))
         self.compare_button.clicked.connect(self.compare_selected)
@@ -513,6 +518,8 @@ class HistoryDialog(WorkerDialog):
                     item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, reason)
                 self.children_view.setItem(row, column, item)
         self.chart.set_trend(result, self.model.unit)
+        grid = trend_growth(result)
+        self.growth.set_data(growth_data(grid, self.model.unit) if grid.folders else None)
         self.net_label.setText(tr("trend_net", change=self._signed(result.net)) if result.net is not None
                                else tr("trend_net_reason", reason=tr("trend_reason_" + result.net_reason.value))
                                if result.net_reason else tr("trend_net_unknown"))

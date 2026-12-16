@@ -74,6 +74,8 @@ from je_file_tree.gui import advice_text, elevation
 from je_file_tree.gui.changes_panel import ChangesPanel
 from je_file_tree.gui.capacity_panel import CapacityPanel
 from je_file_tree.gui.layout_profiles import LAUNCHERS, PAGES as _TAB_ICONS
+from je_file_tree.gui.chart_panels import ModifiedPanel
+from je_file_tree.gui.insight_charts import RingChart, Slice
 from je_file_tree.gui.cards import CardSwitch, remember_card_modes
 from je_file_tree.gui.age_colours import AGE_COLOURS, UNKNOWN_AGE_COLOUR
 from je_file_tree.gui.change_colours import CHANGE_COLOURS, SAME
@@ -372,6 +374,8 @@ class ResultsView(QWidget):
         """Show a finished (or stopped) scan; folders opened while it ran stay open."""
         self._stop_scope()
         self._outcome = outcome
+        self._show_type_ring()
+        self.modified_map.set_root(outcome.result.root, self.overview.unit)
         profile = self.navigation.profile
         if self._initial_page_pending:
             self._initial_page_pending = False
@@ -1069,10 +1073,7 @@ class ResultsView(QWidget):
         for view in (self.cleanup.view, self.duplicates.view):
             view.customContextMenuRequested.connect(lambda point, view=view: self._menu_for(view, point))
             view.doubleClicked.connect(lambda index, view=view: self._table_activated(view, index))
-        self.types_cards = CardSwitch(self.types_table, "types", corner=self._types_combo)
-        self.tabs.addTab(_column(self.types_cards), "")
-        self.age_cards = CardSwitch(self.age_table, "age")
-        self.tabs.addTab(self.age_cards, "")
+        self._assemble_type_and_age_pages()
         self._problems_hint.setWordWrap(True)
         self._elevate_button.clicked.connect(self.elevate_requested)
         self.tabs.addTab(self.changes, "")
@@ -1510,6 +1511,7 @@ class ResultsView(QWidget):
         """Wait for list computations still running (before the window closes)."""
         self._stop_scope()
         self._stop_focused()
+        self.modified_map.stop(wait=wait)
         for worker in self._list_workers.copy():
             worker.stop()
         self.tree_filter.shutdown(wait=wait)
@@ -1677,6 +1679,32 @@ class ResultsView(QWidget):
         stat = self.age_model.row_at(proxy.mapToSource(index).row())
         if stat is not None:
             self.show_largest_of_age(stat.age)
+
+    def _assemble_type_and_age_pages(self) -> None:
+        """The type list under its ring chart, and the age list above the modification heat map."""
+        self.types_cards = CardSwitch(self.types_table, "types", corner=self._types_combo)
+        self.type_ring = RingChart()
+        self.type_ring.setAccessibleName(tr("chart_types_title"))
+        self.type_ring.slice_chosen.connect(self._type_slice_chosen)
+        self.tabs.addTab(_column(self.type_ring, self.types_cards), "")
+        self.age_cards = CardSwitch(self.age_table, "age")
+        self.modified_map = ModifiedPanel()
+        self.tabs.addTab(_column(self.age_cards, self.modified_map), "")
+
+    def _type_slice_chosen(self, category: str) -> None:
+        """A ring slice filters the type list to that group, like choosing it in the group list."""
+        position = self._types_combo.findData(category)
+        if position >= 0:
+            self._types_combo.setCurrentIndex(position)
+
+    def _show_type_ring(self) -> None:
+        outcome = self._outcome
+        stats = (outcome.chart_categories or outcome.categories) if outcome is not None else ()
+        unit = self.overview.unit
+        slices = [Slice(stat.category, tr(f"category_{stat.category}"), stat.size,
+                        CATEGORY_COLOURS.get(stat.category, "#8c8c8c")) for stat in stats]
+        self.type_ring.set_slices(slices, lambda part: tr("chart_type_slice", name=part.label,
+                                                          size=format_size(part.value, unit)))
 
     def _types_category_changed(self, _position: int) -> None:
         self._types_proxy.category = self._types_combo.currentData() or ""

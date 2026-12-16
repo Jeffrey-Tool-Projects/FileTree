@@ -64,7 +64,8 @@ def test_trend_apply_before_header_read_restores_comparison_and_invalid_retry(
         assert dialog.trend_view.rowCount() == 2
         assert dialog.model.rowCount() == 2
         assert dialog.chart.points[-1].change == 17
-        assert dialog.tabs.count() == 3 and dialog.tabs.currentWidget() is dialog.trend_cards
+        assert dialog.tabs.count() == 4 and dialog.tabs.currentWidget() is dialog.trend_cards
+        assert dialog.tabs.indexOf(dialog.growth) == 3, "the growth heat map is the last tab"
         dialog.tabs.setCurrentWidget(dialog.compare_cards)
         dialog.view.setCurrentIndex(dialog.model.index(0, 0))
         assert dialog.compare_button.isEnabled()

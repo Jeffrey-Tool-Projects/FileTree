@@ -10,7 +10,7 @@ from je_file_tree.gui.strings import (
     activity_features, automation_expansion, cleanup_tools, dashboard_features, dialog_features,
     duplicate_expansion, group_features, history_expansion, media_expansion, navigation_features,
     rule_expansion, storage_expansion, task_features,
-    task_center_next, workspace_next, cleanup_rules_next, media_next,
+    task_center_next, workspace_next, cleanup_rules_next, media_next, charts_next,
 )
 from je_file_tree.gui.strings.en import EN
 from je_file_tree.gui.strings.ja import JA
@@ -27,7 +27,7 @@ for feature in (
     activity_features, automation_expansion, cleanup_tools, dashboard_features, dialog_features,
     duplicate_expansion, group_features, history_expansion, media_expansion, navigation_features,
     rule_expansion, storage_expansion, task_features,
-    task_center_next, workspace_next, cleanup_rules_next, media_next,
+    task_center_next, workspace_next, cleanup_rules_next, media_next, charts_next,
 ):
     for language, labels in feature.STRINGS.items():
         if STRINGS[language].keys() & labels.keys():
