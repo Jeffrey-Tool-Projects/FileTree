@@ -153,7 +153,7 @@ class ScanDashboard(QWidget):
             duplicate_groups=len(duplicates) if duplicates is not None else None,
             duplicate_extra=sum(group.extra for group in duplicates or ()),
             categories=outcome.categories, largest=outcome.largest, ages=outcome.ages,
-            errors=len(outcome.result.errors), partial=outcome.partial,
+            errors=len(outcome.result.errors), partial=outcome.partial, temp_folders=len(outcome.temp),
             review=len(queue) if queue is not None else 0)
 
     def _growth(self, unit: str) -> None:

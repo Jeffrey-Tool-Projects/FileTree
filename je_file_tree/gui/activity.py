@@ -44,7 +44,8 @@ _MAX_ARCHIVE = 2_000_000
 _ARCHIVE = "background_notices_v1"
 _KINDS = {"background_mounted", "background_error", "background_warning", "background_canceled",
           "background_saved_partial", "background_saved",
-          "activity_growth", "automation_over_budget", "automation_cleanup_alert"}
+          "activity_growth", "automation_over_budget", "automation_cleanup_alert",
+          "capacity_temp_notice", "capacity_surge_notice"}
 
 
 def save_notices(settings: QSettings, notices: tuple[Notice, ...]) -> None:

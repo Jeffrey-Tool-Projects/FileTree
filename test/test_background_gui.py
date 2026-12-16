@@ -629,3 +629,22 @@ def test_unexpected_mount_query_error_is_not_a_successful_empty_poll(monitored, 
     worker = workers.CapacityWorker(monitored)
     _CAPACITY_RUN(worker)
     assert worker.error == "RuntimeError" and not worker.mounted
+
+
+def test_scheduled_scan_reports_a_large_temp_folder_once(monitored, qapp, tmp_path, monkeypatch):
+    source = tmp_path / "scheduled-temp"
+    temp = source / "AppData" / "Local" / "Temp"
+    temp.mkdir(parents=True)
+    (temp / "big.tmp").write_bytes(b"x" * 4096)
+    (source / "small.txt").write_bytes(b"y")
+    monkeypatch.setattr(workers, "journal_folder", lambda: tmp_path / "journal")
+    monitor = _enable(monitored, (str(source),))
+    shown = []
+    monkeypatch.setattr(monitor, "_notify", lambda key, detail: shown.append((key, detail)))
+    monitor.tick()
+    _wait(qapp, lambda: monitor.scan is None, timeout=30.0)
+    assert [key for key, _detail in shown] == ["capacity_temp_notice"]
+    assert str(temp) in shown[0][1]
+    finding = next(iter(monitor.announced))
+    monitor._announce([SimpleNamespace(key=finding, kind="temp", path=str(temp), size=1)])
+    assert len(shown) == 1, "the same finding is announced once"

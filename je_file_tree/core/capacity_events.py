@@ -180,3 +180,36 @@ def surge_after_cleanup(cleanups: Sequence[tuple[datetime, int]], observations: 
         if size - low >= share * freed:
             found.append(Surge(cleaned_at, freed, size - low, moment))
     return found
+
+
+@dataclass(frozen=True, slots=True)
+class Finding:
+    """Something worth a notification after a scan: a large temp folder or space that came back."""
+
+    kind: str  # "temp" or "surge"
+    key: str  # stable identity, so the same finding is announced once
+    path: str
+    size: int
+
+
+def cleanup_batches(records: Sequence) -> list[tuple[datetime, int]]:
+    """(time, bytes moved) per operation-journal batch of successful Recycle Bin moves under no root filter."""
+    batches: dict[str, tuple[datetime, int]] = {}
+    for record in records:
+        if record.outcome.status != "moved" or not record.logical:
+            continue
+        moment = datetime.fromisoformat(record.timestamp)
+        earlier = batches.get(record.batch)
+        batches[record.batch] = (max(moment, earlier[0]) if earlier else moment,
+                                 record.logical + (earlier[1] if earlier else 0))
+    return sorted(batches.values())
+
+
+def findings(root: Node, observations: Sequence[tuple[datetime, int]], cleanups: Sequence[tuple[datetime, int]]
+             ) -> list[Finding]:
+    """Temp anomalies in ``root`` and regrowth after clean-ups seen in this root's saved scan sizes."""
+    found = [Finding("temp", f"temp:{row.path}", row.path, row.size) for row in temp_anomalies(root)]
+    for surge in surge_after_cleanup(cleanups, observations):
+        found.append(Finding("surge", f"surge:{root.path}:{surge.cleaned_at.isoformat()}", root.path or "",
+                             surge.regrown))
+    return found

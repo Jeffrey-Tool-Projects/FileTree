@@ -96,3 +96,19 @@ def test_overview_cards_open_their_page_or_tool_in_one_click(window, qapp, tmp_p
     cards.buttons["media"].click()
     cards.buttons["review"].click()
     assert requested == ["media", "review"]
+
+
+def test_problems_card_counts_large_temporary_folders(tmp_path):
+    from je_file_tree.core.scanner import scan
+    from je_file_tree.gui.scan_worker import analyse
+
+    temp = tmp_path / "AppData" / "Local" / "Temp"
+    temp.mkdir(parents=True)
+    (temp / "big.tmp").write_bytes(b"x" * 4096)
+    (tmp_path / "a.txt").write_bytes(b"a")
+    outcome = analyse(scan(tmp_path))
+    assert [row.path for row in outcome.temp] == [str(temp)]
+    root = outcome.result.root
+    card = next(card for card in insights(InsightSources(root=root, temp_folders=len(outcome.temp)), "B", tr)
+                if card.key == "anomalies")
+    assert card.value == "1" and tr("insight_temp", count="1") in card.detail

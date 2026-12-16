@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QAbstractEventDispatcher, QObject, QThread, Signal
 
+from je_file_tree.core.capacity_events import temp_anomalies
 from je_file_tree.core.scan_index import Changes, IndexConfig, open_index
 from je_file_tree.gui.index_options import configured_index
 from je_file_tree.gui.task_scheduler import INVENTORIES
@@ -69,6 +70,7 @@ class ScanOutcome:
     budget_batch: BudgetBatch | None = None
     index_changes: Changes | None = None
     indexed: bool = False
+    temp: tuple = ()  # ``capacity_events.TempAnomaly`` rows found when the scan was analysed
 
 
 def pace_workers(connect: bool = True) -> None:
@@ -100,7 +102,7 @@ def analyse(result: ScanResult, *, partial: bool = False) -> ScanOutcome:
     summary = summarise(result.root, LARGEST_FILES_LIMIT)
     return ScanOutcome(result, summary.largest, summary.extensions, category_stats(summary.extensions),
                        summary.ages, summary.now, partial, capacity_ledger(result.root, partial=partial),
-                       summary.counted_categories, summary.top_folders)
+                       summary.counted_categories, summary.top_folders, temp=tuple(temp_anomalies(result.root)))
 
 
 class AnalyseWorker(QThread):

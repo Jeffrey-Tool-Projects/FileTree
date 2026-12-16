@@ -106,3 +106,29 @@ def test_history_text_names_the_growing_subfolder_and_its_likely_cause(tmp_path)
     text = capacity_text(trend, "B")
     assert "Downloads grew +5,000 B" in text.replace("\\", "/").split("/")[-1] or "+5,000 B" in text
     assert "Downloads" in text and "(name “downloads”)" in text
+
+
+def test_findings_combine_temp_folders_and_regrowth_from_journal_batches():
+    from je_file_tree.core.capacity_events import cleanup_batches, findings
+    from je_file_tree.core.operation_journal import OperationOutcome, OperationRecord
+
+    def record(batch, stamp, status, size):
+        return OperationRecord(f"{batch}{stamp}", batch, stamp, "C:/x", None, "manual", OperationOutcome(status),
+                               logical=size)
+
+    records = [record("a", "2026-12-01T01:00:00+00:00", "moved", 3 * GIB),
+               record("a", "2026-12-01T01:05:00+00:00", "moved", GIB),
+               record("a", "2026-12-01T01:06:00+00:00", "failed", 9 * GIB),
+               record("b", "2026-12-20T00:00:00+00:00", "approved", GIB)]
+    assert cleanup_batches(records) == [(datetime(2026, 12, 1, 1, 5, tzinfo=UTC), 4 * GIB)]
+    root = Node("C:/Users/a", True, size=10 * GIB, children=[])
+    temp = Node("Temp", True, size=3 * GIB, children=[])
+    local = Node("Local", True, size=3 * GIB, children=[temp])
+    appdata = Node("AppData", True, size=3 * GIB, children=[local], parent=root)
+    local.parent, temp.parent = appdata, local
+    root.children.append(appdata)
+    start = datetime(2026, 12, 1, tzinfo=UTC)
+    observations = [(start, 100 * GIB), (start + timedelta(days=2), 98 * GIB)]
+    found = findings(root, observations, cleanup_batches(records))
+    assert [(item.kind, item.size) for item in found] == [("temp", 3 * GIB), ("surge", 2 * GIB)]
+    assert len({item.key for item in found}) == 2

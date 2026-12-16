@@ -87,6 +87,7 @@ class BackgroundMonitor(QObject):
         self.activity_action.triggered.connect(self.show_activity)
         self._mounts: dict[str, str] | None = None
         self.warnings = SpaceWarnings()
+        self.announced: set[str] = set()  # capacity findings already notified this session
         self.active, self.closing = False, False
         self.error, self._status, self._detail = "", "background_off", ""
         self.tray = QSystemTrayIcon(app_icon(), workspace)
@@ -561,6 +562,7 @@ class BackgroundMonitor(QObject):
             if worker.state == "complete" and worker.entry is not None:
                 change = self._record_capacity(worker, attempt)
                 self._report(worker, attempt, change)
+                self._announce(worker.findings)
             if worker.state == "complete" and worker.proposal is not None:
                 plan = self.config.selected(attempt.schedule_id)
                 if plan is not None:
@@ -601,6 +603,15 @@ class BackgroundMonitor(QObject):
     def _clear_notices(self) -> None:
         self.notices.clear()
         save_notices(self.settings, ())
+
+    def _announce(self, found) -> None:
+        """Notify each temp anomaly and post-clean-up regrowth once per session."""
+        for finding in found:
+            if finding.key in self.announced:
+                continue
+            self.announced.add(finding.key)
+            key = "capacity_temp_notice" if finding.kind == "temp" else "capacity_surge_notice"
+            self._notify(key, f"{finding.path} ({format_size(finding.size)})")
 
     def _notify(self, key: str, detail: str) -> None:
         self._notice(Notice(datetime.now(), key, detail))

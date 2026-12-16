@@ -35,6 +35,14 @@ _LABELS = {
     "capacity_none": ("No fast-growing folder in this period.", "此期間沒有快速增長的資料夾。",
                       "此期间没有快速增长的文件夹。", "この期間に急増したフォルダーはありません。",
                       "이 기간에 빠르게 커진 폴더가 없습니다."),
+    "capacity_temp_notice": ("Large temporary folder: {detail}", "暫存資料夾異常大：{detail}",
+                             "临时文件夹异常大：{detail}", "一時フォルダーが大きくなっています：{detail}",
+                             "임시 폴더가 큽니다: {detail}"),
+    "capacity_surge_notice": ("Space came back soon after a clean-up: {detail}", "清理後空間很快又被占用：{detail}",
+                              "清理后空间很快又被占用：{detail}", "整理後すぐに容量が戻りました：{detail}",
+                              "정리 후 곧 공간이 다시 찼습니다: {detail}"),
+    "insight_temp": ("{count} unusually large temporary folders", "{count} 個異常大的暫存資料夾",
+                     "{count} 个异常大的临时文件夹", "{count} 個の大きな一時フォルダー", "큰 임시 폴더 {count}개"),
     **{f"capacity_cause_{key}": names for key, names in _CAUSES.items()},
 }
 

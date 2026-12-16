@@ -39,6 +39,7 @@ class InsightSources:
     ages: Sequence[AgeStat] = ()
     errors: int = 0
     partial: bool = False
+    temp_folders: int = 0  # recognised temporary folders holding an unusual amount
     review: int = 0
 
 
@@ -117,7 +118,10 @@ def _recent(s: InsightSources, unit: str, tr):
 def _anomalies(s: InsightSources, unit: str, tr):
     if s.root is None:
         return None
-    return format_count(s.errors), tr("insight_partial" if s.partial else "insight_problems"), True
+    detail = tr("insight_partial" if s.partial else "insight_problems")
+    if s.temp_folders:
+        detail += " · " + tr("insight_temp", count=format_count(s.temp_folders))
+    return format_count(s.errors + s.temp_folders), detail, True
 
 
 def _review(s: InsightSources, unit: str, tr):
