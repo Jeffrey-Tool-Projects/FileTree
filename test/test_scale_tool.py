@@ -17,6 +17,19 @@ def test_scale_measurement_reports_scan_and_bounded_layouts(tmp_path: Path) -> N
     assert report["json_bytes"] > 0
     assert report["treemap_items"] <= 20000
     assert report["sunburst_items"] <= 5000
+    assert report["process_peak_resident"] >= report["scan_process_peak_resident"] > 0
+
+
+def test_scan_only_skips_analysis_and_distinguishes_peak_from_samples(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(measure_scale, "resident_bytes", lambda: measure_scale.MB)
+    monkeypatch.setattr(measure_scale, "process_peak_bytes", lambda: 10 * measure_scale.MB)
+    args = Namespace(root=str(tmp_path), workers=1, memory_mb=5, seconds=30,
+                     duplicates_seconds=0, gui=False, gentle=False, scan_only=True)
+    report = measure_scale.measure(args)
+    assert not report["partial"]
+    assert "analysis_seconds" not in report and "json_bytes" not in report
+    assert report["sampled_peak_resident"] == measure_scale.MB
+    assert report["process_peak_resident"] == report["scan_process_peak_resident"] == 10 * measure_scale.MB
 
 
 def test_scale_memory_budget_returns_partial_tree(tmp_path: Path, monkeypatch) -> None:
@@ -27,3 +40,4 @@ def test_scale_memory_budget_returns_partial_tree(tmp_path: Path, monkeypatch) -
     report = measure_scale.measure(args)
     assert report["partial"]
     assert report["stop_reason"] == "memory budget"
+    assert report["scan_process_peak_resident"] > 0

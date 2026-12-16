@@ -28,6 +28,15 @@ MB = 1024 * 1024
 
 def resident_bytes() -> int:
     """Current resident memory (Windows/Linux), peak resident memory on other POSIX systems."""
+    return _resident_bytes(lifetime=False)
+
+
+def process_peak_bytes() -> int:
+    """OS high-water mark since process startup, including imports and previous runs."""
+    return _resident_bytes(lifetime=True)
+
+
+def _resident_bytes(*, lifetime: bool) -> int:
     if sys.platform == "win32":
         class Counters(ctypes.Structure):
             _fields_ = [("cb", ctypes.c_ulong), ("faults", ctypes.c_ulong)] + [
@@ -41,8 +50,8 @@ def resident_bytes() -> int:
         psapi.GetProcessMemoryInfo.argtypes = [ctypes.c_void_p, ctypes.POINTER(Counters), ctypes.c_ulong]
         if not psapi.GetProcessMemoryInfo(kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
             raise ctypes.WinError(ctypes.get_last_error())
-        return counters.working
-    if sys.platform.startswith("linux"):
+        return counters.peak if lifetime else counters.working
+    if not lifetime and sys.platform.startswith("linux"):
         pages = int(Path("/proc/self/statm").read_text(encoding="ascii").split()[1])
         return pages * os.sysconf("SC_PAGE_SIZE")
     import resource  # noqa: PLC0415 - unavailable on Windows
@@ -75,6 +84,7 @@ def measure(args: argparse.Namespace) -> dict[str, Any]:
         if error.partial is None:
             raise
         result = error.partial
+    scan_peak = process_peak_bytes()
     root = result.root
     report: dict[str, Any] = {"root": root.path, "platform": sys.platform, "python": sys.version,
                               "workers": args.workers, "scan_seconds": result.elapsed,
@@ -85,6 +95,17 @@ def measure(args: argparse.Namespace) -> dict[str, Any]:
                               "allocated_bytes": root.allocated}
     report["gentle"] = args.gentle
     report["priority_warnings"] = result.warnings
+    report["scan_process_peak_resident"] = scan_peak
+    report["resident_bytes_per_entry"] = (report["scan_resident"] - initial) / report["entries"]
+    peak = max(peak, report["scan_resident"])
+    if not getattr(args, "scan_only", False):
+        peak = _measure_phases(args, root, report, peak)
+    report["sampled_peak_resident"] = max(peak, resident_bytes())
+    report["process_peak_resident"] = process_peak_bytes()
+    return report
+
+
+def _measure_phases(args: argparse.Namespace, root: Node, report: dict[str, Any], peak: int) -> int:
     phases = {"analysis": lambda: summarise(root), "search_all": lambda: search(root, "*"),
               "cleanup": lambda: find_cleanup(root),
               "treemap": lambda: treemap.layout(root, treemap.Rect(0, 0, 1200, 800)),
@@ -108,9 +129,7 @@ def measure(args: argparse.Namespace) -> dict[str, Any]:
         report.update(_gui(root))
     if args.duplicates_seconds > 0:
         report.update(_duplicates(root, args.duplicates_seconds))
-    report["sampled_peak_resident"] = max(peak, resident_bytes())
-    report["resident_bytes_per_entry"] = (report["scan_resident"] - initial) / report["entries"]
-    return report
+    return peak
 
 
 def _gui(root: Node) -> dict[str, Any]:
@@ -171,8 +190,11 @@ def main() -> None:
     parser.add_argument("--gentle", action="store_true")
     parser.add_argument("--duplicates-seconds", type=float, default=0)
     parser.add_argument("--gui", action="store_true")
+    parser.add_argument("--scan-only", action="store_true", help="stop before analysis and exports")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
+    if args.scan_only and (args.gui or args.duplicates_seconds > 0):
+        parser.error("--scan-only cannot include GUI or duplicate measurements")
     if args.memory_mb <= 0 or args.seconds <= 0 or args.workers <= 0:
         parser.error("budgets and workers must be positive")
     report = json.dumps(measure(args), indent=2, ensure_ascii=False)

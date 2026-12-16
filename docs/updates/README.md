@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-09 | 2026-12-17 | 量測大型目錄掃描的程序記憶體峰值 | #done #performance | [2026-12](2026-12.md) |
 | U-20261217-08 | 2026-12-17 | 欄位寬度記錄在標題列銷毀時不再拋出例外 | #incident #gui | [2026-12](2026-12.md) |
 | U-20261217-07 | 2026-12-17 | 媒體縮圖優先讀取捲動後可見的檔案 | #done #performance | [2026-12](2026-12.md) |
 | U-20261217-06 | 2026-12-17 | 減少檔案快照驗證的重複解碼 | #done #performance | [2026-12](2026-12.md) |
