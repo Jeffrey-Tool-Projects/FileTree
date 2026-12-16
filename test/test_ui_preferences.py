@@ -65,3 +65,22 @@ def test_dashboard_distinguishes_unknown_duplicates(qapp, window, tmp_path):
     assert "Extra copies —" in results.metrics.text()
     results.begin_scan()
     assert results.metrics.isHidden()
+
+
+def test_a_column_filter_without_its_state_ignores_the_header_hiding(qapp, window, tmp_path):
+    (tmp_path / "sample").touch()
+    root = scan(tmp_path).root
+    dialog = CleanupReview(root.children, {}, [], "B", root, window)
+    dialog.setAttribute(Qt.WA_DontShowOnScreen)
+    dialog.cards.set_mode("details")
+    dialog.show()
+    qapp.processEvents()
+    try:
+        header = dialog.view.horizontalHeader()
+        controls = header.findChild(_Columns)
+        del controls.settings  # what a header hiding during its destruction met on Linux
+        header.hide()  # the filter sees the Hide event and must not raise
+        assert header.isHidden()
+    finally:
+        dialog.reject()
+        dialog.shutdown()

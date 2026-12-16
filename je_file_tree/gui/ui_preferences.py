@@ -149,6 +149,10 @@ class _Columns(QObject):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         """Save stable logical widths when the table closes or switches to cards."""
+        if getattr(self, "settings", None) is None:
+            # The header hides while it is destroyed, after the wrapper of this child filter lost its
+            # state (seen on Linux in CI teardown): there is no table left to remember.
+            return False
         if event.type() == QEvent.Hide and watched.count():
             for col in range(watched.count()):
                 if not watched.isSectionHidden(col) and watched.sectionResizeMode(col) == QHeaderView.Interactive:
