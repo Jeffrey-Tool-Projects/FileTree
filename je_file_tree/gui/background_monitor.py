@@ -34,6 +34,7 @@ from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.recurring_dialog import RecurringDialog
 from je_file_tree.gui.recurring_review import RecurringFlow, ReviewBinding
 from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.gui.task_sources import track_for
 from je_file_tree.gui.worker_lifecycle import after_threads
 
 if TYPE_CHECKING:
@@ -387,6 +388,8 @@ class BackgroundMonitor(QObject):
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._scan_finished(worker, attempt), self))
         self.attempt, self.scan = attempt, worker
         self._set_status("background_scanning", attempt.root)
+        track_for(self.workspace.current, worker, tr("task_scheduled_scan"), target=attempt.root,
+                  cancel=lambda: self.scan is worker and worker.cancel.set())
         worker.start()
 
     def _retain_reports(self, config: MonitorConfig) -> None:

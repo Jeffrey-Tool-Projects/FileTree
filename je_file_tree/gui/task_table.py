@@ -24,7 +24,7 @@ def state_text(task: Task) -> str:
     text = tr(f"task_state_{task.state.value}")
     if task.state == TaskState.WAITING and task.waiting:
         text += " · " + tr(task.waiting)
-    if task.state == TaskState.FAILED and task.error:
+    if task.state in FINISHED and task.error:  # failed, partly done, stopped: say why and how many
         text += " · " + task.error
     return text
 

@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-92 | 2026-12-17 | 結束的任務立即釋放工作與掃描樹，任務結果依實際成敗分類 | #fix #tasks #memory | [2026-12-b](2026-12-b.md) |
 | U-20261217-91 | 2026-12-17 | 待審清單成為工作區頁面，可檢視、移除、清空後再進入原有審查 | #gui #workspace #review | [2026-12-b](2026-12-b.md) |
 | U-20261217-90 | 2026-12-17 | 文字判斷改用 C 層計數控制字元，媒體快速模式暖讀重新量測 | #performance #media | [2026-12-b](2026-12-b.md) |
 | U-20261217-89 | 2026-12-17 | 100 萬個實體檔案掃描壓測，一般與低記憶體模式 | #stress #performance #scan | [2026-12-b](2026-12-b.md) |

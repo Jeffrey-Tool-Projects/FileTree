@@ -89,6 +89,7 @@ from je_file_tree.gui.window_settings import (
     read_flag,
     saved_searches,
 )
+from je_file_tree.gui.task_sources import track_for
 from je_file_tree.gui.worker_lifecycle import WorkerDialog, after_threads, queue_worker
 from je_file_tree.gui.zip_dialog import ZipDialog
 from je_file_tree.gui.window_dialogs import DialogActions
@@ -658,6 +659,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         worker.progressed.connect(lambda count: worker in self._trash_workers and self._progress.move(worker, count))
         beside = (*self._trash_workers, *self._delete_workers)
         self._trash_workers.append(worker)
+        track_for(self, worker, tr("action_trash"), target=format_count(len(chosen)))
         self._update_actions()  # the results stay usable; actions that would change them wait
         self.statusBar().showMessage(tr("trash_running"))
         self._progress.track(worker, "operation_trash_progress", len(chosen))
@@ -747,6 +749,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                                                          self))
         beside = (*self._trash_workers, *self._delete_workers)
         self._delete_workers.append(worker)
+        track_for(self, worker, tr("task_delete_permanently"), target=format_count(len(chosen)), irreversible=True)
         self._update_actions()  # the results stay usable; actions that would change them wait
         self.statusBar().showMessage(tr("permanent_running", count=format_count(0)))
         self._progress.track(worker, "operation_delete_progress", sum(_entries(node) for node in chosen))

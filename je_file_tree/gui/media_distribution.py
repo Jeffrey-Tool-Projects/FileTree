@@ -43,6 +43,7 @@ from je_file_tree.core.pacing import TaskControl
 from je_file_tree.gui.tables import Column, _TableModel
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.window_fit import fit_window
+from je_file_tree.gui.task_sources import track_for
 from je_file_tree.gui.worker_lifecycle import WorkerDialog, after_threads, queue_worker
 from je_file_tree.picture_probe import animation_hint, probe_picture
 from je_file_tree.video_probe import probe_video_info as probe_video, refresh_video_probe
@@ -848,6 +849,9 @@ class MediaDialog(WorkerDialog):
         self._progress(Counter())
         worker.progress.connect(self._progress)
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._finish(worker), self))
+        track_for(self.owner, worker, tr("action_media_distribution").rstrip("….").rstrip("…"),
+                  target=self.root.path or "", cancel=lambda: self.worker is worker and self.stop.click(),
+                  pause=lambda: self.worker is worker and self.pause.click())
         queue_worker(worker, lambda: not self._closed and not worker.cancel.is_set(), self,
                      discarded=lambda: self._finish(worker))
 

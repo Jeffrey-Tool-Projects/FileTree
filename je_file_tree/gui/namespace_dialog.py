@@ -22,6 +22,7 @@ from je_file_tree.gui.namespace_worker import NamespaceOperationWorker, Namespac
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.lazy_details import set_lazy_details
 from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.task_sources import track_for
 from je_file_tree.gui.worker_lifecycle import WorkerDialog, queue_worker, retire_worker
 from je_file_tree.gui.tables import SORT_ROLE, Column, _TableModel
 from je_file_tree.gui.window_fit import fit_window
@@ -306,6 +307,9 @@ class NamespaceDialog(WorkerDialog):
             tr("namespace_refreshing", path=path)))
         worker.failed.connect(self._failed)
         worker.finished.connect(lambda: not self._closed and self.stop_button.setEnabled(False))
+        track_for(self, worker, self.windowTitle() or tr("task_rename_move"), target=plan.root.path or "",
+                  cancel=lambda: self.operation is worker and self.stop_button.isEnabled() and self.stop_button.click(),
+                  pause=lambda: self.operation is worker and self._toggle_pause())
         queue_worker(worker, lambda: not self._closed and self.operation is worker
                      and self.plan is plan and not worker.cancel.is_set(), self)
 

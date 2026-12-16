@@ -21,7 +21,7 @@ from enum import IntEnum, StrEnum
 
 
 class TaskState(StrEnum):
-    """Where a task is in its life. The first five are live; the last three are finished."""
+    """Where a task is in its life. The first five are live; the others are finished."""
 
     QUEUED = "queued"
     WAITING = "waiting"
@@ -32,9 +32,11 @@ class TaskState(StrEnum):
     FAILED = "failed"
     CANCELLED = "cancelled"
     ENDED = "ended"  # gone without reporting how it ended: never shown as a success
+    PARTIAL = "partial"  # some entries succeeded, others were skipped, refused or failed
 
 
-FINISHED = frozenset((TaskState.DONE, TaskState.FAILED, TaskState.CANCELLED, TaskState.ENDED))
+FINISHED = frozenset((TaskState.DONE, TaskState.FAILED, TaskState.CANCELLED, TaskState.ENDED, TaskState.PARTIAL))
+_UNSUCCESSFUL = frozenset((TaskState.FAILED, TaskState.CANCELLED, TaskState.PARTIAL))
 _PAIR = 2  # samples needed for any rate
 
 
@@ -192,7 +194,8 @@ class TaskRegistry:
     def set_controls(self, task_id: int, controls: TaskControls) -> None:
         """Replace what the owner supports (for example once a queued worker starts)."""
         with self._lock:
-            if task_id in self._tasks:
+            task = self._tasks.get(task_id)
+            if task is not None and task.state not in FINISHED:
                 self._controls[task_id] = controls
 
     def start(self, task_id: int) -> bool:
@@ -245,6 +248,11 @@ class TaskRegistry:
                 return
             task.state, task.error, task.finished, task.waiting = state, error, self._clock(), None
             task.estimate = Estimate(None, None, False)
+            # A finished task keeps only its history row and the owner's rerun, which starts new work
+            # from the owner and must not hold the finished worker: pause, cancel and priority closures
+            # capture the worker and, through it, its whole scanned tree.
+            self._controls[task_id] = TaskControls(rerun=self._controls[task_id].rerun)
+            self._rates[task_id] = RateEstimator()
             for other in self._tasks.values():
                 if task_id in other.depends_on and other.state not in FINISHED:
                     self._settle(other)
@@ -329,7 +337,7 @@ class TaskRegistry:
         blocking = self._blocking(task)
         failed = [dependency for dependency in task.depends_on
                   if (other := self._tasks.get(dependency)) is not None
-                  and other.state in (TaskState.FAILED, TaskState.CANCELLED)]
+                  and other.state in _UNSUCCESSFUL]
         if failed:
             task.state, task.waiting = TaskState.WAITING, "task_wait_failed_dependency"
         elif blocking:
