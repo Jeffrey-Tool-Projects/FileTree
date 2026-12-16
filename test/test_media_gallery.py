@@ -74,3 +74,52 @@ def test_animation_filter_metadata(tmp_path):
         assert animation_hint(stream, ".gif")
     row = MediaFile(scan(tmp_path).root.children[0], (16, 12))
     assert properties(row, threading.Event())["frames"] == "2"
+
+
+def test_gallery_scroll_cancels_departed_tile_and_prioritizes_final_view(qapp, window, tmp_path, monkeypatch):
+    from je_file_tree.core.node import Node
+    from je_file_tree.gui.media_preview import _Thumbnail
+
+    started = []
+    gate = threading.Event()
+
+    def blocked(worker):
+        started.append(worker.entry)
+        if len(started) == 1:
+            gate.wait(5)
+
+    monkeypatch.setattr(_Thumbnail, "run", blocked)
+    dialog = MediaDialog(scan(tmp_path).root, "MB", partial=False, parent=window)
+    grid = dialog.gallery
+    dialog.resize(820, 620)
+    dialog.show()
+    try:
+        entries = [MediaFile(Node(f"picture{i:03}.png", False), (24, 16)) for i in range(96)]
+        dialog._open_source(entries, "")
+        grid.toggle.click()
+        _wait(qapp, lambda: bool(started) and grid.verticalScrollBar().maximum() > 0)
+        first = grid._active
+        bar = grid.verticalScrollBar()
+        for target in (bar.maximum() // 2, bar.maximum()):
+            bar.setValue(target)
+            grid.viewport().repaint()
+            qapp.processEvents()
+        assert first.cancel.is_set()
+        gate.set()
+        _wait(qapp, lambda: len(started) > 1 and not grid._pending and grid._active is None)
+        visible = {dialog.files.row_at(i) for i in range(dialog.files.rowCount())
+                   if grid.visualRect(dialog.files.index(i, 0)).intersects(grid.viewport().rect())}
+        assert visible and started[0] not in visible
+        assert set(started[1:]) == visible
+        assert len(started) == len(visible) + 1
+        bar.setValue(0)
+        grid.viewport().repaint()
+        assert grid._dispatch.isActive()
+        dialog.shutdown(wait=False)
+        grid.viewport().repaint()
+        qapp.processEvents()
+        assert not grid._dispatch.isActive() and not grid._pending and grid._active is None
+    finally:
+        gate.set()
+        dialog.shutdown()
+        dialog.deleteLater()

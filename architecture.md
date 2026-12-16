@@ -2540,3 +2540,5 @@ The Windows MSI builder decompiles its newly generated package into private scra
 Media jobs capture one immutable cache key from the original name and snapshot. The same key drives memory lookup, SQLite lookup and publication. Workers recheck the node after descriptor validation and the coordinator checks again before accepting results. Version 3 invalidates earlier media hints. Identical serialized headers share decoding only within one lookup batch. Source verification remains per file.
 
 Source verification compares packed snapshot metadata before decoding the current record. The Windows descriptor comparison alone can tolerate the path versus handle ctime difference. No-follow path checks, before/after handle comparisons, file identity, attributes and link counts are preserved.
+
+Gallery scrolling restarts a 120 ms single-shot timer, removes offscreen indexes and requests cancellation of a departed active tile. The dispatcher rechecks visibility before starting each thumbnail. Shutdown hides the view before cancellation so later paints cannot queue new reads.

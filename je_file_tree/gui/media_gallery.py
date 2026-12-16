@@ -21,6 +21,7 @@ from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.worker_lifecycle import after_threads
 from je_file_tree.media_properties import properties
 
+_SCROLL_DELAY_MS = 120
 _MAX_ICONS = 128
 _MAX_PENDING = 64
 _MAX_VISIBLE = 1024
@@ -107,6 +108,8 @@ class Gallery(QListView):
         self.caption.hide()
         self.table = dialog.file_table
         self.model().modelAboutToBeReset.connect(self.stop)
+        self.verticalScrollBar().valueChanged.connect(self._scrolled)
+        self.horizontalScrollBar().valueChanged.connect(self._scrolled)
         self.hide()
 
     def _visible_capacity(self) -> int:
@@ -133,10 +136,29 @@ class Gallery(QListView):
                 self._dispatch.start(0)
         return QIcon()
 
-    def _next(self):
-        if not self._pending or not self.isVisible() or self._active:
+    def _on_screen(self, index):
+        return index.isValid() and self.visualRect(index).intersects(self.viewport().rect())
+
+    def _scrolled(self):
+        """Coalesce rapid scrolling without waiting for old thumbnails to decode."""
+        if not self.isVisible():
             return
-        entry, self._active_index = self._pending.popitem(last=False)
+        self._dispatch.start(_SCROLL_DELAY_MS)
+        if self._active and not self._on_screen(self._active_index):
+            self._active.cancel.set()
+        for entry, index in tuple(self._pending.items()):
+            if not self._on_screen(index):
+                self._pending.pop(entry, None)
+
+    def _next(self):
+        if self._dispatch.isActive() or not self.isVisible() or self._active:
+            return
+        while self._pending:
+            entry, self._active_index = self._pending.popitem(last=False)
+            if self._on_screen(self._active_index):
+                break
+        else:
+            return
         worker = self._active = _Thumbnail(entry, self)
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._ready(worker), self))
         worker.start()

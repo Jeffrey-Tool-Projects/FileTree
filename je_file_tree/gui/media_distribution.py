@@ -929,6 +929,7 @@ class MediaDialog(WorkerDialog):
 
     def shutdown(self, *, wait: bool = True) -> None:
         self._closed = True
+        self.gallery.hide()  # Late paints must not restart thumbnail work during asynchronous shutdown.
         if self.group_worker is not None:
             self.group_worker.cancel.set()
         if wait:
