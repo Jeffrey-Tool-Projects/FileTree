@@ -11,11 +11,12 @@ from PySide6.QtWidgets import QDialog, QDialogButtonBox
 from je_file_tree.core.protected import PROGRAMS, Protection
 from je_file_tree.core.scanner import scan
 from je_file_tree.core.node import Node
+from je_file_tree.core.review_queue import ReviewPlan, Source
 from je_file_tree.core.savings import Savings
 from je_file_tree.gui.cleanup_review import CleanupReview, ReviewModel
 from je_file_tree.gui.cards import DETAILS, TILES
 from je_file_tree.gui.cleanup_text import explanation
-from je_file_tree.gui import file_actions
+from je_file_tree.gui import cleanup_review, file_actions, i18n
 from test_gui import _wait
 from test_cleanup import age_tree
 
@@ -353,3 +354,26 @@ def test_manual_review_bulk_toggle_updates_both_views_once(qapp, tmp_path):
     finally:
         dialog.shutdown()
         dialog.deleteLater()
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux", "darwin"])
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_queued_undo_hint_counts_the_folder_itself(qapp, tmp_path, monkeypatch, platform, language):
+    (tmp_path / "folder").mkdir()
+    root = scan(tmp_path).root
+    folder = root.children[0]
+    folder.file_count, folder.dir_count = 99_998, 1
+    model = ReviewModel([folder], {}, [], "B", precheck=False)
+    model.plan = ReviewPlan({folder: {Source.RECLAIM}}, [])
+    monkeypatch.setattr(cleanup_review, "platform", platform)
+    i18n.set_language(language)
+    try:
+        supported = platform != "darwin"
+        expected = i18n.tr("queue_undo_check", seconds="8") if supported else i18n.tr("queue_undo_platform")
+        assert expected in model.details_text(0)
+        folder.file_count += 1
+        expected = i18n.tr("queue_undo_limit", count="100,000") if supported else i18n.tr("queue_undo_platform")
+        assert expected in model.details_text(0)
+        assert not model.selected_nodes()
+    finally:
+        i18n.set_language("en")

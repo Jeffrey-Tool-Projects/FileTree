@@ -10,13 +10,13 @@ from je_file_tree.core.node import Node
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker
-from je_file_tree.gui.undo_worker import UndoBatch, UndoEntry, UndoWorker
+from je_file_tree.gui.undo_worker import OFFER_SECONDS, UndoBatch, UndoEntry, UndoWorker
 
 if TYPE_CHECKING:
     from je_file_tree.gui.main_window import MainWindow
     from je_file_tree.gui.trash_worker import TrashWorker
 
-_OFFER_MS = 8000
+_OFFER_MS = OFFER_SECONDS * 1000
 
 
 class TrashUndo(QObject):

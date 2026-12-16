@@ -2460,3 +2460,5 @@ Each scan tab owns a ReviewController. It collects explicit selections from clea
 JournalApproval freezes the checked rows’ origins beside their cleanup or duplicate reasons. Events with origins use journal version 3 and a bounded list of unique source identifiers. Other writes remain version 2. Readers accept versions 1–3. Undo preserves origins in its separate approval and result events. The per-item CSV appends review_sources with pipe-separated identifiers. Batch summaries retain their original byte accounting.
 
 TrashWorker exposes the immutable BatchObservation used by the journal. CleanupCompletion and RecentActions use the same formatter for the reviewed ceiling, logical bytes moved and observed free-space change. A later scan updates only the separate scan comparison. The completion panel issues no extra disk queries.
+
+ReviewModel uses scanned file and folder counts including the selected directory itself. It reads the native Windows or Linux inventory limit and the same offer duration as TrashUndo. This preflight performs no filesystem reads and grants no undo authority. Only the worker can prepare an exact native inverse operation.

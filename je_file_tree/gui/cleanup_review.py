@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from sys import platform
 import threading
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QThread, Qt, Signal
@@ -21,11 +22,21 @@ from je_file_tree.gui.dialog_cards import DialogCards, DialogRow, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.cleanup_text import explanation, source_information, title
 from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.gui.undo_worker import OFFER_SECONDS, undo_entry_limit
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
 from je_file_tree.gui.window_fit import fit_window
 
 _HEADERS = ("review_select", "column_path", "review_logical_size", "review_risk")
 _MAX_ESTIMATES = 2  # one stale disk query may still be waiting for the OS
+
+
+def _undo_hint(node: Node) -> str:
+    limit = undo_entry_limit(platform)
+    if limit is None:
+        return tr("queue_undo_platform")
+    if node.is_dir and 1 + node.file_count + node.dir_count > limit:
+        return tr("queue_undo_limit", count=format_count(limit))
+    return tr("queue_undo_check", seconds=str(OFFER_SECONDS))
 
 
 class ReviewModel(QAbstractTableModel):
@@ -112,7 +123,7 @@ class ReviewModel(QAbstractTableModel):
             consequence=explanation(key, details) if key is not None else tr("review_manual_reason"))
         if self.plan is not None:
             labels = " · ".join(tr(source.value).rstrip(".…") for source in sorted(self.plan.sources[node]))
-            summary = tr("queue_sources", labels=labels) + "\n" + summary
+            summary = "\n".join((tr("queue_sources", labels=labels), _undo_hint(node), summary))
         return f"{summary}\n{source_information(node, key)}" if key else summary
 
     def _rule(self, node: Node):
