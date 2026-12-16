@@ -212,6 +212,16 @@ def recommend(nodes: Sequence[Node], strategy: str, path: str, quality: dict[Nod
         if strategy == "drive":
             return _preferred_drive(nodes, path)
         return next((node for node in nodes if _under(node, path)), None)
+    return _quality_pick(nodes, strategy, quality)
+
+
+def _quality_pick(nodes: Sequence[Node], strategy: str, quality: dict[Node, MediaQuality]) -> Node | None:
+    if strategy.startswith("format:"):
+        preferred = strategy.removeprefix("format:")
+        if not preferred:
+            return None
+        matches = (node for node in nodes if node in quality and quality[node].image_format == preferred)
+        return max(matches, key=lambda node: quality[node].width * quality[node].height, default=None)
     if strategy in ("resolution", "metadata", "detail"):
         def score(node: Node) -> int:
             facts = quality.get(node, MediaQuality())

@@ -145,6 +145,8 @@ class _Member(QWidget):
         if facts:
             pixels = f"{facts.width}×{facts.height}" if facts.width and facts.height else tr("size_unknown")
             values.append(tr("dupe_quality", pixels=pixels, tags=facts.tags))
+            if facts.image_format:
+                values.append(tr("dupe_decoded", fmt=facts.image_format))
             if facts.detail:
                 values.append(tr("dupe_detail_score", score=f"{facts.detail / 10:.1f}"))
         self.description.setPlainText("\n".join(values))
@@ -170,9 +172,14 @@ class CopyComparison(WorkerDialog):
                  quality: dict[Node, MediaQuality] | None = None) -> None:
         super().__init__(parent)
         self.unit, self.exact = unit, exact
-        self.quality = quality or {}
         self.group = QPersistentModelIndex(index.parent())
         self.count = index.model().rowCount(index.parent())
+        self.quality = {}
+        if quality:
+            for row in range(self.count):
+                node = index.model().index(row, 0, self.group).data(NODE_ROLE)
+                if node in quality:
+                    self.quality[node] = quality[node]
         self.choice = QPersistentModelIndex()
         self.setWindowTitle(tr("group_compare"))
         fit_window(self, 1020 if self.count >= _THREE_COLUMNS else 820, 680)
@@ -252,6 +259,8 @@ class CopyComparison(WorkerDialog):
                 continue
             if key not in ("resolution", "metadata") or self.quality:
                 self.strategy.addItem(tr("dupe_" + key), key)
+        for fmt in sorted({q.image_format for q in self.quality.values() if q.image_format}):
+            self.strategy.addItem(tr("dupe_format", fmt=fmt), "format:" + fmt)
         self.suggest = QPushButton(tr("dupe_suggest"))
         self.suggest.setAutoDefault(False)
         self.suggest.clicked.connect(self._show_suggestion)

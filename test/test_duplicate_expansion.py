@@ -18,6 +18,7 @@ from je_file_tree import duplicate_video
 from je_file_tree.core.archives import ArchiveCancelledError
 from je_file_tree.core.duplicates import find_duplicates
 from je_file_tree.core.duplicates_compare import ComparisonScope, METADATA_MODES, metadata_matches, recommend
+from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
 from je_file_tree.core.similar_photos import MediaQuality, PhotoSearchCancelledError
 from je_file_tree.duplicate_frame_search import similar_frames
@@ -236,6 +237,37 @@ def test_three_photo_previews_scroll_together_and_fit(qapp, tmp_path):
         dialog.middle.preview.enabled.setChecked(False)
         assert dialog.middle.preview.viewport.isHidden()
         assert dialog.middle.preview.original.isNull()
+        dialog.reject()
+        dialog.shutdown()
+    finally:
+        panel.stop(wait=True)
+        panel.close()
+
+
+def test_preferred_source_format_uses_decoded_content_only(qapp, tmp_path):
+    for name, fmt, size in (("source.jpg", "PNG", 80), ("copy.png", "JPEG", 200), ("thumb.png", "PNG", 32)):
+        Image.new("RGB", (size, size), "yellow").save(tmp_path / name, format=fmt)
+    panel = DuplicatesPanel()
+    panel.set_root(scan(tmp_path).root)
+    try:
+        _search(panel, "photos", qapp)
+        files = panel._photos.groups[0].files
+        quality = panel._photos.quality
+        assert recommend(files, "format:PNG", "", quality).name == "source.jpg"
+        assert recommend(files, "format:TIFF", "", quality) is None
+        assert recommend(files, "format:", "", {}) is None
+        quality[Node("unrelated.tiff", False)] = MediaQuality(image_format="TIFF")
+        index = panel.model.index(0, 0, panel.model.index(0, 0))
+        dialog = CopyComparison(index, "B", panel, exact=False, quality=quality)
+        dialog.setAttribute(Qt.WA_DontShowOnScreen)
+        dialog.show()
+        assert dialog.strategy.findData("format:TIFF") == -1
+        for fmt, name in (("JPEG", "copy.png"), ("PNG", "source.jpg")):
+            dialog.strategy.setCurrentIndex(dialog.strategy.findData("format:" + fmt))
+            dialog.suggest.click()
+            assert name in dialog.left.description.toPlainText()
+            assert fmt in dialog.left.description.toPlainText()
+            assert not dialog.choice.isValid() and dialog.left.keep.isHidden()
         dialog.reject()
         dialog.shutdown()
     finally:

@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-39 | 2026-12-16 | 依照片實際格式與解析度顯示保留建議 | #done #duplicates | [2026-12](2026-12.md) |
 | U-20261216-38 | 2026-12-16 | 副本比較可固定左欄並同步捲動三張照片 | #done #duplicates | [2026-12](2026-12.md) |
 | U-20261216-37 | 2026-12-16 | 媒體清單可重新讀取已變更檔案 | #done #media | [2026-12](2026-12.md) |
 | U-20261216-36 | 2026-12-16 | 媒體分析可選快速讀取或完整讀取 | #done #media | [2026-12](2026-12.md) |

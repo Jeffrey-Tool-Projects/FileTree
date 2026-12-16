@@ -47,10 +47,11 @@ def _decode(node: Node, cancel: threading.Event | None) -> tuple[int, bytes, Med
         if original.width * original.height > MAX_PIXELS:
             raise OSError("Image exceeds the 40 million pixel limit")
         width, height, tags = original.width, original.height, len(original.getexif())
+        image_format = original.format or ""
         original.thumbnail(THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
         image = ImageOps.exif_transpose(original).convert("RGB")
         check_cancel(cancel)
-        quality = MediaQuality(width, height, tags, detail_score(image))
+        quality = MediaQuality(width, height, tags, detail_score(image), image_format=image_format)
         value = _difference(image)
         target = io.BytesIO()
         image.save(target, format="PNG")

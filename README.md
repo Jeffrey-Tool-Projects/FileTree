@@ -64,6 +64,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - Quick mode reads built-in video headers and reuses verified results without launching FFprobe. Full mode (default) can use FFprobe for missing dimensions. Retry unresolved files in full without rereading successful items.
 - When media checks detect changes, choose Refresh changed files. FileTree relists affected folders and reopens the original survey with updated files. Reader settings carry over and selections start empty.
 - Compare up to three copies. Lock the left copy as a reference and enable picture previews to zoom and scroll together.
+- Choose a preferred image format in a similar-photo group to see its highest-resolution match. The detected format alone cannot establish which photo is the original.
 - Open **Recent actions** to see UTC monthly and batch totals, free space before and after a move, and CSV export options. Eligible failed moves can be reviewed again.
 
 [Eight-phase report and verification results (Traditional Chinese)](docs/expansion-2026-12-15-zh-TW.md)

@@ -43,6 +43,7 @@ class MediaQuality:
     height: int = 0
     tags: int = 0
     detail: int = 0
+    image_format: str = ""
 
 
 @dataclass(frozen=True, slots=True)
