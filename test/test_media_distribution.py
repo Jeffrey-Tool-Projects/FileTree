@@ -120,7 +120,7 @@ def test_action_defers_read_until_click_and_displays_real_aggregates(window, qap
 def test_stop_rejects_late_results_and_releases_reader(window, qapp, pictures, monkeypatch):
     entered = threading.Event()
 
-    def waiting(_root, _readers, cancel, _progress, *, previous):
+    def waiting(_root, _readers, cancel, _progress, *, previous, changes=None):
         entered.set()
         assert cancel.wait(10)
         return media.MediaDistribution((media.MediaBucket("images", (1, 1)),), (), (), 1, 0, 0, False, False)

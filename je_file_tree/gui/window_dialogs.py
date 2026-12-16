@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 from je_file_tree import __version__
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.history import ScanHistory
-from je_file_tree.gui import shell_integration
+from je_file_tree.gui import folder_refresh, shell_integration
 from je_file_tree.core.node import Node
 from je_file_tree.gui.bin_dialog import BinDialog
 from je_file_tree.gui.cache_report import CacheReportDialog
@@ -25,7 +25,7 @@ from je_file_tree.gui.help_dialog import HelpDialog
 from je_file_tree.gui.history import HistoryDialog, HistorySettings, history_folder, history_limit
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.live_compare import LiveCompareDialog
-from je_file_tree.gui.media_distribution import MediaDialog
+from je_file_tree.gui.media_distribution import MediaDialog, MediaRefresh
 from je_file_tree.gui.problem_files import ProblemFilesDialog
 from je_file_tree.gui.projects import ProjectsDialog
 from je_file_tree.gui.recent_actions import RecentActions, dispatch_request
@@ -139,6 +139,9 @@ class DialogActions:
 
     def show_media_distribution(self) -> None:
         """Keep the scanned tree stable until the opt-in header reader has stopped."""
+        self._media_survey()
+
+    def _media_survey(self, changes: MediaRefresh | None = None) -> None:
         outcome = self.results.outcome
         if self._closing or self._worker is not None or self.operation_busy or outcome is None:
             return
@@ -147,6 +150,8 @@ class DialogActions:
         self._path_dialogs.add(dialog)
         self._update_actions()
         try:
+            if changes is not None:
+                dialog.resume_changes(changes)
             accepted = dialog.exec() == QDialog.DialogCode.Accepted
         finally:
             dialog.shutdown()
@@ -154,6 +159,17 @@ class DialogActions:
             dialog.deleteLater()
             self._update_actions()
 
+        if (plan := getattr(dialog, "requested_changes", None)) and self.results.tree_model.root is dialog.root:
+            root = dialog.root
+
+            def reopen() -> None:
+                if self.results.tree_model.root is root and not self._closing:
+                    self._media_survey(plan)
+
+            if not self._closing:
+                folder_refresh.refresh_folders(self, [(folder, False) for folder in plan.changes.folders],
+                                               completed=reopen)
+            return
         distribution = getattr(dialog, "distribution", None)
         if distribution is not None and not self._closing and self.results.tree_model.root is dialog.root:
             self.results.search.observed("media", distribution.entries)

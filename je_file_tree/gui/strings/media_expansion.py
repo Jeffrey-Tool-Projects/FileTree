@@ -1,6 +1,14 @@
 """Media analysis controls and progress."""
 
 _LABELS = {
+    "media_changed": ("Refresh changed files", "重新讀取已變更檔案", "重新读取已更改文件",
+                      "変更されたファイルを再確認", "변경된 파일 다시 읽기"),
+    "media_changed_hint": (
+        "Refresh the affected folders and reopen these results. Only changed media need new header checks.",
+        "更新受影響的資料夾，再開啟這份清單。只重新檢查已變更的媒體檔頭。",
+        "更新受影响的文件夹，重新打开此列表。只重新检查已更改的媒体文件头。",
+        "対象フォルダーを更新して結果を再表示します。変更されたメディアのヘッダーだけを再確認します。",
+        "관련 폴더를 갱신하고 결과를 다시 엽니다. 변경된 미디어의 헤더만 다시 확인합니다."),
     "media_mode": ("Video reading mode", "影片讀取模式", "视频读取模式", "動画の読み取りモード", "동영상 읽기 모드"),
     "media_full": ("Full", "完整讀取", "完整读取", "完全読み取り", "전체 읽기"),
     "media_quick": ("Quick", "快速讀取", "快速读取", "高速読み取り", "빠른 읽기"),

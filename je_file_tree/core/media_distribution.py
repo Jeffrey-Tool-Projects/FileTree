@@ -28,7 +28,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way, stopped
 from je_file_tree.core.preview import decode
 from je_file_tree.core.scan_index import HINT_BATCH
-from je_file_tree.core.snapshot import link_identity
+from je_file_tree.core.snapshot import link_identity, stable_snapshot
 
 _READERS = 4
 MAX_FILES = 100_000
@@ -222,6 +222,42 @@ class MediaDistribution:
     can_retry: bool = False
     cached: int = field(default=0, compare=False)
     formats: tuple[FormatReport, ...] = field(default=(), compare=False)
+
+    def changed_plan(self) -> MediaChanges:
+        """Capture parent references before a shallow refill detaches the old files."""
+        folders = dict.fromkeys(e.node.parent for e in self.entries if e.issue == Issue.CHANGED and e.node.parent)
+        return MediaChanges(tuple(folders), {(e.node.parent, e.node.name): e for e in self.entries}, self.limited)
+
+
+@dataclass(frozen=True, slots=True)
+class MediaChanges:
+    folders: tuple[Node, ...]
+    recorded: dict[tuple[Node | None, str], MediaFile]
+    limited: bool
+
+    def rebind(self, root: Node, cancel: threading.Event) -> tuple[list[MediaFile], list[tuple[int, Node]]]:
+        """Retain observations only for current, identical snapshots in the original survey scope."""
+        rows: list[MediaFile] = []
+        pending = []
+        owners = set()
+        aliases = []
+        for node in _candidates(root, cancel):
+            old = self.recorded.get((node.parent, node.name))
+            if old is None:
+                continue
+            index = len(rows)
+            if (old.issue == Issue.CHANGED or not node.snapshot or not old.node.snapshot
+                    or stable_snapshot(node.snapshot) != stable_snapshot(old.node.snapshot)):
+                rows.append(MediaFile(node))
+                pending.append((index, node))
+            else:
+                rows.append(replace(old, node=node, counted=None))
+                if old.resolution or old.canvas:
+                    owners.add(_identity(node))
+                elif old.issue == Issue.DUPLICATE:
+                    aliases.append((index, node))
+        pending.extend((index, node) for index, node in aliases if _identity(node) not in owners)
+        return rows, pending
 
 
 def _text_source(stream: BinaryIO, size: int) -> bool:
@@ -459,9 +495,9 @@ class _Survey:
     """Single coordinator owns ordered results and prevents overlapping hard-link probes."""
 
     def __init__(self, readers: MediaReaders, cancel: threading.Event, progress: Progress | None,
-                 previous: MediaDistribution | None):
+                 entries: list[MediaFile]):
         self.readers, self.cancel, self.progress = readers, cancel, progress
-        self.entries = [] if previous is None else list(previous.entries)
+        self.entries = entries
         self.pending: deque[tuple[list[_Job], Future[list[MediaFile]], float]] = deque()
         self.in_flight: set[tuple[int, int]] = set()
         self.successful = {_identity(e.node): e.node for e in self.entries if e.resolution or e.canvas}
@@ -513,11 +549,21 @@ class _Survey:
 
 
 def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Event, progress: Progress | None = None,
-                       *, previous: MediaDistribution | None = None) -> MediaDistribution | None:
-    """Retry unresolved sources from a previous pass, committing no partial results on cancellation."""
-    survey = _Survey(readers, cancel, progress, previous)
-    retry_ids = {_identity(e.node) for e in survey.entries if e.retryable}
-    candidates = _queued(root, readers, cancel, previous, retry_ids)
+                       *, previous: MediaDistribution | None = None,
+                       changes: MediaChanges | None = None) -> MediaDistribution | None:
+    """Retry either unresolved sources or refreshed paths. Cancellation publishes no partial results."""
+    if changes is not None:
+        if previous is not None:
+            raise ValueError("Choose one retry scope")
+        entries, pending = changes.rebind(root, cancel)
+        candidates = iter(pending)
+        if readers.on_total is not None:
+            readers.on_total(len(pending))
+    else:
+        entries = [] if previous is None else list(previous.entries)
+        retry_ids = {_identity(e.node) for e in entries if e.retryable}
+        candidates = _queued(root, readers, cancel, previous, retry_ids)
+    survey = _Survey(readers, cancel, progress, entries)
     try:
         with ThreadPoolExecutor(max_workers=survey.workers, thread_name_prefix="media-header") as pool:
             for batch in _batches(islice(candidates, MAX_FILES), readers, cancel, previous is not None):
@@ -530,5 +576,6 @@ def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Even
         return None
     if cancel.is_set():
         return None
-    limited = previous.limited if previous is not None else next(candidates, None) is not None
+    prior = previous or changes
+    limited = prior.limited if prior is not None else next(candidates, None) is not None
     return _group(survey.entries, survey.successful, limited, cancel)

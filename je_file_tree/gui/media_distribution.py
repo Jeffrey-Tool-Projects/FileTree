@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from functools import partial
 import threading
 import time
@@ -20,7 +21,7 @@ from je_file_tree.core.media_breakdown import DURATION_LIMITS, GROUP_FIELDS, gro
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size, format_time
 from je_file_tree.core.media_distribution import (
     MAX_FILES, MAX_RESOLUTIONS, SIZE_LIMITS, Category, FormatReport, Issue, MediaBucket, MediaDistribution,
-    MediaFile, MediaReaders,
+    MediaChanges, MediaFile, MediaReaders,
     media_distribution,
 )
 from je_file_tree.core.media_cache import IndexedMediaCache, MediaCache
@@ -65,6 +66,14 @@ def picture_dimensions(data: bytes) -> tuple[int, int]:
     return size.width(), size.height()
 
 
+@dataclass(frozen=True)
+class MediaRefresh:
+    changes: MediaChanges
+    quick: bool
+    cache: bool
+    readers: int
+
+
 class MediaWorker(QThread):
     progress = Signal(object)
 
@@ -72,6 +81,7 @@ class MediaWorker(QThread):
         super().__init__(parent)
         self.root = root
         self.previous = previous
+        self.changes: MediaChanges | None = None
         self.control = self.cancel = TaskControl()
         self.result: MediaDistribution | None = None
         self._next = 0.0
@@ -94,7 +104,8 @@ class MediaWorker(QThread):
                                    cache=cache if self.use_cache else None, workers=self.workers, quick=self.quick,
                                    on_total=self._set_total, animation=animation_hint,
                                    on_limit=self._limit if automatic else None)
-            self.result = media_distribution(self.root, readers, self.cancel, self._progress, previous=self.previous)
+            self.result = media_distribution(self.root, readers, self.cancel, self._progress,
+                                             previous=self.previous, changes=self.changes)
 
     def _limit(self, limit: int) -> None:
         self.workers = limit
@@ -394,6 +405,7 @@ class MediaDialog(WorkerDialog):
         layout.addWidget(self.hint)
         layout.addWidget(self.reader_row)
         layout.addWidget(self.issue_filter)
+        layout.addWidget(self.changed)
         layout.addWidget(self.filter_row)
         layout.addWidget(self.group_row)
         layout.addWidget(self.tabs, 1)
@@ -467,6 +479,12 @@ class MediaDialog(WorkerDialog):
         install_copy(self.issue_table)
         self.issue_table.selectionModel().selectionChanged.connect(self._update_details)
         self.tabs.addTab(self.issue_table, tr("distribution_issues"))
+        self.requested_changes: MediaRefresh | None = None
+        self.changed = QPushButton(tr("media_changed"))
+        self.changed.setToolTip(tr("media_changed_hint"))
+        self.changed.setAutoDefault(False)
+        self.changed.hide()
+        self.changed.clicked.connect(self._request_changes)
         self.retry = QPushButton(tr("media_retry_full"))
         self.retry.setAutoDefault(False)
         self.retry.setEnabled(False)
@@ -569,6 +587,7 @@ class MediaDialog(WorkerDialog):
         self.stop.setVisible(not visible and self.worker is not None)
         self.pause.setVisible(not visible and self.worker is not None)
         self.retry.setVisible(not visible and self.distribution is not None and self.distribution.can_retry)
+        self.changed.setVisible(not visible and self.worker is None and self._has_changes())
         self.gallery.toggle.setChecked(False)
         for widget in (self.file_table, self.gallery.controls, self.selection, self.back, self.trash,
                        self.inspect_file, self.reveal, self.filter_row):
@@ -743,7 +762,25 @@ class MediaDialog(WorkerDialog):
         if self.requested_trash:
             self.accept()
 
-    def _start(self, *, retry: bool = False) -> None:
+    def _has_changes(self) -> bool:
+        return bool(self.distribution and any(e.issue == Issue.CHANGED and e.node.parent
+                                              for e in self.distribution.entries))
+
+    def _request_changes(self) -> None:
+        if self._closed or self.worker is not None or not self._has_changes():
+            return
+        self.requested_changes = MediaRefresh(self.distribution.changed_plan(), self.mode.currentData(),
+                                             self.cache.isChecked(), self.readers.currentData())
+        self.reject()
+
+    def resume_changes(self, request: MediaRefresh) -> None:
+        """Only reader preferences cross the refresh boundary, never selections."""
+        self.mode.setCurrentIndex(self.mode.findData(request.quick))
+        self.cache.setChecked(request.cache)
+        self.readers.setCurrentIndex(self.readers.findData(request.readers))
+        self._start(changes=request.changes)
+
+    def _start(self, *, retry: bool = False, changes: MediaChanges | None = None) -> None:
         if self.worker is not None or self._closed:
             return
         if self.group_worker is not None:
@@ -760,9 +797,11 @@ class MediaDialog(WorkerDialog):
         self.pause.setEnabled(True)
         self.pause.show()
         self.progress_bar.show()
+        self.changed.hide()
         self.retry.hide()
         self.retry.setEnabled(False)
         worker = self.worker = MediaWorker(self.root, self, self.distribution if retry else None)
+        worker.changes = changes
         worker.quick = not retry and self.mode.currentData()
         worker.use_cache = self.cache.isChecked()
         worker.extended = retry and self.extended.isChecked()
@@ -833,6 +872,7 @@ class MediaDialog(WorkerDialog):
         retry = self.distribution is not None and self.distribution.can_retry
         self.retry.setEnabled(retry)
         self.retry.setVisible(retry)
+        self.changed.setVisible(self._has_changes())
         self.extended.setVisible(bool(self.distribution and any(
             e.issue == Issue.TIMEOUT for e in self.distribution.entries)))
         self._update_details()
