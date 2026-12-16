@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-17 | 2026-12-17 | MSI 驗證測試資料補上原生模組與 Python 執行環境 | #done #ci #distribution | [2026-12](2026-12.md) |
 | U-20261217-16 | 2026-12-17 | 限制重複檔案比對佇列並在派工期間回應取消 | #done #performance | [2026-12](2026-12.md) |
 | U-20261217-15 | 2026-12-17 | 大型目錄搜尋與排名時立即回應取消 | #done #performance | [2026-12](2026-12.md) |
 | U-20261217-14 | 2026-12-17 | 驗證取消掃描後立即重啟與關閉讀取中的媒體明細 | #done #performance | [2026-12](2026-12.md) |
