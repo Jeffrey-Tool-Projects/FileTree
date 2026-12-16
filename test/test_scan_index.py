@@ -286,14 +286,89 @@ def test_prefetched_hint_cannot_follow_replaced_node(tmp_path, monkeypatch):
     stop = threading.Event()
     readers = MediaReaders(lambda *_: (3, 4), None, cache)
     assert media_distribution(root, readers, stop).read == 1
-    original = cache.hints
+    original = cache.hints_for
 
-    def replace_during_lookup(nodes, version):
-        headers = original(nodes, version)
+    def replace_during_lookup(keys):
+        headers = original(keys)
         path.write_bytes(b"replacement")
-        nodes[0].snapshot = scan(tmp_path).root.children[0].snapshot
+        root.children[0].snapshot = scan(tmp_path).root.children[0].snapshot
         return headers
 
-    monkeypatch.setattr(cache, "hints", replace_during_lookup)
+    monkeypatch.setattr(cache, "hints_for", replace_during_lookup)
     result = media_distribution(root, readers, stop)
     assert result.entries[0].issue == Issue.CHANGED and not result.cached
+
+
+def test_refresh_after_last_descriptor_check_cannot_seed_a_new_media_identity(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from je_file_tree.core import media_distribution as media
+
+    folder = tmp_path / "photos"
+    folder.mkdir()
+    path = folder / "sample.png"
+    path.write_bytes(b"before")
+    root = scan(folder).root
+    memory = MediaCache()
+    original = media.verified_descriptor
+
+    @contextmanager
+    def refresh_on_close(node):
+        with original(node) as descriptor:
+            yield descriptor
+        path.write_bytes(b"after refresh")
+        node.snapshot = scan(folder).root.children[0].snapshot
+
+    monkeypatch.setattr(media, "verified_descriptor", refresh_on_close)
+    config = IndexConfig(tmp_path / "cache")
+    stop = threading.Event()
+    with open_index(config) as index:
+        cache = IndexedMediaCache(index, memory)
+        readers = MediaReaders(lambda *_: (12, 34), None, cache)
+        result = media_distribution(root, readers, stop)
+    fresh = scan(folder).root
+    with open_index(config) as index:
+        persisted = IndexedMediaCache(index, MediaCache())
+        assert persisted.lookup(fresh.children[0], readers.version) is None
+    assert memory.lookup(fresh.children[0], readers.version) is None
+    assert result.entries[0].issue == media.Issue.CHANGED and result.cached == 0
+
+
+def test_refresh_during_cache_write_does_not_rebind_result(tmp_path, monkeypatch):
+    from je_file_tree.core.media_distribution import Issue
+
+    path = tmp_path / "sample.png"
+    path.write_bytes(b"first")
+    root = scan(tmp_path).root
+    memory = MediaCache()
+    readers = MediaReaders(lambda *_: (12, 34), None, memory)
+    store = memory.store_key
+
+    def refresh(key, header, *, persist):
+        path.write_bytes(b"new picture")
+        root.children[0].snapshot = scan(tmp_path).root.children[0].snapshot
+        store(key, header, persist=persist)
+
+    monkeypatch.setattr(memory, "store_key", refresh)
+    result = media_distribution(root, readers, threading.Event())
+    assert memory.lookup(root.children[0], readers.version) is None
+    assert result.entries[0].issue == Issue.CHANGED and not result.sizes
+
+
+def test_same_header_values_decode_once_but_verify_every_source(tmp_path, monkeypatch):
+    folder = tmp_path / "photos"
+    folder.mkdir()
+    for number in range(12):
+        (folder / f"{number}.png").write_bytes(b"same")
+    root = scan(folder).root
+    config = IndexConfig(tmp_path / "cache")
+    stop = threading.Event()
+    calls = []
+    with open_index(config) as index:
+        readers = MediaReaders(lambda *_: (12, 34), None, IndexedMediaCache(index, MediaCache()))
+        first = media_distribution(root, readers, stop)
+    with open_index(config) as index:
+        cache = IndexedMediaCache(index, MediaCache())
+        decode = cache._decode
+        monkeypatch.setattr(cache, "_decode", lambda raw: calls.append(raw) or decode(raw))
+        second = media_distribution(root, MediaReaders(lambda *_: (9, 9), None, cache), stop)
+    assert first == second and second.cached == 12 and len(calls) == 1

@@ -18,8 +18,8 @@ if TYPE_CHECKING:
     from je_file_tree.core.media_distribution import Issue, Resolution, VectorCanvas
 
 _CODEC_LIMIT = 128
-PARSER_VERSION = 2
-_Key = tuple[int, bytes, str]
+PARSER_VERSION = 3
+MediaKey = tuple[int, bytes, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,24 +38,28 @@ class MediaCache:
     """Share successful reads across scans without sharing file-operation authority."""
 
     def __init__(self, capacity: int = 100_000) -> None:
-        self._items: OrderedDict[_Key, Header] = OrderedDict()
+        self._items: OrderedDict[MediaKey, Header] = OrderedDict()
         self._lock = threading.Lock()
         self._capacity = max(0, capacity)
 
     @staticmethod
-    def _key(node: Node, version: int) -> _Key:
-        if not node.snapshot:
-            raise ValueError("Unidentified media cannot be cached")
-        return version, stable_snapshot(node.snapshot), extension_of(node.name)
+    def key(name: str, snapshot: bytes | None, version: int) -> MediaKey | None:
+        """Freeze a header identity before querying either cache tier."""
+        return (version, stable_snapshot(snapshot), extension_of(name)) if snapshot else None
 
     def hints(self, nodes: list[Node], version: int) -> list[Header | None]:
+        return self.hints_for([self.key(node.name, node.snapshot, version) for node in nodes])
+
+    def hints_for(self, keys: list[MediaKey | None]) -> list[Header | None]:
         """Hints alone never authorize use. Revalidate each source before reporting a hit."""
         with self._lock:
-            return [self._items.get(self._key(node, version)) if node.snapshot else None for node in nodes]
+            return [self._items.get(key) if key is not None else None for key in keys]
 
     def lookup(self, node: Node, version: int) -> Header | None:
         """Retrieve an advisory header without performing file I/O."""
-        key = self._key(node, version)
+        key = self.key(node.name, node.snapshot, version)
+        if key is None:
+            raise ValueError("Unidentified media cannot be cached")
         with self._lock:
             result = self._items.get(key)
             if result is not None:
@@ -64,7 +68,12 @@ class MediaCache:
 
     def store(self, node: Node, version: int, header: Header, *, persist: bool = True) -> None:
         """Publish parsed metadata only after the source's final snapshot check."""
-        key = self._key(node, version)
+        key = self.key(node.name, node.snapshot, version)
+        if key is None:
+            raise ValueError("Unidentified media cannot be cached")
+        self.store_key(key, header, persist=persist)
+
+    def store_key(self, key: MediaKey, header: Header, *, persist: bool = True) -> None:
         with self._lock:
             self._items[key] = header
             self._items.move_to_end(key)
@@ -80,18 +89,24 @@ class IndexedMediaCache(MediaCache):
         self.index = index
         self.memory = memory
 
-    def _disk_key(self, node: Node, version: int) -> bytes:
-        parser, stamp, suffix = self._key(node, version)
+    @staticmethod
+    def _disk_key(key: MediaKey) -> bytes:
+        parser, stamp, suffix = key
         return fingerprint(f"media/{parser}/{suffix}/".encode("utf-8", "surrogatepass") + stamp)
 
-    def hints(self, nodes: list[Node], version: int) -> list[Header | None]:
-        """Decode a batch without adding unverified results to the process cache."""
-        headers = self.memory.hints(nodes, version)
-        missing = {i: self._disk_key(node, version) for i, node in enumerate(nodes)
-                   if headers[i] is None and node.snapshot}
+    def hints_for(self, keys: list[MediaKey | None]) -> list[Header | None]:
+        """Decode identical serialized headers once per bounded batch."""
+        headers = self.memory.hints_for(keys)
+        missing = {i: self._disk_key(key) for i, key in enumerate(keys)
+                   if headers[i] is None and key is not None}
         rows = self.index.lookup_many(list(missing.values()))
+        decoded: dict[bytes, Header | None] = {}
         for i, key in missing.items():
-            headers[i] = self._decode(rows.get(key))
+            raw = rows.get(key)
+            if raw:
+                if raw not in decoded:
+                    decoded[raw] = self._decode(raw)
+                headers[i] = decoded[raw]
         return headers
 
     def lookup(self, node: Node, version: int) -> Header | None:
@@ -115,9 +130,9 @@ class IndexedMediaCache(MediaCache):
             return None
         return Header((width, height), None, None, duration, codec, animated)
 
-    def store(self, node: Node, version: int, header: Header, *, persist: bool = True) -> None:
+    def store_key(self, key: MediaKey, header: Header, *, persist: bool = True) -> None:
         """Do not carry temporary failures across application restarts."""
-        self.memory.store(node, version, header)
+        self.memory.store_key(key, header)
         if persist and header.resolution and not header.issue and not header.canvas:
             data = json.dumps([*header.resolution, header.duration, header.codec, header.animated]).encode()
-            self.index.put(self._disk_key(node, version), data)
+            self.index.put(self._disk_key(key), data)

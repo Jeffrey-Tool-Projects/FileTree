@@ -21,7 +21,7 @@ from je_file_tree.core.archives import (
     ArchiveCancelledError, ArchiveError, MetadataReader, SourceChangedError, verified_descriptor,
 )
 from je_file_tree.core.duplicates import SnapshotChangedError, UnsafeSourceError
-from je_file_tree.core.media_cache import Header, MediaCache, PARSER_VERSION
+from je_file_tree.core.media_cache import Header, MediaCache, MediaKey, PARSER_VERSION
 from je_file_tree.core.media_info import SUFFIXES, VIDEO, MediaInfo, video_header
 from je_file_tree.core.media_readers import MAX_READERS, ReaderGovernor
 from je_file_tree.core.node import Node
@@ -345,11 +345,13 @@ def _measure(job: _Job, readers: MediaReaders, cancel: threading.Event) -> Media
             else:
                 with os.fdopen(descriptor, "rb", closefd=False) as stream:
                     entry = _probe(stream, node, readers, cancel)
-        if (cache is not None and not cancel.is_set()
+        if job.snapshot != node.snapshot or job.name != node.name:
+            raise SourceChangedError("Media changed before cache publication")
+        if (cache is not None and job.key is not None and not cancel.is_set()
                 and entry.issue not in (Issue.TIMEOUT, Issue.FFPROBE, Issue.DEFERRED)):
             header = stored or Header(entry.resolution, entry.issue, entry.canvas, entry.duration,
                                       entry.codec, entry.animated)
-            cache.store(node, readers.version, header, persist=not entry.cached)
+            cache.store_key(job.key, header, persist=not entry.cached)
         return entry
     except (SnapshotChangedError, SourceChangedError):
         return MediaFile(node, issue=Issue.CHANGED)
@@ -376,9 +378,13 @@ def _candidates(root: Node, cancel: threading.Event) -> Iterator[Node]:
 
 
 def _identity(node: Node) -> tuple[int, int]:
-    if not node.snapshot:
+    return _snapshot_identity(node.snapshot)
+
+
+def _snapshot_identity(snapshot: bytes | None) -> tuple[int, int]:
+    if not snapshot:
         return 0, 0
-    device, inode, _ = link_identity(node.snapshot)
+    device, inode, _ = link_identity(snapshot)
     return device, int.from_bytes(inode, "little")
 
 
@@ -459,7 +465,14 @@ class _Job:
     identity: tuple[int, int]
     snapshot: bytes | None
     name: str
+    key: MediaKey | None
     hint: Header | None = None
+
+
+def _job(index: int, node: Node, readers: MediaReaders) -> _Job:
+    snapshot, name = node.snapshot, node.name
+    key = MediaCache.key(name, snapshot, readers.version) if readers.cache is not None else None
+    return _Job(index, node, _snapshot_identity(snapshot), snapshot, name, key)
 
 
 def _batches(candidates: Iterator[tuple[int, Node]], readers: MediaReaders,
@@ -467,11 +480,11 @@ def _batches(candidates: Iterator[tuple[int, Node]], readers: MediaReaders,
     """Keep cold probes independent. Amortize scheduling only for cached, distinct files."""
     if retry or readers.cache is None:
         for index, node in candidates:
-            yield [_Job(index, node, _identity(node), node.snapshot, node.name)]
+            yield [_job(index, node, readers)]
         return
     while not cancel.is_set() and (rows := list(islice(candidates, HINT_BATCH))):
-        jobs = [_Job(i, node, _identity(node), node.snapshot, node.name) for i, node in rows]
-        headers = readers.cache.hints([job.node for job in jobs], readers.version)
+        jobs = [_job(i, node, readers) for i, node in rows]
+        headers = readers.cache.hints_for([job.key for job in jobs])
         batch = []
         seen = set()
         for job, hint in zip(jobs, headers, strict=True):
@@ -514,8 +527,11 @@ class _Survey:
 
     def collect(self) -> None:
         batch, future, started = self.pending.popleft()
-        for job, entry in zip(batch, future.result(), strict=True):
+        for job, measured in zip(batch, future.result(), strict=True):
+            entry = measured
             self.in_flight.remove(job.identity)
+            if job.snapshot != job.node.snapshot or job.name != job.node.name:
+                entry = MediaFile(job.node, issue=Issue.CHANGED, elapsed_ns=entry.elapsed_ns)
             if entry.resolution or entry.canvas:
                 self.successful[job.identity] = job.node
             self.record(job.index, entry)

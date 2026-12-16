@@ -2536,3 +2536,5 @@ Windows journal polling still validates the watched directory and journal cursor
 Draft generation uses the native reader checker’s runtime paths and validates ZIP payload CRCs before writing any package metadata. This complements the native module build check and does not install an MSI.
 
 The Windows MSI builder decompiles its newly generated package into private scratch with WiX 6.0.2, maps cabinet identifiers to the FileTree installation tree, and compares file paths and SHA-256 digests to the original standalone inventory before replacement.
+
+Media jobs capture one immutable cache key from the original name and snapshot. The same key drives memory lookup, SQLite lookup and publication. Workers recheck the node after descriptor validation and the coordinator checks again before accepting results. Version 3 invalidates earlier media hints. Identical serialized headers share decoding only within one lookup batch. Source verification remains per file.
