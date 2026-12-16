@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261216-56 | 2026-12-16 | macOS 對話框保留視窗按鈕，版面依比例還原 | #incident #gui #macos | [2026-12](2026-12.md) |
 | U-20261216-55 | 2026-12-16 | 批次佇列支援暫停、繼續與排隊時停止 | #done #search | [2026-12](2026-12.md) |
 | U-20261216-54 | 2026-12-16 | 批次改名、移動與複製可左右核對路徑及結果 | #done #search | [2026-12](2026-12.md) |
 | U-20261216-53 | 2026-12-16 | 搜尋可組合條件與排除項目 | #done #search | [2026-12](2026-12.md) |

@@ -1292,7 +1292,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         for worker in self._exports.copy():  # a file being written is finished, never left half-written
             wait_for(worker)
         self.settings.setValue("geometry", self.saveGeometry())
-        self.settings.setValue("splitter", self.results.splitter.saveState())
+        self.settings.setValue("splitter", self.results.splitter_state())
         if self._scan_defaults is None:
             self.settings.setValue("include_hidden", self._actions["hidden"].isChecked())
 

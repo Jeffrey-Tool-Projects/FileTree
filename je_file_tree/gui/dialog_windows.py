@@ -34,6 +34,11 @@ class _DialogWindows(QObject):
             _title_bar(watched)
             if isinstance(watched, QMessageBox):
                 _MessageSize(watched)
+        elif kind == QEvent.Type.ParentChange and not watched.isVisible() and watched.testAttribute(
+                Qt.WidgetAttribute.WA_WState_Polished):
+            # On macOS QDialog.open() calls setParent(parent, Qt.Sheet), which replaces the window flags of a
+            # dialog polished earlier (a file picker builds itself in its constructor): add the controls again.
+            _title_bar(watched)
         elif kind == QEvent.Type.Show and isinstance(watched, (QInputDialog, QColorDialog)):
             layout = watched.layout()
             if layout is not None:

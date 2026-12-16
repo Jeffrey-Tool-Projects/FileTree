@@ -75,6 +75,18 @@ def test_nested_windows_keep_their_owner_and_selection(window, sample_tree, qapp
         dialog.reject()
 
 
+def test_controls_return_when_a_polished_dialog_is_given_new_window_flags(window, qapp):
+    calendar = CalendarDialog("2026-12-14", window)
+    calendar.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    calendar.ensurePolished()
+    calendar.setParent(window, Qt.WindowType.Dialog)  # what QDialog.open() does on macOS, with Qt.Sheet
+    try:
+        calendar.open()
+        _check_controls(calendar, qapp)
+    finally:
+        calendar.reject()
+
+
 def test_warning_and_expanded_details_stay_resizable_after_text_changes(window, qapp):
     buttons = QMessageBox.StandardButton
     box = QMessageBox(QMessageBox.Icon.Question, "Review", "Continue?", buttons.Yes | buttons.No, window)

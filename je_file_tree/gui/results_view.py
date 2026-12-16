@@ -160,6 +160,8 @@ USERS_TAB, PROGRAMS_TAB, AI_TAB, GIT_TAB, DASHBOARD_TAB = 9, 10, 11, 12, 13
 
 # The first split of the left (tree and views), middle (contents or a view) and right (details) panes.
 _PANE_SHARES = (.24, .54, .22)
+_MAX_PANES = 16  # a saved splitter state claiming more panes is not one of this page's
+_SETTLE_PASSES = 8  # event-loop passes a restored layout waits at most for the first display's width
 _TREE_PANE_SLACK = 24  # the tree's frame and vertical scroll bar beside its name and size columns
 SUGGESTIONS_PAGE, DUPLICATES_PAGE = range(2)  # the pages of the Clean up tab
 
@@ -261,15 +263,34 @@ class ResultsView(QWidget):
         """The removal advice for the scan shown (``ready`` once its clean-up suggestions are known)."""
         return self._adviser
 
+    def splitter_state(self) -> QByteArray:
+        """The layout to save: the sizes the visible panes are shown at, so its shares are the ones seen.
+
+        A ``QSplitter`` state holds the sizes last asked for, which the layout may have narrowed; a hidden
+        pane keeps the size it will come back with.
+        """
+        if self._splitter_initialized:
+            asked = _pane_sizes(self.splitter.saveState())
+            shown = self.splitter.sizes()
+            if len(asked) == len(shown):
+                self.splitter.setSizes([asked[pane] if self.splitter.widget(pane).isHidden() else size
+                                        for pane, size in enumerate(shown)])
+        return self.splitter.saveState()
+
     def restore_splitter(self, state: QByteArray) -> bool:
         """Restore a valid saved layout without first-display defaults replacing it; keep every pane available.
 
         A layout saved with another number of panes (the two-pane page before the file-manager layout)
         is refused, so the first display divides the page afresh.
         """
-        restored = _pane_count(state) == len(_PANE_SHARES) and self.splitter.restoreState(state)
-        if restored:
-            self._splitter_initialized = True
+        sizes = _pane_sizes(state)
+        restored = len(sizes) == len(_PANE_SHARES) and self.splitter.restoreState(state)
+        sizes = tuple(max(size, 0) for size in sizes)
+        if restored and sum(sizes) > 0:
+            # Kept as shares and applied at the first display: restored as pixels, a window narrower than
+            # the one that saved them (another screen, a clamped geometry) took the whole difference from
+            # the stretching middle pane, and the tree's share grew.
+            self._restored_shares = tuple(size / sum(sizes) for size in sizes)
         self.splitter.setChildrenCollapsible(False)
         return restored
 
@@ -1151,6 +1172,7 @@ class ResultsView(QWidget):
         for pane, stretch in enumerate((0, 1, 0)):  # a wider window widens the open folder's list
             splitter.setStretchFactor(pane, stretch)
         self._splitter_initialized = False
+        self._restored_shares: tuple[float, ...] | None = None  # a saved layout, applied at the first display
         self.splitter = splitter
         column = QVBoxLayout(center)
         column.setContentsMargins(0, 0, 0, 0)
@@ -1758,6 +1780,8 @@ class ResultsView(QWidget):
     def _initialize_splitter(self) -> None:
         if self._splitter_initialized or not self.isVisible():
             return
+        if self._restored_shares is not None and self._apply_shares(_SETTLE_PASSES, None):
+            return
         self._splitter_initialized = True
         width = self.splitter.width()
         # The tree keeps its names and sizes readable; the open folder's tiles take what is left.
@@ -1765,6 +1789,27 @@ class ResultsView(QWidget):
         left = max(round(width * _PANE_SHARES[0]), min(readable, width * 2 // 5))
         right = round(width * _PANE_SHARES[2])
         self.splitter.setSizes([left, max(width - left - right, 0), right])
+
+    def _apply_shares(self, passes: int, width: int | None) -> bool:
+        """Divide the panes as the saved layout did, again each pass until the page's width settles.
+
+        The first display can still change the width once or twice; applied once, the middle pane alone
+        took that change. False when no visible pane has a saved share.
+        """
+        if self._splitter_initialized or not self.isVisible():
+            return True
+        shown = [share if not self.splitter.widget(pane).isHidden() else 0.0
+                 for pane, share in enumerate(self._restored_shares or ())]
+        if sum(shown) <= 0:  # a hidden pane keeps no width; the others share it as they did
+            return False
+        space = sum(self.splitter.sizes()) or self.splitter.width()  # the panes' own width, without handles
+        self.splitter.setSizes([round(space * share / sum(shown)) for share in shown])
+        if passes <= 0 or self.splitter.width() == width:
+            self._splitter_initialized = True
+        else:
+            current = self.splitter.width()
+            QTimer.singleShot(0, lambda: self._apply_shares(passes - 1, current))
+        return True
 
     def _legend_items(self) -> list[tuple[str, str]]:
         if self.charts.mode in (TREEMAP, SUNBURST) and self.charts.treemap.colour_mode == BY_AGE:
@@ -1803,11 +1848,21 @@ def _shape_columns(view: QTreeView) -> None:
 
 def _pane_count(state: QByteArray) -> int:
     """The number of panes a saved ``QSplitter`` state holds sizes for (0 when it is not one)."""
+    return len(_pane_sizes(state))
+
+
+def _pane_sizes(state: QByteArray) -> tuple[int, ...]:
+    """The pane sizes a saved ``QSplitter`` state holds (none when it is not one).
+
+    Read from the state itself: a splitter not yet laid out reports sizes of its own, not the restored ones.
+    """
     stream = QDataStream(state)
     stream.setVersion(QDataStream.Version.Qt_5_0)
     marker, version, count = stream.readInt32(), stream.readInt32(), stream.readUInt32()
-    valid = stream.status() == QDataStream.Status.Ok and marker == _SPLITTER_MARKER and version >= 0
-    return count if valid else 0
+    if stream.status() != QDataStream.Status.Ok or marker != _SPLITTER_MARKER or version < 0 or count > _MAX_PANES:
+        return ()
+    sizes = tuple(stream.readInt32() for _pane in range(count))  # -1: a pane Qt has not sized yet
+    return sizes if stream.status() == QDataStream.Status.Ok else ()
 
 
 def _show_sort(view_header: QHeaderView, column: int, order: Qt.SortOrder) -> None:

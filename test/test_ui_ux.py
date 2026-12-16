@@ -176,7 +176,8 @@ def test_home_scrolls_many_cached_drives_and_preserves_literal_recent_paths(wind
     assert requested == page._recent
 
 
-def test_first_result_display_preserves_the_saved_tree_analysis_split(window, qapp, sample_tree):
+@pytest.mark.parametrize("narrower", [0, 540])  # the same window, or one on a smaller screen
+def test_first_result_display_preserves_the_saved_tree_analysis_split(window, qapp, sample_tree, narrower):
     outcome = analyse(scan(sample_tree))
     window.resize(1840, 900)
     window.results.show_outcome(outcome)
@@ -188,10 +189,11 @@ def test_first_result_display_preserves_the_saved_tree_analysis_split(window, qa
     before = window.results.splitter.sizes()
     window.results.splitter.setChildrenCollapsible(True)  # old saved layouts allowed collapsing either pane
     window.settings.setValue("geometry", window.saveGeometry())
-    window.settings.setValue("splitter", window.results.splitter.saveState())
+    window.settings.setValue("splitter", window.results.splitter_state())  # as the window saves it on close
     restored = create_window(window.settings)
     try:
-        restored.resize(window.size())  # geometry restoration may clamp to the platform's virtual screen
+        # Geometry restoration may clamp to the platform's virtual screen: the size is set explicitly.
+        restored.resize(window.width() - narrower, window.height())
         restored.results.show_outcome(outcome)
         restored.pages.setCurrentIndex(RESULTS_PAGE)
         restored.show()
