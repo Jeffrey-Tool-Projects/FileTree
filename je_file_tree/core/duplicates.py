@@ -29,7 +29,9 @@ from je_file_tree.core.scan_index import ScanIndex, fingerprint
 from je_file_tree.core.duplicate_folders import DuplicateFolderGroup, find_duplicate_folders
 from je_file_tree.core.pacing import give_way, stopped
 from je_file_tree.core.savings import Savings, estimate_savings
-from je_file_tree.core.snapshot import Snapshot, pack_snapshot, stable_snapshot, stat_snapshot, unpack_snapshot
+from je_file_tree.core.snapshot import (
+    Snapshot, pack_snapshot, same_file_metadata, stable_snapshot, stat_snapshot, unpack_snapshot,
+)
 
 _DIGEST_BYTES = 16
 HEAD_BYTES = 64 * 1024
@@ -291,15 +293,13 @@ class UnsafeSourceError(OSError):
 
 
 def _check_snapshot(node: Node, current: bytes, *, descriptor: bool = False) -> Snapshot:
-    if node.snapshot is None:
+    recorded = node.snapshot
+    if recorded is None:
         raise OSError("scan snapshot missing")
-    snapshot = unpack_snapshot(current)
-    before = snapshot if current == node.snapshot else unpack_snapshot(node.snapshot)
-    # Windows path/handle stat can disagree on ctime (observed on Python 3.14). Handle metadata is
-    # compared to itself across the read; exact no-follow path snapshots are checked before/after.
-    comparable = replace(snapshot, changed_ns=before.changed_ns) if descriptor and sys.platform == "win32" else snapshot
-    if comparable != before:
+    # Handle metadata is compared to itself across the read. Path checks always include ctime.
+    if not same_file_metadata(recorded, current, windows_handle=descriptor and sys.platform == "win32"):
         raise SnapshotChangedError("scan snapshot changed")
+    snapshot = unpack_snapshot(current)
     if snapshot.is_link or snapshot.is_dir or not snapshot.inode or snapshot.attributes & _ELSEWHERE:
         raise UnsafeSourceError("file cannot be safely hashed")
     return snapshot

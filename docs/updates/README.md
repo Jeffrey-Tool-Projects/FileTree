@@ -72,6 +72,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-06 | 2026-12-17 | 減少檔案快照驗證的重複解碼 | #done #performance | [2026-12](2026-12.md) |
 | U-20261217-05 | 2026-12-17 | 修正媒體檔案刷新時沿用舊尺寸的問題 | #done #performance | [2026-12](2026-12.md) |
 | U-20261217-04 | 2026-12-17 | Windows MSI 封裝後核對安裝路徑與檔案內容 | #done #release | [2026-12](2026-12.md) |
 | U-20261217-03 | 2026-12-17 | 讀取資料夾的測試替身與驗證工具轉傳關鍵字參數 | #incident #ci | [2026-12](2026-12.md) |

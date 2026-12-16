@@ -13,6 +13,8 @@ from typing import cast
 
 _FORMAT = struct.Struct("<Q16sq16s16sIII")
 _TIMES = struct.Struct("<dd")
+_CHANGE_START = struct.calcsize("<Q16sq16s")
+_CHANGE_END = _CHANGE_START + struct.calcsize("<16s")
 _IDENTITY = struct.Struct("<Q16s48xI")  # the first two fields and the last one of ``_FORMAT``
 _ALLOCATION = struct.Struct("<Q16s44xII")  # device, file number, attributes and link count
 NO_FILE_NUMBER = bytes(16)
@@ -128,6 +130,15 @@ def stable_snapshot(data: bytes) -> bytes:
     if len(data) not in (_FORMAT.size, _FORMAT.size + _TIMES.size):
         raise ValueError("Invalid filesystem snapshot length")
     return data[:_FORMAT.size]
+
+
+def same_file_metadata(recorded: bytes, current: bytes, *, windows_handle: bool = False) -> bool:
+    """Compare all stable fields, allowing only the Windows path/handle ctime discrepancy."""
+    before, after = stable_snapshot(recorded), stable_snapshot(current)
+    if before == after:
+        return True
+    return (windows_handle and before[:_CHANGE_START] == after[:_CHANGE_START]
+            and before[_CHANGE_END:] == after[_CHANGE_END:])
 
 
 def _usable_time(value: float) -> float | None:

@@ -105,3 +105,26 @@ def test_a_file_changing_during_hashing_is_skipped(tmp_path, monkeypatch) -> Non
     monkeypatch.setattr(_Reader, "_read_into", mutate_after_read)
     result = find_duplicates(root, min_size=1)
     assert result.groups == [] and result.skipped == 1
+
+
+def test_snapshot_match_ignores_only_optional_times_and_windows_handle_ctime():
+    from types import SimpleNamespace
+    from je_file_tree.core.snapshot import pack_snapshot, same_file_metadata
+
+    fields = dict(st_dev=1, st_ino=2**96 + 3, st_size=33, st_mtime_ns=123, st_ctime_ns=456,
+                  st_mode=0o100644, st_file_attributes=32, st_nlink=2, st_atime=10.0, st_ctime=20.0)
+
+    def packed(**updates):
+        return pack_snapshot(SimpleNamespace(**(fields | updates)), file_times=True)
+
+    before = packed()
+    assert same_file_metadata(before, packed(st_atime=21.0))
+    assert same_file_metadata(before, pack_snapshot(SimpleNamespace(**fields)))
+    for name, value in fields.items():
+        if name in ("st_atime", "st_ctime"):
+            continue
+        changed = packed(**{name: 0o040755 if name == "st_mode" else value + 1})
+        assert not same_file_metadata(before, changed)
+        assert same_file_metadata(before, changed, windows_handle=True) == (name == "st_ctime_ns")
+    with pytest.raises(ValueError):
+        same_file_metadata(before, before[:-1], windows_handle=True)
