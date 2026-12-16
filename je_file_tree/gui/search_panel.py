@@ -26,10 +26,12 @@ from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.name_regex import NameRegexError
 from je_file_tree.core.node import Node
 from je_file_tree.core.search import Query, SearchResult, accepts
+from je_file_tree.core.search_logic import combine, is_expression
 from je_file_tree.core.search_terms import Observations, TermError, dependencies
 from je_file_tree.gui.cards import CardSwitch
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import SearchWorker, wait_for
+from je_file_tree.gui.search_builder import SearchBuilder, fits_query
 from je_file_tree.gui.search_export import SearchExport
 from je_file_tree.gui.search_filters import SearchFilters
 from je_file_tree.gui.search_conditions import SearchConditions
@@ -135,13 +137,34 @@ class SearchPanel(QWidget):
         self.presets.setText(tr("inline_add"))
         menu = self.presets.menu()
         menu.clear()
+        menu.addAction(tr("logic_build")).triggered.connect(self._build_expression)
+        menu.addSeparator()
         labels = {"empty:true": tr("inline_empty"), "longpath:true": tr("inline_long")}
         for term in tr("inline_examples").split():
             label = f"{labels[term]} · {term}" if term in labels else term
             menu.addAction(label).triggered.connect(lambda _checked=False, value=term: self._append_term(value))
 
+    def _build_expression(self) -> None:
+        root, text = self._root, self.box.text()
+        dialog = SearchBuilder(text, self.box.maxLength(), self)
+        try:
+            if (dialog.exec() and dialog.expression and self._root is root and self.box.text() == text
+                    and not self.filters.state().get("regex")):
+                self.box.setText(dialog.expression)
+                self.box.setFocus()
+                self.rerun()
+        finally:
+            dialog.deleteLater()
+
     def _append_term(self, value: str) -> None:
-        self.box.setText((self.box.text().rstrip() + " " + value).strip())
+        base = self.box.text().strip()
+        try:
+            draft = combine(base, value) if is_expression(base) else f"{base} {value}".strip()
+        except TermError:
+            return
+        if not fits_query(draft, self.box.maxLength()):
+            return
+        self.box.setText(draft)
         self.box.setFocus()
         self.rerun()
 
@@ -293,8 +316,9 @@ class SearchPanel(QWidget):
         self._fill_presets()
         self.export_all.retranslate()
         self.box.setPlaceholderText(tr("search_placeholder"))
-        self.box.setToolTip(tr("inline_examples"))
-        self.box.setAccessibleDescription(tr("inline_examples"))
+        examples = tr("inline_examples") + "\n" + tr("logic_example")
+        self.box.setToolTip(examples)
+        self.box.setAccessibleDescription(examples)
         self.filters.retranslate()
         self._saved_label.setText(tr("search_saved"))
         self._save_button.setText(tr("search_save"))
@@ -352,7 +376,7 @@ class SearchPanel(QWidget):
     def _summary_text(self) -> str:
         if self._validation_error:
             if self._term_error:
-                return tr("inline_invalid") + " " + tr("inline_examples")
+                return tr("inline_invalid") + " " + tr("inline_examples") + "\n" + tr("logic_example")
             return tr("search_regex_invalid" if self._regex_error else "search_range_invalid")
         if self._current is not None:
             return tr("search_running")

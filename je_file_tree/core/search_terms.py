@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
+import fnmatch
 from functools import cached_property
 import math
 import operator
@@ -15,6 +17,7 @@ from je_file_tree.core.analysis import extension_of
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.problem_files import WINDOWS_PATH_LIMIT
+from je_file_tree.core.search_logic import Expression, MAX_TERMS, TermError, Test, is_expression, tokens
 from je_file_tree.core.size_input import parse_bytes
 
 if TYPE_CHECKING:
@@ -29,14 +32,25 @@ _SIZE = {suffix: 1024 ** power for power, prefix in enumerate(("", "k", "m", "g"
          for suffix in (prefix + "b", prefix + "ib") if suffix != "ib"}
 _TIMES = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 _COMPARE = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le, "=": operator.eq}
-_LIMIT = 32
+WILDCARDS = frozenset("*?[")
+_DATE = re.compile(r"(>=|<=|>|<|=)?([0-9]{4}-[0-9]{2}-[0-9]{2})")
 _PACE = 4096
-Test = Callable[[Node], bool]
 T = TypeVar("T")
 
 
-class TermError(ValueError):
-    """A recognized field cannot be silently reinterpreted as an unrestricted search."""
+def name_matcher(query: str) -> Callable[[str], object] | None:
+    """A test for names (truthy when one matches), from what the user typed; None when there is nothing to look for.
+
+    Case never matters. Several patterns are separated by ``;``. A pattern with ``*``, ``?``
+    or ``[...]`` must match the whole name (``*.mp4``); plain text matches anywhere in it (``backup``).
+    """
+    parts = [part.strip() for part in query.split(";") if part.strip()]
+    if not parts:
+        return None
+    expressions = [fnmatch.translate(part) if WILDCARDS & set(part) else rf"(?s:.*{re.escape(part)}.*)\Z"
+                   for part in parts]
+    pattern = re.compile("|".join(f"(?:{expression})" for expression in expressions), re.IGNORECASE)
+    return pattern.match
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,9 +62,28 @@ class Observations:
     duplicates: Sequence[DuplicateGroup] | None = None
 
 
+def as_expression(text: str) -> str:
+    """Preserve the meaning of legacy free text when appending an explicit Boolean clause."""
+    text = text.strip()
+    if not text or is_expression(text):
+        return text
+    name = _TERM.sub("", text).strip()
+    fields = [m[0].strip() for m in _TERM.finditer(text)]
+    if name:
+        name = name.replace('"', '""')
+        fields.insert(0, f'name:"{name}"')
+    return " AND ".join(fields)
+
+
 def dependencies(text: str) -> set[str]:
     """Identify the existing analyses that should re-run the current search when they finish."""
-    fields = {match[1].lower() for match in _TERM.finditer(text)}
+    if is_expression(text):
+        try:
+            fields = {field for field, _ in tokens(text)}
+        except TermError:
+            return set()
+    else:
+        fields = {match[1].lower() for match in _TERM.finditer(text)}
     return {source for source, keys in (("media", {"width", "duration"}), ("cleanup", {"cache", "cleanup"}),
                                         ("duplicates", {"duplicate"})) if fields & keys}
 
@@ -83,6 +116,20 @@ class _Indexes:
         return set(self._rows(node for group in self.data.duplicates or () for node in group.files))
 
 
+def _calendar(match: re.Match[str]) -> Test:
+    op, text = match.groups()
+    try:
+        day = datetime.fromisoformat(text)
+        start, end = day.timestamp(), (day + timedelta(days=1)).timestamp()
+    except (OSError, ValueError, OverflowError) as error:
+        raise TermError("modified") from error
+    if op in (None, "="):
+        return lambda node: start <= node.modified < end
+    if op in (">", ">="):
+        return lambda node: node.modified >= (end if op == ">" else start)
+    return lambda node: node.modified < (end if op == "<=" else start)
+
+
 def _numeric(field: str, value: str, now: float, index: _Indexes) -> Test:
     match = _NUMBER.fullmatch(value)
     if not match:
@@ -99,18 +146,27 @@ def _numeric(field: str, value: str, now: float, index: _Indexes) -> Test:
         if unit not in ("px", "") or "." in number:
             raise TermError(field)
         pixels = int(number)
-        return lambda node: bool((row := index.media.get(node)) and row.resolution
-                                 and compare(row.resolution[0], pixels))
+        return lambda node: (compare(row.resolution[0], pixels)
+                             if (row := index.media.get(node)) and row.resolution and row.resolution[0] > 0 else None)
     if unit not in _TIMES:
         raise TermError(field)
     seconds = float(number) * _TIMES[unit]
     if field == "duration":
-        return lambda node: bool((row := index.media.get(node)) and 0 < row.duration < math.inf
-                                 and compare(row.duration, seconds))
-    return lambda node: 0 < node.modified <= now and compare(now - node.modified, seconds)
+        return lambda node: (compare(row.duration, seconds)
+                             if (row := index.media.get(node)) and 0 < row.duration < math.inf else None)
+    return lambda node: compare(now - node.modified, seconds) if 0 < node.modified <= now else None
 
 
 def _predicate(field: str, value: str, now: float, index: _Indexes) -> Test:
+    if field == "name":
+        matcher = name_matcher(value)
+        if matcher is None:
+            raise TermError(field)
+        return lambda node: matcher(node.name) is not None
+    value = value.lower()
+    if field == "modified" and (match := _DATE.fullmatch(value)):
+        calendar = _calendar(match)
+        return lambda node: calendar(node) if 0 < node.modified < math.inf else None
     if field == "ext":
         extensions = frozenset("." + part.removeprefix(".") for part in value.split(","))
         if "." in extensions or any(char in value for char in "*/\\:;"):
@@ -121,7 +177,8 @@ def _predicate(field: str, value: str, now: float, index: _Indexes) -> Test:
     if field == "cleanup":
         if value not in ("low", "manual", "review", "protected", "all"):
             raise TermError(field)
-        return lambda node: bool((details := index.cleanup.get(node)) and (value in ("all", details.risk)))
+        return lambda node: (bool((details := index.cleanup.get(node)) and value in ("all", details.risk))
+                             if index.data.cleanup is not None else None)
     return _flag(field, value, index)
 
 
@@ -129,21 +186,25 @@ def _flag(field: str, value: str, index: _Indexes) -> Test:
     if value != "true":
         raise TermError(field)
     if field == "duplicate":
-        return lambda node: node in index.duplicates
+        return lambda node: node in index.duplicates if index.data.duplicates is not None else None
     if field == "cache":
-        return lambda node: bool((details := index.cleanup.get(node)) and details.category == "cache")
+        return lambda node: (bool((details := index.cleanup.get(node)) and details.category == "cache")
+                             if index.data.cleanup is not None else None)
     if field == "empty":
         return lambda node: node.is_dir and not (node.is_link or node.error or node.children)
     return lambda node: len((node.path or "").encode("utf-16-le", "surrogatepass")) // 2 >= WINDOWS_PATH_LIMIT
 
 
 def compile_terms(text: str, now: float, data: Observations, cancel: threading.Event | None) -> tuple[str, list[Test]]:
-    """Keep ordinary words together and combine all recognized fields with logical AND."""
+    """Compile explicit Boolean filters or combine legacy fields with a literal name."""
     tests = []
     index = _Indexes(data, cancel)
+    if is_expression(text):
+        expression = Expression(text, lambda field, value: _predicate(field, value, now, index))
+        return "", [expression.compile()]
 
     def remove(match: re.Match[str]) -> str:
-        if len(tests) >= _LIMIT:
+        if len(tests) >= MAX_TERMS:
             raise TermError("limit")
         tests.append(_predicate(match[1].lower(), match[2].lower(), now, index))
         return ""

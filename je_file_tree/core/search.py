@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import fnmatch
 import heapq
 import math
-import re
 import threading
 import time
 from collections.abc import Callable
@@ -16,9 +14,8 @@ from je_file_tree.core.name_regex import name_regex
 from je_file_tree.core.node import Node
 from je_file_tree.core.owner_id import OwnerID, owner_identifier, owner_name
 from je_file_tree.core.pacing import give_way
-from je_file_tree.core.search_terms import Observations, compile_terms
+from je_file_tree.core.search_terms import Observations, compile_terms, name_matcher
 
-WILDCARDS = frozenset("*?[")
 ANY, FILES, FOLDERS = "any", "files", "folders"
 KINDS = (ANY, FILES, FOLDERS)
 
@@ -75,21 +72,6 @@ class SearchResult:
     count: int
     size: int
     rows: MatchRows | None = field(default=None, repr=False, compare=False)
-
-
-def name_matcher(query: str) -> Callable[[str], object] | None:
-    """A test for names (truthy when one matches), from what the user typed; None when there is nothing to look for.
-
-    Case never matters. Several patterns are separated by ``;``. A pattern with ``*``, ``?``
-    or ``[...]`` must match the whole name (``*.mp4``); plain text matches anywhere in it (``backup``).
-    """
-    parts = [part.strip() for part in query.split(";") if part.strip()]
-    if not parts:
-        return None
-    expressions = [fnmatch.translate(part) if WILDCARDS & set(part) else rf"(?s:.*{re.escape(part)}.*)\Z"
-                   for part in parts]
-    pattern = re.compile("|".join(f"(?:{expression})" for expression in expressions), re.IGNORECASE)
-    return pattern.match
 
 
 def search(root: Node, query: Query | str, limit: int = 1000,

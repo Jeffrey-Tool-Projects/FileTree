@@ -1,6 +1,8 @@
 """Search expressions and reviewed batch operations."""
 
 _LABELS = {
+    "logic_ok": ("OK", "確定", "确定", "決定", "확인"),
+    "logic_cancel": ("Cancel", "取消", "取消", "キャンセル", "취소"),
     "search_export_all": (
         "Export all matches (CSV)…", "匯出全部符合項目（CSV）…", "导出全部匹配项（CSV）…",
         "一致した全件を出力 (CSV)…", "일치 항목 전체 내보내기 (CSV)…"),
@@ -26,6 +28,24 @@ _LABELS = {
         "結果を保存 (CSV)…",
         "결과 저장 (CSV)…",
     ),
+    "logic_build": ("Combine filters…", "組合搜尋條件…", "组合搜索条件…", "条件を組み合わせる…", "검색 조건 조합…"),
+    "logic_help": (
+        "Each new condition applies to the whole preview. Use NOT to exclude matches. OK applies the preview.",
+        "每個新條件都會套用到上方整組條件。勾選 NOT 可排除符合項目，按確定套用預覽。",
+        "每个新条件都会应用于上方整组条件。勾选 NOT 可排除匹配项，点击确定应用预览。",
+        "新しい条件はプレビュー全体に適用されます。NOT で一致項目を除外し、OK で確定します。",
+        "새 조건은 미리 보기 전체에 적용됩니다. NOT으로 일치 항목을 제외하고 확인을 눌러 적용합니다."),
+    "logic_and": ("AND · both", "AND · 同時符合", "AND · 同时满足", "AND · 両方", "AND · 모두 일치"),
+    "logic_or": ("OR · either", "OR · 任一符合", "OR · 满足任一", "OR · いずれか", "OR · 하나 이상"),
+    "logic_not": ("NOT · exclude", "NOT · 排除", "NOT · 排除", "NOT · 除外", "NOT · 제외"),
+    "logic_operator": ("Comparison", "比較運算子", "比较运算符", "比較演算子", "비교 연산자"),
+    "logic_more": ("Add another", "再加一項", "再加一项", "さらに追加", "조건 추가"),
+    "logic_undo": ("Undo last addition", "復原上次新增", "撤销上次添加", "追加を取り消す", "마지막 추가 취소"),
+    "logic_clear": ("Clear expression", "清除運算式", "清空表达式", "式をクリア", "수식 지우기"),
+    "logic_error": ("Check the value or simplify the expression.", "請檢查輸入值或簡化條件。",
+                    "请检查输入值或简化条件。", "値を確認するか条件を減らしてください。",
+                    "입력값을 확인하거나 조건을 줄이세요."),
+    "logic_example": ('(ext:jpg OR ext:png) AND NOT name:"draft*" AND modified:>=2025-01-01',) * 5,
     "inline_add": ("Add filter", "加入條件", "添加条件", "条件を追加", "조건 추가"),
     "inline_empty": ("Empty folders", "空資料夾", "空文件夹", "空フォルダー", "빈 폴더"),
     "inline_long": ("Long paths", "過長路徑", "过长路径", "長いパス", "긴 경로"),
