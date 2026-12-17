@@ -306,12 +306,15 @@ def build(output: Path) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Build the site into the folder given with ``--output``."""
+    """Build the site into the folder given with ``--output``: inside the repository, outside ``site/``."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "_site")
     arguments = parser.parse_args(argv)
+    output = (ROOT / arguments.output).resolve()
+    if output == ROOT or not output.is_relative_to(ROOT) or output.is_relative_to(SITE):
+        parser.error(f"--output must be a folder inside the repository, outside site/: {arguments.output}")
     try:
-        pages = build(arguments.output)
+        pages = build(output)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     for written in pages:

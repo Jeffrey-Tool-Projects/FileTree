@@ -53,7 +53,8 @@ def _inventory(folder: Path) -> dict[str, tuple]:
     return result
 
 
-_NS = {"w": "http://wixtoolset.org/schemas/v4/wxs"}
+# WiX's XML namespace name: an identifier that must match the .wxs exactly, never fetched.
+_NS = {"w": "http://wixtoolset.org/schemas/v4/wxs"}  # NOSONAR
 
 
 def _installed_paths(document: Path) -> dict[str, str]:

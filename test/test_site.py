@@ -119,3 +119,11 @@ def test_a_language_with_a_missing_shortcut_is_refused(monkeypatch: pytest.Monke
     monkeypatch.setattr(site, "load", short)
     with pytest.raises(ValueError, match="shortcut actions"):
         site.use(short("en"))
+
+
+@pytest.mark.parametrize("output", ["..", ".", "site", "site/out"])
+def test_the_command_line_refuses_output_outside_the_repository_or_in_site(
+        output: str, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        site.main(["--output", output])
+    assert "--output must be a folder inside the repository" in capsys.readouterr().err

@@ -53,7 +53,8 @@ def test_refusals_skips_and_unrecorded_entries_are_never_done():
 def test_stops_errors_scans_links_and_missing_results():
     assert classify(NamespaceResult(moved=[], canceled=True)).state == TaskState.CANCELLED
     assert classify(MoveResult(moved=[_node()]), cancelled=True).state == TaskState.CANCELLED
-    assert classify(None, error="disk gone") == classify(None, error="disk gone")
+    first, again = classify(None, error="disk gone"), classify(None, error="disk gone")
+    assert first == again
     assert classify(None, error="disk gone").state == TaskState.FAILED
     read_errors = classify(ScanResult(Node("r", True), errors=[("x", "denied")]))
     assert read_errors.state == TaskState.PARTIAL, "a scan with unreadable folders is not a failure"
