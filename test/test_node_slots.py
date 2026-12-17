@@ -53,6 +53,7 @@ def test_positional_arguments_defaults_repr_and_identity_are_unchanged():
     assert repr(Node("h", False, 0, 0, 0, 0.0, True, owner=1, accounting=(1, 1))) == (
         "Node(name='h', is_dir=False, size=0, file_count=0, dir_count=0, modified=0.0, is_link=True, "
         "error=None, allocated=0, children=())")
-    assert Node("x", False) != Node("x", False), "nodes still compare by identity"
+    first, second = Node("x", False), Node("x", False)
+    assert first != second, "nodes still compare by identity"
     assert [field.name for field in dataclasses.fields(Node)][-1] == "_extra"
     assert child.accounted_size == 3 and Node("y", False, size=9, accounting=(5, 8)).accounted_allocated == 8
