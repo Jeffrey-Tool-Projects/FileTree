@@ -61,6 +61,8 @@ python -m tools.require_native_reader
 
 模組不存在或與這個 Python 不一致時，最後一個指令會以錯誤結束。不做這些步驟也能照常編譯，只是改用 Python 讀取，掃描結果相同。模組不需要使用者的電腦安裝 Visual C++ 可轉散發套件：它內含 C++ 執行階段，只載入 `python3.dll` 與 `KERNEL32.dll`。發行工作流程會執行這些步驟，接著執行 `python -m tools.require_native_reader --compiled build/standalone/start_file_tree.dist`；編譯資料夾裡沒有模組時，發行會停止。
 
+Windows 的資料夾版和單檔版都會透過 `tools/build_nuitka.py` 載入 `tools/filetree.nuitka-package.config.yml`，將建置用 Python 基礎安裝目錄中的穩定 ABI 程式庫 `python3.dll` 放到發行目錄根層。原生讀取模組需要這個檔案，只有 `python312.dll` 等版本專用程式庫仍無法載入。編譯後的檢查會同時確認模組及穩定 ABI 程式庫。
+
 ## 2. 編譯
 
 在 repo 根目錄、啟用虛擬環境後執行。`tools/build_nuitka.py` 會找出 PySide6 裝在哪裡，再用 §3 的選項執行 Nuitka，也會印出完整的指令。

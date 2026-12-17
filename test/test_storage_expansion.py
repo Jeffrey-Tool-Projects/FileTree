@@ -291,3 +291,19 @@ def test_conflicting_application_owners_are_not_ranked():
     apps = [AppUsage(name, 0, 0, 0, 0, [StoragePart(folder, name, "storage_data")]) for name in ("A", "B")]
     report = GrowthReport(1, 2, 10, [Growth(folder, 1, 11, ())])
     assert application_changes(apps, report, threading.Event()) == {}
+
+
+def test_a_scan_saved_at_the_very_instant_of_the_question_is_the_latest(tmp_path, monkeypatch):
+    store, root = _history_fixture(tmp_path)
+    latest = datetime.fromisoformat(store.read(root.path).entries[-1].saved)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return latest  # the question asked on the same clock tick as the save
+
+    from je_file_tree.core import storage_growth
+    monkeypatch.setattr(storage_growth, "datetime", Clock)
+    candidates = {n for g in find_cleanup(root) for n in g.nodes}
+    report = recent_growth(root, CleanupPolicy(), candidates, store, threading.Event())
+    assert report is not None and report.difference == 11

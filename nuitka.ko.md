@@ -61,6 +61,8 @@ python -m tools.require_native_reader
 
 모듈이 없거나 이 Python과 결과가 일치하지 않으면 마지막 명령이 오류로 끝납니다. 이 단계를 생략해도 빌드는 그대로 되지만 검사는 Python 읽기로 수행되며 결과는 같습니다. 이 모듈은 사용자의 컴퓨터에 Visual C++ 재배포 가능 패키지가 필요하지 않습니다. C++ 런타임을 포함하고 `python3.dll`과 `KERNEL32.dll`만 불러옵니다. 릴리스 워크플로는 이 단계를 실행한 다음 `python -m tools.require_native_reader --compiled build/standalone/start_file_tree.dist`를 실행합니다. 빌드 폴더에 모듈이 없으면 릴리스가 중단됩니다.
 
+Windows 폴더 버전과 단일 파일 버전을 빌드할 때 `tools/build_nuitka.py`는 `tools/filetree.nuitka-package.config.yml`을 읽고 빌드용 Python의 기본 설치 경로에서 안정 ABI 라이브러리 `python3.dll`을 배포 폴더의 최상위에 복사합니다. `python312.dll` 같은 버전별 라이브러리만으로는 네이티브 읽기 모듈을 불러올 수 없습니다. 빌드 후 모듈과 안정 ABI 라이브러리가 모두 있는지 확인합니다.
+
 ## 2. 빌드
 
 가상 환경이 활성화된 리포지토리 루트에서 이를 실행합니다. `tools/build_nuitka.py`은 PySide6이 설치된 위치를 찾고 §3의 옵션을 사용하여 Nuitka를 실행합니다. 또한 전체 명령을 인쇄합니다.

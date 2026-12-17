@@ -2572,3 +2572,11 @@ Clean-up 3.0 adds the manual rule `chat_caches` (Telegram Desktop tdata/user_dat
 After a scheduled scan saves history, `ScheduledWorker._findings` combines `capacity_events.findings` (temporary folders over 2 GiB or 5% of the scan, and regrowth after journal clean-up batches from `cleanup_batches`) on the worker; a read problem only skips them. `BackgroundMonitor._announce` notifies each finding once per session (`capacity_temp_notice`, `capacity_surge_notice`, kept in the activity log). Foreground `analyse` stores temp anomalies on `ScanOutcome.temp`, counted on the overview's Problems card.
 
 Directory workers pool exact basename strings after enumeration and before publishing children. Each pool belongs to one worker and one scan, capped at the smaller of 16,384 and its share of 65,536 keys. Interrupted and oversized listings bypass pooling. No path normalization, snapshot sharing or changes to file-table scans are involved.
+
+The workspace cycle probe requires an actual canceled scan signal, a completed replacement scan, and destruction of the modal media dialog and its reader before each cycle counts. Its offscreen process uses private temporary settings and fixtures. Stop-call latency and observed thread completion are reported separately.
+
+Core search checks cancellation during both traversal and top-k ranking. Only wide cancelable inputs take the batched iterator path. Post-stage checks discard partial matches and CSV contribution flags together.
+
+Duplicate hashing feeds ordered results from a bounded deque into regrouping for both prefix and full-content rounds. The reader computes byte totals from equal-size buckets and closes its pending iterator on early exit. The worker pool joins all running reads before returning.
+
+The pytest session checks QThread.wait before scheduling a top-level widget for deletion. A timeout reports the owning widget and pending thread instead of proceeding with destruction. Shared QObject diagnostics use the original stderr descriptor for Python tracebacks under tee capture.
