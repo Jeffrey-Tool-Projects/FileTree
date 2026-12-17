@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-98 | 2026-12-17 | Node 的 owner、accounting、is_link 共用一個欄位，每個節點由 144 B 降為 128 B | #snapshot #performance #memory | [2026-12-b](2026-12-b.md) |
 | U-20261217-97 | 2026-12-17 | 掃描時共用相等的檔名、時間與大小物件，並逐筆釋放原生讀取列 | #snapshot #performance #scan | [2026-12-b](2026-12-b.md) |
 | U-20261217-96 | 2026-12-17 | 記錄 162d0a5 的獨立驗收證據：測試、版面、1,000 輪工作區循環與 Windows 封裝 | #verification #docs | [2026-12-b](2026-12-b.md) |
 | U-20261217-95 | 2026-12-17 | 合併 01b78f2，工作區循環量測改用嵌入的圖片影片頁面，記錄有 FFprobe 環境的媒體暖讀量測 | #merge #workspace #media #done | [2026-12-b](2026-12-b.md) |
