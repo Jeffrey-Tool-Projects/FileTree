@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from PySide6.QtCore import QItemSelectionModel
 
 from test_change_watch_gui import _source
 from test_gui import _wait, window as window  # noqa: PLC0414
@@ -167,7 +168,10 @@ def test_review_queue_page_lists_removes_clears_and_opens_the_guarded_review(win
     assert page.model.index(0, 0).data() == folder.path
     assert page.model.index(0, 2).data() == tr("action_media_distribution")
     assert page.review.isEnabled() and page.clear.isEnabled() and not page.remove.isEnabled()
-    page.table.selectRow(1)
+    # Through the selection model: ``selectRow`` reads the application's keyboard-modifier state, which
+    # an earlier test in the same process can leave changed (failed on Windows CI in the full suite).
+    page.table.selectionModel().select(page.model.index(1, 0), QItemSelectionModel.SelectionFlag.ClearAndSelect
+                                       | QItemSelectionModel.SelectionFlag.Rows)
     assert page.remove.isEnabled()
     page.remove.click()
     assert [row[0] for row in page.model.rows] == [folder], "removing only edits the list"

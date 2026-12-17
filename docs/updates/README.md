@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261217-101 | 2026-12-17 | 修正 PR #63 在 Windows CI 失敗的六項測試 | #incident #ci #test | [2026-12-b](2026-12-b.md) |
 | U-20261217-100 | 2026-12-17 | 修正 PR #63 的 Ruff 0.17 PLR0917 與 SonarCloud 可靠性、安全性評等 | #incident #ci #sonar | [2026-12-b](2026-12-b.md) |
 | U-20261217-99 | 2026-12-17 | 第 30 階段百萬檔峰值記憶體達標：原生 286.785 MiB，相較 fb6774c 降 23.77% | #done #performance #memory | [2026-12-b](2026-12-b.md) |
 | U-20261217-98 | 2026-12-17 | Node 的 owner、accounting、is_link 共用一個欄位，每個節點由 144 B 降為 128 B | #snapshot #performance #memory | [2026-12-b](2026-12-b.md) |
