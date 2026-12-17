@@ -15,25 +15,37 @@ from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QAbstractEventDispatcher, QObject, QThread, Signal
 
+from je_file_tree.core.capacity_events import temp_anomalies
+from je_file_tree.core.scan_index import Changes, IndexConfig, open_index
+from je_file_tree.gui.index_options import configured_index
+from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.analysis import (
     AgeStat, AnalysisCancelledError, CategoryStat, ExtensionStat, Summary, category_stats, summarise,
 )
-from je_file_tree.core.cleanup import find_cleanup
+from je_file_tree.core.incremental_cleanup import CleanupAnalysis, analyse_cleanup
+from je_file_tree.core.archive_comparison import match_archives
 from je_file_tree.core.cleanup_policy import CleanupPolicy
+from je_file_tree.core.cleanup_risk import CleanupScope, PathDecisions, partition_matches
 from je_file_tree.core.capacity import CapacityLedger, capacity_ledger
-from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetTicket, observe_budgets
 from je_file_tree.core.compare import SavedScan, SavedScanError, compare, load_saved
-from je_file_tree.core.duplicates import DuplicateProgress, DuplicateSearchCancelledError, find_duplicates
+from je_file_tree.core.duplicate_folders import find_duplicate_folders
+from je_file_tree.core.similar_folders import find_similar_folders
+from je_file_tree.core.duplicates_compare import (
+    ComparisonScope, DriveTotal, METADATA_MODES, different_extensions, drive_totals, metadata_matches,
+)
+from je_file_tree.core.duplicates import (
+    DuplicateProgress, DuplicateResult, DuplicateSearchCancelledError, find_duplicates,
+)
 from je_file_tree.core.similar_media import find_similar_media
-from je_file_tree.core.similar_photos import PhotoSearchCancelledError
+from je_file_tree.core.similar_photos import PhotoSearchCancelledError, SimilarPhotoResult
 from je_file_tree.core.hard_links import plan_hard_links
 from je_file_tree.core.node import Node
 from je_file_tree.core.mounts import MountChangedError
 from je_file_tree.core.multi_scan import scan_roots
 from je_file_tree.core.history import HistoryCancelledError, ScanHistory
-from je_file_tree.core.pacing import WINDOW
-from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanResult, scan
+from je_file_tree.core.pacing import TaskControl, WINDOW
+from je_file_tree.core.scanner import ScanCancelledError, ScanFocus, ScanOptions, ScanResult, scan
 from je_file_tree.core.search import Query, search
 from je_file_tree.gui.i18n import tr
 
@@ -56,6 +68,9 @@ class ScanOutcome:
     chart_categories: list[CategoryStat] | None = None
     top_folders: tuple[Node, ...] | None = None
     budget_batch: BudgetBatch | None = None
+    index_changes: Changes | None = None
+    indexed: bool = False
+    temp: tuple = ()  # ``capacity_events.TempAnomaly`` rows found when the scan was analysed
 
 
 def pace_workers(connect: bool = True) -> None:
@@ -87,7 +102,7 @@ def analyse(result: ScanResult, *, partial: bool = False) -> ScanOutcome:
     summary = summarise(result.root, LARGEST_FILES_LIMIT)
     return ScanOutcome(result, summary.largest, summary.extensions, category_stats(summary.extensions),
                        summary.ages, summary.now, partial, capacity_ledger(result.root, partial=partial),
-                       summary.counted_categories, summary.top_folders)
+                       summary.counted_categories, summary.top_folders, temp=tuple(temp_anomalies(result.root)))
 
 
 class AnalyseWorker(QThread):
@@ -167,7 +182,7 @@ class SearchWorker(QThread):
 
     def run(self) -> None:
         """Thread body."""
-        result = search(self._root, self._query, LARGEST_FILES_LIMIT, self._cancel)
+        result = search(self._root, self._query, LARGEST_FILES_LIMIT, self._cancel, capture=True)
         if result is not None:
             self.found.emit(result)
 
@@ -200,12 +215,26 @@ class CleanupWorker(QThread):
     """Looks for clean-up suggestions off the GUI thread; emits ``done(list[CleanupGroup])`` unless stopped."""
 
     done = Signal(object, object)
+    failed = Signal(str)
 
-    def __init__(self, root: Node, parent: QObject | None = None, *, policy: CleanupPolicy | None = None) -> None:
+    def __init__(self, root: Node, parent: QObject | None = None, *, policy: CleanupPolicy | None = None,
+                 previous: CleanupAnalysis | None = None, changed: tuple[Node, ...] | None = None) -> None:
         super().__init__(parent)
         self._root = root
+        self._previous, self._changed = previous, changed
+        self.created = time.monotonic()
+        self.queued = True
+        self.interactive = False
+        self.analysis: CleanupAnalysis | None = None
+        self.scope: CleanupScope | None = None
+        self.decisions: PathDecisions | None = None
         self._policy = policy
-        self._cancel = threading.Event()
+        self.control = self._cancel = TaskControl()
+        self.indexed = 0
+
+    def _indexed(self, count: int) -> None:
+        self.indexed = count
+        self.control.checkpoint()
 
     def stop(self) -> None:
         """Ask the search to give up (checked once per folder); ``done`` is then not emitted."""
@@ -213,10 +242,21 @@ class CleanupWorker(QThread):
 
     def run(self) -> None:
         """Thread body."""
-        coverage = coverage_of(self._root)
-        groups = find_cleanup(self._root, cancel=self._cancel, coverage=coverage, policy=self._policy)
-        if groups is not None:
-            self.done.emit(groups, coverage)
+        with INVENTORIES.slot(self._cancel, interactive=self.interactive) as admitted:
+            if not admitted:
+                return
+            self.queued = False
+            try:
+                self.analysis = analyse_cleanup(self._root, self._policy, self._cancel,
+                                                previous=self._previous, changed=self._changed, progress=self._indexed)
+                if self.analysis is not None:
+                    self.scope = partition_matches(self.analysis.groups, self._cancel, previous=self.decisions)
+            except Exception as error:  # noqa: BLE001 - retire the failed generation and report it to the panel
+                _LOG.exception("Cleanup analysis failed")
+                self.failed.emit(str(error) or type(error).__name__)
+                return
+        if self.analysis is not None and self.scope is not None:
+            self.done.emit(self.scope.candidates, self.analysis.coverage)
 
 
 class CompareWorker(QThread):
@@ -264,14 +304,16 @@ class DuplicatesWorker(QThread):
     PROGRESS_INTERVAL = 0.1  # seconds between two progress signals
 
     def __init__(self, root: Node, min_size: int, parent: QObject | None = None,
-                 *, heuristic: str = "", distance: int = 4) -> None:
+                 *, heuristic: str = "", distance: int = 4, scope: ComparisonScope | None = None) -> None:
         super().__init__(parent)
         self._root = root
         self._min_size = min_size
-        self._cancel = threading.Event()
+        self.control = self._cancel = TaskControl()
         self._lock = threading.Lock()
         self._last_report = 0.0
-        self._heuristic, self._distance = heuristic, distance
+        self.index_config = configured_index(parent)
+        self.drive_totals: tuple[DriveTotal, ...] = ()
+        self._heuristic, self._distance, self._scope = heuristic, distance, scope or ComparisonScope()
 
     def stop(self) -> None:
         """Ask the search to give up; ``cancelled`` follows."""
@@ -280,15 +322,10 @@ class DuplicatesWorker(QThread):
     def run(self) -> None:
         """Thread body."""
         try:
-            if self._heuristic == "photos":
-                result = self._find_photos()
-            elif self._heuristic == "media":
-                result = find_similar_media(self._root, min_size=self._min_size, seconds=self._distance,
-                                            cancel=self._cancel,
-                                            progress=lambda read, skipped: self._report((read, skipped)))
-            else:
-                result = find_duplicates(self._root, min_size=self._min_size,
-                                         progress=self._report, cancel=self._cancel)
+            root = self._scope.search_root(self._root)
+            result = self._scope.filter(self._search(root))
+            if self._scope.location == "different_drives" and isinstance(result, DuplicateResult):
+                self.drive_totals = drive_totals(result.groups, self._cancel)
         except (DuplicateSearchCancelledError, PhotoSearchCancelledError):
             self.cancelled.emit()
             return
@@ -298,14 +335,61 @@ class DuplicatesWorker(QThread):
             return
         self.succeeded.emit(result)
 
-    def _find_photos(self):
-        from je_file_tree.photo_reader import find_similar_photos  # noqa: PLC0415 - lazy image decoder
+    def _search(self, root: Node):
+        def progress(read, skipped):
+            self._report((read, skipped))
 
-        return find_similar_photos(self._root, min_size=self._min_size, distance=self._distance,
-                                  cancel=self._cancel, progress=lambda read, skipped: self._report((read, skipped)))
+        if self._heuristic in ("", "other_suffix", "layout", "near_folders"):
+            return self._verified_or_folders(root)
+        if self._heuristic == "archives":
+            return match_archives(root, self._min_size, self._cancel, progress)
+        if self._heuristic in METADATA_MODES:
+            return metadata_matches(root, self._heuristic, self._min_size, self._cancel, progress)
+        return self._search_media(root, progress)
+
+    def _search_media(self, root: Node, progress) -> SimilarPhotoResult:
+        if self._heuristic in ("documents", "structure"):
+            from je_file_tree.core.similar_documents import similar_documents  # noqa: PLC0415
+
+            mode = "text" if self._heuristic == "documents" else "structure"
+            return similar_documents(root, mode, self._min_size, self._distance, self._cancel, progress)
+        if self._heuristic == "audio":
+            from je_file_tree.duplicate_audio import similar_audio  # noqa: PLC0415 - lazy decoder
+
+            return similar_audio(root, self._min_size, self._distance, self._cancel, progress)
+        if self._heuristic in ("photos", "variants", "bursts"):
+            from je_file_tree.photo_reader import find_similar_photos  # noqa: PLC0415 - lazy image decoder
+
+            return find_similar_photos(root, min_size=self._min_size, distance=self._distance,
+                                       cancel=self._cancel, progress=progress,
+                                       **({self._heuristic: True} if self._heuristic != "photos" else {}))
+        if self._heuristic == "media":
+            return find_similar_media(root, min_size=self._min_size, seconds=self._distance,
+                                      cancel=self._cancel, progress=progress)
+        if self._heuristic == "frames":
+            from je_file_tree.duplicate_frame_search import similar_frames  # noqa: PLC0415 - lazy decoder
+
+            return similar_frames(root, self._min_size, self._distance, self._cancel, progress)
+        raise ValueError("Unknown duplicate search")
+
+    def _verified_or_folders(self, root: Node) -> DuplicateResult:
+        if self._heuristic == "near_folders":
+            return find_similar_folders(root, self._scope, self._cancel)
+        if self._heuristic == "layout":
+            matches = find_duplicate_folders(root, [], cancel=self._cancel, layout_only=True)
+            if matches is None:
+                raise DuplicateSearchCancelledError
+            return DuplicateResult([], 0, 0, 0, matches)
+        with open_index(self.index_config) as index:
+            result = find_duplicates(root, min_size=self._min_size, progress=self._report, cancel=self._cancel,
+                                     index=index)
+        if self._heuristic == "other_suffix":
+            return replace(result, groups=[g for g in result.groups if different_extensions(g.files)], folders=[])
+        return result
 
     def _report(self, progress: DuplicateProgress | tuple[int, int]) -> None:
         """Called from the reading threads: passes on at most one progress per ``PROGRESS_INTERVAL``."""
+        self.control.checkpoint()
         now = time.monotonic()
         with self._lock:
             if now - self._last_report < self.PROGRESS_INTERVAL:
@@ -329,6 +413,7 @@ class ScanWorker(QThread):
     cancelled = Signal(object)
     analysing = Signal()
     history_failed = Signal(str)
+    index_preview = Signal(object)
 
     def __init__(self, path: str | tuple[str, ...], options: ScanOptions, parent: QObject | None = None, *,
                  history: ScanHistory | None = None, budget_ticket: BudgetTicket | None = None) -> None:
@@ -338,8 +423,10 @@ class ScanWorker(QThread):
         self._cancel = threading.Event()
         self._pause = threading.Event()
         self._scanning = True
+        self.focus = ScanFocus()
         self._history = history
         self._budget_ticket = budget_ticket
+        self.index_config: IndexConfig | None = None
 
     def cancel(self) -> None:
         """Ask the scan to stop; ``cancelled`` follows shortly."""
@@ -374,9 +461,13 @@ class ScanWorker(QThread):
         try:
             if not self._validate_path():
                 return
+            if self.index_config and isinstance(self.path, str):
+                with open_index(self.index_config) as index:
+                    if index and (preview := index.preview(os.path.abspath(self.path))):
+                        self.index_preview.emit(preview)
             scanning = scan_roots if isinstance(self.path, tuple) else scan
             result = scanning(self.path, options=self._options, progress=self.progressed.emit,
-                          cancel=self._cancel, on_root=self.started.emit, pause=self._pause)
+                              cancel=self._cancel, on_root=self.started.emit, pause=self._pause, focus=self.focus)
         except ScanCancelledError as stopped:
             self.cancelled.emit(self._analyse(stopped.partial, partial=True) if stopped.partial else None)
             return
@@ -394,6 +485,16 @@ class ScanWorker(QThread):
         if not self._save_history(outcome):
             self.cancelled.emit(analyse(result, partial=True))
             return
+        if self.index_config and isinstance(self.path, str) and not result.errors and not outcome.partial:
+            with open_index(self.index_config) as index:
+                if index:
+                    options = self._options
+                    scope = repr((options.include_hidden, options.exclude, options.count_hard_links)).encode()
+                    changes = index.publish(result.root, self._cancel, scope)
+                    if self._cancel.is_set():
+                        self.cancelled.emit(replace(outcome, partial=True))
+                        return
+                    outcome = replace(outcome, index_changes=changes, indexed=index.published)
         self.succeeded.emit(outcome)
 
     def _validate_path(self) -> bool:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import threading
 from dataclasses import replace
 from pathlib import Path
@@ -12,6 +13,25 @@ from je_file_tree.core.duplicates import DuplicateGroup, estimate_duplicate_savi
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
 from je_file_tree.core.snapshot import pack_snapshot
+
+
+def test_all_group_estimates_share_one_free_space_read(tmp_path, monkeypatch):
+    root = Node(str(tmp_path), True)
+    groups = []
+    for i in range(12):
+        files = [Node(str(n), False, size=1, parent=root) for n in (2*i, 2*i+1)]
+        groups.append(DuplicateGroup(1, files, kept=files[0] if i else None))
+    reads = []
+
+    def usage(path):
+        reads.append(path)
+        return SimpleNamespace(free=len(reads))
+
+    monkeypatch.setattr(shutil, "disk_usage", usage)
+    result = estimate_duplicate_savings(groups, root)
+    assert reads == [str(tmp_path)]
+    assert result.total.free_now == 1 and all(group.free_now == 1 for group in result.groups)
+    assert result.total.recoverable_max is None
 
 
 def test_hard_link_name_outside_scan_keeps_extra_copy_allocation(tmp_path: Path) -> None:

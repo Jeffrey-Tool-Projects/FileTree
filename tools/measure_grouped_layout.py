@@ -93,7 +93,8 @@ def _apply(model: grouped_list.GroupedListModel, operation: str, captured: _Capt
     elif operation == "labels":
         model.set_group_labels([(f"updated group {row}", "updated tip") for row in range(model.rowCount())])
     elif operation == "keeper":
-        model.set_group_keeper(len(captured.members) - 1, captured.members[-1][-1])
+        model.set_group_keeper(len(captured.members) - 1, captured.members[-1][-1],
+                               captured.view.selectionModel())
     elif operation == "language":
         model.retranslate()
 
@@ -102,8 +103,9 @@ def _counts(model: grouped_list.GroupedListModel) -> dict[str, int] | None:
     return dict(model.calls) if isinstance(model, _CountedModel) else None
 
 
-def _verify(captured: _Capture) -> dict[str, bool]:
+def _verify(captured: _Capture, operation: str) -> dict[str, bool]:
     model, view = captured.model, captured.view
+    kept = operation == "keeper" or len(captured.members[-1]) == 1
     source = tuple(node for nodes in captured.members for node in nodes)
     return {
         "source_preserved": tuple(captured.root.children) == source,
@@ -113,7 +115,8 @@ def _verify(captured: _Capture) -> dict[str, bool]:
             model._groups, captured.members, strict=True)),
         "current_preserved": captured.current.isValid() and view.currentIndex() == captured.current,
         "selection_preserved": [index.data(NODE_ROLE) for index in view.selectionModel().selectedRows()]
-        == [captured.selected],
+        == ([] if kept else [captured.selected]),
+        "keeper_matches": model.is_keeper(view.currentIndex()) == kept,
         "collapse_preserved": len(captured.members) == 1 or not view.isExpanded(model.index(0, 0)),
         "width_preserved": view.columnWidth(0) == _NAME_WIDTH,
         "scroll_preserved_within_limits": view.verticalScrollBar().value()
@@ -162,7 +165,7 @@ def measure(app: QApplication, operation: str, groups: int = 1000, members: int 
             app.processEvents()
             passes.append({"number": number, "cumulative_ms": (time.perf_counter_ns() - started) / 1_000_000,
                            "cumulative_calls": _counts(model)})
-        verification = _verify(captured)
+        verification = _verify(captured, operation)
         return {"schema": 1, "operation": operation, "groups": groups, "members_per_group": members,
                 "members": groups * members, "instrumented": count_calls, "pyside6": binding_version,
                 "qt": qVersion(), "platform": app.platformName(), "model_class": type(model).__name__,

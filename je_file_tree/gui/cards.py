@@ -15,14 +15,15 @@ from dataclasses import dataclass
 from PySide6.QtCore import (
     QEvent, QModelIndex, QObject, QPersistentModelIndex, QPoint, QRect, QRectF, QSettings, QSize, Qt, Signal,
 )
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QShowEvent
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette, QShowEvent
 from PySide6.QtWidgets import (
-    QAbstractItemView, QButtonGroup, QHBoxLayout, QListView, QStyle, QStyledItemDelegate,
+    QAbstractItemView, QApplication, QButtonGroup, QHBoxLayout, QListView, QStyle, QStyledItemDelegate,
     QStyleOptionViewItem, QToolButton, QVBoxLayout, QWidget,
 )
 
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.fluent_icons import icon, palette_icon
+from je_file_tree.gui.fluent_style import CARD_RADIUS
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
@@ -30,7 +31,7 @@ from je_file_tree.gui.text_size import text_size_controller
 TILE_ROLE = Qt.ItemDataRole.UserRole + 40
 TILE_WIDTH, TILE_HEIGHT, TILE_GAP = 236, 76, 8
 TILES, DETAILS = "tiles", "details"
-_BADGE, _GLYPH, _RADIUS = 44, 28, 8
+_BADGE, _GLYPH, _RADIUS = 44, 28, CARD_RADIUS
 _CAPTION_COLUMNS = 3  # a model without tiles: its first column titles the card, the next ones caption it
 
 ModelIndex = QModelIndex | QPersistentModelIndex
@@ -40,6 +41,11 @@ _MODES: list[QSettings] = []  # where each list keeps its Tiles/Details choice (
 def remember_card_modes(settings: QSettings) -> None:
     """Keep every list's Tiles/Details choice in ``settings`` (the window's own)."""
     _MODES[:] = [settings]
+
+
+def card_settings() -> QSettings | None:
+    """The window's preference store, also used by grouped card views."""
+    return _MODES[0] if _MODES else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +64,8 @@ class Tile:
 
 def tile_size() -> QSize:
     """The smallest tile at the chosen text size, without the gap around it."""
-    return QSize(text_scaled(TILE_WIDTH), text_scaled(TILE_HEIGHT))
+    height = max(text_scaled(TILE_HEIGHT), QFontMetrics(QApplication.font()).height() * 3 + 12)
+    return QSize(text_scaled(TILE_WIDTH), height)
 
 
 def blend(base: QColor, other: QColor, amount: float) -> QColor:
@@ -117,10 +124,12 @@ def paint_tile(painter: QPainter, card: QRect, palette: QPalette, state: QStyle.
     text = palette.color(QPalette.ColorRole.Text)
     quiet = palette.color(QPalette.ColorRole.PlaceholderText)
     painter.save()
-    side = text_scaled(_BADGE)
-    badge = QRect(card.left() + 10, card.top() + (card.height() - side) // 2, side, side)
-    paint_badge(painter, badge, tile.icon, tile.tint or quiet, enabled=tile.enabled)
-    left, right = badge.right() + 10, card.right() - 10
+    left, right = card.left() + 10, card.right() - 10
+    side = min(text_scaled(_BADGE), card.width() // 5)
+    if right - left - side >= painter.fontMetrics().horizontalAdvance("100.0 %") + 16:
+        badge = QRect(left, card.top() + (card.height() - side) // 2, side, side)
+        paint_badge(painter, badge, tile.icon, tile.tint or quiet, enabled=tile.enabled)
+        left = badge.right() + 10
     if tile.dot is not None and not tile.dot.isNull():
         dot = text_scaled(12)
         tile.dot.paint(painter, QRect(right - dot, card.top() + 8, dot, dot))
@@ -220,10 +229,10 @@ class CardSwitch(QWidget):
                  corner: QWidget | None = None, empty_text: Callable[[], str] | None = None) -> None:
         super().__init__(parent)
         self.table, self._key = table, f"card_view/{key}"
-        self._settings = settings if settings is not None else (_MODES[0] if _MODES else None)
+        self._settings = settings if settings is not None else card_settings()
         self._delegate = delegate
         self._empty_text = empty_text
-        self._tiles: QListView | None = None
+        self._tiles: QAbstractItemView | None = None
         self.empty_hint: EmptyHint | None = None  # the tiles' own "nothing here" sentence, once built
         # Children are made with their parent and the table goes in last: every reparenting restyles the
         # whole moved subtree, which made each switch cost 5.6 ms (offscreen, 2026-12-12).
@@ -258,7 +267,7 @@ class CardSwitch(QWidget):
         self.retranslate()
 
     @property
-    def tiles(self) -> QListView:
+    def tiles(self) -> QAbstractItemView:
         """The tiles view, built the first time it is needed.
 
         Most lists are never opened in a session, and every widget a window holds is restyled at each
@@ -275,16 +284,20 @@ class CardSwitch(QWidget):
                 self._show_mode()
         return self._tiles
 
-    def _build_tiles(self, delegate: QStyledItemDelegate) -> QListView:
-        table = self.table
+    def _build_tiles(self, delegate: QStyledItemDelegate) -> QAbstractItemView:
         tiles = QListView()
-        tiles.setObjectName("card_tiles")
         tiles.setViewMode(QListView.ViewMode.IconMode)
         tiles.setFlow(QListView.Flow.LeftToRight)
         tiles.setWrapping(True)
         tiles.setResizeMode(QListView.ResizeMode.Adjust)
         tiles.setMovement(QListView.Movement.Static)
         tiles.setUniformItemSizes(True)  # thousands of rows lay out without measuring each
+        self._connect_tiles(tiles, delegate)
+        return tiles
+
+    def _connect_tiles(self, tiles: QAbstractItemView, delegate: QStyledItemDelegate) -> None:
+        table = self.table
+        tiles.setObjectName("card_tiles")
         tiles.setSelectionMode(table.selectionMode())
         tiles.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         tiles.setMouseTracking(True)
@@ -299,14 +312,13 @@ class CardSwitch(QWidget):
         from je_file_tree.gui.clipboard_copy import install_copy  # noqa: PLC0415 - a GUI service, loaded late
         install_copy(tiles, source=table)  # Ctrl+C copies the table's rows with their column titles
         self._bind(tiles)
-        return tiles
 
     def bind(self) -> None:
         """Show the table's model in the tiles once the table has a model (``_bind``)."""
         if self._tiles is not None:
             self._bind(self._tiles)
 
-    def _bind(self, tiles: QListView) -> None:
+    def _bind(self, tiles: QAbstractItemView) -> None:
         """Share the table's model and selection model, once the table has them.
 
         A table may be handed over before its model is set (a panel fills it later); Qt crashes when a
@@ -380,7 +392,7 @@ class CardSwitch(QWidget):
 
     def fit(self) -> None:
         """Fill each row of tiles, widening them to share the spare room (``fit_tiles``)."""
-        if self._tiles is not None:
+        if isinstance(self._tiles, QListView):
             fit_tiles(self._tiles)
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt's name
@@ -407,7 +419,7 @@ def fit_tiles(tiles: QListView) -> None:
     room = tiles.width() - 2 * tiles.frameWidth() - tiles.style().pixelMetric(
         QStyle.PixelMetric.PM_ScrollBarExtent) - 2
     columns = max(1, room // (smallest.width() + gap))
-    cell = max(smallest.width() + gap, room // columns)
+    cell = max(gap + 1, room // columns)
     delegate = tiles.itemDelegate()
     if hasattr(delegate, "width") and delegate.width != cell - gap:
         delegate.width = cell - gap

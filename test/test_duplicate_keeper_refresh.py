@@ -69,7 +69,7 @@ def test_choose_keeper_preserves_view_and_rechecks_the_updated_decision(panel, q
     try:
         panel.choose_kept_copy()
         _wait(qapp, started.is_set)
-        assert [index.data(NODE_ROLE) for index in selection.selectedRows()] == [chosen]
+        assert not selection.selectedRows()
         assert pinned.isValid() and selection.currentIndex() == pinned and not resets
         assert panel.groups[2].kept is chosen and panel._savings is None
         assert panel.running and not panel.select_extra.isEnabled()
@@ -83,7 +83,7 @@ def test_choose_keeper_preserves_view_and_rechecks_the_updated_decision(panel, q
         release.set()
         _wait(qapp, lambda: not panel.running)
         assert checked == panel.groups and checked[2].kept is chosen and panel.select_extra.isEnabled()
-        assert [index.data(NODE_ROLE) for index in selection.selectedRows()] == [chosen]
+        assert not selection.selectedRows()
         panel.select_extra_copies()
         assert chosen not in [index.data(NODE_ROLE) for index in selection.selectedRows()]
         assert old in [index.data(NODE_ROLE) for index in selection.selectedRows()]

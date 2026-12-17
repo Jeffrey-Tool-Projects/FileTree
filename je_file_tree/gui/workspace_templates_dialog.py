@@ -7,10 +7,11 @@ import stat
 
 from PySide6.QtCore import QSettings, QSignalBlocker, QThread, Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+    QComboBox, QDialogButtonBox, QFormLayout, QGroupBox, QHeaderView, QLabel, QLineEdit,
     QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_preferences import SCAN_FLAGS
 from je_file_tree.gui.startup_state import WorkspaceState
@@ -83,14 +84,14 @@ class WorkspaceTemplatesDialog(WorkerDialog):
         self.table.setMinimumHeight(100)
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
-        self.details.setMaximumHeight(50)
+        self.details.setMaximumHeight(text_scaled(50))
         self.details.setTabChangesFocus(True)
         self.impact_summary = QLabel()
         self.impact_summary.setWordWrap(True)
         self.impact_details = QPlainTextEdit()
         self.impact_details.setReadOnly(True)
         self.impact_details.setTabChangesFocus(True)
-        self.impact_details.setMaximumHeight(76)
+        self.impact_details.setMaximumHeight(text_scaled(76))
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.check = QPushButton(tr("templates_check"))
@@ -105,25 +106,24 @@ class WorkspaceTemplatesDialog(WorkerDialog):
         self._preview(current)
 
     def _build(self) -> None:
-        layout = QVBoxLayout(self)
+        layout = dialog_body(self)
         saved = QGroupBox(tr("templates_save_section"))
         save_layout = QVBoxLayout(saved)
         source = QLabel(tr("templates_save_source"))
         source.setWordWrap(True)
         save_layout.addWidget(source)
         form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.addRow(tr("templates_saved"), self.list)
         form.addRow(tr("presets_name"), self.name)
         save_layout.addLayout(form)
-        actions = QHBoxLayout()
         self.saved_buttons = {}
         for action, key in (("add", "templates_add_current"), ("update", "templates_update_current"),
                             ("rename", "presets_rename"), ("remove", "templates_remove")):
             button = QPushButton(tr(key))
             button.clicked.connect(lambda _checked=False, action=action: self._edit_saved(action))
             self.saved_buttons[action] = button
-            actions.addWidget(button)
-        save_layout.addLayout(actions)
+        save_layout.addWidget(DialogRow(*self.saved_buttons.values()))
         layout.addWidget(saved)
         self.preview_hint = QLabel(tr("templates_preview_hint"))
         self.preview_hint.setWordWrap(True)

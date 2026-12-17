@@ -147,6 +147,11 @@ def _controller() -> _CopyController:
     return controller
 
 
+def copy_selected(view: QAbstractItemView) -> None:
+    """Capture the selected rows using the same controller as the keyboard shortcut."""
+    _controller().copy(view)
+
+
 def install_copy(view: QAbstractItemView, *, source: QAbstractItemView | None = None) -> None:
     """Keep the copy shortcut on this view, with one latest pending request per application.
 
@@ -156,4 +161,4 @@ def install_copy(view: QAbstractItemView, *, source: QAbstractItemView | None = 
     copied = source or view
     shortcut = QShortcut(QKeySequence.StandardKey.Copy, view)
     shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
-    shortcut.activated.connect(lambda: _controller().copy(copied))
+    shortcut.activated.connect(lambda: copy_selected(copied))

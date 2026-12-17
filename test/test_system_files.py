@@ -18,6 +18,23 @@ from je_file_tree.gui.scan_worker import analyse
 _ENV = {'WINDIR': 'C:\\CustomWindows', 'ProgramData': 'C:\\ProgramData'}
 
 
+def test_rules_follow_environment_changes_without_cached_target_decisions():
+    env = {'SystemRoot': 'Q:\\Windows', 'ProgramData': 'Q:\\Common\\..\\Data'}
+    windows = r'Q:\Windows\WinSxS\component'
+    delivery = r'Q:\Data\Microsoft\Windows\DeliveryOptimization\Cache\item'
+    for _ in range(2):
+        assert system_file(windows, platform='win32', environ=env) == SystemFile('winsxs', 'cleanup')
+        assert system_file(delivery, platform='win32', environ=env) == SystemFile('delivery', 'cleanup')
+        assert system_file(r'Q:\Windows\WinSxS-other', platform='win32', environ=env) is None
+        env.update(WINDIR='R:\\Windows', ProgramData='R:\\Data')
+        assert system_file(windows, platform='win32', environ=env) is None
+        assert system_file(delivery, platform='win32', environ=env) is None
+        assert system_file(r'Q:\hiberfil.sys', platform='win32', environ=env) is None
+        assert system_file(r'R:\hiberfil.sys', platform='win32', environ=env) == SystemFile('hibernate', 'power')
+        env.pop('WINDIR')
+        env['ProgramData'] = 'Q:\\Data'
+
+
 @pytest.mark.parametrize(('path', 'kind', 'tool'), [
     ('C:\\hiberfil.sys', 'hibernate', 'power'), ('D:\\pagefile.sys', 'pagefile', 'memory'),
     ('C:\\swapfile.sys', 'swapfile', 'memory'), ('D:\\WINDOWS.OLD\\Windows\\file', 'old', 'cleanup'),
@@ -96,3 +113,35 @@ def test_detail_info_retranslates_without_launching_or_reading_files(qapp, monke
     panel.set_node(Node('C:\\Windows\\WinSxS', True))
     assert 'hard links' in panel.explanation.text() and panel.button.text() == 'Open Disk Cleanup…'
     parent.deleteLater()
+
+
+@pytest.mark.parametrize(("parent", "plain"), [
+    ("C:\\", False), (r"C:\CustomWindows", False),
+    (r"C:\CustomWindows\WinSxS", False), (r"C:\CustomWindows\WinSxS\amd64", False),
+    (r"C:\CustomWindows\WinSxS-other", True), (r"C:\CustomWindows\SoftwareDistribution", False),
+    (r"C:\Users\me", True), (r"D:\Windows.old\Users", False), (r"D:\$Recycle.Bin", False),
+    (r"C:\ProgramData\Microsoft\Windows\DeliveryOptimization", False),
+    (r"\\?\C:\Users\me", False), (r"\\server\share\folder", False), ("C:relative", False),
+    (r"C:\Users\..\CustomWindows", False), (r"D:\Downloads", True),
+])
+def test_parent_shortcut_excludes_managed_namespaces_and_their_ancestors(parent, plain):
+    from je_file_tree.core.system_files import ordinary_children
+
+    assert ordinary_children(parent, platform="win32", environ=_ENV) is plain
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows path assembly")
+def test_batch_matches_individual_checks_including_non_leaf_names(monkeypatch):
+    for key, value in _ENV.items():
+        monkeypatch.setenv(key, value)
+    nodes = []
+    for name in (r"C:\Users\me", r"C:\CustomWindows", r"C:\ProgramData", "D:\\",
+                 r"C:\CustomWindows\SoftwareDistribution", r"C:\CustomWindows\WinSxS"):
+        parent = Node(name, True)
+        for leaf in ("report", "file", "WinSxS", "pagefile.sys", "Download", "正常", "..", ".",
+                     r"..\..\pagefile.sys", "../../swapfile.sys", r"D:\Windows.old", "C:hiberfil.sys"):
+            nodes.append(Node(leaf, False, parent=parent))
+    allowed = [node for node in nodes if system_file(node.path) is None]
+    blocked = [node for node in nodes if system_file(node.path) is not None]
+    assert allowed and blocked
+    assert main_module._partition_managed(nodes) == (allowed, blocked)

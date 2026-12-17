@@ -52,6 +52,7 @@ from je_file_tree.gui.results_view import (
     CHANGES_TAB,
     CHART_TAB,
     CLEANUP_TAB,
+    CONTENTS_TAB,
     LARGEST_TAB,
     SEARCH_TAB,
     _selected_in,
@@ -380,10 +381,10 @@ def _gated_scan(monkeypatch: pytest.MonkeyPatch, root: Path) -> threading.Event:
     gate = threading.Event()
     real = scanner._read_folder
 
-    def gated(folder, path, *rest):
+    def gated(folder, path, *rest, **options):
         if path != str(root):
             gate.wait(10)
-        return real(folder, path, *rest)
+        return real(folder, path, *rest, **options)
 
     monkeypatch.setattr(scanner, "_read_folder", gated)
     monkeypatch.setattr(window_scans, "ScanOptions", functools.partial(ScanOptions, workers=1))
@@ -612,6 +613,7 @@ def test_several_selected_entries_go_to_the_recycle_bin_after_one_question(
         window: MainWindow, qapp: QApplication, sample_tree: Path, monkeypatch: pytest.MonkeyPatch,
         failed_move_diagnostics) -> None:
     _scanned(window, qapp, sample_tree)
+    window.results.tabs.setCurrentIndex(CONTENTS_TAB)
     root = window.results.tree_model.root
     assert root is not None
     photos = _child(root, "photos")
@@ -1055,33 +1057,62 @@ def test_clean_up_suggestions_are_found_after_a_scan_and_follow_moves(
     window.move_to_trash(picked)
     _wait(qapp, lambda: window._trash_worker is None)
     _wait(qapp, lambda: not panel.busy and [group.key for group in panel.groups] == ["crash_dumps", "empty_folders"])
-    monkeypatch.setattr(main_window_module.CleanupReview, "exec", lambda _self: QDialog.DialogCode.Rejected)
-    panel.select_all_entries()
-    assert not panel.select_all.isEnabled(), "manual groups cannot be bulk-selected"
+    reviews = []
+
+    def inspect(dialog):
+        reviews.append((dialog.model.rowCount(), dialog.selected_nodes()))
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(main_window_module.CleanupReview, "exec", inspect)
+    panel.select_all.click()
+    assert reviews == [(2, [])], "manual groups appear in review without approval"
+    assert {node.name for node in _selected_in(panel.view)} == {"memory.dmp", "old"}
 
 
-def test_incomplete_cleanup_disables_bulk_selection_and_discards_stale_rows(
-        window: MainWindow, qapp: QApplication, tmp_path: Path) -> None:
-    make_tree(tmp_path, {"memory.dmp": b"x", "node_modules": {"skipped": {"file": b"important"}}})
+@pytest.mark.parametrize("partial", [False, True])
+def test_incomplete_cleanup_reviews_all_candidates_without_prechecking(
+        window: MainWindow, qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, partial: bool) -> None:
+    make_tree(tmp_path, {"memory.dmp": b"x", "node_modules": {"skipped": {"file": b"important"}},
+                         ".cache": {"pip": {"wheel": b"data"}}})
     age_tree(tmp_path)
-    outcome = analyse(scan(tmp_path, options=ScanOptions(exclude=("skipped",))))
+    outcome = analyse(scan(tmp_path, options=ScanOptions(exclude=() if partial else ("skipped",))), partial=partial)
     window.results.show_outcome(outcome)
     panel = window.results.cleanup
     _wait(qapp, lambda: not panel.busy)
-    assert [group.key for group in panel.groups] == ["crash_dumps"]
-    assert not panel.select_all.isEnabled()
+    assert {group.key for group in panel.groups} == {"crash_dumps", "package_caches"}
+    reviews = []
 
+    def inspect(dialog):
+        reviews.append((dialog.model.rowCount(), dialog.selected_nodes()))
+        return QDialog.DialogCode.Rejected
 
+    monkeypatch.setattr(main_window_module.CleanupReview, "exec", inspect)
     assert "Omitted bytes are unknown" in panel.coverage_banner.text()
-    panel.select_all_entries()
-    assert _selected_in(panel.view) == []
+    panel.select_all.click()
+    assert reviews == [(2, [])]
+    assert {node.name for node in _selected_in(panel.view)} == {"memory.dmp", "pip"}
     panel.refresh()
     assert panel.groups == [] and panel.model.rowCount() == 0
     assert not panel.select_group.isEnabled()
-    _wait(qapp, lambda: not panel.busy)
-    panel.set_root(outcome.result.root, partial=True)
-    _wait(qapp, lambda: not panel.busy)
     assert not panel.select_all.isEnabled()
+    _wait(qapp, lambda: not panel.busy)
+    assert panel.select_all.isEnabled()
+
+
+def test_select_all_explains_busy_scan_before_review(window, qapp, tmp_path, monkeypatch):
+    make_tree(tmp_path, {".cache": {"pip": {"wheel": b"data"}}})
+    age_tree(tmp_path)
+    window.results.show_outcome(analyse(scan(tmp_path)))
+    panel = window.results.cleanup
+    _wait(qapp, lambda: not panel.busy)
+    events = []
+    monkeypatch.setattr(main_window_module, "show_busy", lambda *_args, scanning: events.append(scanning))
+    monkeypatch.setattr(main_window_module.CleanupReview, "exec", lambda *_: pytest.fail("unexpected review"))
+    with monkeypatch.context() as current:
+        current.setattr(window, "_worker", object())
+        panel.select_all.click()
+    assert events == [True]
+    assert window._trash_worker is None
 
 
 def test_cleanup_review_can_remove_protected_entries_from_a_mixed_batch(
@@ -1259,6 +1290,8 @@ def test_double_clicking_a_type_or_an_age_lists_its_largest_files(window: MainWi
     types_index = results.types_table.model().index(0, 0)
     results.types_table.doubleClicked.emit(types_index)
     assert not results._focus_bar.isHidden()
+    results.begin_scan()  # a new scan empties the lists: the old focus ends with them
+    assert results._focus_bar.isHidden() and results._focus is None
 
 
 def test_rescanning_one_folder_swaps_it_in_and_updates_every_list(window: MainWindow, qapp: QApplication,

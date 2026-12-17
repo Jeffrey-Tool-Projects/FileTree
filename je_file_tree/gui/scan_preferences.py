@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from je_file_tree.core.scanner import ScanOptions
+from je_file_tree.core.scanner import MAX_SCAN_WORKERS, ScanOptions
 
-MAX_SCAN_WORKERS = 32
 SCAN_FLAGS = (("hidden", "include_hidden"), ("gentle", "gentle"),
               ("capture_file_times", "file_times"), ("capture_owners", "windows_owners"),
               ("exact_allocation", "exact_windows_allocation"), ("count_hard_links", "count_hard_links"))

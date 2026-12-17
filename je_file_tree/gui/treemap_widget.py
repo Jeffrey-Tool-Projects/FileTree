@@ -48,8 +48,21 @@ from je_file_tree.gui.colours import blend, readable_ink
 _FOLDER_SHADES = (.10, .16, .22)  # text colour laid over the surface, by folder depth
 LEVELS = (1, 2, 3, 4, 8)  # 8: every level worth drawing
 DEFAULT_LEVELS = 2
-BY_TYPE, BY_FOLDER, BY_AGE, BY_CHANGE = "type", "folder", "age", "change"
-COLOUR_MODES = (BY_TYPE, BY_FOLDER, BY_AGE, BY_CHANGE)
+BY_TYPE, BY_FOLDER, BY_AGE, BY_CHANGE, BY_SIZE = "type", "folder", "age", "change", "size"
+COLOUR_MODES = (BY_TYPE, BY_FOLDER, BY_AGE, BY_CHANGE, BY_SIZE)
+# Size bands, smallest first, each with its colour: light to dark so a bigger entry stands out.
+SIZE_BANDS = ((1 << 20, "#deebf7"), (10 << 20, "#b3d3ec"), (100 << 20, "#7fb2da"), (1 << 30, "#4a8cc3"),
+              (10 << 30, "#24649f"), (None, "#0b3d6e"))
+
+
+def size_band(size: int) -> int:
+    """The index in ``SIZE_BANDS`` of ``size`` bytes."""
+    return next(index for index, (limit, _colour) in enumerate(SIZE_BANDS) if limit is None or size < limit)
+
+
+def size_colour(node: Node) -> QColor:
+    """The fill of an entry coloured by its size band."""
+    return QColor(SIZE_BANDS[size_band(node.size)][1])
 _GOLDEN = 0.618033988749895  # hue step that keeps neighbouring folders apart
 MIN_SIDE = 14  # px: a tile smaller than this is hard to see or point at, so it joins its folder's group
 _GROUP_HATCH_ALPHA = 40
@@ -328,6 +341,8 @@ class TreemapWidget(QWidget):
             return self._shades[node.depth % len(self._shades)] if node.is_dir else colour_for(node)
         if self._colours == BY_AGE:
             return age_colour(node, self.age_reference)
+        if self._colours == BY_SIZE:
+            return size_colour(node)
         if self._colours == BY_CHANGE:
             colour = self.change_colours.colour(node)
             return colour.darker(_OPENED_FOLDER) if node.is_dir else colour  # its files show against it

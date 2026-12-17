@@ -1,8 +1,9 @@
-"""Reviewable exclusive folder copies; verification alone never moves or deletes an original."""
+"""Reviewable exclusive file and folder copies; verification alone never moves or deletes an original."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 import os
+import shutil
 import stat
 import sys
 import threading
@@ -48,8 +49,9 @@ class CopyResult:
     canceled: bool = False
 
 
-def _readable(root: Node, node: Node, places: Sequence[Protection], cancel: threading.Event | None) -> str:
-    if not node.is_dir or node.is_link:
+def _readable(root: Node, node: Node, places: Sequence[Protection], cancel: threading.Event | None,
+              *, copy_only: bool = False) -> str:
+    if (not copy_only and not node.is_dir) or node.is_link:
         return "folder_required"
     reason = revalidate(node, root, places=places, approved=protection_of(node.path, places), cancel=cancel)
     if reason:
@@ -66,9 +68,22 @@ def _readable(root: Node, node: Node, places: Sequence[Protection], cancel: thre
     return ""
 
 
-def prepare_copy(root: Node, nodes: Sequence[Node], directory: str, *, collision: str = "skip",
-                 cancel: threading.Event | None = None) -> NamespacePlan | None:
-    """Preview 1–1000 selections for exclusive folder copies, including cross-volume destinations.
+def _copy_target_reason(item: NamespaceItem, sources: Sequence[Node], places: Sequence[Protection],
+                        reserved: set[str], cross_volume_only: bool) -> str:
+    """Apply volume eligibility before reserving names or budgeting destination space."""
+    reason = namespace_moves._target_reason(item.source, item.destination, item.node, sources,
+                                            places, reserved, item.target_ancestors)
+    if reason != "volume":
+        return "same_volume" if cross_volume_only and not reason else reason
+    # Namespace-only moves reject a different volume before checking for collisions.
+    if os.path.lexists(item.destination) or os.path.normcase(item.destination) in reserved:
+        return "collision"
+    return ""
+
+
+def prepare_copy(root: Node, nodes: Sequence[Node], directory: str, *, collision: str = "skip", copy_only: bool = False,
+                 cross_volume_only: bool = False, cancel: threading.Event | None = None) -> NamespacePlan | None:
+    """Preview 1–1000 exclusive copies. Only copy-only plans may include individual files.
 
     Sources may be protected ordinary folders; their eventual Trash approval remains MainWindow's
     responsibility. Linked/special/cloud/partial sources and protected/descendant/colliding targets are
@@ -88,28 +103,27 @@ def prepare_copy(root: Node, nodes: Sequence[Node], directory: str, *, collision
             if item.reason in ("", "volume", "protected"):
                 if not item.reason:
                     reserved.discard(os.path.normcase(item.destination))
-                reason = _readable(root, node, places, cancel)
+                reason = _readable(root, node, places, cancel, copy_only=copy_only)
                 if not reason:
-                    reason = namespace_moves._target_reason(item.source, item.destination, node, sources,
-                                                             places, reserved, item.target_ancestors)
-                    reason = "" if reason == "volume" else reason
-                    # Volume refusal precedes collision checking in namespace-only plans.
-                    if not reason and (os.path.lexists(item.destination)
-                                       or os.path.normcase(item.destination) in reserved):
-                        reason = "collision"
+                    reason = _copy_target_reason(item, sources, places, reserved, cross_volume_only)
                 item = replace(item, reason=reason)
                 if not reason:
                     reserved.add(os.path.normcase(item.destination))
         except (OSError, ValueError) as exc:
             item = replace(item, reason="error", detail=str(exc))
         items.append(item)
-    return None if cancel is not None and cancel.is_set() else NamespacePlan(root, tuple(items), places)
+    if cancel is not None and cancel.is_set():
+        return None
+    required = sum(item.node.size for item in items if not item.reason)
+    if required and shutil.disk_usage(directory).free < required:
+        items = [item if item.reason else replace(item, reason="space") for item in items]
+    return NamespacePlan(root, tuple(items), places, copy_only=copy_only)
 
 
 def _source(plan: NamespacePlan, item: NamespaceItem, cancel: threading.Event | None) -> None:
     if item.node.path != item.source or item.node.snapshot != item.snapshot:
         raise ValueError("Captured source changed in the result tree")
-    reason = _readable(plan.root, item.node, plan.places, cancel)
+    reason = _readable(plan.root, item.node, plan.places, cancel, copy_only=plan.copy_only)
     if reason:
         raise ValueError(reason)
 
@@ -155,21 +169,18 @@ def _copy_entries(item: NamespaceItem, cancel: threading.Event | None,
 
 def copy_folders(plan: NamespacePlan, *, cancel: threading.Event | None = None,
                  progress: Callable[[str, int, int], None] | None = None) -> CopyResult:
-    """Copy confirmed eligible folders exclusively and verify them; never Trash/delete/unlink originals.
+    """Copy confirmed eligible entries exclusively and verify them; never Trash/delete/unlink originals.
 
     Failure stops this batch, preserves every original and retains partial destinations visibly.
     Cancellation also retains partial data. A CopyProof is an observation, not permission to remove
     anything; the GUI must reverify through its existing MainWindow.move_to_trash approval/worker flow.
     """
     result = CopyResult()
-    for item in plan.items:
-        if cancel is not None and cancel.is_set():
-            result.canceled = True
-            break
+    for _, item in namespace_moves.queued_items(plan, cancel):
         if item.reason:
             result.skipped.append((item, item.reason))
             continue
-        created = False
+        created = started_file = False
         try:
             with (anchored_directory(item.ancestors), anchored_directory(item.target_ancestors) as parent):
                 _source(plan, item, cancel)
@@ -178,18 +189,23 @@ def copy_folders(plan: NamespacePlan, *, cancel: threading.Event | None = None,
                 if reason not in ("", "volume") or os.path.lexists(item.destination):
                     raise ValueError(reason or "collision")
                 volume = copy_volume(parent, unpack_snapshot(item.target_ancestors[-1].snapshot).device)
-                _mkdir(item.destination, volume)
-                created = True
-                destination = directory_stamps(item.destination)
+                if shutil.disk_usage(os.path.dirname(item.destination)).free < item.node.size:
+                    raise ValueError("Insufficient free space")
+                destination = item.target_ancestors
+                if item.node.is_dir:
+                    _mkdir(item.destination, volume)
+                    created = True
+                    destination = directory_stamps(item.destination)
                 with anchored_directory(destination) as descriptor:
                     check_volume(descriptor, volume)
+                    started_file = not item.node.is_dir
                     _copy_entries(item, cancel, progress, volume)
                     proof = CopyProof(plan, item, destination, item.node.file_count, item.node.size, volume)
                     verify_copy(proof, cancel=cancel)
                     result.verified.append(proof)
         except (OSError, ValueError) as exc:
             result.failed.append((item, str(exc)))
-            if created:
+            if created or (started_file and not isinstance(exc, FileExistsError) and os.path.lexists(item.destination)):
                 result.partial.append(item.destination)
             break
     result.canceled |= cancel is not None and cancel.is_set()

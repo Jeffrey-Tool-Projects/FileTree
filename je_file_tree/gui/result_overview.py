@@ -24,14 +24,16 @@ class ResultOverview(QWidget):
     """Display constant-time root counters; coverage never implies recoverable space."""
 
     problems_requested = Signal()
+    metric_requested = Signal(str)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, interactive: bool = False) -> None:
         super().__init__(parent)
         self._root: Node | None = None
         self._state = "empty"
         self._errors = 0
         self.unit = "auto"
         self._columns = 0
+        self._viewport_width: int | None = None
         self.state = QLabel()
         self.state.setTextFormat(Qt.TextFormat.PlainText)
         self.state.setProperty("role", "chip")
@@ -40,11 +42,11 @@ class ResultOverview(QWidget):
         self.problems.clicked.connect(self.problems_requested)
         self.cards: list[QFrame] = []
         self.captions: list[QLabel] = []
-        self.values: list[QLabel] = []
+        self.values: list[QLabel | QPushButton] = []
         self._card_layouts: list[QVBoxLayout] = []
         self._grid = QGridLayout()
-        for _key in _METRICS:
-            self._add_card()
+        for key in _METRICS:
+            self._add_card(key, interactive)
         row = QHBoxLayout()
         row.addWidget(self.state)
         row.addStretch(1)
@@ -58,15 +60,23 @@ class ResultOverview(QWidget):
         text_size_controller().changed.connect(self._arrange)
         self.retranslate()
 
-    def _add_card(self) -> None:
+    def _add_card(self, key: str, interactive: bool) -> None:
         card = QFrame()
         card.setObjectName("scan_metric")
-        caption, value = QLabel(), QLabel()
+        caption = QLabel()
+        caption.setTextFormat(Qt.TextFormat.PlainText)
         caption.setObjectName("metric_caption")
-        for label in (caption, value):
-            label.setTextFormat(Qt.TextFormat.PlainText)
+        caption.setWordWrap(True)
+        if interactive:
+            value = QPushButton()
+            value.setProperty("role", "list")
+            value.setCursor(Qt.CursorShape.PointingHandCursor)
+            value.clicked.connect(lambda: self.metric_requested.emit(key))
+        else:
+            value = QLabel()
+            value.setTextFormat(Qt.TextFormat.PlainText)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         emphasise(value, 1.45)
-        value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         column = QVBoxLayout(card)
         column.setContentsMargins(14, 8, 14, 10)
         column.setSpacing(_STACKED_SPACING)
@@ -99,14 +109,33 @@ class ResultOverview(QWidget):
             value.setAccessibleName(text)
             value.setAccessibleDescription(amount)
         self.cards[1].setToolTip(tr("overview_allocation_hint"))
+        self._arrange()
+
+    def fit_width(self, width: int) -> None:
+        """Use the viewport's available space, even if the previous grid widened its scroll body."""
+        self._viewport_width = width
+        self._arrange()
 
     def _arrange(self, _percent: int = 0) -> None:
-        columns = 2 if self.width() < text_scaled(_COMPACT_WIDTH) else 4
+        width = self.width() if self._viewport_width is None else self._viewport_width
+        minima = [card.minimumSizeHint().width() for card in self.cards]
+        spacing = self._grid.horizontalSpacing()
+        if width >= max(text_scaled(_COMPACT_WIDTH), sum(minima) + 3 * spacing):
+            columns = 4
+        elif width >= max(minima[::2]) + max(minima[1::2]) + spacing:
+            columns = 2
+        else:
+            columns = 1
         if columns == self._columns:
             return
         self._columns = columns
-        for index, card in enumerate(self.cards):
-            self._grid.addWidget(card, index // columns, index % columns)
+        if not self._grid.count():
+            for index, card in enumerate(self.cards):
+                self._grid.addWidget(card, index // columns, index % columns)
+        else:
+            items = [self._grid.takeAt(0) for _ in self.cards]
+            for index, item in enumerate(items):
+                self._grid.addItem(item, index // columns, index % columns)
         for column in range(4):
             self._grid.setColumnStretch(column, int(column < columns))
 

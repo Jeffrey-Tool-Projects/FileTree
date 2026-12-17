@@ -20,16 +20,19 @@ from dataclasses import dataclass, field, replace
 from pathlib import PurePath
 from typing import TYPE_CHECKING
 
+from je_file_tree.core.cache_retention import CACHE_RULES, product_from_parts
+from je_file_tree.core.cleanup_catalog import (  # noqa: F401 - retain the public cleanup rule API
+    DETAILS, EMPTY_FOLDERS, RULES, STALE_WORKTREES, CleanupRisk, Rule, RuleDetails,
+)
+from je_file_tree.core.cleanup_index import CleanupIndex, Decision
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.node import PACE_EVERY, Node, outermost
-from je_file_tree.core.pacing import give_way
+from je_file_tree.core.pacing import give_way, stopped
 
 if TYPE_CHECKING:
     from je_file_tree.core.cleanup_policy import CleanupPolicy
     from je_file_tree.core.custom_rules import Guard
 
-EMPTY_FOLDERS = "empty_folders"
-STALE_WORKTREES = "stale_worktrees"
 CUSTOM_PREFIX = "custom:"  # the groups of rules the user wrote (core.custom_rules)
 _DAY = 86400.0
 _REBUILD_NAMES_CACHE = 32
@@ -38,210 +41,6 @@ _GITDIR_LIMIT = 4096
 _TEMP_FILE_MIN_SIZE = 1024 * 1024  # loose files inside an active system Temp must be >= 1 MiB
 _WORKTREE_CONTAINERS = frozenset({"worktrees", ".worktrees", "archived-worktrees", "git-worktrees"})
 _GIT_NAME_LENGTH = 4
-_AI_DESKTOP_APPS = ("Claude", "Cursor", "Windsurf", "Antigravity", "LM Studio", "Kiro", "Trae", "CherryStudio", "Jan")
-_AI_ELECTRON_CACHES = ("Cache/Cache_Data", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache",
-                       "DawnWebGPUCache", "Service Worker/CacheStorage", "CachedData", "CachedExtensionVSIXs", "logs")
-_AI_TEMP_PREFIXES = ("claude*", "codex*", "cursor*", "gemini*", "antigravity*", "windsurf*", "aider*", "lmstudio*")
-_PACKAGE_JSON = "package.json"
-_PYPROJECT_TOML = "pyproject.toml"
-_SETUP_PY = "setup.py"
-
-
-@dataclass(frozen=True, slots=True)
-class RuleDetails:
-    """Stable explanation keys, minimum age and risk; manual rules never permit bulk selection."""
-
-    category: str = "temporary"
-    minimum_age: float = 0
-    risk: str = "manual"
-    evidence: str = "manual"
-    rebuild: str = "manual"
-    rebuildable: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class Rule:
-    """One kind of clean-up: what to recognise and the group (``key``) it lands in."""
-
-    key: str
-    folders: tuple[str, ...] = ()
-    files: tuple[str, ...] = ()
-    beside: tuple[str, ...] = ()
-    in_folder: str | None = None
-    details: RuleDetails = field(default_factory=RuleDetails)
-
-    @property
-    def rebuildable(self) -> bool:
-        """Whether the application can recreate these generated files."""
-        return self.details.rebuildable
-
-
-DETAILS = {
-    "temp": RuleDetails("temporary", 7, "manual", "temp", "temp"),
-    "ai_temp": RuleDetails("temporary", 3, "manual", "ai_temp", "ai_temp"),
-    STALE_WORKTREES: RuleDetails("workspace", 3, "manual", STALE_WORKTREES, STALE_WORKTREES),
-    "updater_and_logs": RuleDetails("temporary", 3, "manual", "updater_and_logs", "updater_and_logs"),
-    "browser_cache": RuleDetails("cache", 7, "low", "browser_cache", "browser_cache", True),
-    "thumbnails": RuleDetails("cache", 7, "low", "thumbnails", "thumbnails", True),
-    "crash_dumps": RuleDetails("application_state", 30, "manual", "crash_dumps", "crash_dumps"),
-    "package_caches": RuleDetails("cache", 30, "low", "package_caches", "package_caches", True),
-    "app_caches": RuleDetails("cache", 7, "low", "app_caches", "app_caches", True),
-    "shader_caches": RuleDetails("cache", 7, "low", "shader_caches", "shader_caches", True),
-    "dev_caches": RuleDetails("cache", 30, "low", "dev_caches", "dev_caches", True),
-    "build_output": RuleDetails("build", 7, "manual", "build_output", "build_output", True),
-    "old_installers": RuleDetails("downloads", 90, "manual", "old_installers", "old_installers"),
-    EMPTY_FOLDERS: RuleDetails("application_state", 7, "manual", "empty_folders", "empty_folders"),
-}
-
-
-RULES: tuple[Rule, ...] = (
-    # The temporary folders are patterns that paths are compared with; nothing is written to them.
-    Rule("temp", details=DETAILS["temp"],
-         folders=("AppData/Local/Temp", "Windows/Temp", "/tmp", "/var/tmp",  # noqa: S108  # NOSONAR
-                  "/private/var/folders/*/*/T")),
-    # AI coding tools, desktop clients and local ML caches/temp folders; model weights and configs stay out.
-    Rule("ai_temp", details=DETAILS["ai_temp"], folders=(
-        ".claude/debug", ".claude/shell-snapshots", ".claude/session-env", ".claude/paste-cache",
-        ".claude/image-cache", ".claude/cache", ".claude/tmp", ".claude/temp", ".claude/telemetry",
-        ".cache/claude", ".cache/claude-cli-nodejs", "Library/Logs/Claude",
-        "Library/Caches/com.anthropic.claudefordesktop*",
-        ".codex/tmp", ".codex/temp", ".codex/cache", ".codex/log", ".codex/logs", ".codex/shell_snapshots",
-        "AppData/Local/Packages/OpenAI.ChatGPT-Desktop_*/TempState",
-        "Library/Caches/com.openai.chat*", "Library/Logs/com.openai.chat*",
-        ".gemini/tmp", ".gemini/cache", ".gemini/logs",
-        ".gemini/antigravity/scratch", ".gemini/antigravity/brain/*/scratch",
-        ".gemini/antigravity/browser_recordings", ".gemini/antigravity/logs", ".gemini/antigravity/cache",
-        ".gemini/antigravity-cli/scratch", ".gemini/antigravity-cli/brain/*/scratch",
-        ".gemini/antigravity-cli/browser_recordings", ".gemini/antigravity-cli/logs", ".gemini/antigravity-cli/cache",
-        ".cursor/tmp", ".cursor/temp", ".cursor/cache", ".cursor/logs",
-        "AppData/Local/cursor-updater", "Library/Caches/cursor-updater",
-        ".codeium/logs", ".codeium/cache",
-        ".codeium/windsurf/logs", ".codeium/windsurf/cache", ".codeium/windsurf/cascade/tmp",
-        ".copilot/logs", ".copilot/tmp", ".copilot/cache",
-        ".continue/logs", ".continue/cache", ".continue/index",
-        ".opencode/cache", ".opencode/logs", ".opencode/tmp", ".cache/opencode", ".local/share/opencode/log",
-        ".aider.tags.cache.v*", ".local/state/goose/logs", ".cache/goose",
-        *(f"{base}/{app}/{place}" for base in ("AppData/Roaming", "Library/Application Support", ".config")
-          for app in _AI_DESKTOP_APPS for place in _AI_ELECTRON_CACHES),
-        ".lmstudio/logs", ".lmstudio/tmp", ".lmstudio/.internal/tmp", ".cache/lm-studio",
-        ".ollama/logs", "AppData/Local/Ollama/logs", "AppData/Local/Ollama/updates",
-        "ComfyUI/temp", ".cache/huggingface/xet", ".cache/huggingface/datasets",
-        ".cache/torch", ".cache/triton", ".triton/cache", ".cache/vllm", ".cache/whisper",
-        ".cache/tiktoken", ".cache/openai", ".cache/anthropic",
-        ".cache/ms-playwright", "AppData/Local/ms-playwright", "Library/Caches/ms-playwright",
-        # Read-only path patterns matched against scanned paths; nothing is created or written here.
-        *(f"{base}/{name}" for base in ("AppData/Local/Temp", "/tmp") for name in _AI_TEMP_PREFIXES),  # noqa: S108  # NOSONAR
-    )),
-    # Linked Git worktree checkouts untouched for days (recognised by their .git pointer file).
-    Rule(STALE_WORKTREES, details=DETAILS[STALE_WORKTREES]),
-    # Auto-updater leftovers, store app TempState and rolling tool logs that quietly accumulate space.
-    Rule("updater_and_logs", details=DETAILS["updater_and_logs"], folders=(
-        "AppData/Local/SquirrelTemp", "AppData/Local/*/SquirrelTemp",
-        "AppData/Local/*-updater", "Library/Caches/*-updater",
-        "AppData/Local/Packages/*/TempState",
-        "AppData/Roaming/Code/logs", ".config/Code/logs", "Library/Application Support/Code/logs",
-        "AppData/Local/JetBrains/*/log", "Library/Logs/JetBrains",
-        "AppData/Local/Docker/log", "AppData/Local/Android/Sdk/temp",
-    )),
-    Rule("browser_cache", details=DETAILS["browser_cache"], folders=(
-        "Google/Chrome/User Data/*/Cache", "Google/Chrome/User Data/*/Code Cache",
-        "Google/Chrome/User Data/*/GPUCache", "Microsoft/Edge/User Data/*/Cache",
-        "Microsoft/Edge/User Data/*/Code Cache", "BraveSoftware/Brave-Browser/User Data/*/Cache",
-        "Mozilla/Firefox/Profiles/*/cache2", ".cache/google-chrome/*/Cache", ".cache/chromium/*/Cache",
-        ".cache/mozilla/firefox/*/cache2", "Library/Caches/Google/Chrome/*/Cache",
-        "Library/Caches/Firefox/Profiles/*/cache2",
-        # Every Chromium-based browser keeps the same profile layout (Vivaldi, Opera, Yandex, Brave…).
-        *(f"AppData/Local/{vendor}User Data/{place}" for vendor in ("*/", "*/*/")
-          for place in ("*/Cache", "*/Code Cache", "*/GPUCache", "*/Service Worker/CacheStorage",
-                        "ShaderCache", "GrShaderCache", "GraphiteDawnCache")),
-        "AppData/Roaming/Opera Software/*/Cache", "AppData/Roaming/Opera Software/*/Code Cache",
-        ".cache/BraveSoftware/*/*/Cache", ".cache/vivaldi/*/Cache", "Library/Caches/com.apple.Safari",
-        "Library/Caches/Microsoft Edge/*/Cache", "Library/Caches/BraveSoftware/*/*/*/Cache")),
-    Rule("thumbnails", details=DETAILS["thumbnails"], folders=(".cache/thumbnails",),
-         files=("thumbcache_*.db", "iconcache_*.db"), in_folder="Explorer"),
-    Rule("crash_dumps", details=DETAILS["crash_dumps"],
-         folders=("AppData/Local/CrashDumps", "Library/Logs/DiagnosticReports",
-                  "AppData/Local/Microsoft/Windows/WER/ReportArchive",
-                  "AppData/Local/Microsoft/Windows/WER/ReportQueue",
-                  "ProgramData/Microsoft/Windows/WER/ReportArchive", "ProgramData/Microsoft/Windows/WER/ReportQueue",
-                  "AppData/Local/*/Crashpad/reports", "AppData/Local/*/*/Crashpad/reports",
-                  "AppData/Roaming/*/Crashpad/reports", "Library/Application Support/*/Crashpad/completed",
-                  "/var/lib/systemd/coredump", "/var/crash"),
-         files=("*.dmp",)),
-    Rule("package_caches", details=DETAILS["package_caches"], folders=(
-        "AppData/Local/pip/Cache", ".cache/pip", "Library/Caches/pip", "AppData/Local/npm-cache",
-        "AppData/Roaming/npm-cache", ".npm/_cacache", "AppData/Local/Yarn/Cache", ".cache/yarn",
-        "Library/Caches/Yarn",
-        "AppData/Local/NuGet/v3-cache", ".cargo/registry/cache",
-        "AppData/Local/uv/cache", ".cache/uv", "Library/Caches/uv",
-        "AppData/Local/pypoetry/Cache", ".cache/pypoetry", "Library/Caches/pypoetry",
-        "AppData/Local/Yarn/Berry/cache", ".yarn/berry/cache", "AppData/Local/pnpm-cache", ".cache/pnpm",
-        "Library/Caches/pnpm", ".bun/install/cache", "AppData/Local/Composer", ".cache/composer",
-        "go/pkg/mod/cache/download", "AppData/Local/NuGet/plugins-cache",
-        "AppData/Local/node-gyp/Cache", ".cache/node-gyp", "Library/Caches/node-gyp",
-        "AppData/Local/electron/Cache", ".cache/electron", "Library/Caches/electron",
-        "AppData/Local/electron-builder/Cache", ".cache/electron-builder", "Library/Caches/electron-builder")),
-    # Caches that programs fill as they run and fill again when they need them. Most are the Chromium
-    # disk cache of Electron programs (Visual Studio Code, Discord, Slack, Teams…), recognised by the
-    # cache folders Chromium names itself; a folder merely called "Cache" is never enough.
-    Rule("app_caches", details=DETAILS["app_caches"], folders=(
-        *(f"{base}/{vendor}{place}" for base in ("AppData/Roaming", "AppData/Local", "Library/Application Support",
-                                                 ".config")
-          for vendor in ("*/", "*/*/")
-          for place in ("Cache/Cache_Data", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache",
-                        "DawnWebGPUCache", "Service Worker/CacheStorage")),
-        "AppData/Roaming/Code/CachedData", "AppData/Roaming/Code/CachedExtensionVSIXs",
-        ".config/Code/CachedData", "Library/Application Support/Code/CachedData",
-        "AppData/Roaming/Microsoft/Teams/Cache", "AppData/Local/Microsoft/Windows/INetCache",
-        "AppData/Local/Packages/*/AC/INetCache", "AppData/Local/Spotify/Data", "Library/Caches/com.spotify.client",
-        ".cache/spotify", "AppData/Local/Steam/htmlcache", "Steam/appcache/httpcache",
-        "AppData/Local/EpicGamesLauncher/Saved/webcache*")),
-    # Compiled graphics shaders; the driver or game compiles them again, so the first start may be slower.
-    Rule("shader_caches", details=DETAILS["shader_caches"], folders=(
-        "AppData/Local/NVIDIA/DXCache", "AppData/Local/NVIDIA/GLCache",
-        "AppData/LocalLow/NVIDIA/PerDriverVersion/DXCache", "AppData/LocalLow/NVIDIA/PerDriverVersion/GLCache",
-        "AppData/Local/NVIDIA Corporation/NV_Cache", "AppData/Local/D3DSCache",
-        "AppData/Local/AMD/DxCache", "AppData/Local/AMD/DxcCache", "AppData/Local/AMD/GLCache",
-        "AppData/Local/AMD/VkCache", "AppData/Local/Intel/ShaderCache", "Steam/steamapps/shadercache",
-        ".cache/mesa_shader_cache", ".cache/mesa_shader_cache_db",
-        ".cache/nvidia/GLCache", ".nv/GLCache")),
-    # Indexes and intermediate builds of development tools; the tool builds them again, which takes time.
-    Rule("dev_caches", details=DETAILS["dev_caches"], folders=(
-        "AppData/Local/JetBrains/*/caches", ".cache/JetBrains/*/caches", "Library/Caches/JetBrains/*/caches",
-        "AppData/Local/Google/AndroidStudio*/caches", "Library/Caches/Google/AndroidStudio*",
-        "AppData/Local/Microsoft/vscode-cpptools/ipch", ".cache/vscode-cpptools/ipch",
-        "Library/Caches/vscode-cpptools/ipch", "Library/Developer/Xcode/DerivedData",
-        "Library/Developer/CoreSimulator/Caches", "AppData/Local/go-build", ".cache/go-build",
-        "Library/Caches/go-build", "AppData/Local/Microsoft/VisualStudio/*/ComponentModelCache",
-        ".cache/bazel", "AppData/Local/bazel", ".cache/sccache", "AppData/Local/Mozilla/sccache", ".cache/ccache",
-        ".cache/zig", "AppData/Local/zig", ".android/cache", ".android/build-cache",
-        ".cache/cypress", "AppData/Local/Cypress/Cache", "Library/Caches/Cypress",
-        ".cache/puppeteer", "AppData/Local/puppeteer")),
-    Rule("build_output", details=DETAILS["build_output"], folders=(
-        "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache")),
-    Rule("build_output", details=DETAILS["build_output"],
-         folders=("node_modules", ".next", ".nuxt", ".turbo", ".parcel-cache", ".svelte-kit", ".nyc_output"),
-         beside=(_PACKAGE_JSON,)),
-    Rule("build_output", details=DETAILS["build_output"], folders=(".angular/cache",),
-         beside=("angular.json", _PACKAGE_JSON)),
-    Rule("build_output", details=DETAILS["build_output"], folders=(".tox", ".nox"),
-         beside=("tox.ini", "noxfile.py", _PYPROJECT_TOML)),
-    Rule("build_output", details=DETAILS["build_output"], folders=(".eggs", "*.egg-info"),
-         beside=(_PYPROJECT_TOML, _SETUP_PY, "setup.cfg")),
-    Rule("build_output", details=DETAILS["build_output"], folders=("target",), beside=("Cargo.toml", "pom.xml")),
-    Rule("build_output", details=DETAILS["build_output"], folders=("build", "dist"),
-         beside=(_PYPROJECT_TOML, _SETUP_PY, _PACKAGE_JSON)),
-    Rule("build_output", details=DETAILS["build_output"], folders=(".venv", "venv"),
-         beside=(_PYPROJECT_TOML, _SETUP_PY, "setup.cfg", "requirements.txt")),
-    Rule("build_output", details=DETAILS["build_output"], folders=(".gradle",),
-         beside=("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts")),
-    Rule("build_output", details=DETAILS["build_output"], folders=(".conda", "conda-env"),
-         beside=("environment.yml", "environment.yaml")),
-    Rule("build_output", details=DETAILS["build_output"], folders=(".dart_tool",), beside=("pubspec.yaml",)),
-    Rule("build_output", details=DETAILS["build_output"], folders=("cmake-build-*",), beside=("CMakeLists.txt",)),
-    Rule("old_installers", details=DETAILS["old_installers"],
-         files=("*.msi", "*.msix", "*.exe", "*.dmg", "*.pkg", "*.deb", "*.rpm"), in_folder="Downloads"),
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,32 +53,84 @@ class CleanupGroup:
     details: RuleDetails = field(default_factory=RuleDetails)
 
 
-def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | None = None,
+class GroupReasons(dict):
+    """Entries of a batch mapped to their suggestion, remembering which suggestions occur.
+
+    A review decides its default ticks once per distinct suggestion; ``groups`` names them without
+    walking every value (500,000 rows: about 30 ms saved, U-20261217-85). Build it only with
+    ``for_batch``; it is not updated if the mapping is changed afterwards.
+    """
+
+    __slots__ = ("groups",)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.groups: tuple[CleanupGroup, ...] = ()
+
+    @classmethod
+    def for_batch(cls, nodes: list[Node], groups: list[CleanupGroup]) -> GroupReasons:
+        """The suggestion of each of ``nodes``; when one entry is in several, the later group wins."""
+        reasons = cls()
+        wanted = set(nodes)
+        found = []
+        for group in groups:
+            common = wanted.intersection(group.nodes)
+            if common:
+                reasons.update(dict.fromkeys(common, group))
+                found.append(group)
+        reasons.groups = tuple({id(group): group for group in reasons.values()}.values()) if len(found) > 1 \
+            else tuple(found)
+        return reasons
+
+
+@dataclass(slots=True)
+class CleanupExpiry:
+    """Earliest point when an otherwise unchanged candidate needs another age check."""
+
+    deadline: float = float("inf")
+
+    def include(self, timestamp: float) -> None:
+        """Retain a conservative deadline across all observed rules."""
+        self.deadline = min(self.deadline, timestamp)
+
+
+def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | None = None,  # noqa: PLR0913
                  cancel: threading.Event | None = None, coverage: Coverage | None = None,
-                 policy: CleanupPolicy | None = None) -> list[CleanupGroup] | None:
+                 policy: CleanupPolicy | None = None, expiry: CleanupExpiry | None = None,
+                 index: CleanupIndex | None = None) -> list[CleanupGroup] | None:
     """The clean-up groups beneath ``root`` (empty folders included), the largest group first.
 
-    None when ``cancel`` is set before the walk is done (checked once per folder).
+    When captured, a file access within the last day protects its entire candidate.
+    None when ``cancel`` is set before the walk is done.
     """
     rules = rules if policy is None else policy.rules()
-    matcher = _Matcher(rules, time.time() if now is None else now, policy.guard() if policy is not None else None)
-    blocked, omitted = _policy_boundaries(root, policy, cancel)
+    now = time.time() if now is None else now
+    matcher = _Matcher(rules, now, policy.guard() if policy is not None else None, expiry)
+    blocked, omitted = _policy_boundaries(root, policy, cancel, index)
+    if policy and policy.app_days:
+        _retain_caches(root, dict(policy.app_days), matcher, blocked, omitted, cancel, index)
     coverage = coverage or coverage_of(root, cancel=cancel)
     if coverage is None:
         return None
-    found = _walk(root, matcher, cancel, coverage, blocked, omitted)
+    found = _walk(root, matcher, cancel, coverage, blocked, omitted, index)
     if found is None:
         return None
     claimed = {id(node) for nodes in found.values() for node in nodes}
+    found = _check_activity(found, now - _DAY, cancel, expiry, index)
+    if found is None:
+        return None
     empty_setting = policy.setting(EMPTY_FOLDERS) if policy is not None else None
     empty_age = empty_setting.minimum_age if empty_setting else DETAILS[EMPTY_FOLDERS].minimum_age
     empty = [] if empty_setting is not None and not empty_setting.enabled else [
-        folder for folder in empty_folders(root) if folder not in blocked and folder not in omitted
+        folder for folder in empty_folders(root, protect_personal=True, index=index)
+        if folder not in blocked and folder not in omitted
         and id(folder) not in claimed and not _inside(folder, claimed) and matcher.old_enough(folder, empty_age)]
     if cancel is not None and cancel.is_set():
         return None
     if empty:
         found[EMPTY_FOLDERS] = empty
+    if policy is not None:
+        found = policy.filters.apply(found)
     details = {rule.key: rule.details for rule in rules} | {
         EMPTY_FOLDERS: replace(DETAILS[EMPTY_FOLDERS], minimum_age=empty_age)}
     groups = [CleanupGroup(key, sorted(nodes, key=lambda node: -node.size), sum(node.size for node in nodes),
@@ -287,6 +138,115 @@ def find_cleanup(root: Node, *, rules: tuple[Rule, ...] = RULES, now: float | No
               for key, nodes in found.items()]
     groups.sort(key=lambda group: (-group.size, group.key))
     return groups
+
+
+def _check_activity(found: dict[str, list[Node]], cutoff: float, cancel: threading.Event | None,
+                    expiry: CleanupExpiry | None, index: CleanupIndex | None) -> dict[str, list[Node]] | None:
+    """Recheck all files, but skip the contents of previously verified unchanged directory candidates."""
+    if index is None or not index.inactive:
+        verified = _inactive_candidates(found, cutoff, cancel, expiry)
+    else:
+        pending = {key: [node for node in entries if index.inactive.get(node) != key]
+                   for key, entries in found.items()}
+        checks = _inactive_candidates(pending, cutoff, cancel, expiry)
+        if checks is None:
+            return None
+        approved = {node for entries in checks.values() for node in entries}
+        verified = {}
+        for key, entries in found.items():
+            current = [node for node in entries if node in approved or index.inactive.get(node) == key]
+            if current:
+                verified[key] = current
+    if index is not None and verified is not None:
+        index.inactive = {node: key for key, entries in verified.items() for node in entries if node.is_dir}
+    return verified
+
+
+_PERSONAL = {
+    "library/application support/mobilesync/backup": "cache_backup",
+    "appdata/roaming/apple computer/mobilesync/backup": "cache_backup",
+    "apple/mobilesync/backup": "cache_backup",
+    "library/containers/com.apple.mail/data/library/mail downloads": "cache_mail",
+}
+
+
+def personal_storage(path: str) -> str | None:
+    """Known device backup and mail attachment roots, including scans begun within them."""
+    normalized = "/" + PurePath(path).as_posix().casefold() + "/"
+    return next((key for pattern, key in _PERSONAL.items() if "/" + pattern + "/" in normalized), None)
+
+
+def personal_storage_root(folder: Node) -> str | None:
+    """Recognize personal folders and scans rooted inside one without building every path."""
+    if folder.parent is not None and folder.parent.name and folder.name.casefold() not in ("backup", "mail downloads"):
+        return None
+    path = folder.path
+    return personal_storage(path) if path is not None else None
+
+
+_PRIVATE_FILES = frozenset({"login data", "login data for account", "cookies", "cookies.sqlite",
+                            "logins.json", "key4.db", "bookmarks", "local state", "credentials.json",
+                            "id_rsa", "id_ed25519"})
+_PRIVATE_DIRS = frozenset({".ssh", ".gnupg", "localhistory", "indexeddb"})
+
+
+def private_path(path: str) -> bool:
+    """Keep protected data even when the scan starts below the personal storage boundary."""
+    return (personal_storage(path) is not None
+            or any(part.casefold() in _PRIVATE_DIRS for part in PurePath(path).parts))
+
+
+def _sensitive(entry: Node) -> bool:
+    """Keep a whole candidate if it contains account data, browser stores or IDE local history."""
+    if entry.is_dir:
+        if entry.parent is None or not entry.parent.name:
+            # Standalone and multi-scan roots store the entire path in name.
+            return bool(entry.name) and private_path(entry.name)
+        return entry.name.casefold() in _PRIVATE_DIRS or personal_storage_root(entry) is not None
+    return entry.name.casefold() in _PRIVATE_FILES
+
+
+_CUPY_BINARY = re.compile(r"[a-fA-F0-9]{32,64}(?:_[0-9]+)?\.(?:cubin|hsaco|ltoir)")
+_CUDA_ENTRY = re.compile(r"[a-fA-F0-9_-]+")
+
+
+def _gpu_entry(key: str, folder: Node, entry: Node) -> bool:
+    """Reject mixed contents, including saved kernel sources and model data."""
+    if entry.is_link or entry.error:
+        return False
+    if key == "cupy_kernel":
+        return not entry.is_dir and _CUPY_BINARY.fullmatch(entry.name) is not None
+    if entry.parent is folder and entry.name == "index":
+        return not entry.is_dir
+    return _CUDA_ENTRY.fullmatch(entry.name) is not None
+
+
+def _inactive_candidates(found: dict[str, list[Node]], cutoff: float,
+                         cancel: threading.Event | None, expiry: CleanupExpiry | None) -> dict[str, list[Node]] | None:
+    """Matched trees are disjoint. Visit each file at most once, using only the scanned metadata."""
+    inactive: dict[str, list[Node]] = defaultdict(list)
+    visited = 0
+    for key, candidates in found.items():
+        gpu = key in ("cuda_jit", "cupy_kernel")
+        for candidate in candidates:
+            path = candidate.path
+            if path and private_path(path):
+                continue
+            for entry in candidate.iter_nodes():
+                if visited % PACE_EVERY == 0:
+                    give_way()
+                    if stopped(cancel):
+                        return None
+                visited += 1
+                if _sensitive(entry) or gpu and entry is not candidate and not _gpu_entry(key, candidate, entry):
+                    break
+                if not entry.is_dir and (accessed := entry.accessed) is not None and accessed > cutoff:
+                    if expiry is not None:
+                        expiry.include(accessed + _DAY)
+                    break
+            else:
+                inactive[key].append(candidate)
+    return None if stopped(cancel) else inactive
 
 
 @dataclass(slots=True)
@@ -298,25 +258,50 @@ class _WalkContext:
     coverage: Coverage
     blocked: set[Node]
     omitted: set[Node]
+    files: dict[str, tuple[Node, str | None]] | None = None
+    cancel: threading.Event | None = None
 
 
 def _walk(root: Node, matcher: _Matcher, cancel: threading.Event | None,
-          coverage: Coverage, blocked: set[Node], omitted: set[Node]) -> dict[str, list[Node]] | None:
+          coverage: Coverage, blocked: set[Node], omitted: set[Node],
+          index: CleanupIndex | None) -> dict[str, list[Node]] | None:
     """Every entry beneath ``root`` a rule matches, by group; None when cancelled."""
-    context = _WalkContext(matcher, defaultdict(list), coverage, blocked, omitted)
+    context = _WalkContext(matcher, defaultdict(list), coverage, blocked, omitted, cancel=cancel)
     stack: list[tuple[Node, tuple[str, ...], bool]] = (
         [(child, _parts(child.path), True) for child in root.children
          if child.is_dir and not child.is_link and child.error is None]
         if root.path is None else [(root, _parts(root.path), True)]
     )
     while stack:
-        if cancel is not None and cancel.is_set():
+        if stopped(cancel):
             return None
         give_way()
         folder, parts, is_root = stack.pop()
         if folder not in omitted:
-            stack.extend(_visit(folder, parts, context, is_root))
+            if index is None:
+                stack.extend(_visit(folder, parts, context, is_root))
+            else:
+                stack.extend(_indexed_visit(folder, parts, context, is_root, index))
     return context.found
+
+
+def _indexed_visit(folder: Node, parts: tuple[str, ...], context: _WalkContext,
+                   is_root: bool, index: CleanupIndex) -> list[tuple[Node, tuple[str, ...], bool]]:
+    decision = index.decisions.get(folder)
+    if decision is None:
+        old = index.refresh.pop(folder, None)
+        # A previously claimed worktree may have returned before classifying its files.
+        files = old.files() if old is not None and STALE_WORKTREES not in old.matches else None
+        local = replace(context, found=defaultdict(list), files=files)
+        deeper = _visit(folder, parts, local, is_root)
+        decision = Decision(dict(local.found), tuple(child for child, _, _ in deeper), folder.children)
+        index.decisions[folder] = decision
+    else:
+        index.reused += 1
+        deeper = [(child, (*parts, child.name.casefold()), False) for child in decision.deeper]
+    for key, entries in decision.matches.items():
+        context.found[key].extend(entries)
+    return deeper
 
 
 def _visit(folder: Node, parts: tuple[str, ...], context: _WalkContext,
@@ -329,6 +314,8 @@ def _visit(folder: Node, parts: tuple[str, ...], context: _WalkContext,
     deeper: list[tuple[Node, tuple[str, ...], bool]] = []
     for count, child in enumerate(folder.children):
         if count and count % PACE_EVERY == 0:
+            if stopped(context.cancel):
+                return []
             give_way()  # one folder's 41,610 files took 100 ms to match (U-20261119-07)
         if _skip_child(child, context.omitted):
             continue
@@ -361,6 +348,10 @@ def _visit_child(folder: Node, child: Node, parts: tuple[str, ...], context: _Wa
                  siblings_cache: list[set[str] | None], in_temp: bool,
                  deeper: list[tuple[Node, tuple[str, ...], bool]]) -> str | None:
     if not child.is_dir:
+        if context.files is not None and (old := context.files.get(child.name)):
+            source, key = old
+            if source.snapshot == child.snapshot and source.modified == child.modified and source.size == child.size:
+                return key
         return _file_match(context.matcher, child, parts[-1] if parts else "", in_temp)
     leaf = child.name.casefold()
     can_clean = child not in context.blocked and context.coverage.can_clean(child)
@@ -403,18 +394,52 @@ def _matches_git_pointer(folder: Node, parts: tuple[str, ...], child: Node) -> b
             and child.name.casefold() == ".git" and _is_git_worktree(folder, parts, child))
 
 
+def _retain_caches(root: Node, days: dict[str, int], matcher: _Matcher, blocked: set[Node], omitted: set[Node],
+                   cancel: threading.Event | None, index: CleanupIndex | None) -> None:
+    """Do not re-propose retained caches through an ancestor, empty folder or nested file rule."""
+    caches = _Matcher(tuple(rule for rule in RULES if rule.key in CACHE_RULES), 0)
+    for folder in index.listings if index is not None else root.iter_nodes():
+        if stopped(cancel):
+            return
+        if not folder.is_dir or not folder.name:
+            continue
+        if folder.parent not in omitted:
+            source = folder.parent is None or not folder.parent.name
+            if not source and not caches.may_name(folder.name.casefold()):
+                continue
+            parts = _parts(folder.path)
+            # A scan can begin inside a cache, even under a virtual multi-root node.
+            lengths = range(1, len(parts) + 1) if source else (len(parts),)
+            for end in lengths:
+                prefix = parts[:end]
+                if caches.folder_key(prefix, set(), folder, ignore_age=True):
+                    age = days.get(product_from_parts(prefix))
+                    if age is not None and not matcher.old_enough(folder, age):
+                        break
+            else:
+                continue
+            above = folder.parent
+            while above is not None and above not in blocked:
+                blocked.add(above)
+                above = above.parent
+        omitted.add(folder)
+
+
 def _policy_boundaries(root: Node, policy: CleanupPolicy | None,
-                       cancel: threading.Event | None) -> tuple[set[Node], set[Node]]:
+                       cancel: threading.Event | None,
+                       index: CleanupIndex | None = None) -> tuple[set[Node], set[Node]]:
     blocked: set[Node] = set()
     omitted: set[Node] = set()
     if policy is None or not policy.exclusions:
         return blocked, omitted
-    for node in root.iter_nodes():
+    if index is not None:
+        omitted = index.exclusions(root, policy)
+    for node in omitted if index is not None else root.iter_nodes():
         if cancel is not None and cancel.is_set():
             break
         if node.is_dir:
             give_way()
-        if node.parent in omitted or policy.excludes(node):
+        if index is not None or node.parent in omitted or policy.excludes(node):
             omitted.add(node)
             above = node.parent
             while above is not None and above not in blocked:
@@ -423,18 +448,22 @@ def _policy_boundaries(root: Node, policy: CleanupPolicy | None,
     return blocked, omitted
 
 
-def empty_folders(root: Node) -> list[Node]:
+def empty_folders(root: Node, *, protect_personal: bool = False, index: CleanupIndex | None = None) -> list[Node]:
     """Folders beneath ``root`` with nothing in them but empty folders, the outermost of each only.
 
     A folder that could not be read, was skipped or holds a link is not known to be empty.
+    During cleanup, pruning personal subtrees also prevents their parents from collapsing.
     """
     order: list[Node] = []
     stack = [root]
     while stack:
         give_way()
         folder = stack.pop()
+        if protect_personal and _sensitive(folder):
+            continue
         order.append(folder)
-        stack.extend(child for child in folder.children if child.is_dir and not child.is_link)
+        children = folder.children if index is None else index.entries(folder)
+        stack.extend(child for child in children if child.is_dir and not child.is_link)
     # Both passes below give way too: unpaced, they held the interpreter for 0.3 s after a scan of
     # C:\Windows (172,165 folders) and the folder tree stalled 381 ms while scrolled (U-20261119-06).
     empty: set[int] = set()
@@ -461,7 +490,9 @@ class _TrieNode:
 class _Matcher:
     """The rules, indexed as a reverse path trie for O(depth) tests without linear fnmatch scans."""
 
-    def __init__(self, rules: tuple[Rule, ...], now: float, guard: Guard | None = None) -> None:
+    def __init__(self, rules: tuple[Rule, ...], now: float, guard: Guard | None = None,
+                 expiry: CleanupExpiry | None = None) -> None:
+        self._expiry = expiry
         self._now = now
         self._guard = guard
         self._trie = _TrieNode()
@@ -470,9 +501,7 @@ class _Matcher:
         self._global_files: list[tuple[re.Pattern[str], Rule]] = []
         self._folder_files: dict[str, list[tuple[re.Pattern[str], Rule]]] = defaultdict(list)
         self._worktree_rule: Rule | None = None
-        self._worktree_cutoff = 0.0
         self._temp_rule: Rule | None = None
-        self._temp_cutoff = 0.0
         self._temp_literal: list[tuple[tuple[str, ...], bool]] = []
         self._temp_wild: list[tuple[tuple[str, ...], bool]] = []
         wild_leaves: dict[str, _TrieNode] = {}
@@ -485,10 +514,8 @@ class _Matcher:
                     global_file_names: list[str]) -> None:
         if rule.key == STALE_WORKTREES:
             self._worktree_rule = rule
-            self._worktree_cutoff = self._now - rule.details.minimum_age * _DAY
         if rule.key == "temp":
             self._temp_rule = rule
-            self._temp_cutoff = self._now - rule.details.minimum_age * _DAY
         self._index_folders(priority, rule, wild_leaves)
         if rule.files:
             self._index_files(rule, global_file_names)
@@ -587,7 +614,8 @@ class _Matcher:
                       node: Node, ignore_age: bool) -> bool:
         if anchored and index != 0:
             return False
-        if not ignore_age and not self.old_enough(node, rule.details.minimum_age):
+        days = rule.details.age_for(node.path) if rule.details.app_days else rule.details.minimum_age
+        if not ignore_age and not self.old_enough(node, days):
             return False
         if rule.beside and not _has_sign(rule, get_siblings()):
             return False
@@ -595,7 +623,8 @@ class _Matcher:
 
     def may_be_stale_worktree(self, folder: Node) -> bool:
         """Fast age gate: skips folders untouched by the worktree rule before looking for ``.git``."""
-        return self._worktree_rule is not None and 0 < folder.modified <= self._worktree_cutoff
+        return self._worktree_rule is not None and self.old_enough(
+            folder, self._worktree_rule.details.minimum_age)
 
     def is_temp_container(self, parts: tuple[str, ...]) -> bool:
         """Whether ``parts`` is a recognised temporary root whose stale direct children may be suggested."""
@@ -610,7 +639,9 @@ class _Matcher:
 
     def temp_child_key(self, node: Node) -> str | None:
         """Suggest a stale direct entry inside an active system Temp folder."""
-        return self._temp_rule.key if self._temp_rule is not None and 0 < node.modified <= self._temp_cutoff else None
+        if self._temp_rule is not None and self.old_enough(node, self._temp_rule.details.minimum_age):
+            return self._temp_rule.key
+        return None
 
     def may_name(self, name: str) -> bool:
         """Whether some folder rule could match a folder of the casefolded ``name``."""
@@ -655,7 +686,10 @@ class _Matcher:
 
     def old_enough(self, node: Node, days: float) -> bool:
         """Folder.modified is the newest descendant, so a recent file disqualifies the whole folder."""
-        return 0 < node.modified <= self._now - days * _DAY
+        cutoff = self._now - days * _DAY
+        if self._expiry is not None and node.modified > cutoff:
+            self._expiry.include(node.modified + days * _DAY)
+        return 0 < node.modified <= cutoff
 
 
 def _has_glob(parts: tuple[str, ...]) -> bool:
@@ -692,9 +726,50 @@ class RebuildableMatcher:
         return self._matcher.folder_key(_parts(node.path), self._names[node.parent], node, ignore_age=True) is not None
 
 
+def _gpu_evidence(node: Node, key: str) -> bool:
+    if not node.file_count or {"systemprofile", "serviceprofiles"}.intersection(_parts(node.path)):
+        return False
+    if key == "cuda_jit":
+        return any(child.name == "index" and not child.is_dir and not child.is_link and not child.error
+                   for child in node.children)
+    return any(not child.is_dir and _CUPY_BINARY.fullmatch(child.name) for child in node.children)
+
+
+_CACHE_ENTRY = re.compile(r"[0-9A-Za-z_-]{1,64}")
+
+
+def _chat_cache_evidence(node: Node) -> bool:
+    """A Telegram cache database: a ``binlog`` file and only extensionless regular files, at any depth.
+
+    A picture, document or any named file in the folder means it is not (only) the cache: never suggest it.
+    """
+    found_binlog = False
+    folders = [node]
+    while folders:
+        folder = folders.pop()
+        for child in folder.children:
+            if child.is_link or child.error is not None:
+                return False
+            if child.is_dir:
+                folders.append(child)
+            elif "." in child.name.lstrip(".") or not _CACHE_ENTRY.fullmatch(child.name):
+                return False
+            else:
+                found_binlog = found_binlog or child.name == "binlog"
+    return found_binlog
+
+
 def _has_evidence(node: Node, rule: Rule) -> bool:
+    if rule.key == "chat_caches":
+        return _chat_cache_evidence(node)
+    if rule.key in ("cuda_jit", "cupy_kernel"):
+        return _gpu_evidence(node, rule.key)
     if rule.key != "build_output":
-        return True
+        return rule.key != "game_cache" or _game_cache_evidence(node)
+    return _build_evidence(node)
+
+
+def _build_evidence(node: Node) -> bool:
     if node.name.casefold() == "__pycache__":
         return bool(node.children) and all(not child.is_dir and not child.is_link and child.error is None
                                           and child.name.casefold().endswith(".pyc")
@@ -707,6 +782,21 @@ def _has_evidence(node: Node, rule: Rule) -> bool:
         return any(child.name == "conda-meta" and child.is_dir and not child.is_link and child.error is None
                    for child in node.children)
     return True  # Other build rules require a sibling project manifest and remain manual review.
+
+
+def _game_cache_evidence(node: Node) -> bool:
+    """Never infer a project just from a folder named Library or .godot."""
+    name = node.name.casefold()
+    if name not in ("shadercache", "imported"):
+        return True
+    project = node.parent.parent if node.parent is not None else None
+    if project is None:
+        return False
+    if name == "imported":
+        return "project.godot" in _regular_names(project)
+    return any(child.name.casefold() == "projectsettings" and child.is_dir and not child.is_link
+               and child.error is None and "projectversion.txt" in _regular_names(child)
+               for child in project.children)
 
 
 def _ends_with(parts: tuple[str, ...], pattern: tuple[str, ...], anchored: bool) -> bool:

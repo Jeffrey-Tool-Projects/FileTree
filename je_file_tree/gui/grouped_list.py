@@ -21,8 +21,10 @@ from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTreeView
 from je_file_tree.core.formatting import format_size, format_time
 from je_file_tree.core.node import Node
 from je_file_tree.gui.delegates import PathTailDelegate
+from je_file_tree.gui.group_cards import GroupTree
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.entry_tiles import entry_kind
 from je_file_tree.gui.tree_model import NODE_ROLE
 
 COLUMNS = ("column_name", "column_size", "column_folder", "column_modified")
@@ -33,6 +35,7 @@ _BATCHED_EXPANSION_MINIMUM = 500
 _RIGHT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
 _GROUP_FLAGS = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
 _ENTRY_FLAGS = _GROUP_FLAGS | Qt.ItemFlag.ItemNeverHasChildren
+_KEPT_FLAGS = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemNeverHasChildren
 ModelIndex = QModelIndex | QPersistentModelIndex
 
 
@@ -84,10 +87,14 @@ class GroupedListModel(QAbstractItemModel):
     Column titles are announced through ``titles``, the header's own model (see HeaderTitles).
     """
 
+    batch_rows = 0  # a subclass may expose a longer group this many rows at a time; 0 shows all at once
+
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
+        self.nodes_available = True
         self.titles = HeaderTitles(self)
         self._groups: tuple[_Group, ...] = ()
+        self._shown: list[int] = []
         self._icons: dict[Node, QIcon] = {}
         self._unit = "auto"
         self._kept_font = QFont()
@@ -102,9 +109,15 @@ class GroupedListModel(QAbstractItemModel):
                          for row, (title, nodes) in enumerate(groups))
         self.beginResetModel()
         self._groups = captured
+        batch = self.batch_rows
+        self._shown = [len(group.nodes) if not batch or len(group.nodes) <= batch else batch for group in captured]
         self._unit = unit
         self._icons = dict(icons) if icons is not None else {}
         self.endResetModel()
+
+    def initially_expanded(self, row: int) -> bool:
+        """Open groups on fill unless a specialized list remembers a collapsed group."""
+        return True
 
     def set_group_labels(self, labels: Sequence[tuple[str, str | None]]) -> None:
         """Update group titles/tooltips without replacing captured rows or resetting view state."""
@@ -124,7 +137,7 @@ class GroupedListModel(QAbstractItemModel):
                 index = self.index(row, 0)
                 self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole])
 
-    def set_group_keeper(self, row: int, kept: Node) -> None:
+    def set_group_keeper(self, row: int, kept: Node, selection: QItemSelectionModel | None = None) -> None:
         """Mark a captured member as keeper, updating only old/new keeper name and font roles."""
         if not 0 <= row < len(self._groups):
             raise IndexError("Keeper group is outside the captured list")
@@ -132,15 +145,33 @@ class GroupedListModel(QAbstractItemModel):
         positions = [position for position, node in enumerate(group.nodes) if node is kept or node is group.kept]
         if not any(group.nodes[position] is kept for position in positions):
             raise ValueError("Keeper must belong to the captured group")
+        parent = self.index(row, 0)
+        if selection is not None:
+            # A range like Ctrl+A can span an unselectable keeper. Clear both endpoints
+            # so releasing the old keeper never silently selects it for removal.
+            affected = QItemSelection()
+            for position in positions:
+                affected.select(self.index(position, 0, parent), self.index(position, len(COLUMNS) - 1, parent))
+            selection.select(affected, QItemSelectionModel.SelectionFlag.Deselect)
         if group.kept is kept:
             return
         updated = list(self._groups)
         updated[row] = replace(group, kept=kept)
         self._groups = tuple(updated)
-        parent = self.index(row, 0)
         for position in positions:
             index = self.index(position, 0, parent)
             self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.FontRole])
+
+    def entry_badge(self, index: ModelIndex):
+        """Keep the card icon visible even while file operations are suspended."""
+        return entry_kind(self._groups[index.internalId() - 1].nodes[index.row()])
+
+    def is_keeper(self, index: ModelIndex) -> bool:
+        """Whether the entry is the explicitly retained member of its group."""
+        if not index.isValid() or not index.internalId():
+            return False
+        group = self._groups[index.internalId() - 1]
+        return group.kept is group.nodes[index.row()]
 
     def set_unit(self, unit: str) -> None:
         """Refresh only captured size cells, preserving members, indexes and view state."""
@@ -148,10 +179,10 @@ class GroupedListModel(QAbstractItemModel):
         if self._unit == unit:
             return
         self._unit = unit
-        for row, group in enumerate(self._groups):
-            if group.nodes:
+        for row, shown in enumerate(self._shown):
+            if shown:
                 parent = self.index(row, 0)
-                self.dataChanged.emit(self.index(0, 1, parent), self.index(len(group.nodes) - 1, 1, parent),
+                self.dataChanged.emit(self.index(0, 1, parent), self.index(shown - 1, 1, parent),
                                       [Qt.ItemDataRole.DisplayRole])
 
     def retranslate(self) -> None:
@@ -160,7 +191,7 @@ class GroupedListModel(QAbstractItemModel):
         for row, group in enumerate(self._groups):
             if group.kept is not None:
                 parent = self.index(row, 0)
-                for position, node in enumerate(group.nodes):
+                for position, node in enumerate(group.nodes[:self._shown[row]]):
                     if node is group.kept:
                         index = self.index(position, 0, parent)
                         self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole])
@@ -174,7 +205,7 @@ class GroupedListModel(QAbstractItemModel):
         if parent.column() != 0 or parent.internalId() != 0:
             return QModelIndex()
         return (self.createIndex(row, column, parent.row() + 1)
-                if row < len(self._groups[parent.row()].nodes) else QModelIndex())
+                if row < self._shown[parent.row()] else QModelIndex())
 
     def parent(self, index: ModelIndex) -> QModelIndex:
         """Entry cells share their group's first-column parent; groups have no parent."""
@@ -182,12 +213,47 @@ class GroupedListModel(QAbstractItemModel):
         return self.createIndex(group - 1, 0, 0) if group else QModelIndex()
 
     def rowCount(self, parent: ModelIndex = QModelIndex()) -> int:  # noqa: B008
-        """Expose every captured member immediately, including members outside the viewport."""
+        """The exposed members of a group: all of them unless ``batch_rows`` holds back a long tail."""
         if not parent.isValid():
             return len(self._groups)
         if parent.column() != 0 or parent.internalId() != 0:
             return 0
-        return len(self._groups[parent.row()].nodes)
+        return self._shown[parent.row()]
+
+    def member_count(self, row: int) -> int:
+        """Every captured member of group ``row``, exposed or not."""
+        return len(self._groups[row].nodes)
+
+    def hidden_count(self, row: int) -> int:
+        """Members of group ``row`` not exposed to the view yet."""
+        return len(self._groups[row].nodes) - self._shown[row]
+
+    def canFetchMore(self, parent: ModelIndex) -> bool:
+        """Qt: a group still holds back members."""
+        return (parent.isValid() and parent.internalId() == 0 and parent.column() == 0
+                and self.hidden_count(parent.row()) > 0)
+
+    def fetchMore(self, parent: ModelIndex) -> None:
+        """Qt: expose the next batch of a group's members."""
+        if self.canFetchMore(parent):
+            self.expose(parent.row(), self._shown[parent.row()] + self.batch_rows)
+
+    def expose(self, row: int, count: int) -> None:
+        """Expose at least the first ``count`` members of group ``row`` (all of them at most)."""
+        count = min(count, len(self._groups[row].nodes))
+        first = self._shown[row]
+        if count <= first:
+            return
+        self.beginInsertRows(self.index(row, 0), first, count - 1)
+        self._shown[row] = count
+        self.endInsertRows()
+        self.rows_exposed(row, first, count)
+
+    def rows_exposed(self, row: int, first: int, end: int) -> None:
+        """Hook: members ``first`` up to ``end`` of group ``row`` were just exposed."""
+
+    def mark_tail(self, row: int, selected: bool) -> None:
+        """Hook: a whole-group check was set or cleared; a batched model applies it to hidden members."""
 
     def columnCount(self, parent: ModelIndex = QModelIndex()) -> int:  # noqa: B008
         """Name, size, folder and modified time."""
@@ -195,13 +261,21 @@ class GroupedListModel(QAbstractItemModel):
 
     def hasChildren(self, parent: ModelIndex = QModelIndex()) -> bool:  # noqa: B008
         """Only nonempty groups have children; entries never expand or inspect the Node tree."""
+        if parent.isValid() and parent.internalId() == 0 and parent.column() == 0:
+            return bool(self._groups[parent.row()].nodes)
         return self.rowCount(parent) > 0
 
     def flags(self, index: ModelIndex) -> Qt.ItemFlag:
         """Read-only selectable groups and entry cells."""
         if not index.isValid():
             return Qt.ItemFlag.NoItemFlags
-        return _ENTRY_FLAGS if index.internalId() else _GROUP_FLAGS
+        group_id = index.internalId()
+        if not group_id:
+            return _GROUP_FLAGS
+        group = self._groups[group_id - 1]
+        if group.kept is not None and group.kept is group.nodes[index.row()]:
+            return _KEPT_FLAGS
+        return _ENTRY_FLAGS
 
     def headerData(self, section: int, orientation: Qt.Orientation,
                    role: int = Qt.ItemDataRole.DisplayRole) -> Any:
@@ -223,7 +297,7 @@ class GroupedListModel(QAbstractItemModel):
 
     def _entry_data(self, node: Node, column: int, role: int, kept: Node | None) -> Any:
         if role == NODE_ROLE:
-            return node
+            return node if self.nodes_available else None
         if role == Qt.ItemDataRole.ToolTipRole:
             return node.path
         if role == Qt.ItemDataRole.DisplayRole:
@@ -285,7 +359,7 @@ class GroupedListModel(QAbstractItemModel):
         return selection
 
 
-class _LegacyGroupedView(QTreeView):
+class _LegacyGroupedView(GroupTree):
     """Coalesce Qt 6.8's costly range visibility checks into its ordinary delayed layout."""
 
     def dataChanged(self, first: QModelIndex, last: QModelIndex, roles: list[int] | None = None) -> None:
@@ -298,9 +372,9 @@ class _LegacyGroupedView(QTreeView):
         super().dataChanged(first, last, changed_roles)
 
 
-def build_view(model: GroupedListModel) -> QTreeView:
+def build_view(model: GroupedListModel) -> GroupTree:
     """A tree view over ``model`` in which several entry lines can be selected."""
-    view = QTreeView() if hasattr(QTreeView, "setUpdateThreshold") else _LegacyGroupedView()
+    view = GroupTree() if hasattr(QTreeView, "setUpdateThreshold") else _LegacyGroupedView()
     view.setModel(model)
     view.header().setModel(model.titles)  # title changes repaint the header without a full tree layout
     view.setUniformRowHeights(True)
@@ -312,6 +386,9 @@ def build_view(model: GroupedListModel) -> QTreeView:
     view.setItemDelegateForColumn(_FOLDER_COLUMN, PathTailDelegate(view))
     view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
     view.header().setStretchLastSection(False)
+    for column, width in _COLUMN_WIDTHS.items():
+        view.setColumnWidth(column, text_scaled(width))
+    view.header().setSectionResizeMode(_FOLDER_COLUMN, QHeaderView.ResizeMode.Stretch)
     # Qt 6.9+: repaint the bounded viewport instead of inspecting every changed row (U-20261017-23).
     if set_threshold := getattr(view, "setUpdateThreshold", None):
         set_threshold(0)
@@ -346,16 +423,11 @@ class _ExpandWhenShown(QObject):
 def fill(model: GroupedListModel, view: QTreeView, groups: Sequence[tuple[str, Sequence[Node]]], unit: str,
          *, tips: Sequence[str] | None = None, keepers: Sequence[Node | None] | None = None,
          icons: Mapping[Node, QIcon] | None = None) -> None:
-    """Show ``groups`` (a title and its entries, in the order given), all opened; ``tips``: one tooltip per group.
+    """Show groups in order using the model's initial expansion state and one tooltip per group.
 
     A view marked with ``open_groups_when_shown`` that is hidden opens its groups when it is next shown.
     """
     model.set_groups(groups, unit, tips=tips, keepers=keepers, icons=icons)
-    for row in range(model.rowCount()):
-        view.setFirstColumnSpanned(row, QModelIndex(), True)  # a group's line runs across the columns
-    for column, width in _COLUMN_WIDTHS.items():
-        view.setColumnWidth(column, text_scaled(width))
-    view.header().setSectionResizeMode(_FOLDER_COLUMN, QHeaderView.ResizeMode.Stretch)
     waiting = view.findChild(_ExpandWhenShown)
     if waiting is not None:
         waiting.pending, waiting.icons = not view.isVisible(), icons is not None
@@ -371,10 +443,22 @@ def open_groups_when_shown(view: QTreeView) -> None:
 
 
 def _expand_groups(model: GroupedListModel, view: QTreeView, *, icons: bool) -> None:
-    if not icons and view.uniformRowHeights() and model.rowCount() >= _BATCHED_EXPANSION_MINIMUM:
+    batched = not icons and view.uniformRowHeights() and model.rowCount() >= _BATCHED_EXPANSION_MINIMUM
+    if batched:
+        # Spanning after scheduling would synchronously flush the pending layout.
+        _span_headers(model, view)
         view.scheduleDelayedItemsLayout()
     for row in range(model.rowCount()):
-        view.expand(model.index(row, 0))
+        if model.initially_expanded(row):
+            view.expand(model.index(row, 0))
+    if not batched:
+        # Spanning first makes Qt inspect each child twice during immediate expansion.
+        _span_headers(model, view)
+
+
+def _span_headers(model: GroupedListModel, view: QTreeView) -> None:
+    for row in range(model.rowCount()):
+        view.setFirstColumnSpanned(row, QModelIndex(), True)
 
 
 def select_entries(model: GroupedListModel, view: QTreeView, *, skip_first: bool) -> None:

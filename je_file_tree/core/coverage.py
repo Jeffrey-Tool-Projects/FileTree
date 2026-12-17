@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import threading
 
@@ -31,7 +32,8 @@ class Coverage:
         return node.error is None and not node.is_link and node not in self.unsafe
 
 
-def coverage_of(root: Node, *, cancel: threading.Event | None = None) -> Coverage | None:
+def coverage_of(root: Node, *, cancel: threading.Event | None = None,
+                entries: Callable[[Node], Sequence[Node]] | None = None) -> Coverage | None:
     """Survey omitted scopes and their ancestors; return None only when an explicit event cancels."""
     known = skipped = inaccessible = pending = 0
     folders: list[Node] = []
@@ -51,9 +53,10 @@ def coverage_of(root: Node, *, cancel: threading.Event | None = None) -> Coverag
             inaccessible += 1
         elif folder.name or folder.parent is not None:  # it has a path; building it cost 1.5 s per 20,000 folders
             known += 1
-        if folder.error is not None or any(child.error is not None for child in folder.children):
+        children = folder.children if entries is None else entries(folder)
+        if folder.error is not None or any(child.error is not None for child in children):
             unsafe.add(folder)
-        stack.extend(child for child in folder.children if child.is_dir and not child.is_link)
+        stack.extend(child for child in children if child.is_dir and not child.is_link)
     for folder in reversed(folders):
         if cancel is not None and cancel.is_set():
             return None

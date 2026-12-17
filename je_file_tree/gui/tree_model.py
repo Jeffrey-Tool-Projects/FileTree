@@ -103,6 +103,7 @@ class FolderTreeModel(QAbstractItemModel):
 
     archive_requested = Signal(object)
     archives_invalidated = Signal()
+    branch_refreshed = Signal(object)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -126,6 +127,7 @@ class FolderTreeModel(QAbstractItemModel):
         self._archives: dict[Node, list[VirtualEntry]] = {}
         self._archive_done: set[Node] = set()
         self._archive_errors: dict[Node, str] = {}
+        self._archive_totals: dict[Node, tuple[int, int, int]] = {}
         self._texts: dict[int, Callable[[Node], str]] = {
             NAME: node_name,
             SIZE: lambda node: format_size(node.size, self._unit),
@@ -585,7 +587,8 @@ class FolderTreeModel(QAbstractItemModel):
             self.set_archive(node, [VirtualEntry(tr("archive_loading"), False, parent=node)])
             self.archive_requested.emit(node)
 
-    def set_archive(self, node: Node, children: list[VirtualEntry]) -> None:
+    def set_archive(self, node: Node, children: list[VirtualEntry], *,
+                    totals: tuple[int, int, int] | None = None) -> None:
         """Replace display-only children without changing scan totals or real children."""
         index = self.index_for(node)
         if not index.isValid():
@@ -597,6 +600,10 @@ class FolderTreeModel(QAbstractItemModel):
             self._clear_caches()
             self.endRemoveRows()
         self._archive_done.add(node)
+        if totals is None:
+            self._archive_totals.pop(node, None)
+        else:
+            self._archive_totals[node] = totals
         if children:
             self.beginInsertRows(index, 0, len(children) - 1)
             self._archives[node] = children
@@ -610,6 +617,7 @@ class FolderTreeModel(QAbstractItemModel):
         self._archives.clear()
         self._archive_done.clear()
         self._archive_errors.clear()
+        self._archive_totals.clear()
 
     def archive_error(self, node: Node, reason: str) -> None:
         """Leave unavailable archives as plain files and expose failure in their tooltip."""
@@ -698,6 +706,7 @@ class FolderTreeModel(QAbstractItemModel):
             self.invalidate_archives()
             parent = old.parent
             old.replace_with(new)
+            self.branch_refreshed.emit(new)
             self._invalidate_size_order(parent)
         self._relayout(change)
 
@@ -717,6 +726,7 @@ class FolderTreeModel(QAbstractItemModel):
                     continue
                 kept = refill_folder(folder, fresh.root)
                 if kept is not None:
+                    self.branch_refreshed.emit(folder)
                     done.append((folder, fresh, kept))
                     self._invalidate_size_order(folder)
         self._relayout(change)
@@ -918,6 +928,12 @@ class FolderTreeModel(QAbstractItemModel):
             return tr("tooltip_link", path=node.path)
         extra = (tr("archive_failed", reason=self._archive_errors[node]) if node in self._archive_errors
                  else tr("archive_virtual_hint") if node in self._archives else "")
+        if node in self._archive_totals:
+            size, files, rejected = self._archive_totals[node]
+            extra += "\n" + tr("archive_sizes", disk=format_size(node.size, self._unit),
+                               expanded=format_size(size, self._unit), files=format_count(files))
+            if rejected:
+                extra += "\n" + tr("archive_rejected", count=rejected)
         note = ""
         if self._adviser is not None and self._adviser.ready and not self._live:
             advice = self._adviser.advice(node)

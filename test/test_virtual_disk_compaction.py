@@ -10,6 +10,7 @@ import uuid
 
 import pytest
 
+from je_file_tree.core import process_names
 from je_file_tree.core import virtual_disk_compaction as compact
 from je_file_tree.core import virtual_disk_info as native
 from je_file_tree.core import virtual_disk_runtime as runtime
@@ -58,8 +59,8 @@ def _plan(tmp_path, monkeypatch):
 
 def test_fixed_compact_and_process_abi():
     assert ctypes.sizeof(compact._Compact) == 8 and compact._Compact.reserved.offset == 4
-    assert runtime._Process.name.offset == (44 if ctypes.sizeof(ctypes.c_void_p) == 8 else 36)
-    assert ctypes.sizeof(runtime._Process) == (568 if ctypes.sizeof(ctypes.c_void_p) == 8 else 556)
+    assert process_names._Process.name.offset == (44 if ctypes.sizeof(ctypes.c_void_p) == 8 else 36)
+    assert ctypes.sizeof(process_names._Process) == (568 if ctypes.sizeof(ctypes.c_void_p) == 8 else 556)
 
 
 def test_zero_saving_is_success_and_no_attachment_or_shell(tmp_path, monkeypatch):
@@ -243,12 +244,12 @@ def test_native_process_snapshot_detects_names_and_refuses_incomplete_listing(mo
         if not names:
             return 0
         raw = names.pop(0).encode("utf-16-le")
-        ctypes.memmove(ctypes.addressof(pointer._obj) + runtime._Process.name.offset, raw + b"\0\0", len(raw) + 2)
+        ctypes.memmove(ctypes.addressof(pointer._obj) + process_names._Process.name.offset, raw + b"\0\0", len(raw) + 2)
         return 1
     kernel = SimpleNamespace(CreateToolhelp32Snapshot=lambda *_args: 123,
                              Process32FirstW=entry, Process32NextW=entry,
                              CloseHandle=closed.append)
-    monkeypatch.setattr(runtime, "_kernel", lambda: kernel)
+    monkeypatch.setattr(process_names, "_kernel", lambda: kernel)
     monkeypatch.setattr(runtime.ctypes, "get_last_error", lambda: error[0], raising=False)
     monkeypatch.setattr(runtime.ctypes, "WinError", lambda code: OSError(code, "incomplete processes"), raising=False)
     assert runtime._process_names(None) == {"python.exe", "com.docker.backend.exe"}

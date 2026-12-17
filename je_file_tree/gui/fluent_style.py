@@ -24,7 +24,7 @@ from je_file_tree.gui.glyphs import glyph_url, register_glyphs
 
 DEFAULT_ACCENT = "#0067c0"  # Windows' default blue, used when the platform reports no accent
 RADIUS = 6
-CARD_RADIUS = 8
+CARD_RADIUS = 10
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,7 +136,7 @@ def _controls(t: Tokens) -> str:
     return f"""
 QPushButton {{
     background: {t.control}; color: {t.text}; border: 1px solid {t.stroke_strong};
-    border-radius: {RADIUS}px; padding: 5px 14px; min-height: 20px;
+    border-radius: {RADIUS}px; padding: 5px 14px; min-height: 24px;
 }}
 QPushButton:hover {{ background: {t.control_hover}; }}
 QPushButton:pressed {{ background: {t.control_pressed}; }}

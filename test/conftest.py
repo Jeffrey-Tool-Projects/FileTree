@@ -234,6 +234,50 @@ def qapp():
 
     app = QApplication.instance() or QApplication([])
     yield app
+    _orderly_shutdown()
+
+
+def _orderly_shutdown() -> None:
+    """Delete what the tests left, one window at a time, while Python and the application still exist.
+
+    The Linux CI job crashed after pytest finished and Qt warned "shared QObject was deleted directly"
+    (2026-12-16, run 49852148525). Its native stack is unknown. Join a window's running threads first. Should Qt
+    warn again here, the window being deleted and the Python stack are written out to find the owner.
+    """
+    import faulthandler
+    import gc
+    import sys
+
+    import shiboken6
+    from PySide6.QtCore import QCoreApplication, QEvent, QThread, qInstallMessageHandler
+    from PySide6.QtWidgets import QApplication
+
+    current = ["(none)"]
+
+    def report(_mode, _context, message: str) -> None:
+        sys.stderr.write(message + "\n")
+        if "shared QObject" in message:
+            sys.stderr.write(f"while deleting {current[0]}\n")
+            # pytest's tee-sys capture stream need not have a native file descriptor.
+            faulthandler.dump_traceback(sys.__stderr__)
+
+    previous = qInstallMessageHandler(report)
+    try:
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        for widget in QApplication.topLevelWidgets():
+            if not shiboken6.isValid(widget):  # deleted with a window earlier in this loop
+                continue
+            current[0] = f"{type(widget).__module__}.{type(widget).__name__}"
+            for thread in widget.findChildren(QThread):
+                if thread.isRunning() and not thread.wait(5000):
+                    raise TimeoutError(f"Cannot delete {current[0]} with running {type(thread).__name__}")
+            widget.deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        current[0] = "(garbage collection)"
+        gc.collect()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    finally:
+        qInstallMessageHandler(previous)
 
 
 @pytest.fixture(autouse=True)

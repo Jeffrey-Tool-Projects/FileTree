@@ -9,15 +9,17 @@ from PySide6.QtCore import QLocale, QSettings, Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from je_file_tree import __version__
+from je_file_tree.gui.autostart import _compiled_program
 from je_file_tree.gui.chart_palette import palette_controller, saved_palette
+from je_file_tree.gui.dialog_windows import install_dialog_windows
 from je_file_tree.gui.i18n import LANGUAGES, match_language, set_language, tr
 from je_file_tree.gui.icon import app_icon, claim_taskbar_button
-from je_file_tree.gui import elevation
+from je_file_tree.gui import elevation, portable
 from je_file_tree.gui.main_window import MainWindow
 from je_file_tree.gui.window_settings import ASK_ADMIN_KEY, read_flag
 from je_file_tree.gui.qt_translation import apply_qt_translation
 from je_file_tree.gui.scan_worker import pace_workers
-from je_file_tree.gui.text_size import saved_text_size, text_size_controller
+from je_file_tree.gui.text_size import saved_text_size, text_size_controller, WindowTextSize
 from je_file_tree.gui.themes import ACCENT_KEY, theme_controller, valid_accent
 from je_file_tree.gui.workspace import ScanWorkspace
 from je_file_tree.gui.startup_state import workspace_state
@@ -28,6 +30,7 @@ APPLICATION = "FileTree"
 
 
 def _configure_interface(settings: QSettings) -> None:
+    install_dialog_windows(QApplication.instance())
     language = str(settings.value("language", ""))
     if language not in LANGUAGES:
         language = match_language(QLocale.system().name())
@@ -51,6 +54,7 @@ def create_window(settings: QSettings, folder: str | None = None) -> MainWindow:
     """Build the window in the remembered (or the system's) language, scanning ``folder`` if given."""
     _configure_interface(settings)
     window = MainWindow(settings)
+    WindowTextSize(window)
     window.setWindowIcon(app_icon())
     if folder:
         window.start_scan(folder)
@@ -66,6 +70,7 @@ def create_workspace(settings: QSettings, folder: str | None = None) -> ScanWork
     """Build concurrent result tabs; keep create_window available for single-window integrations."""
     first = create_window(settings)
     workspace = ScanWorkspace(settings, first)
+    WindowTextSize(workspace)
     workspace.setWindowIcon(app_icon())
     if folder:
         first.start_scan(folder)
@@ -81,7 +86,14 @@ def main(argv: Sequence[str]) -> int:
     app.setApplicationVersion(__version__)
     app.setWindowIcon(app_icon())
     folder = next((argument for argument in argv if not argument.startswith("-")), None)
-    settings = QSettings()
+    program = None
+    try:
+        if "--portable" in argv:
+            program = _compiled_program(sys.argv[0]) if elevation.compiled() else __file__
+        settings = portable.configure(program) or QSettings()
+    except (OSError, ValueError) as error:
+        _startup_error(QSettings(), str(error))
+        return 2
     try:
         restore = workspace_state(argv)
     except ValueError as error:
@@ -95,6 +107,11 @@ def main(argv: Sequence[str]) -> int:
     window = create_workspace(settings, folder)
     if restore is not None:
         restore.restore(window)
+    elif (not folder and not background and settings.value("index_enabled") == "yes"
+          and settings.value("index_resume") == "yes"):
+        root = settings.value("index_root")
+        if isinstance(root, str) and root:
+            window.tabs.widget(0).start_scan(root)
     window.show()
     window.start_services()
     if background and window.background.can_hide:

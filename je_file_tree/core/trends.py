@@ -14,6 +14,7 @@ from je_file_tree.core.pacing import give_way
 
 _MAX_POINTS = 1000
 _MIN_ENDPOINTS = 2
+_MAX_SERIES_CELLS = 200_000  # child sizes kept across all points for the growth heat map
 
 
 class UnknownReason(str, Enum):
@@ -97,6 +98,9 @@ class HistoryTrend:
     children_count: int = 0
     children_truncated: bool = False
     net_reason: UnknownReason | None = None
+    # Each direct child's size at every point (None: unknown there), for the growth heat map. Empty when
+    # the folder had too many children times points to keep (``_MAX_SERIES_CELLS``).
+    series: tuple[tuple[str, tuple[int | None, ...]], ...] = ()
 
 
 def _children(scan: SavedScan, folder: str, cancel: threading.Event | None) -> dict[str, tuple[str, int]]:
@@ -162,6 +166,8 @@ def query_trend(store: ScanHistory, query: TrendQuery, *,
     points = []
     first_children: dict[str, tuple[str, int]] = {}
     last_children: dict[str, tuple[str, int]] = {}
+    seen: list[dict[str, tuple[str, int]]] = []
+    cells = 0
     for index, entry in enumerate(chosen):
         if cancel is not None and cancel.is_set():
             raise HistoryCancelledError
@@ -172,6 +178,8 @@ def query_trend(store: ScanHistory, query: TrendQuery, *,
         change_reason = (UnknownReason.INCOMPATIBLE if previous is not None and not compatible else
                          reason or (previous.reason if previous is not None else None)) if change is None else None
         points.append(TrendPoint(entry, size, change, reason, change_reason))
+        cells += len(children)
+        seen.append(children if cells <= _MAX_SERIES_CELLS else {})
         if index == 0:
             first_children = children
         if index == len(chosen) - 1:
@@ -190,5 +198,17 @@ def query_trend(store: ScanHistory, query: TrendQuery, *,
     children, child_count = _contributions(first_children, last_children, endpoint_reason, cancel)
     if cancel is not None and cancel.is_set():
         raise HistoryCancelledError
+    series = _series(seen) if cells <= _MAX_SERIES_CELLS else ()
     return HistoryTrend(query, tuple(points), children, net, period.count, period.invalid, period.truncated,
-                        child_count, child_count > len(children), endpoint_reason)
+                        child_count, child_count > len(children), endpoint_reason, series)
+
+
+def _series(seen: list[dict[str, tuple[str, int]]]) -> tuple[tuple[str, tuple[int | None, ...]], ...]:
+    """Each direct child's size per point, keyed by its latest display path (direct files excluded)."""
+    names: dict[str, str] = {}
+    for children in seen:
+        for key, (path, _size) in children.items():
+            if not key.startswith("\0"):
+                names[key] = path
+    return tuple((names[key], tuple(children[key][1] if key in children else None for children in seen))
+                 for key in sorted(names))

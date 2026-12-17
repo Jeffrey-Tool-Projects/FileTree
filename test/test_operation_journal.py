@@ -113,8 +113,13 @@ def test_retention_only_removes_owned_segments_and_preserves_recent_records(tmp_
     os.utime(old, (1_600_000_000, 1_600_000_000))
     journal.append([record(tmp_path, name=str(index)) for index in range(10)])
     assert not old.exists() and (tmp_path / "notes.jsonl").read_text(encoding="utf-8") == "user note"
+    written = sorted(tmp_path.glob("actions-*.jsonl"))
+    assert len(written) > 1, "one append spanning several segments"
+    # Everything one append wrote is kept, even past the budget; the next append makes room again.
+    assert len(OperationJournal(tmp_path, max_bytes=1 << 20).recent().records) == 10
+    journal.append([record(tmp_path, name="later")])
     assert sum(path.stat().st_size for path in tmp_path.glob("actions-*.jsonl")) <= 1536
-    assert journal.recent().records
+    assert any(item.source.endswith("later") for item in journal.recent().records)
 
 
 def test_corruption_is_reported_and_unknown_outcomes_are_exported_with_home_redaction(tmp_path) -> None:
@@ -143,3 +148,20 @@ def test_completed_outcome_is_not_overwritten_by_an_older_approval_event(tmp_pat
     moved = approved.finished(OperationOutcome("moved"))
     journal.append([moved, replace(approved, timestamp=module._now())])
     assert journal.recent().records[0].outcome.status == "moved"
+
+
+def test_export_marks_what_can_still_be_undone(tmp_path):
+    import csv
+
+    from je_file_tree.core.operation_journal import undo_status
+    base = OperationRecord("id", "batch", "2026-12-17T00:00:00Z", str(tmp_path / "a"), (1, 2), "manual",
+                           OperationOutcome("approved"))
+    statuses = {"moved": "recycle_bin", "deleted": "irreversible", "linked": "irreversible",
+                "restored": "restored", "failed": "unchanged", "approved": "unknown", "compacted": "unknown"}
+    records = [replace(base, id=status, outcome=OperationOutcome(status)) for status in statuses]
+    assert [undo_status(record) for record in records] == list(statuses.values())
+    target = tmp_path / "actions.csv"
+    assert export_journal(records, target, home=str(tmp_path)) == len(records)
+    with target.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["undo"] for row in rows] == list(statuses.values())

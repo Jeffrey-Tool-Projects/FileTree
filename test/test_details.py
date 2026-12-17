@@ -3,7 +3,7 @@
 import threading
 from types import SimpleNamespace
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, Qt
 
 from test_gui import _wait
 from test_gui import window as window  # noqa: PLC0414 - explicit pytest fixture re-export
@@ -13,6 +13,28 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui.details_panel import DetailsPanel
 from je_file_tree.gui.scan_worker import analyse
+
+
+def test_growing_selection_facts_keep_the_focused_budget_action_visible(qapp):
+    panel = DetailsPanel()
+    panel.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    panel.toggle.setChecked(True)
+    panel.set_folder_context("target", "", budget_available=True)
+    panel.resize(400, 290)
+    panel.show()
+    try:
+        panel.budget_button.setFocus()
+        panel.body.ensureWidgetVisible(panel.budget_button)
+        _wait(qapp, lambda: panel.focusWidget() is panel.budget_button)
+        panel.distribution.setMinimumHeight(panel.body.height() * 3)
+        _wait(qapp, lambda: panel.body.verticalScrollBar().maximum() > panel.body.height())
+        button = panel.budget_button
+        viewport = panel.body.viewport()
+        assert viewport.rect().contains(button.mapTo(viewport, button.rect().center()))
+    finally:
+        panel.stop(wait=True)
+        panel.close()
+        panel.deleteLater()
 
 
 def test_breakdown_counts_files_not_links_and_separates_unknown_dates() -> None:

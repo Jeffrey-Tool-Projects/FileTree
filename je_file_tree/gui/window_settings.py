@@ -20,6 +20,7 @@ SEARCHES_KEY = "saved_searches"
 CLEANUP_POLICY_KEY = "cleanup_policy"
 SCAN_WORKERS_KEY = "scan_workers"
 AUTO_CPU_KEY = "auto_cpu"
+LOW_MEMORY_KEY = "low_memory"
 MFT_SCAN_KEY = "mft_scan"
 
 
@@ -41,10 +42,17 @@ def read_workers(settings: QSettings) -> int:
     return value if 1 <= value <= _MAX_SCAN_WORKERS else DEFAULT_WORKERS
 
 
+def exclusion_patterns(value: object) -> list[str]:
+    """An INI settings file can store a single pattern as plain text."""
+    if isinstance(value, str):
+        return [value] if value else []
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+
+
 def saved_searches(settings: QSettings) -> dict[str, object]:
     """The saved searches kept in the settings as JSON; anything unreadable counts as none."""
     try:
         searches = json.loads(str(settings.value(SEARCHES_KEY, "{}")))
-    except ValueError:
+    except (ValueError, RecursionError):
         return {}
     return searches if isinstance(searches, dict) else {}

@@ -35,7 +35,9 @@ from je_file_tree.gui.chart_tooltip import show_chart_tip
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.age_colours import age_colour
 from je_file_tree.gui.colours import readable_ink
-from je_file_tree.gui.treemap_widget import BY_AGE, BY_CHANGE, BY_FOLDER, BY_TYPE, COLOUR_MODES, colour_for
+from je_file_tree.gui.treemap_widget import (
+    BY_AGE, BY_CHANGE, BY_FOLDER, BY_SIZE, BY_TYPE, COLOUR_MODES, colour_for, size_colour,
+)
 
 RINGS = 4  # at most; fewer when the tree is shallower, so the rings always fill the space
 _GOLDEN = 0.618033988749895
@@ -292,6 +294,8 @@ class SunburstWidget(QWidget):
     def _colour(self, segment: Segment) -> QColor:
         if self._colours == BY_AGE:
             return age_colour(segment.node, self.age_reference)
+        if self._colours == BY_SIZE:
+            return size_colour(segment.node)
         if self._colours == BY_CHANGE:
             return self.change_colours.colour(segment.node)
         if self._colours == BY_TYPE:

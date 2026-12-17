@@ -7,6 +7,7 @@ import os
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import lru_cache
 
 _DRIVE_LENGTH = 2
 
@@ -31,37 +32,59 @@ def system_file(path: str, *, platform: str = sys.platform,
     drive, tail = ntpath.splitdrive(target)
     if len(drive) != _DRIVE_LENGTH or drive[1] != ':' or not tail.startswith('\\'):
         return None
+    volume_entry = _VOLUME.get(tail.split('\\', 2)[1])
+    if volume_entry is not None:
+        return volume_entry
     windows = environ.get('WINDIR') or environ.get('SystemRoot', '')
-    windows = ntpath.normcase(ntpath.normpath(windows)) if windows else ''
-    return _volume_file(target, drive, tail, windows) or _windows_file(target, windows, environ)
-
-
-def _volume_file(target: str, drive: str, tail: str, windows: str) -> SystemFile | None:
-    root_entries = (('pagefile.sys', 'pagefile', 'memory'), ('swapfile.sys', 'swapfile', 'memory'),
-                    ('Windows.old', 'old', 'cleanup'), ('$Recycle.Bin', 'recycle', 'storage'),
-                    ('System Volume Information', 'restore', 'restore'))
-    for name, kind, tool in root_entries:
-        if _inside(target, drive + '\\' + name.lower()):
-            return SystemFile(kind, tool)
-    if windows and ntpath.splitdrive(windows)[0] == drive and tail == '\\hiberfil.sys':
+    windows_drive, namespaces = _namespaces(windows, environ.get('ProgramData', ''))
+    if windows_drive == drive and tail == '\\hiberfil.sys':
         return SystemFile('hibernate', 'power')
+    for exact, prefix, info in namespaces:
+        if target == exact or target.startswith(prefix):
+            return info
     return None
 
 
-def _windows_file(target: str, windows: str, environ: Mapping[str, str]) -> SystemFile | None:
+def ordinary_children(path: str | None, *, platform: str = sys.platform,
+                      environ: Mapping[str, str] | None = None) -> bool:
+    """Prove ordinary leaf names here cannot enter a managed namespace during one review pass."""
+    if not path or platform != "win32":
+        return False
+    if ntpath.normpath(path) != path:
+        return False
+    parent = ntpath.normcase(path)
+    drive, tail = ntpath.splitdrive(parent)
+    if (len(drive) != _DRIVE_LENGTH or drive[1] != ':' or not tail.startswith('\\')
+            or tail == '\\' or tail.split('\\', 2)[1] in _VOLUME):
+        return False
+    env = os.environ if environ is None else environ
+    windows = env.get('WINDIR') or env.get('SystemRoot', '')
+    _, namespaces = _namespaces(windows, env.get('ProgramData', ''))
+    prefix = parent + '\\'
+    return all(parent != exact and not parent.startswith(subtree) and not exact.startswith(prefix)
+               for exact, subtree, _ in namespaces)
+
+
+_VOLUME = {
+    'pagefile.sys': SystemFile('pagefile', 'memory'),
+    'swapfile.sys': SystemFile('swapfile', 'memory'),
+    'windows.old': SystemFile('old', 'cleanup'),
+    '$recycle.bin': SystemFile('recycle', 'storage'),
+    'system volume information': SystemFile('restore', 'restore'),
+}
+
+
+@lru_cache(maxsize=8)
+def _namespaces(windows: str, program_data: str) -> tuple[str, tuple[tuple[str, str, SystemFile], ...]]:
+    """Reuse only the rule prefixes. Every target is still independently normalized and checked."""
+    windows = ntpath.normcase(ntpath.normpath(windows)) if windows else ''
     namespaces = (('WinSxS', 'winsxs'), ('SoftwareDistribution\\Download', 'updates'),
                   ('ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\'
                    'DeliveryOptimization\\Cache', 'delivery'),
                   ('SoftwareDistribution\\DeliveryOptimization', 'delivery'))
-    for relative, kind in namespaces:
-        if windows and _inside(target, ntpath.join(windows, relative).lower()):
-            return SystemFile(kind, 'cleanup')
-    program_data = environ.get('ProgramData', '')
-    if program_data and _inside(target, ntpath.normcase(ntpath.join(
-            program_data, 'Microsoft', 'Windows', 'DeliveryOptimization', 'Cache'))):
-        return SystemFile('delivery', 'cleanup')
-    return None
-
-
-def _inside(path: str, namespace: str) -> bool:
-    return path == namespace or path.startswith(namespace.rstrip('\\') + '\\')
+    paths = [(ntpath.normcase(ntpath.join(windows, relative)), kind) for relative, kind in namespaces if windows]
+    if program_data:
+        cache = ntpath.join(ntpath.normpath(program_data), 'Microsoft', 'Windows', 'DeliveryOptimization', 'Cache')
+        paths.append((ntpath.normcase(cache), 'delivery'))
+    return ntpath.splitdrive(windows)[0], tuple(
+        (path, path + '\\', SystemFile(kind, 'cleanup')) for path, kind in paths)

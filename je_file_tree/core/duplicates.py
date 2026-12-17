@@ -18,18 +18,23 @@ import hashlib
 import os
 import sys
 import threading
-from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections import Counter, defaultdict, deque
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from typing import BinaryIO
 
 from je_file_tree.core.node import Node
+from je_file_tree.core.scan_index import ScanIndex, fingerprint
 from je_file_tree.core.duplicate_folders import DuplicateFolderGroup, find_duplicate_folders
-from je_file_tree.core.pacing import give_way
+from je_file_tree.core.pacing import give_way, stopped
 from je_file_tree.core.savings import Savings, estimate_savings
-from je_file_tree.core.snapshot import pack_snapshot, stat_snapshot, unpack_snapshot
+from je_file_tree.core.snapshot import (
+    Snapshot, pack_snapshot, same_file_metadata, stable_snapshot, stat_snapshot, unpack_snapshot,
+)
 
+_DIGEST_BYTES = 16
 HEAD_BYTES = 64 * 1024
 DEFAULT_MIN_SIZE = 1024 * 1024
 DEFAULT_WORKERS = 4
@@ -62,6 +67,7 @@ class DuplicateResult:
     bytes_read: int
     skipped: int
     folders: list[DuplicateFolderGroup] = field(default_factory=list)
+    folders_limited: bool = False
 
     @property
     def extra(self) -> int:
@@ -91,14 +97,14 @@ def estimate_duplicate_savings(groups: list[DuplicateGroup], root: Node, *, limi
     undecided = False
     for position, group in enumerate(groups):
         give_way()
-        if cancel is not None and cancel.is_set():
+        if stopped(cancel):
             return None
         chosen = group.kept in group.files
         undecided |= not chosen
         extras = [node for node in group.files if node is not group.kept] if chosen else []
         all_extras.extend(extras)
         if position < limit:
-            value = estimate_savings(extras, root=root, cancel=cancel)
+            value = estimate_savings(extras, cancel=cancel, measure_free=False)
             if value is None:
                 return None
             if not chosen:
@@ -107,7 +113,9 @@ def estimate_duplicate_savings(groups: list[DuplicateGroup], root: Node, *, limi
     total = estimate_savings(all_extras, root=root, cancel=cancel)
     if total is not None and undecided:
         total = Savings(sum(group.extra for group in groups), total.allocated, 0, None, total.free_now, True)
-    return DuplicateSavings(total, by_group) if total is not None else None
+    if total is None:
+        return None
+    return DuplicateSavings(total, [replace(value, free_now=total.free_now) for value in by_group])
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,15 +136,17 @@ class DuplicateSearchCancelledError(Exception):
 
 
 def find_duplicates(root: Node, *, min_size: int = DEFAULT_MIN_SIZE, workers: int = DEFAULT_WORKERS,
-                    progress: ProgressCallback | None = None,
+                    progress: ProgressCallback | None = None, index: ScanIndex | None = None,
                     cancel: threading.Event | None = None) -> DuplicateResult:
     """The groups of files with the same content beneath ``root`` (see the module docstring).
 
     ``progress`` is called (from the reading threads) after every file read; ``cancel`` is checked
     before every file and every 1 MB, and ``DuplicateSearchCancelledError`` is raised once it is set.
     """
-    reader = _Reader(progress, cancel)
+    reader = _Reader(progress, cancel, index, workers=workers)
     same_size = [files for files in _by_size(root, max(min_size, 1), cancel).values() if len(files) > 1]
+    if index is not None:
+        same_size = _candidates(same_size, index, cancel, head=True)
     with ThreadPoolExecutor(max_workers=max(workers, 1), thread_name_prefix="file-tree-duplicates") as pool:
         same_head = reader.round(pool, same_size, whole=False)
         groups = [DuplicateGroup(files[0].size, files, digest=reader.digests[files[0]],
@@ -156,19 +166,50 @@ def find_duplicates(root: Node, *, min_size: int = DEFAULT_MIN_SIZE, workers: in
 def _by_size(root: Node, min_size: int, cancel: threading.Event | None) -> dict[int, list[Node]]:
     sizes: dict[int, list[Node]] = defaultdict(list)
     for node in root.iter_nodes():
+        if stopped(cancel):
+            raise DuplicateSearchCancelledError
         if node.is_dir:
             give_way()
-            if cancel is not None and cancel.is_set():
-                raise DuplicateSearchCancelledError
         elif not node.is_link and node.size >= min_size and node.error is None:
             sizes[node.size].append(node)
     return sizes
 
 
+def _digest_key(node: Node, *, head: bool = False) -> bytes:
+    prefix = b"head64k/v1/" if head else b"blake2b16/v1/"
+    return fingerprint(prefix + stable_snapshot(node.snapshot))
+
+
+def _candidates(groups, index: ScanIndex, cancel: threading.Event | None, *, head: bool):
+    """Skip only known unique files in fully indexed size buckets. Always rehash every proposed match."""
+    result = []
+    for files in groups:
+        hints = []
+        for node in files:
+            if stopped(cancel):
+                raise DuplicateSearchCancelledError
+            digest = index.lookup(_digest_key(node, head=head and node.size > HEAD_BYTES)) if node.snapshot else None
+            if not digest or len(digest) != _DIGEST_BYTES:
+                result.append(files)
+                break
+            hints.append(digest)
+        else:
+            counts = Counter(hints)
+            matches = [node for node, digest in zip(files, hints, strict=True) if counts[digest] > 1]
+            if matches and head and matches[0].size > HEAD_BYTES:
+                result.extend(_candidates([matches], index, cancel, head=False))
+            elif matches:
+                result.append(matches)
+    return result
+
+
 class _Reader:
     """Hashes files on a thread pool, counting what it read."""
 
-    def __init__(self, progress: ProgressCallback | None, cancel: threading.Event | None) -> None:
+    def __init__(self, progress: ProgressCallback | None, cancel: threading.Event | None,
+                 index: ScanIndex | None = None, *, workers: int = DEFAULT_WORKERS) -> None:
+        self._window = max(1, workers) * 4
+        self._index = index
         self._progress = progress
         self._cancel = cancel
         self._lock = threading.Lock()
@@ -182,24 +223,36 @@ class _Reader:
 
     def round(self, pool: ThreadPoolExecutor, groups: list[list[Node]], *, whole: bool) -> list[list[Node]]:
         """Split each group into groups of two or more with the same hash (of the head, or ``whole``)."""
-        files = [node for group in groups for node in group]
         with self._lock:
-            self._files_total += len(files)
-            self._bytes_total += sum(node.size if whole else min(node.size, HEAD_BYTES) for node in files)
-        futures = [pool.submit(self._hash, node, whole) for node in files]
+            self._files_total += sum(map(len, groups))
+            self._bytes_total += sum((files[0].size if whole else min(files[0].size, HEAD_BYTES)) * len(files)
+                                     for files in groups if files)
+        with closing(self._hashes(pool, groups, whole)) as hashes:
+            return _regroup(groups, hashes)
+
+    def _hashes(self, pool: ThreadPoolExecutor, groups: list[list[Node]],
+                whole: bool) -> Iterator[tuple[tuple[int, int], bytes] | None]:
+        """Bound queued reads while preserving the order used for hard-link deduplication."""
+        pending = deque()
         try:
-            hashes = [future.result() for future in futures]
-        except DuplicateSearchCancelledError:
-            for future in futures:
+            for files in groups:
+                for node in files:
+                    self._check()
+                    pending.append(pool.submit(self._hash, node, whole))
+                    if len(pending) == self._window:
+                        yield pending.popleft().result()
+            while pending:
+                self._check()
+                yield pending.popleft().result()
+        finally:
+            for future in pending:
                 future.cancel()
-            raise
-        return _regroup(groups, hashes)
 
     def _hash(self, node: Node, whole: bool) -> tuple[tuple[int, int], bytes] | None:
         """``(file identity, hash)`` of ``node``'s head or whole content; None when it cannot be read."""
         self._check()
         give_way()
-        hasher = hashlib.blake2b(digest_size=16)
+        hasher = hashlib.blake2b(digest_size=_DIGEST_BYTES)
         try:
             _check_snapshot(node, stat_snapshot(node.path))
             with open(node.path, "rb") as stream:
@@ -217,6 +270,8 @@ class _Reader:
             with self._lock:
                 self.skipped += 1
             return None
+        if self._index is not None and node.snapshot:
+            self._index.put(_digest_key(node, head=read < node.size), hasher.digest())
         with self._lock:
             self.files_read += 1
             self.bytes_read += read
@@ -239,22 +294,29 @@ class _Reader:
         return read
 
     def _check(self) -> None:
-        if self._cancel is not None and self._cancel.is_set():
+        if stopped(self._cancel):
             raise DuplicateSearchCancelledError
 
 
-def _check_snapshot(node: Node, current: bytes, *, descriptor: bool = False) -> None:
-    if node.snapshot is None:
+class SnapshotChangedError(OSError):
+    """The path or handle no longer matches the recorded scan."""
+
+
+class UnsafeSourceError(OSError):
+    """A source is offline, redirected or lacks a stable file identity."""
+
+
+def _check_snapshot(node: Node, current: bytes, *, descriptor: bool = False) -> Snapshot:
+    recorded = node.snapshot
+    if recorded is None:
         raise OSError("scan snapshot missing")
+    # Handle metadata is compared to itself across the read. Path checks always include ctime.
+    if not same_file_metadata(recorded, current, windows_handle=descriptor and sys.platform == "win32"):
+        raise SnapshotChangedError("scan snapshot changed")
     snapshot = unpack_snapshot(current)
-    before = unpack_snapshot(node.snapshot)
-    # Windows path/handle stat can disagree on ctime (observed on Python 3.14). Handle metadata is
-    # compared to itself across the read; exact no-follow path snapshots are checked before/after.
-    comparable = replace(snapshot, changed_ns=before.changed_ns) if descriptor and sys.platform == "win32" else snapshot
-    if comparable != before:
-        raise OSError("scan snapshot changed")
     if snapshot.is_link or snapshot.is_dir or not snapshot.inode or snapshot.attributes & _ELSEWHERE:
-        raise OSError("file cannot be safely hashed")
+        raise UnsafeSourceError("file cannot be safely hashed")
+    return snapshot
 
 
 def hash_unchanged(node: Node, *, cancel: threading.Event | None = None) -> bytes | None:

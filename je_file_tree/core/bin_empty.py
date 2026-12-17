@@ -92,13 +92,55 @@ def _candidates(root: Path) -> tuple[Path, ...]:
 def _absolute_directory(path: Path) -> Iterator[int]:
     fd = os.open(os.sep, _DIRECTORY_FLAGS)
     try:
-        for part in path.parts[1:]:
-            child = os.open(part, _DIRECTORY_FLAGS, dir_fd=fd)
+        parts, index = path.parts[1:], 0
+        while index < len(parts):
+            try:
+                child = os.open(parts[index], _DIRECTORY_FLAGS, dir_fd=fd)
+                index += 1
+            except PermissionError:
+                if index + 1 >= len(parts):
+                    raise
+                child = _through_search_only(fd, parts[index], parts[index + 1])
+                index += 2
             os.close(fd)
             fd = child
         yield fd
     finally:
         os.close(fd)
+
+
+def search_only_flags() -> int:
+    """Flags to open a folder below a search-only one, refusing a link in any component where possible.
+
+    macOS refuses O_NOFOLLOW together with O_NOFOLLOW_ANY (EINVAL, seen on the CI runner), and the latter
+    already refuses a link as the last component too. Elsewhere only the last component is guarded here,
+    and the caller compares the search-only folder before and after.
+    """
+    if not hasattr(os, "O_NOFOLLOW_ANY"):
+        return _DIRECTORY_FLAGS
+    return _DIRECTORY_FLAGS & ~getattr(os, "O_NOFOLLOW", 0) | os.O_NOFOLLOW_ANY
+
+
+def _through_search_only(fd: int, folder: str, name: str) -> int:
+    """Open ``folder/name`` below ``fd`` when ``folder`` may be searched but not read.
+
+    A macOS volume's ``.Trashes`` is mode 1333, so it cannot be opened itself, while the private
+    ``.Trashes/<uid>`` inside it can. ``O_NOFOLLOW_ANY`` (macOS) refuses a link in any component; the
+    unreadable folder must also be the same real folder before and after, on the same volume.
+    """
+    before = os.stat(folder, dir_fd=fd, follow_symlinks=False)
+    if not stat.S_ISDIR(before.st_mode):
+        raise OSError("Search-only Trash ancestor is a link or not a folder")
+    child = os.open(f"{folder}/{name}", search_only_flags(), dir_fd=fd)
+    try:
+        after, opened = os.stat(folder, dir_fd=fd, follow_symlinks=False), os.fstat(child)
+        if ((after.st_dev, after.st_ino) != (before.st_dev, before.st_ino) or not stat.S_ISDIR(after.st_mode)
+                or opened.st_dev != after.st_dev or os.fstat(fd).st_dev != after.st_dev):
+            raise OSError("Search-only Trash ancestor changed or crossed a volume")
+    except OSError:
+        os.close(child)
+        raise
+    return child
 
 
 @contextmanager

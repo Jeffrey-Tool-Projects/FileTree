@@ -141,6 +141,8 @@ def test_startup_dialog_cancel_has_no_native_effect_and_accept_is_separate_opt_i
 
     def reject(dialog):
         dialog.enabled.setChecked(True)
+        assert not dialog.mount_alerts.isChecked()
+        dialog.mount_alerts.setChecked(True)
         dialog.startup.setChecked(True)
         return QDialog.DialogCode.Rejected
 
@@ -150,11 +152,14 @@ def test_startup_dialog_cancel_has_no_native_effect_and_accept_is_separate_opt_i
 
     def accept(dialog):
         dialog.enabled.setChecked(True)
+        assert not dialog.mount_alerts.isChecked()
+        dialog.mount_alerts.setChecked(True)
         dialog.startup.setChecked(True)
         return QDialog.DialogCode.Accepted
 
     monkeypatch.setattr(BackgroundDialog, "exec", accept)
     monitored.background.configure_dialog()
+    assert monitored.settings.value("background_mount_alerts") == "yes"
     assert calls == [True] and service.configuration(monitored.settings).enabled
 
 
@@ -489,4 +494,157 @@ def test_a_read_only_volume_is_not_short_of_space(monitored, qapp, monkeypatch, 
     monkeypatch.setattr(workers.QStorageInfo, "mountedVolumes", lambda: volumes)
     worker = workers.CapacityWorker(monitored)
     _CAPACITY_RUN(worker)
+    assert worker.mounted == ((disc, ""), (disk, ""), (system, ""))
     assert not worker.error and [row.root for row in worker.rows] == [disk, system]  # a sealed system volume
+
+
+def test_activity_compares_saved_roots_and_exports_without_scanning(monitored, qapp, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+    from je_file_tree.gui.activity import ActivityDialog
+    from je_file_tree.core.scanner import ScanOptions
+
+    source = tmp_path / "source"
+    source.mkdir()
+    store = ScanHistory(tmp_path / "history")
+    for size in (4, 17):
+        (source / "sample").write_bytes(b"x" * size)
+        store.save(scan(source).root, options=ScanOptions())
+    monitor = monitored.background
+    monitor._set_status("background_warning", "fixture")
+    assert monitor.activity_action in monitored.current._menus["menu_file"].actions()
+    dialog = ActivityDialog(tuple(monitor.notices), (str(source), "missing"), store, "auto", monitored)
+    try:
+        assert dialog.events.item(0, 1).text() == "fixture"
+        dialog.tabs.setCurrentIndex(1)
+        _wait(qapp, lambda: dialog.worker is None)
+        assert dialog.compare.rowCount() == 2
+        assert dialog.compare.item(0, 2).text() == "+13 B"
+        assert dialog.compare.item(1, 1).text() == "Unknown"
+        path = tmp_path / "report.csv"
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(path), ""))
+        dialog.export.click()
+        assert str(source) in path.read_text(encoding="utf-8-sig")
+    finally:
+        dialog.reject()
+        dialog.deleteLater()
+
+
+def test_growth_alert_needs_a_threshold_and_comparable_complete_scans(monitored, tmp_path):
+    from je_file_tree.core.scanner import ScanOptions
+
+    source = tmp_path / "source"
+    source.mkdir()
+    store = ScanHistory(tmp_path / "history")
+    first = store.save(scan(source).root, options=ScanOptions())
+    (source / "data").write_bytes(b"x" * (1 << 20))
+    last = store.save(scan(source).root, options=ScanOptions())
+    worker = SimpleNamespace(root=str(source), previous=first, entry=last)
+    monitor = monitored.background
+    monitor._record_capacity(worker)
+    assert not monitor.tray.messages
+    monitored.settings.setValue("background_growth_mib", 1)
+    monitor._record_capacity(worker)
+    assert len(monitor.tray.messages) == 1
+    assert monitor.notices[-1].change == 1 << 20
+    worker.previous = replace(first, incomplete=True)
+    monitor._record_capacity(worker)
+    assert monitor.notices[-1].change is None and len(monitor.tray.messages) == 1
+
+
+def test_an_unexpected_scheduled_scan_error_is_reported_as_a_failure(monitored, tmp_path, monkeypatch):
+    source = tmp_path / "owned-source"
+    source.mkdir()
+    store = ScanHistory(tmp_path / "private-history")
+    worker = workers.ScheduledWorker(str(source), monitored.current._scan_options(), store, monitored)
+
+    def broken(*_args, **_kwargs):
+        raise KeyError("unexpected")
+
+    monkeypatch.setattr(workers, "scan", broken)
+    worker.start()
+    wait_for(worker)
+    assert worker.state == "failed" and "unexpected" in worker.error and worker.entry is None
+    worker.deleteLater()
+
+
+def test_monitor_uses_volume_reserve_and_tracks_replacement(monitored, tmp_path):
+    from je_file_tree.gui.background_settings import save_reserve, volume_reserve
+
+    monitor = _enable(monitored)
+    monitor.timer.stop()
+    root = str(tmp_path)
+    disk_a = "a" * 64
+    disk_b = "b" * 64
+    save_reserve(monitored.settings, disk_a, 20)
+    assert volume_reserve(monitored.settings, disk_b) is None
+    for device, available in ((disk_a, 150), (disk_a, None), (disk_a, 150), (disk_b, 90), (disk_b, 90)):
+        worker = workers.CapacityWorker(monitor)
+        worker.rows = (CapacityObservation(root, 1000, available, device),)
+        monitor.capacity = worker
+        monitor._capacity_finished(worker)
+    assert len(monitor.tray.messages) == 2 and monitor.scan is None
+
+
+def test_mount_alerts_only_for_arrivals_between_completed_polls(monitored, tmp_path):
+    monitor = _enable(monitored)
+    root = str(tmp_path)
+    a, b = (root, "a" * 64), (root, "b" * 64)
+
+    def poll(*mounted, canceled=False, error="", low=False):
+        worker = workers.CapacityWorker(monitor)
+        worker.mounted = mounted
+        if low:
+            worker.rows = (CapacityObservation(root, 100, 1, b[1]),)
+        if canceled:
+            worker.cancel.set()
+        worker.error = error
+        monitor.capacity = worker
+        monitor._capacity_finished(worker)
+
+    poll()
+    poll(a)
+    assert not monitor.tray.messages
+    monitored.settings.setValue("background_mount_alerts", "yes")
+    monitor.configure(monitor.config)
+    poll(a)
+    poll(canceled=True)
+    poll(error="unavailable")
+    poll(a)
+    assert not monitor.tray.messages
+    poll(b, low=True)
+    poll(b, low=True)
+    assert len(monitor.tray.messages) == 1 and root in monitor.tray.messages[0][1]
+    poll()
+    poll(b)
+    poll(b)
+    assert len(monitor.tray.messages) == 2 and monitor.scan is None
+    assert [n.detail for n in monitor.notices if n.key == "background_mounted"] == [root, root]
+
+
+def test_unexpected_mount_query_error_is_not_a_successful_empty_poll(monitored, monkeypatch):
+    def broken():
+        raise RuntimeError()
+
+    monkeypatch.setattr(workers.QStorageInfo, "mountedVolumes", broken)
+    worker = workers.CapacityWorker(monitored)
+    _CAPACITY_RUN(worker)
+    assert worker.error == "RuntimeError" and not worker.mounted
+
+
+def test_scheduled_scan_reports_a_large_temp_folder_once(monitored, qapp, tmp_path, monkeypatch):
+    source = tmp_path / "scheduled-temp"
+    temp = source / "AppData" / "Local" / "Temp"
+    temp.mkdir(parents=True)
+    (temp / "big.tmp").write_bytes(b"x" * 4096)
+    (source / "small.txt").write_bytes(b"y")
+    monkeypatch.setattr(workers, "journal_folder", lambda: tmp_path / "journal")
+    monitor = _enable(monitored, (str(source),))
+    shown = []
+    monkeypatch.setattr(monitor, "_notify", lambda key, detail: shown.append((key, detail)))
+    monitor.tick()
+    _wait(qapp, lambda: monitor.scan is None, timeout=30.0)
+    assert [key for key, _detail in shown] == ["capacity_temp_notice"]
+    assert str(temp) in shown[0][1]
+    finding = next(iter(monitor.announced))
+    monitor._announce([SimpleNamespace(key=finding, kind="temp", path=str(temp), size=1)])
+    assert len(shown) == 1, "the same finding is announced once"

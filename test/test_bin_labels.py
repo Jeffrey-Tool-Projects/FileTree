@@ -16,6 +16,7 @@ from je_file_tree.gui.i18n import tr
 
 def _volume(root, *, ready=True, total=1000):
     return SimpleNamespace(rootPath=lambda: root, isValid=lambda: True, isReady=lambda: ready,
+                           fileSystemType=lambda: b"",
                            bytesTotal=lambda: total, bytesAvailable=lambda: 500, displayName=lambda: root)
 
 
@@ -159,9 +160,12 @@ def test_bin_operation_discards_capacity_and_stale_analyser(window, qapp, sample
     _scanned(window, qapp, sample_tree)
     root = window.results.outcome.result.root
     assert window.results.outcome.capacity is not None
-    window._analyser = object()  # a previous analyser's identity must no longer be accepted
+    stopped = []
+    # A previous analyser's identity must no longer be accepted, and its now useless work stops.
+    window._analyser = SimpleNamespace(stop=lambda: stopped.append(True))
     window._bin_emptied("D:/")
     assert window._analyser is None and window.results.outcome.capacity is None
+    assert stopped == [True]
     assert window.results.outcome.result.root is root
 
 

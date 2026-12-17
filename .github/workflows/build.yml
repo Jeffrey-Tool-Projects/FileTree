@@ -9,6 +9,7 @@ on:
       - .github/workflows/posix-build.yml
       - tools/install_compiler.py
       - tools/build_nuitka.py
+      - tools/filetree.nuitka-package.config.yml
       - tools/build_msi.py
       - tools/prepare_packages.py
       - tools/msi_metadata.py

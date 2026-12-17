@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QFileDialog,
 from je_file_tree.core.duplicates import DuplicateSearchCancelledError
 from je_file_tree.core.formatting import format_count, format_size, format_time
 from je_file_tree.core.live_compare import Difference, FolderComparison, compare_folders, export_comparison, verify_pair
+from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, scan
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
@@ -52,14 +53,17 @@ class ComparisonWorker(QThread):
     failed = Signal(str)
 
     def __init__(self, parent: QWidget, *, paths: tuple[str, str] | None = None,
-                 rows: list[Difference] | None = None) -> None:
+                 rows: list[Difference] | None = None, recorded: tuple[Node, Node] | None = None) -> None:
         super().__init__(parent)
+        self.recorded = recorded
         self.paths, self.rows, self.cancel = paths, rows or [], threading.Event()
 
     def run(self) -> None:
         """Emit complete results only; stopping suppresses every queued/partial outcome."""
         try:
-            if self.paths is not None:
+            if self.recorded is not None:
+                result = compare_folders(*self.recorded, cancel=self.cancel)
+            elif self.paths is not None:
                 options = ScanOptions(gentle=True)
                 left = scan(self.paths[0], options=options, cancel=self.cancel).root
                 right = scan(self.paths[1], options=options, cancel=self.cancel).root
@@ -79,7 +83,8 @@ class ComparisonWorker(QThread):
 class LiveCompareDialog(WorkerDialog):
     """Read-only side-by-side comparison; workers are canceled and joined on close."""
 
-    def __init__(self, paths: tuple[str, str], unit: str, parent: QWidget | None = None) -> None:
+    def __init__(self, paths: tuple[str, str], unit: str, parent: QWidget | None = None, *,
+                 recorded: tuple[Node, Node] | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("action_live_compare"))
         fit_window(self, 1150, 620)
@@ -119,7 +124,9 @@ class LiveCompareDialog(WorkerDialog):
             layout.addWidget(widget, 1 if widget is self.view else 0)
         layout.addLayout(actions)
         layout.addWidget(close)
-        self.worker = ComparisonWorker(self, paths=paths)
+        if recorded is not None:
+            self.hint.setText(tr('dupe_recorded') + ' ' + self.hint.text())
+        self.worker = ComparisonWorker(self, paths=paths, recorded=recorded)
         self._start()
 
     def _start(self) -> None:

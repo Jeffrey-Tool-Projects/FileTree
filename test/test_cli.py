@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -98,6 +99,25 @@ def test_invalid_arguments_exit_two() -> None:
         with pytest.raises(SystemExit) as error:
             cli.main(arguments)
         assert error.value.code == cli.INVALID_ARGUMENTS
+
+
+@pytest.mark.parametrize("args", [
+    ["--folders", "report", "--json", "./report"],
+    ["--largest", "report", "--folders", "report"],
+    ["--folders", "report", "--json", ".."],
+    pytest.param(["--folders", "report", "--json", "report."],
+                 marks=pytest.mark.skipif(os.name != "nt", reason="Windows filename alias")),
+    ["--largest", ""], ["--also", ""], ["--workers", "33"], ["--also", "."] * 256,
+])
+def test_invalid_scan_options_leave_outputs_untouched(tmp_path, monkeypatch, capsys, args):
+    monkeypatch.chdir(tmp_path)
+    report = tmp_path / "report"
+    report.write_bytes(b"previous")
+    monkeypatch.setattr(cli, "_run_scan", lambda *_: pytest.fail("invalid options reached the scanner"))
+    assert cli.main(["scan", ".", *args]) == cli.INVALID_ARGUMENTS
+    captured = capsys.readouterr()
+    assert not captured.out and json.loads(captured.err)["kind"] == "error"
+    assert report.read_bytes() == b"previous"
 
 
 def test_cancelled_scan_exports_a_partial_snapshot_and_returns_130(tmp_path: Path, monkeypatch, capsys) -> None:

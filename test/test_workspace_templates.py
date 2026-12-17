@@ -29,7 +29,8 @@ def workspace(qapp, tmp_path):
     window = create_workspace(settings)
     yield window
     window.close()
-    _wait(qapp, lambda: window._close_ready)
+    # Closing joins every tab's workers; near the end of a long run a loaded CI runner needs longer than 10 s.
+    _wait(qapp, lambda: window._close_ready, timeout=30)
     window.deleteLater()
 
 

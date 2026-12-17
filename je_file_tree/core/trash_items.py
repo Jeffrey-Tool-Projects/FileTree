@@ -23,6 +23,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
 
+from je_file_tree.core.trash_size import _locations
+
 LIMIT = 20_000  # items listed at most; a bin with more says the list is incomplete
 _RECEIPT_MAX = 64 * 1024  # bytes a Windows receipt can take (a long path at most)
 _FILETIME_EPOCH = 116_444_736_000_000_000  # 1601-01-01 to 1970-01-01, in 100 ns steps
@@ -139,7 +141,7 @@ def _windows(root: str, cancel: threading.Event | None, limit: int) -> TrashList
 
 def _posix(root: str, cancel: threading.Event | None, limit: int) -> TrashListing:
     if sys.platform == "darwin":
-        return _plain(Path.home() / ".Trash", cancel, limit)
+        return _mac(root, cancel, limit)
     home = Path.home()
     data_home = Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share")
     base = data_home / "Trash" if os.path.realpath(root) == os.path.realpath(_mount_of(home)) else (
@@ -173,6 +175,22 @@ def _freedesktop(base: Path, cancel: threading.Event | None, limit: int) -> Tras
         items.append(TrashItem(item.name, item.original, _file_size(files / name), item.deleted))
     return TrashListing(tuple(items), problems == 0, f"{problems} receipts could not be read" if problems else "",
                         orphans)
+
+
+def _mac(root: str, cancel: threading.Event | None, limit: int) -> TrashListing:
+    """The Trash folders Finder keeps for ``root``: the home Trash on its volume and ``.Trashes/<uid>``.
+
+    The same folders ``trash_size`` measures for that volume, so a row's list and its total agree.
+    """
+    home = Path.home()
+    items: list[TrashItem] = []
+    for folder in _locations(Path(root), home, home, os.getuid(), "darwin"):
+        listing = _plain(folder, cancel, limit - len(items))
+        items.extend(listing.items)
+        if not listing.complete:
+            error = f"more than {limit} items" if listing.error.startswith("more than") else listing.error
+            return TrashListing(tuple(items), False, error)
+    return TrashListing(tuple(items), True)
 
 
 def _plain(folder: Path, cancel: threading.Event | None, limit: int) -> TrashListing:

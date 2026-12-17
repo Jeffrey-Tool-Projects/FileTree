@@ -9,7 +9,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanResult
 from je_file_tree.gui.breadcrumbs import Breadcrumbs, FolderHistory
 from je_file_tree.gui.window_settings import RESULTS_PAGE
-from je_file_tree.gui.results_view import CHART_TAB
+from je_file_tree.gui.results_view import CHART_TAB, CONTENTS_TAB
 from je_file_tree.gui.scan_worker import analyse
 
 
@@ -18,6 +18,29 @@ def _tree():
     children = [Node(name, True, size=1, children=[], parent=root) for name in ('a', 'b', 'c')]
     root.children.extend(children)
     return root, children
+
+
+def test_side_buttons_use_the_active_history_only(window, qapp):
+    root, (a, b, _c) = _tree()
+    results = window.results
+    results.show_outcome(analyse(ScanResult(root, [], 0.1)))
+    window.pages.setCurrentIndex(RESULTS_PAGE)
+    window.show()
+    results.tabs.setCurrentIndex(CONTENTS_TAB)
+    results.contents.open(a)
+    results.contents.open(b)
+    qapp.processEvents()
+    QTest.mouseClick(results.contents.active.viewport(), Qt.MouseButton.BackButton)
+    assert results.contents.folder is a
+    QTest.mouseClick(results.tree.viewport(), Qt.MouseButton.ForwardButton)
+    assert results.contents.folder is b
+    results.tabs.setCurrentIndex(CHART_TAB)
+    results.charts.set_view_root(a)
+    results.charts.set_view_root(b)
+    QTest.mouseClick(results.charts.current_chart(), Qt.MouseButton.BackButton)
+    assert results.charts.view_root is a and results.contents.folder is b
+    QTest.mouseClick(results.charts.current_chart(), Qt.MouseButton.ForwardButton)
+    assert results.charts.view_root is b
 
 
 def test_history_branches_and_resets_with_a_new_scan() -> None:

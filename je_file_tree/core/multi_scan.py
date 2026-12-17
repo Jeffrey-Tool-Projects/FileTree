@@ -12,7 +12,7 @@ from je_file_tree.core.hard_links import account_hard_links
 from je_file_tree.core.mounts import mount_points
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import (NOT_SCANNED, ProgressCallback, RootCallback, ScanCancelledError,
-                                      ScanOptions, ScanProgress, ScanResult, scan)
+                                      ScanFocus, ScanOptions, ScanProgress, ScanResult, scan)
 from je_file_tree.core.snapshot import pack_snapshot, unpack_snapshot
 
 MAX_ROOTS = 256
@@ -52,7 +52,11 @@ def _overlaps(parent: str, path: str, points: frozenset[str]) -> bool:
 def _reached(parent: str, path: str, options: ScanOptions) -> bool:
     """Whether scanning ``parent`` reads ``path``: no link, excluded or omitted hidden folder lies on the way."""
     excluded = exclusion_test(options.exclude)
-    while path != parent:
+    parent_key = os.path.normcase(parent)
+    while os.path.normcase(path) != parent_key:
+        ancestor = os.path.dirname(path)
+        if ancestor == path:
+            return False
         name = os.path.basename(path)
         try:
             info = os.lstat(path)
@@ -62,7 +66,7 @@ def _reached(parent: str, path: str, options: ScanOptions) -> bool:
         if (unpack_snapshot(pack_snapshot(info)).is_link or hidden and not options.include_hidden
                 or excluded is not None and excluded(name, path)):
             return False
-        path = os.path.dirname(path)
+        path = ancestor
     return True
 
 
@@ -90,7 +94,8 @@ def _aggregate(result: ScanResult, started: float, options: ScanOptions, *, orde
 
 def scan_roots(paths: Sequence[str | os.PathLike[str]], *, options: ScanOptions | None = None,
                progress: ProgressCallback | None = None, cancel: threading.Event | None = None,
-               on_root: RootCallback | None = None, pause: threading.Event | None = None) -> ScanResult:
+               on_root: RootCallback | None = None, pause: threading.Event | None = None,
+               focus: ScanFocus | None = None) -> ScanResult:
     """Scan explicit roots sequentially under one pathless node, with bounded ordinary worker pools.
 
     Exact duplicate and overlapping ordinary paths are collapsed, unless a link or a skipped folder lies
@@ -122,7 +127,7 @@ def scan_roots(paths: Sequence[str | os.PathLike[str]], *, options: ScanOptions 
                                       previous[2] + value.size, value.current))
         try:
             part = scan(path, options=replace(options, count_hard_links=False), progress=report,
-                        cancel=cancel, on_root=attach, pause=pause)
+                        cancel=cancel, on_root=attach, pause=pause, focus=focus)
         except ScanCancelledError as stopped:
             if stopped.partial is not None:
                 result.errors.extend(stopped.partial.errors)

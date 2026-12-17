@@ -401,3 +401,76 @@ def test_names_that_are_no_valid_utf16_do_not_end_the_feed():
     assert windows_watch.parse_notifications(_notify(lone + "\\file"), root, {root}).folders == (root + "\\" + lone,)
     _, batch = windows_watch.parse_usn(_usn(name=lone), {22: root}, root, 100)
     assert batch.folders == (root,) and not batch.full
+
+
+_SYMLINK, _JUNCTION, _WSL_LINK, _CLOUD, _DEDUP = 0xA000000C, 0xA0000003, 0xA000001D, 0x9000001A, 0x80000013
+
+
+def test_only_link_reparse_points_are_refused_and_cloud_folders_are_followed(monkeypatch):
+    assert all(change.surrogate_tag(tag) for tag in (_SYMLINK, _JUNCTION, _WSL_LINK))
+    assert not any(change.surrogate_tag(tag) for tag in (_CLOUD, _DEDUP, 0))
+    folder = change.WatchFolder("C:\\owned\\OneDrive", 7, 22)
+    monkeypatch.setattr(change, "stat_snapshot", lambda _path: b"")
+    monkeypatch.setattr(change, "unpack_snapshot", lambda _data: SimpleNamespace(
+        is_link=False, mode=0o040000, identity=(7, 22), attributes=0x410))
+    tag = [_CLOUD]
+    monkeypatch.setattr(change.os, "lstat", lambda _path: SimpleNamespace(st_reparse_tag=tag[0]))
+    change.check_folder(folder)  # a cloud placeholder folder is an ordinary folder to follow
+    tag[0] = _WSL_LINK
+    with pytest.raises(ValueError, match="identity changed"):
+        change.check_folder(folder)
+
+
+def test_notification_handle_refuses_only_a_linked_reparse_point():
+    def kernel(tag):
+        def information(_handle, kind, pointer, _size):
+            assert kind == windows_watch._FILE_ATTRIBUTE_TAG_INFO
+            pointer._obj.tag = tag
+            return 1
+        return SimpleNamespace(GetFileInformationByHandleEx=information)
+
+    assert not windows_watch._linked(kernel(_CLOUD), 42)
+    assert windows_watch._linked(kernel(_JUNCTION), 42)
+
+
+def test_idle_journal_rechecks_volume_before_delivering_a_change(monkeypatch):
+    folder = change.WatchFolder("C:\\owned", 7, 22)
+    checks, batches, closed = [], [], []
+    kernel = SimpleNamespace(CreateFileW=lambda *_args: 42, CloseHandle=closed.append)
+    cancel = threading.Event()
+
+    def volume(path):
+        return "C:\\", "{other}" if len(checks) >= limit else "{owned}"
+
+    def control(_kernel, _handle, code, data=b""):
+        if code == windows_watch._QUERY_USN:
+            end = 100 if len(checks) < limit else 200
+            return windows_watch._JOURNAL.pack(9, 0, end, 0, 0, 4096, 1024)
+        if len(checks) < limit:
+            pytest.fail("Empty journal should not need a payload read")
+        cancel.set()
+        return _usn()
+
+    limit = 5
+    monkeypatch.setattr(windows_watch, "_control", control)
+    monkeypatch.setattr(windows_watch, "_volume", volume)
+    monkeypatch.setattr(windows_watch, "check_folder", checks.append)
+    monkeypatch.setattr(cancel, "wait", lambda _timeout: False)
+    with pytest.raises(ValueError, match="volume changed"):
+        windows_watch._watch_usn(kernel, (folder,), batches.append, cancel, None, ())
+    assert checks == [folder] * limit and not batches and closed == [42]
+
+
+def test_quiet_mount_check_expires_and_hard_link_requests_bypass_deadline(monkeypatch):
+    calls = []
+    expected = ("C:\\", "{owned}")
+    monkeypatch.setattr(windows_watch, "time", SimpleNamespace(monotonic=lambda: 10.0))
+    monkeypatch.setattr(windows_watch, "_volume", lambda path: calls.append(path) or expected)
+    root = "C:\\owned"
+    empty = change.ChangeBatch()
+    assert windows_watch._verify_mount(root, expected, 11, empty, set()) == 11
+    assert not calls
+    deadline = windows_watch._verify_mount(root, expected, 10, empty, set())
+    assert deadline > 10 and calls == [root]
+    windows_watch._verify_mount(root, expected, deadline, empty, {55})
+    assert calls == [root, root]

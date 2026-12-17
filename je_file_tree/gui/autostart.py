@@ -12,6 +12,7 @@ import subprocess  # nosec B404 - Windows command-line quoting only
 import sys
 
 import je_file_tree
+from je_file_tree.gui import portable
 from je_file_tree.gui.elevation import compiled
 
 OWNER = "je_file_tree.background.v1"
@@ -41,6 +42,8 @@ def launch_arguments(*, is_compiled: bool, executable: str, program_path: str) -
         program = str(windowless) if sys.platform == "win32" and windowless.is_file() else executable
         launcher = Path(je_file_tree.__file__).with_name("launcher.py").absolute()
         arguments = (os.path.abspath(program), str(launcher), "--background")
+    if portable.enabled():
+        arguments = (*arguments[:-1], "--portable", "--background")
     validate_arguments(arguments)
     return arguments
 
@@ -60,6 +63,8 @@ def _compiled_program(program_path: str) -> str:
 
 def validate_arguments(arguments: tuple[str, ...]) -> None:
     """Refuse malformed, relative or unbounded registration commands."""
+    if isinstance(arguments, tuple) and arguments[-2:] == ("--portable", "--background"):
+        arguments = (*arguments[:-2], "--background")
     if (not isinstance(arguments, tuple) or len(arguments) not in (2, 3)
             or arguments[-1] != "--background"):
         raise ValueError("Invalid FileTree startup arguments")

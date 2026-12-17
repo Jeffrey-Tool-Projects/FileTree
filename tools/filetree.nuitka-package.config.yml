@@ -1,0 +1,8 @@
+# The stable ABI reader imports python3.dll even when Nuitka only detects python3XY.dll.
+- module-name: 'je_file_tree' # checksum: d1559a3
+  dlls:
+    - by_code:
+        setup_code: 'import os, sys'
+        filename_code: "os.path.join(sys.base_prefix, 'python3.dll')"
+      dest_path: '.'
+      when: 'win32'

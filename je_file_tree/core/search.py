@@ -2,24 +2,23 @@
 
 from __future__ import annotations
 
-import fnmatch
 import heapq
 import math
-import re
 import threading
 import time
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass, field, replace
 
 from je_file_tree.core.analysis import category_of, extension_of
 from je_file_tree.core.name_regex import name_regex
 from je_file_tree.core.node import Node
 from je_file_tree.core.owner_id import OwnerID, owner_identifier, owner_name
 from je_file_tree.core.pacing import give_way
+from je_file_tree.core.search_terms import Observations, compile_terms, name_matcher
 
-WILDCARDS = frozenset("*?[")
 ANY, FILES, FOLDERS = "any", "files", "folders"
 KINDS = (ANY, FILES, FOLDERS)
+_CHECK_INTERVAL = 256
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +51,15 @@ class Query:
     owner: str = ""
     min_depth: int | None = None
     max_depth: int | None = None
+    observations: Observations = field(default_factory=Observations, compare=False, repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class MatchRows:
+    """All matched nodes in traversal order, with one byte per row for summary accounting."""
+
+    nodes: list[Node]
+    included: bytearray
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,44 +72,49 @@ class SearchResult:
     matches: list[Node]
     count: int
     size: int
+    rows: MatchRows | None = field(default=None, repr=False, compare=False)
 
 
-def name_matcher(query: str) -> Callable[[str], object] | None:
-    """A test for names (truthy when one matches), from what the user typed; None when there is nothing to look for.
+def _batches(nodes: Sequence[Node], cancel: threading.Event) -> Iterator[Node]:
+    for offset in range(0, len(nodes), _CHECK_INTERVAL):
+        if cancel.is_set():
+            return
+        yield from nodes[offset:offset + _CHECK_INTERVAL]
 
-    Case never matters. Several patterns are separated by ``;``. A pattern with ``*``, ``?``
-    or ``[...]`` must match the whole name (``*.mp4``); plain text matches anywhere in it (``backup``).
-    """
-    parts = [part.strip() for part in query.split(";") if part.strip()]
-    if not parts:
-        return None
-    expressions = [fnmatch.translate(part) if WILDCARDS & set(part) else rf"(?s:.*{re.escape(part)}.*)\Z"
-                   for part in parts]
-    pattern = re.compile("|".join(f"(?:{expression})" for expression in expressions), re.IGNORECASE)
-    return pattern.match
+
+def _interruptible(nodes: Sequence[Node], cancel: threading.Event | None) -> Iterable[Node]:
+    return nodes if cancel is None or len(nodes) <= _CHECK_INTERVAL else _batches(nodes, cancel)
 
 
 def search(root: Node, query: Query | str, limit: int = 1000,
-           cancel: threading.Event | None = None, *, now: float | None = None) -> SearchResult | None:
+           cancel: threading.Event | None = None, *, now: float | None = None,
+           capture: bool = False) -> SearchResult | None:
     """Every entry beneath ``root`` (files and folders, not ``root`` itself) that ``query`` accepts.
 
     A plain string is a name query. The matches are listed largest first; a query with no condition
-    finds nothing. Returns None when ``cancel`` is set before the search is done (checked once per
-    folder). ``now`` (a POSIX time) is what the age conditions count back from.
+    finds nothing. Checks cancellation between folders and within wide listings and rankings.
+    Returns None on cancellation. ``now`` (a POSIX time) is what the age conditions count back from.
+    With capture enabled, retain traversal rows and their contributions for full CSV export.
     """
+    included = bytearray() if capture else None
     query = Query(text=query) if isinstance(query, str) else query
-    if query == Query(text=query.text):  # a name alone: test the names directly, the common and fastest case
+    if ":" not in query.text and query == Query(text=query.text):  # common simple name path
         matcher = name_matcher(query.text)
-        collected = None if matcher is None else _collect(root, matcher, cancel, by_name=True)
+        collected = None if matcher is None else _collect(root, matcher, cancel, by_name=True, included=included)
     else:
-        test = accepts(query, time.time() if now is None else now)
+        test = accepts(query, time.time() if now is None else now, cancel=cancel)
         bounds = _Bounds(name_matcher(query.exclude), query.min_depth, query.max_depth)
-        collected = None if test is None else _collect(root, test, cancel, by_name=False, bounds=bounds)
+        collected = None if test is None else _collect(root, test, cancel, by_name=False,
+                                                       bounds=bounds, included=included)
+    if cancel is not None and cancel.is_set():
+        return None
     if collected is None:
-        return None if cancel is not None and cancel.is_set() else SearchResult([], 0, 0)
+        return SearchResult([], 0, 0)
     found, size = collected
-    largest = heapq.nlargest(limit, found, key=_size) if limit > 0 else []
-    return SearchResult(largest, len(found), size)
+    largest = heapq.nlargest(limit, _interruptible(found, cancel), key=_size) if limit > 0 else []
+    if cancel is not None and cancel.is_set():
+        return None
+    return SearchResult(largest, len(found), size, MatchRows(found, included) if included is not None else None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +135,8 @@ class _Bounds:
 
 
 def _collect(root: Node, test: Callable[..., object], cancel: threading.Event | None, *,
-             by_name: bool, bounds: _Bounds | None = None) -> tuple[list[Node], int] | None:
+             by_name: bool, bounds: _Bounds | None = None, included: bytearray | None = None,
+             ) -> tuple[list[Node], int] | None:
     """Every entry beneath ``root`` that ``test`` accepts (given its name, or the node), and their size.
 
     The size counts a match inside a matching folder once, with that folder. It is added up on the
@@ -133,7 +147,8 @@ def _collect(root: Node, test: Callable[..., object], cancel: threading.Event | 
     size = 0
     bounds = bounds or _Bounds()
     excluded = bounds.excluded
-    stack = [(root, False, 0)]
+    sources = root.children if root.path is None else (root,)
+    stack = [(source, False, 0) for source in sources]
     while stack:
         if cancel is not None and cancel.is_set():
             return None
@@ -143,13 +158,14 @@ def _collect(root: Node, test: Callable[..., object], cancel: threading.Event | 
         if bounds.stops(above):
             continue
         counts = bounds.deep_enough(depth)
-        sources = folder.path is None  # a combined scan's own folders: what the search is in, not what it finds
-        for child in folder.children:
-            if not sources and excluded is not None and excluded(child.name) is not None:
+        for child in _interruptible(folder.children, cancel):
+            if excluded is not None and excluded(child.name) is not None:
                 continue
-            matched = counts and not sources and bool(test(child.name if by_name else child))
+            matched = counts and bool(test(child.name if by_name else child))
             if matched:
                 found.append(child)
+                if included is not None:
+                    included.append(not counted)
                 if not counted:
                     size += child.size
             if child.children:
@@ -157,14 +173,18 @@ def _collect(root: Node, test: Callable[..., object], cancel: threading.Event | 
     return found, size
 
 
-def accepts(query: Query, now: float) -> Callable[[Node], bool] | None:
+def accepts(query: Query, now: float, *, cancel: threading.Event | None = None) -> Callable[[Node], bool] | None:
     """The test of an entry against every condition of ``query``; None when it has no condition at all."""
+    fields = []
+    if not query.regex and ":" in query.text:
+        text, fields = compile_terms(query.text, now, query.observations, cancel)
+        query = replace(query, text=text)
     name = _name_test(query)
     kind = _kind_test(query)
     kept = _kept_by_size_and_age(query, now)
     owned = _owner_test(query.owner)
-    if (name is None and kind is None and kept is None and owned is None and name_matcher(query.exclude) is None
-            and query.min_depth is None and query.max_depth is None):
+    if (not fields and name is None and kind is None and kept is None and owned is None
+            and name_matcher(query.exclude) is None and query.min_depth is None and query.max_depth is None):
         return None
 
     def test(node: Node) -> bool:
@@ -174,7 +194,9 @@ def accepts(query: Query, now: float) -> Callable[[Node], bool] | None:
             return False
         if kind is not None and not kind(node):
             return False
-        return kept is None or kept(node)
+        if kept is not None and not kept(node):
+            return False
+        return not fields or all(condition(node) for condition in fields)
 
     return test
 

@@ -2,7 +2,8 @@
 
 import pytest
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from test_gui import window as window  # noqa: PLC0414 - explicit pytest fixture re-export
 from je_file_tree.core.scanner import scan
@@ -61,3 +62,29 @@ def test_results_never_stretch_a_small_window(window, qapp, sample_tree):
     _settle(qapp)
     assert window.size() == QSize(1000, 500)
     assert window.results.height() >= window.results.minimumSizeHint().height()
+
+
+def test_tab_into_another_scroll_area_reveals_the_target(page, qapp):
+    outer, label = page
+    label.hide()
+    first = QPushButton("First")
+    inner = QScrollArea()
+    inner.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    body = QWidget()
+    target = QPushButton("Hidden below the fold", body)
+    target.move(0, 600)
+    body.resize(300, 800)
+    inner.setWidget(body)
+    outer.widget().layout().addWidget(first)
+    outer.widget().layout().addWidget(inner)
+    outer.resize(440, 300)
+    outer.show()
+    QWidget.setTabOrder(first, target)
+    first.setFocus()
+    _settle(qapp)
+    inner.verticalScrollBar().setValue(0)
+    assert target.mapTo(inner.viewport(), target.rect().topLeft()).y() > inner.viewport().height()
+    QTest.keyClick(first, Qt.Key.Key_Tab)
+    _settle(qapp)
+    assert outer.focusWidget() is target
+    assert inner.viewport().rect().contains(target.mapTo(inner.viewport(), target.rect().center()))

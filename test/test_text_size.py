@@ -5,11 +5,13 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication, QLabel, QTableWidget
 
-from test_gui import window as window  # noqa: PLC0414 - explicit pytest fixture re-export
-from je_file_tree.core.scanner import scan
-from je_file_tree.gui import text_scale, window_fit
+from test_gui import _wait, window as window  # noqa: PLC0414 - explicit pytest fixture re-export
+from test_workspace_gui import workspace as workspace  # noqa: PLC0414 - shared fixture
+from je_file_tree.core.scanner import ScanProgress, scan
+from je_file_tree.gui import settings_file, text_scale, window_fit
 from je_file_tree.gui.app import create_window
 from je_file_tree.gui.help_dialog import HelpDialog
+from je_file_tree.gui.scan_bar import ScanBar
 from je_file_tree.gui.window_settings import RESULTS_PAGE
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.text_size import neighbour, saved_text_size, text_size_controller
@@ -180,3 +182,93 @@ def test_the_window_fits_a_small_screen_at_every_size(window, qapp, sample_tree,
     window.resize(1280, 640)
     qapp.processEvents()
     assert window.height() == 640  # results that need more height scroll instead of stretching the window
+
+
+@pytest.mark.parametrize("width,height,percent", [
+    (640, 480, 90), (959, 900, 90), (960, 560, 100), (1100, 760, 100),
+    (1320, 792, 110), (1600, 900, 125), (1920, 1080, 150), (2560, 720, 100),
+    (2100, 1260, 175), (3840, 2160, 200),
+])
+def test_adaptive_size_uses_both_logical_dimensions(width, height, percent):
+    assert text_scale.adaptive_percent(width, height) == percent
+
+
+def test_automatic_resize_changes_real_fonts_and_preserves_the_mode(workspace, qapp):
+    window = workspace.current
+    menu = window.text_size_menu
+    auto = text_scale.AUTO_TEXT_SIZE
+    assert menu.actions_by_size[auto].isChecked()
+    assert settings_file.current(workspace.settings, "en")["text_size"] == auto
+    initial = _points()
+    workspace.resize(1920, 1080)
+    workspace.show()
+    _wait(qapp, lambda: text_scale.text_percent() == 150)
+    assert window.path_edit.font().pointSizeF() == pytest.approx(initial * 1.5)
+    assert not workspace.settings.contains("text_size")
+    second = workspace.add_tab()
+    assert second.text_size_menu.actions_by_size[auto].isChecked()
+    assert second.path_edit.font().pointSizeF() == pytest.approx(initial * 1.5)
+    workspace.resize(810, 600)
+    _wait(qapp, lambda: text_scale.text_percent() == 90)
+    assert _points() == pytest.approx(initial * .9)
+    assert menu.actions_by_size[auto].isChecked()
+    second.text_size_menu.larger.trigger()
+    assert int(workspace.settings.value("text_size")) == 100
+    workspace.resize(1920, 1080)
+    qapp.processEvents()
+    assert _points() == pytest.approx(initial)
+    second.text_size_menu.actions_by_size[auto].trigger()
+    assert saved_text_size(workspace.settings) == auto
+    assert _points() == pytest.approx(initial * 1.5)
+    assert menu.actions_by_size[auto].isChecked()
+    assert settings_file.loads(settings_file.dumps({"text_size": auto})) == {"text_size": auto}
+
+
+def test_fixed_choice_overrides_pending_resize_and_auto_restores_same_percentage(window, qapp):
+    from PySide6.QtTest import QTest
+
+    menu = window.text_size_menu
+    window.resize(1920, 1080)
+    window.show()
+    menu.choose(125)
+    QTest.qWait(180)
+    assert text_scale.text_percent() == saved_text_size(window.settings) == 125
+    window.resize(1600, 900)
+    menu.choose(text_scale.AUTO_TEXT_SIZE)
+    assert menu.actions_by_size[text_scale.AUTO_TEXT_SIZE].isChecked()
+    window.resize(1100, 720)
+    _wait(qapp, lambda: text_scale.text_percent() == 100)
+    menu.reset.trigger()
+    assert menu.actions_by_size[100].isChecked()
+    assert saved_text_size(window.settings) == 100
+
+
+def test_round_trip_keeps_fractional_widths_and_manual_drag(window):
+    tree = window.results.tree
+    menu = window.text_size_menu
+    menu.choose(100)
+    tree.setColumnWidth(0, 137)
+    for size in (90, 110, 125, 175, 90, 100):
+        menu.choose(size)
+    assert tree.columnWidth(0) == 137
+    menu.choose(125)
+    tree.setColumnWidth(0, 250)
+    menu.choose(100)
+    assert tree.columnWidth(0) == 200
+
+
+def test_large_text_keeps_progress_actions_visible_and_paths_accessible(window, qapp):
+    window.text_size_menu.choose(200)
+    bar = ScanBar()
+    bar.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    bar.resize(640, 400)
+    bar.start()
+    path = "long-folder/" * 50
+    bar.show_progress(ScanProgress(500000, 250000, 1 << 40, path))
+    qapp.processEvents()
+    assert bar.width() == 640
+    assert bar._current.accessibleName() == bar._current.toolTip() == path
+    assert bar.rect().contains(bar._stop.geometry()) and bar.rect().contains(bar._pause.geometry())
+    assert bar._feedback.geometry().bottom() < bar._stop.y()
+    bar.close()
+    bar.deleteLater()

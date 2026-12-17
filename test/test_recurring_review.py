@@ -303,3 +303,18 @@ def test_reentrant_native_registry_settings_only_use_fresh_owned_uuid_metadata(r
         settings.sync()
         assert not settings.allKeys()
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
+
+
+def test_new_protection_blocks_a_previously_valid_proposal(report, monitored, monkeypatch):
+    from je_file_tree.core import cleanup_risk
+    from je_file_tree.core.custom_rules import Guard
+    from je_file_tree.core.protected import PROGRAMS, Protection
+
+    monitor, source, current = report
+    guard = Guard([Protection(str(source / "one.dmp"), PROGRAMS)])
+    monkeypatch.setattr(cleanup_risk, "Guard", lambda: guard)
+    worker = ReviewWorker(current, scan(source).root, monitor.review_binding(current), monitored)
+    worker.run()
+    assert worker.status == "paths_changed"
+    assert not worker.reasons
+    worker.deleteLater()

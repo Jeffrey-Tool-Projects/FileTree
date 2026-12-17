@@ -73,11 +73,26 @@ def _is_link(info: os.stat_result) -> bool:
     return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400)
 
 
+# Since macOS 10.15 "/" is the sealed system volume and the home folders live on its firmlinked data volume,
+# which Finder shows as the same disk: the home Trash belongs to "/" although its device differs.
+_MAC_DATA_VOLUME = Path("/System/Volumes/Data")
+
+
+def _data_device(root: Path) -> int | None:
+    """The device of the data volume paired with ``root`` when ``root`` is the macOS system root."""
+    if root != Path("/"):
+        return None
+    try:
+        return _MAC_DATA_VOLUME.stat().st_dev
+    except OSError:
+        return None
+
+
 def _locations(root: Path, home: Path, data_home: Path, uid: int, platform: str) -> list[Path]:
     device = root.stat().st_dev
     paths = []
     if platform == "darwin":
-        if home.stat().st_dev == device:
+        if home.stat().st_dev in (device, _data_device(root)):
             paths.append(home / ".Trash")
         paths.append(root / ".Trashes" / str(uid))
         return paths

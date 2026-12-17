@@ -373,6 +373,7 @@ KO: dict[str, str] = {
     'background_scanning': '예약된 검사: {detail}',
     'background_saved': '저장된 예약 내역: {detail}',
     'background_saved_partial': '읽지 않은 범위와 함께 저장된 예약 내역: {detail}',
+    'background_not_saved': '예약 스캔이 끝났지만 내역을 저장하지 않았습니다: {detail}',
     'background_canceled': "예약 스캔이 취소되었습니다. 일부만 스캔된 결과는 저장하지 않았습니다: {detail}",
     'background_warning': '{detail}',
     'background_low_space': '{root}의 사용 가능한 공간 부족: {free} ({percent}%)',
@@ -882,11 +883,8 @@ KO: dict[str, str] = {
         "빨라질 수 있지만, 동시 작업이 너무 많으면 디스크/서버에 과부하가 걸릴 수 있습니다. 이미 "
         "실행 중인 스캔은 기존 작업자 수를 유지합니다. 실제 UNC 성능은 공유 위치에 따라 다릅니다."
     ),
-    'action_auto_cpu': 'CPU 사용량에 맞춰 스캔 스레드 조정',
-    'action_auto_cpu_tip': (
-        '다른 프로그램이 CPU를 사용하는 동안에는 새 스캔의 읽기 스레드를 줄이고, '
-        'CPU가 한가해지면 설정한 스레드 수로 되돌립니다'
-    ),
+    "action_auto_cpu": "드라이브 종류와 CPU 부하에 따라 검사 스레드 조정",
+    "action_auto_cpu_tip": "드라이브 종류에 따라 동시에 읽는 폴더 수를 제한하고 CPU 부하가 높으면 더 줄입니다",
     'action_mft_scan': 'NTFS 드라이브를 파일 테이블에서 읽기',
     'action_mft_scan_tip': (
         '관리자 권한으로 실행하여 NTFS 드라이브의 폴더를 스캔할 때 폴더를 하나씩 나열하는 대신 '

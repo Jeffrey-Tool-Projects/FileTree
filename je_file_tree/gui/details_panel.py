@@ -21,6 +21,7 @@ from je_file_tree.gui.elided_label import ElidedLabel
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.preview_pane import PreviewPane
 from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.gui.scrolling_page import reveal_control
 from je_file_tree.gui.system_files import SystemFileInfo
 
 
@@ -86,6 +87,7 @@ class DetailsPanel(QWidget):
         self.body = QScrollArea()
         self.body.setWidgetResizable(True)
         self.body.setWidget(body)
+        self.body.verticalScrollBar().rangeChanged.connect(self._reveal_focus)
         self.preview.enabled.toggled.connect(self._fit_preview)
         self._fit_preview(self.preview.enabled.isChecked())
         layout = QVBoxLayout(self)
@@ -143,8 +145,8 @@ class DetailsPanel(QWidget):
 
     def _reveal_focus(self) -> None:
         focused = self.window().focusWidget()
-        if focused is not None and self.body.isAncestorOf(focused):
-            self.body.ensureWidgetVisible(focused)
+        if focused is not None and self.isAncestorOf(focused) and focused.isVisible():
+            reveal_control(focused)
 
     def set_node(self, node: Node | None, *, live: bool = False, now: float | None = None) -> None:
         """Invalidate stale replies and refresh totals without accessing the filesystem."""

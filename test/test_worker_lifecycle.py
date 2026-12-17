@@ -43,6 +43,7 @@ class HeldWorker(QThread):
 def test_nonblocking_thread_fence_preserves_the_gui_pacing_gate(qapp):
     owner = QObject()
     worker = HeldWorker(owner)
+    assert worker.parent() is owner and worker in owner.children()
     callbacks = []
     worker.start()
     WINDOW.close()

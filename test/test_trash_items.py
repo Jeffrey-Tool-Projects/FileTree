@@ -102,3 +102,19 @@ def test_a_changed_entry_is_offered_again_and_moves_after_a_rescan(window: MainW
     retry.click()  # rescans the folder, then asks again for what is there now
     _wait(qapp, lambda: moved == [str(notes)], timeout=20)
     assert len(questions) == 2  # a fresh question before the move
+
+
+def test_mac_listing_shows_the_trash_folders_of_the_chosen_volume(tmp_path, monkeypatch):
+    root, home = tmp_path / "volume", tmp_path / "home"
+    (root / ".Trashes" / "42").mkdir(parents=True)
+    (root / ".Trashes" / "42" / "on volume").write_bytes(b"v")
+    (home / ".Trash").mkdir(parents=True)
+    (home / ".Trash" / "in home").write_bytes(b"h")
+    (home / ".Trash" / ".DS_Store").write_bytes(b"view settings")
+    monkeypatch.setattr(trash_items.sys, "platform", "darwin")
+    monkeypatch.setattr(trash_items.os, "getuid", lambda: 42, raising=False)
+    monkeypatch.setattr(trash_items.Path, "home", classmethod(lambda _cls: home))
+    listing = trash_items.list_trash(str(root))
+    assert listing.complete and {item.name for item in listing.items} == {"on volume", "in home"}
+    limited = trash_items.list_trash(str(root), limit=1)
+    assert not limited.complete and limited.error == "more than 1 items" and len(limited.items) == 1

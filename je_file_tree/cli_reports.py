@@ -12,20 +12,20 @@ import stat
 import threading
 import time
 from collections.abc import Callable
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from je_file_tree.core.analysis import CATEGORIES
-from je_file_tree.core.cleanup import find_cleanup
 from je_file_tree.core.cleanup_policy import CleanupPolicy, load_policy
+from je_file_tree.core.cleanup_risk import find_reviewable
 from je_file_tree.core.coverage import Coverage
 from je_file_tree.core.duplicates import DuplicateSearchCancelledError, find_duplicates
 from je_file_tree.core.folder_budgets import BudgetRule, BudgetTicket, observe_budgets
 from je_file_tree.core.node import Node
+from je_file_tree.core.search_terms import dependencies
 from je_file_tree.core.search import KINDS, Query, accepts, search
+from je_file_tree.core.size_input import parse_bytes
 
 OVER_BUDGET = 4
-MAX_BYTES = (1 << 63) - 1
 _POLICY_LIMIT = 256_000
 _DAY = 86400.0
 _UNITS = {"": 1, "b": 1, "k": 1 << 10, "m": 1 << 20, "g": 1 << 30, "t": 1 << 40}
@@ -36,17 +36,15 @@ Report = Callable[[argparse.Namespace, Node, Coverage, threading.Event], tuple[d
 
 def size_argument(text: str) -> int:
     """``500``, ``10K``, ``1.5G``: whole bytes, binary units."""
-    number, unit = text.strip().lower().removesuffix("ib"), ""
+    number, unit = text.strip().lower(), ""
+    if number.endswith(("kib", "mib", "gib", "tib")):
+        number = number[:-2]
     if number[-1:].isalpha():
         number, unit = number[:-1], number[-1]
     try:
-        value = Decimal(number) * _UNITS[unit]
-        whole = int(value)
-        if not value.is_finite() or value != whole or not 0 <= whole <= MAX_BYTES:
-            raise ValueError(text)
-    except (InvalidOperation, KeyError, ValueError, OverflowError) as error:
+        return parse_bytes(number, _UNITS[unit])
+    except (KeyError, ValueError) as error:
         raise argparse.ArgumentTypeError(f"not a size: {text!r}") from error
-    return whole
 
 
 def days_argument(text: str) -> float:
@@ -93,10 +91,16 @@ def add_search(parser: argparse.ArgumentParser) -> None:
 
 def search_query(args: argparse.Namespace) -> Query:
     """What ``search`` looks for; raises ValueError when it names no condition or an unusable one."""
+    if args.min_size is not None and args.max_size is not None and args.min_size > args.max_size:
+        raise ValueError("--min-size exceeds --max-size")
+    if args.min_depth is not None and args.max_depth is not None and args.min_depth > args.max_depth:
+        raise ValueError("--min-depth exceeds --max-depth")
     query = Query(text=args.name, min_size=args.min_size, max_size=args.max_size,
                   changed_within=args.changed_within, unchanged_for=args.unchanged_for, category=args.type,
                   kind=args.kind, regex=args.regex, exclude=args.exclude_names, owner=args.owner,
                   min_depth=args.min_depth, max_depth=args.max_depth)
+    if not query.regex and dependencies(query.text):
+        raise ValueError("Media, cleanup and duplicate fields require completed analyses in the graphical interface")
     if accepts(query, time.time()) is None:
         raise ValueError("search needs at least one condition")
     return query
@@ -158,7 +162,7 @@ def _policy_text(path: Path) -> str:
 def report_cleanup(args: argparse.Namespace, root: Node, coverage: Coverage,
                    cancel: threading.Event) -> tuple[dict, int | None]:
     """Candidates by rule, with their risk; a list to look at, never an instruction."""
-    groups = find_cleanup(root, policy=read_policy(args.policy), coverage=coverage, cancel=cancel)
+    groups = find_reviewable(root, policy=args.cleanup_policy, coverage=coverage, cancel=cancel)
     if groups is None:
         return {}, None
     listed = [{"rule": group.key, "risk": group.details.risk, "minimum_days": group.details.minimum_age,
@@ -213,7 +217,7 @@ def check_arguments(args: argparse.Namespace) -> None:
     if args.command == "search":
         search_query(args)
     elif args.command == "cleanup":
-        read_policy(args.policy)
+        args.cleanup_policy = read_policy(args.policy)
     elif args.command == "budget":
         for path, limit in args.budget:
             BudgetRule("cli", 1, path, path, limit)

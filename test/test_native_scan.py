@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 
 import je_file_tree
+from test_shared_values import CHOICES, check_equal_values_are_shared, compare_shared_and_unshared
+from test_shared_values import repeated as repeated  # noqa: PLC0414 - shared fixture
 from je_file_tree.core import native_scan, scanner
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import NATIVE_READER, PYTHON_READER, SLOW_OPTIONS, ScanOptions, scan
@@ -293,3 +295,18 @@ def test_a_windows_scan_records_its_reader_and_why_it_was_slow(made_up: Path, mo
     usual = scan(made_up)
     if native_scan.status()[0] == native_scan.READY:  # the compiled module is there (a source checkout may lack it)
         assert (usual.reader, usual.slow_reason) == (NATIVE_READER, "")
+
+
+@pytest.mark.parametrize("choices", CHOICES)
+def test_a_shared_native_scan_records_exactly_what_an_unshared_one_records(native, repeated, monkeypatch, choices):
+    calls = []
+    monkeypatch.setattr(native_scan, "reader", lambda: lambda path, times: calls.append(path) or native(path, times))
+    compare_shared_and_unshared(repeated, monkeypatch, choices)
+    assert calls, "the native reader read the folders"
+
+
+def test_equal_values_are_one_object_in_a_native_scan(native, repeated, monkeypatch):
+    calls = []
+    monkeypatch.setattr(native_scan, "reader", lambda: lambda path, times: calls.append(path) or native(path, times))
+    check_equal_values_are_shared(scan(repeated, options=ScanOptions(workers=1)))
+    assert calls, "the native reader read the folders"

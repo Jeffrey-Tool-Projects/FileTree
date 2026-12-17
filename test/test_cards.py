@@ -10,7 +10,7 @@ from test_gui import _wait, window as window  # noqa: PLC0414 - shared pytest fi
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui.cards import DETAILS, TILE_ROLE, TILES, CardSwitch, RowTileDelegate, Tile
 from je_file_tree.gui.main_window import MainWindow
-from je_file_tree.gui.results_view import LARGEST_TAB
+from je_file_tree.gui.results_view import CONTENTS_TAB, LARGEST_TAB
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.tree_model import NODE_ROLE
@@ -129,3 +129,21 @@ def test_a_closed_list_leaves_nothing_connected_to_the_text_size(qapp: QApplicat
     QCoreApplication.sendPostedEvents(cards, QEvent.Type.DeferredDelete)
     assert controller.receivers(signal) == before  # no handler reaches the deleted tiles later
     controller.changed.emit(100)  # and the signal still runs cleanly
+
+
+def test_narrow_tiles_fit_the_viewport_even_with_large_text(window, sample_tree, qapp):
+    window.text_size_menu.choose(200)
+    try:
+        results = window.results
+        results.show_outcome(analyse(scan(sample_tree)))
+        results.tabs.setCurrentIndex(CONTENTS_TAB)
+        tiles = results.contents.tiles
+        window.pages.setCurrentIndex(RESULTS_PAGE)
+        window.resize(640, 520)
+        window.show()
+        _wait(qapp, lambda: tiles.isVisible() and tiles.gridSize().isValid())
+        assert tiles.gridSize().width() <= tiles.viewport().width()
+        assert tiles.gridSize().height() > 3 * tiles.fontMetrics().height()
+        assert tiles.horizontalScrollBar().maximum() == 0
+    finally:
+        window.text_size_menu.choose(100)

@@ -392,6 +392,7 @@ EN: dict[str, str] = {
     'background_scanning': 'Scheduled scan: {detail}',
     'background_saved': 'Scheduled history saved: {detail}',
     'background_saved_partial': 'Scheduled history saved with unread scopes: {detail}',
+    'background_not_saved': 'Scheduled scan ended without saving history: {detail}',
     'background_canceled': 'Scheduled scan canceled; partial source coverage was not saved: {detail}',
     'background_warning': '{detail}',
     'background_low_space': 'Low available space on {root}: {free} ({percent}%)',
@@ -878,7 +879,7 @@ EN: dict[str, str] = {
     "trend_tab_sizes": "Folder sizes",
     "trend_tab_sources": "Direct contributors",
     "trend_tab_compare": "Full-root comparison",
-    "history_compare": "Compare selected scan with current results",
+    "history_compare": "Compare with current scan",
     "history_reading": "Reading local scan history…",
     "history_hint": "The latest 1,000 retained full scans for this root. Stopped scans and branch rescans are "
                     "not saved. Incomplete scans describe known data only: missing folders do not prove deletion. "
@@ -891,9 +892,8 @@ EN: dict[str, str] = {
     "workers_prompt": "Workers for new scans (1–32). The default is {default}. Slow network shares may benefit "
                       "from more workers; excessive concurrency can overload a disk/server. Running scans retain "
                       "their existing workers. Real UNC performance depends on your share.",
-    "action_auto_cpu": "Adjust scan threads to processor use",
-    "action_auto_cpu_tip": "New scans read with fewer threads while other programs are using the processors, "
-                           "and return to the chosen number when they are free",
+    "action_auto_cpu": "Adjust scan threads to storage and CPU load",
+    "action_auto_cpu_tip": "Limit folder reads by drive type and reduce them further under CPU load",
     "action_mft_scan": "Read NTFS drives from the file table",
     "action_mft_scan_tip": "When FileTree runs as administrator and scans a folder on an NTFS drive, read the drive's "
                            "master file table instead of listing every folder; other scans list folders as before",

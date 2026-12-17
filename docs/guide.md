@@ -127,7 +127,7 @@ File → Scheduled scan proposals shows reports prepared by gentle scheduled wor
 
 Source-operation approval dialogs default to No. Recovery summaries describe capacity, not a promise of newly available space; moving an item to Trash alone does not free it.
 
-Native macOS arm64 compilation and bundle packaging passed Desktop builds run [37788683269](https://github.com/JeffreyChen-s-Utils/FileTree/actions/runs/37788683269): all 167 source entries were preserved and extraction matched. This proves compilation/packaging of that checked commit; the app was neither launched nor published. Finder/consent validation and Developer ID/notarization remain unavailable, so the POSIX release gate stays disabled.
+Native macOS arm64 compilation and bundle packaging passed Desktop builds run [37788683269](https://github.com/Jeffrey-Tool-Projects/FileTree/actions/runs/37788683269): all 167 source entries were preserved and extraction matched. This proves compilation/packaging of that checked commit; the app was neither launched nor published. Finder/consent validation and Developer ID/notarization remain unavailable, so the POSIX release gate stays disabled.
 
 Windows release signing can be explicitly enabled through Azure Artifact Signing with OIDC; missing enabled configuration or invalid signature/timestamp/publisher stops Windows artifact and GitHub release publication. The version commit/tag is created first; PyPI upload and Windows compilation then run independently. A later Windows failure does not roll back the version or a successful PyPI upload. The standalone executable is verified before packaging, and the MSI before upload and manifest hashing. Development builds stay unsigned. Account setup and native successful signing remain unavailable; see [Windows signing setup](windows-signing.md).
 
@@ -169,6 +169,16 @@ The **Users** tab groups recorded files by owner over the whole scan, showing th
 
 Use **Pause / Resume** in the scan bar to suspend taking new folders. Current folder reads finish and the live tree keeps refreshing; **Stop** and closing still work while paused. Final analysis cannot be paused. The elapsed time includes pauses; resuming keeps the same scan and counts.
 
+**Options → Low-memory mode** is off by default and applies to new scans, whole-tree searches and galleries at once. Scans read at most two folders at a time (fewer when the processor is busy) and leave out file access/creation times, Windows owners and the NTFS drive-table reader; what a scan includes does not change, and every entry keeps its identity snapshot, so checks before moving or deleting work as usual. Only one duplicate, media or document search runs at a time (others wait in Background tasks; running ones keep their place), and a gallery keeps at most 16 MiB of decoded thumbnails instead of 64 MiB. Presets, settings exports and administrator restarts keep your own scan choices. On a private 100,000-file tree the scan peak was 56.6 MiB versus 58.5 MiB with eight readers and file times (−3%), and equal to the default choices: most memory is the scanned tree itself. `tools/measure_scale.py --low-memory` repeats the measurement.
+
+**Media details.** A media file that cannot be read keeps its reason (permission, cloud, changed, timeout, missing decoder…) and now also the error as reported by the system or decoder, at most 300 characters, in the **Error as reported** column and in CSV exports. The gallery keeps at most 64 MiB of decoded thumbnails (16 MiB in low-memory mode), dropping the least recently used first; **Clear thumbnails** frees them all and visible ones are read again. A repeat read checks a cached entry's recorded identity and metadata without opening the file.
+
+**Comparing duplicates.** In the copy comparison, **Previous group** and **Next group** (Ctrl+PgUp/Ctrl+PgDown) close the current comparison and open the neighbouring group at its first file; they are disabled at the ends. Alt+K keeps the right copy (verified exact duplicates only) and Alt+Q adds it to the review queue once; queued copies go to the review queue when the comparison closes and are verified again there. Similar (not identical) files are for viewing only.
+
+**Charts.** Clicking a day in the modification heat map lists that day's largest changed files on the Largest files page; a day with no changes is only described. **Colours → By size** colours the treemap and sunburst in size bands (darker is larger) with a legend.
+
+**Space warnings after scheduled scans.** When background monitoring saves a scheduled scan to history, FileTree compares it with earlier scans and the clean-up journal. It notifies once per finding about a temporary folder that grew unusually large and about space taken again soon after a clean-up, naming the folder and the evidence. Nothing is removed.
+
 **Options → Gentle scanning** is off by default and applies to new scans. Each disposable scan thread uses Windows background CPU/I/O mode or Linux nice 10 plus the lowest best-effort I/O priority. The UI thread is unaffected. Unsupported platforms, denied changes and partial priority application are reported; readable folders still scan. I/O effects depend on the device scheduler and a scan can take longer. The CLI and measurement tool accept `--gentle`; CLI JSON includes `warnings`.
 
 Treemap and Sunburst share **Colours → By modified age**, using the same age ranges as the Age list and a legend from light (recent) to dark (older). Colours use the scan/analysis time, not the current clock while hovering. Folder colour represents its newest recorded modification; unusable/future dates and grouped small tiles are grey. This shows modification age, not last access or whether files are unused.
@@ -191,7 +201,19 @@ The four charts expose accessible names, keyboard instructions and the current f
 
 **View → Theme → System / Light / Dark** switches immediately and remembers the choice. Every theme uses the same Fluent (Windows 11) look: rounded controls, quiet surfaces and the platform's accent colour, adjusted to keep contrast high: text at least 7:1 on every surface and on the selection, text on the accent colour and unavailable text 4.5:1, the edges of buttons, fields, check boxes and scroll bars 3:1, and divider lines 1.8:1. Share bars keep the number on them at 7:1 (4.5:1 in the dark theme), and file-type and removal-advice colours 3:1 against the background. System follows the platform's light or dark setting and switches with it; under a high-contrast setting it keeps the native platform style and palette. Palette/style changes invalidate chart images. Treemap tiles are flat, separated by thin gaps, and folders are shaded from the theme's own surfaces; Treemap and Sunburst choose black/white labels by actual fill contrast. Bar names and values use the active palette, outside their coloured bars.
 
-**View → Text size** sets every text in FileTree to 90, 100, 110, 125, 150, 175 or 200% of the system's own size, at once and in every tab, and remembers the choice; **Ctrl++**, **Ctrl+-** and **Ctrl+0** step through it. List columns and rows, Tree diagram cards, Bars values and the space for labels follow, newly opened dialogs open larger (never larger than the screen), and scan results, selections and the Tree diagram's own zoom stay as they are. Columns you widened keep their proportion. The help window shows its text 1.3 times as large as labels and has the same three commands. When the results page needs more height or width than the window has, it scrolls instead of stretching the window beyond the screen. The scan totals and highlights sit in the scrolling details pane on the right, so a short window never folds them away.
+After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above the results. Smart cleanup opens suggestions for review. Opening it leaves your files untouched. Use the arrow at the right of the toolbar for tools that do not fit.
+
+Choose **App storage** in Smart cleanup or its overflow menu. Filter by app, project, path, minimum MB or days since modification. Click a column to sort and select rows to total their sizes. Premiere media cache files, Apple device backups and Mail downloads are informational. Manage these in their original apps. Checking Docker is optional and reports the local engine’s total build cache separately from the scan. Set a limit in MB to see how far the filtered total exceeds it. The report does not move files.
+
+When hard-link counting is on, the first scanned name in path order carries the size. The other names show zero in the counted column and retain their original file size. The minimum size filter, totals, selection and limit use counted bytes. Filtering does not reassign them. Excluding a backup or Mail subfolder leaves its unexcluded siblings visible.
+
+Unity registry data requires manual review after 30 days by default. Keep it for offline work. If file access times were recorded, access in the last 24 hours protects the whole candidate. Otherwise modification rules still apply. To keep a path or browser profile, select a suggestion, preview the exclusion and save. Remove it in cleanup settings to undo it. Exclusions preserve scan totals.
+
+Drag a dialog’s edge to resize it, or use its title bar to minimize, maximize or restore it. FileTree uses Qt file and color pickers so they have the same window controls. Expanding message details lets the text area grow with the window. Minimizing a confirmation leaves the decision pending. System print and permission prompts follow your operating system.
+
+**View → Text size → Auto (window size)** adjusts all tabs together. It uses the width and height available after system display scaling. With no previous choice, an 800 × 600 window uses 90%, 1200 × 800 uses 100%, and 1600 × 900 uses 125%. A fixed choice is preserved across restarts. **Ctrl++** and **Ctrl+-** select a fixed step. **Ctrl+0** fixes the size at 100%. Choose Auto to resume resizing.
+
+When space is tight, the toolbar uses icons and the results page folds the details pane, then the folder tree. Widen the window to restore them or use the pane buttons to override automatic folding. Cards, rows and controls adjust to the font. Wide content scrolls within its pane. Scan results, selection and the tree diagram’s own zoom stay in place.
 
 **File → Scan a remote folder (SSH)…** measures a folder of another computer through the system’s OpenSSH client at its fixed place. Only keys or an agent are used (`BatchMode`), the host’s key must already be known (`StrictHostKeyChecking=yes`) and all forwarding is off, so FileTree never sees, asks for or keeps a credential; your own SSH configuration still applies. The SFTP subsystem is asked only to list folders and describe entries: no remote command runs, no file is opened and links are not followed. Folders that cannot be read are counted. The result shows the 200 largest files as text and saves as a folder tree (JSON) for **Compare computers…**; it never becomes entries in the window. Sizes are file sizes, as SFTP does not tell disk usage. Host, user, port and folder are remembered.
 
@@ -230,15 +252,134 @@ The application opens independent **scan tabs**. Use **New scan tab** or `Ctrl+T
 
 In Folder budgets, arrow keys select a rule and Tab leaves the table for the editor. Opening or expanding search reveals the focused name field even after scrolling. Date calendars keep every week visible; Escape cancels the date draft. Closing search cancels pending text input before it can start another search.
 
+- Live cleanup reuses unchanged folders. It rechecks affected folders for built-in rule changes and runs a full analysis when exclusions, custom rules or age thresholds require it.
+
+- Open Options → Background tasks to see every running task in one list with progress, speed, time left (shown once the speed is steady), priority and why a task waits. Pause, stop, rerun or stop all from there, and choose live, balanced, power saving, manual or paused updates.
+
+- Search cleanup rules, preview paths and size changes, and export your policy. New manual rules cover Teams, Battle.net, Unreal, Unity, Godot, Deno, Gradle and Android build caches. Manual rules also cover Telegram Desktop caches (only with the cache database present) and OBS logs; Resolve CacheClip and Dropbox .dropbox.cache folders are listed for information only. Suggestion filters skip chosen extensions (also inside suggested folders), entries below a size and each rule's newest entries.
+
+- Media analysis reuses validated headers during this session. Compare files across folders or drives by content, names, size, suffix or sampled video frames. Frame sampling needs FFmpeg. Similarity is for review only.
+
+- The results strip shows disk use, free space, proposals, extra copies and issues. Search and sort suggestions, then use Select for batch changes or Review all to inspect visible items. Adjust table spacing under View and right-click column headers to choose columns.
+
+- Application usage shows storage by source and folder growth between comparable saved scans from the past 24 hours.
+
+- Recent actions shows UTC monthly and batch totals, free space before and after a move, and CSV export. Eligible failed moves can be reviewed again.
+
+- Opt in to daily, weekly or monthly background scans. Set idle and power conditions, alerts for folder budgets or cleanup amounts, and optional local CSV reports. Scans never delete files.
+
+- Options → Local scan index lets you keep media headers and hash hints, set a storage limit, or rescan the last indexed folder at startup. The previous counts remain unverified until a fresh scan.
+
+- In the media file list, switch to Thumbnails or select one or two files to inspect and compare their technical details. Extra video properties require FFprobe.
+
+- Choose 1, 7, 30 or 90 days or custom dates in App storage to rank folder growth by app. Inspect runtime versions and unmatched profiles. Check local Docker image, container, volume and build cache totals on demand.
+
+- View → Interface mode offers Simple, Standard and Advanced layouts with separate navigation preferences. Smart cleanup remembers unchanged checks across filters. Hidden and protected rows stay out of review. Pause active analyses from Background tasks or the media dialog. The scan dashboard shows eight cards (space used, can be cleaned, duplicate copies, pictures and videos, large files, changed this month, problems, waiting for review); each opens its page or tool in one click. Previous/next page buttons and Alt+Shift+Left/Right step through visited pages, and the navigation also lists duplicates, pictures and videos, the review queue, scan history and background tasks. Background tasks, scan history, pictures and videos and the review queue open as pages of the workspace. While the pictures and videos page is open it holds the scan, so new scans and file operations wait until you close it. The review queue page lists what is waiting, removes entries from the list or clears it, and **Review and move to the Recycle Bin…** opens the usual review and confirmation.
+
+- In Physical disks, optionally keep 90 health readings per device profile. Drive overview flags sudden growth. Hover over a forecast to see remaining days and trend consistency.
+
+- Compare identical bytes across extensions, rotated or centre-cropped photos, audio fingerprints and folder layouts. Similarity and sharpness are review hints only.
+
+- Combine `size:>1GB ext:mp4,mkv modified:30d` in Search. Media, duplicate and cleanup filters need completed analyses. Copy files or move by year, month or extension after preview, then export results as CSV.
+
+- Use View → Layouts and quick actions to save up to 12 layouts. Launch with `--portable` to keep settings and history in FileTreeData beside the executable (source builds use the package folder). Up to eight opt-in scan schedules can export HTML and CSV reports. They never delete files.
+
+- Type a new name to save a layout, or choose an existing one to load or remove it. Confirm with OK.
+
+- Protected paths are excluded from scheduled and CLI cleanup suggestions. Large galleries refresh individual thumbnails, and an expired scan window releases the queue.
+
+- On repeat media analyses, FileTree loads header hints in batches and checks each file before showing its cached dimensions. Thumbnails reload when you quickly clear a filter.
+
+- Each new scan tab opens the scan dashboard when its first results arrive. Hiding the dashboard or choosing another view takes precedence. Rescans keep your view.
+
+- Choose Smart cleanup, Largest files, Duplicates or Picture and video sizes on Home, then select a folder. Pin frequently used folders for one-click scans.
+
+- On the scan dashboard, select a total to open the chart, disk allocation details, largest files or root folder. Bars show each leading folder’s share of the scan.
+
+- Home shows capacity first, then adds detected NVMe, SSD, HDD, USB, removable or network labels to drive cards.
+
+- Use mouse Back and Forward in folders and charts. FileTree remembers tree and details visibility independently. Right-click either pane button to restore automatic layout.
+
+- Home shows a collapsible guide and counts of scanning tabs and tabs with cleanup suggestions. In Standard mode, open More tools for less common analyses. Settings controls both sidebar and page animations.
+
+- Select a waiting folder in the live tree to read it next. In-progress reads finish normally.
+- Automatic scans adapt to drive type, CPU load and available memory. Low memory also limits automatic media reads and simultaneous background analyses. Turn this off in Options to use a fixed worker count. Stopping a scan keeps processed entries and marks interrupted folders as incomplete. A pending system call may delay stopping.
+
+- Use **Add to review** from Smart cleanup’s selection menu, the duplicate context menu, media details or Free up space. Open the review queue above the results and check what to move. Removing entries from the queue leaves files untouched. A new scan clears the queue for that tab.
+
+- Recent actions shows where each queued item came from, including after an undo attempt. The item CSV lists those sources in `review_sources`.
+
+- The completion panel shows free space on the scan root’s volume immediately before and after the batch, separately from changes between scans. Moving files to Trash may free no space.
+
+- Check each queued item’s details before moving it. FileTree warns when the system lacks Undo or the folder exceeds the entry limit. Verified items can be offered for Undo for up to eight seconds.
+
+- Smart cleanup lists NVIDIA CUDA and CuPy compilation caches for manual review after 30 days by default. Adjust retention separately, stop GPU jobs first and allow time for recompilation. Folders with unrecognized contents are skipped.
+
+- In Smart Cleanup or review, select a supported cache and check running apps. The timestamped name match leaves selections intact. A missing match does not mean files are idle.
+
+- In cleanup rules, choose an app or browser cache and set its minimum age in days. Use the lowest setting, “Use rule”, to inherit the category again. Preview before saving. Disabled rules stay disabled.
+
+- The cleanup rules table shows the last local match across scan locations for each built-in rule. Only complete Smart Cleanup analyses with reviewable items update it. Previews leave it unchanged.
+
+- Exit Epic Games Launcher before reviewing its web cache. The cache rule matches only the Windows and macOS folders listed by Epic, leaving similarly named backups out.
+
+- In Images and Videos, open By format to compare success rates, cache hits and cumulative check time. Open a row for individual results. Vectors count as successes. Skips and shared hard links are excluded from the rate.
+
+- In Images and Videos, use Group by to explore direct parent folders, modification dates, video durations and codecs. Camera and capture date read photo tags on demand. Open a group to preview files or send a selection for review.
+
+- Quick mode reads built-in video headers and reuses verified results without launching FFprobe. Full mode (default) can use FFprobe for missing dimensions. Retry unresolved files in full without rereading successful items.
+
+- When media checks detect changes, choose Refresh changed files. FileTree relists affected folders and reopens the original survey with updated files. Reader settings carry over and selections start empty.
+
+- Compare up to three copies. Lock the left copy as a reference and enable picture previews to zoom and scroll together.
+
+- Choose a preferred image format in a similar-photo group to see its highest-resolution match. The detected format alone cannot establish which photo is the original.
+
+- Use the timeline to compare a chosen time across videos with optional FFmpeg. Keyframe search still samples up to three frames from the first 8 MiB. Slow or unsupported inputs may not display a frame.
+
+- Use **Matching ZIP contents** to compare member paths and bytes without extracting files to disk. Empty folders and metadata are ignored. Review matches manually.
+
+- **Similar folders** finds pairs sharing at least 80% of their combined distinct direct file names, with at least two files each. Open a pair to inspect the scanned trees and verify selected files.
+
+- **Possible photo bursts** groups similar images from the same camera model taken up to two seconds apart. Photos without an EXIF model or original capture time are skipped. Review each group manually.
+
+- **Export all matches (CSV)** includes results beyond the 1,000 displayed rows in scan order. Sum `counted_bytes` to match the summary without counting nested results twice.
+
+- In Search, choose **Add filter → Combine filters…** to preview `(ext:jpg OR ext:png) AND size:>=10MB`. Each added filter applies to the previous group. Use `NOT name:"draft*"` to exclude drafts.
+
+- Batch rename, move and copy previews show sources on the left and destinations on the right. Sorting, scrolling and selection stay in sync. Confirmation processes every eligible row. Compare the status and result columns afterward. Rename patterns also accept {n:3}, {date}, {time}, {year}, {month}, {day}, {parent}, {width}, {height}, {camera}, {taken}, {artist} and {title}, plus a regex find with literal replacement; moves can group files by type (Pictures, Videos, Documents, Installers, Archives, Other). {album} is available too. **Organize with rules…** edits ordered rules (types, extensions, size, age, destination, grouping), saves templates and previews every move before you confirm.
+
+- After confirming a batch rename, move or copy, use **Pause** to finish the current pair and its checks before starting another. **Resume** rechecks the next pair. **Stop** also works while queued or paused. Completed changes remain in place.
+
+- Hover over a drive’s forecast to compare used space over 1, 7 and 30 days. Each comparison shows the actual interval or explains why a reading is missing. Refreshing uses current space even between saved readings.
+
+- In Folder changes, pick an app ranked by net change to see the increases and decreases behind its total. The ranking covers changed, visible folders with an unambiguous current owner. The root total also includes vanished folders.
+
+- Physical disks shows rated endurance remaining when an SSD reports wear. Enable health history to compare OS write counters between readings. A counter decrease is flagged and missing readings remain unavailable.
+
+- In the drive overview, select a drive, set its free space threshold (1–50%) and apply it. Preview the required space and shortfall before saving. Global restores the shared threshold. Home uses the same limits. Tray notifications require background monitoring.
+
+- Background monitoring can export schedules to JSON, including paths and schedule-specific rules. Review all roots and conditions before replacing the draft. Saving the main dialog applies the schedules and shared free-space threshold. Monitoring, login startup and notification history keep their local settings.
+
+- In Background monitoring, turn on mount notifications to hear about volumes that appear after the first check. This local preference stays out of schedule exports.
+
+- Set a high, normal or low priority for each schedule. Ready schedules of equal priority take turns. Import previews show the priority before you replace the draft.
+
+- Apply a general, gaming, development, media or advanced preset to edit frequency, priority and report columns. CSV and HTML export remains a separate choice.
+
+- When you scroll the media gallery, offscreen thumbnails drop out of the queue. Reading resumes on visible items when scrolling stops.
+
+- Smart Cleanup keeps groups collapsed across filtering and follow-changes updates, even while another tab is open. When a focused file stays inside a closed group, focus returns to its heading and unchanged checks are retained.
+
 ## Features
 
-The welcome page groups folder/drive scanning, drive cards with a drive icon, drive tools, **Quick access** cards for your common folders (Home, Desktop, Documents, Downloads, Pictures, Music, Videos) and recent folders as icon cards in a scrollable layout; one click scans any of them. The path toolbar has an explicit **Scan path** button; Enter uses the same enabled action, and empty input cannot start a scan. Results show four counters for logical size, recorded allocation, files and folders, with an explicit live/finished/incomplete state and a shortcut to unreadable entries. Recorded allocation may be estimated or shared; it is not a savings estimate. Scan exclusions and mount boundaries still apply after completion. Choose an analysis in the list under the folder tree, or the dropdown in a narrow window; keyboard navigation and existing menu shortcuts select the same views. The selected-folder list scope remains available above the views. During scanning, elapsed feedback continues between worker replies; Pause stops the activity animation, while Stop explains that current filesystem calls may need to finish before partial results appear. Full current paths remain in tooltips. New labels follow all five languages, size units and System/Light/Dark palettes. The page has three panes like File Explorer: the folder tree and the views on the left, Folder contents or the chosen view in the middle, and the totals, highlights and Details on the right. The saved split is restored when reopening (a two-pane split saved by earlier versions is ignored); first-display defaults do not replace it, and no pane can be collapsed. Folder columns keep the nearest folders when a path is shortened, and empty lists say why (a complete scan with no unreadable entries, or nothing matching a filter). Drive rows show their root in native form and the used share in the bar’s tooltip, and the bar turns red from 90 % used. See the [UI and UX design](ui-ux.md).
+The welcome page groups folder/drive scanning, drive cards with a drive icon, drive tools, **Quick access** cards for your common folders (Home, Desktop, Documents, Downloads, Pictures, Music, Videos) and recent folders as icon cards in a scrollable layout; one click scans any of them. The path toolbar has an explicit **Scan path** button; Enter uses the same enabled action, and empty input cannot start a scan. Results show four counters for logical size, recorded allocation, files and folders, with an explicit live/finished/incomplete state and a shortcut to unreadable entries. Recorded allocation may be estimated or shared; it is not a savings estimate. Scan exclusions and mount boundaries still apply after completion. Choose an analysis in the list under the folder tree, or the dropdown in a narrow window; keyboard navigation and existing menu shortcuts select the same views. The selected-folder list scope remains available above the views. During scanning, elapsed feedback continues between worker replies; Pause stops the activity animation, while Stop explains that current filesystem calls may need to finish before partial results appear. Full current paths remain in tooltips. New labels follow all five languages, size units and System/Light/Dark palettes. The page has three panes like File Explorer: the folder tree and the views on the left, Folder contents or the chosen view in the middle, and the totals, highlights and Details on the right. The saved split is restored when reopening (a two-pane split saved by earlier versions is ignored); first-display defaults do not replace it, and no pane can be collapsed. Folder columns keep the nearest folders when a path is shortened, and empty lists say why (a complete scan with no unreadable entries, or nothing matching a filter). Drive rows show their root in native form and the used share in the bar’s tooltip, and the bar turns red below the configured free-space threshold (10% by default). See the [UI and UX design](ui-ux.md).
 
 Closing a scan tab or quitting cancels pending work and keeps the Qt event loop running while current filesystem calls finish. The closing status stays visible; the tab and its workers are retained until fully joined. Paused scans are released for cancellation, exports finish, and late source-operation errors remain visible. Windows UAC identifies the executable being elevated: running Python source displays Python/pythonw, while a compiled FileTree executable identifies FileTree. The administrator actions explain this difference. A window title or shortcut cannot rename the Python UAC prompt; signing and publisher verification are separate.
 
 **Options → Scan workers…** sets concurrency from 1 to 32 for new scans and branch rescans; the existing default remains up to 4 (bounded by CPU count), and invalid stored settings use that default. Running scans retain their workers. Slow shares may benefit from more concurrency, while disks/servers can slow down under excessive load; choose based on your environment. On Windows, paste an absolute UNC path such as `\\server\share` using your current account's permissions. Denied/disconnected branches remain incomplete. The welcome page includes this hint. Native disposable loopback SMB validation matched the local tree through UNC and a temporary mapped drive at 1/4 workers, with matching share-root allocation units. Denied branches and a mid-scan disconnect retained incomplete coverage without empty-folder cleanup proposals; exact owned ACL restoration and source identity/content preservation passed. This is not a slow remote-link throughput result; that measurement remains pending. Evidence: [native SMB proof](updates/share-20261009-native.json).
 
-**Options → Adjust scan threads to processor use** is on by default and applies to new scans. While other programs are using the processors, a scan reads with fewer threads, down to one. When the processors are free again it returns to the number set in **Scan workers…** and never goes past it. FileTree compares processor use twice a second and changes the count one thread at a time; its own work is not counted as another program's. The count is not raised past the chosen number because more threads did not make scans faster when measured: 696,000 files took 12.1 s with 4 threads and 12.7–13.5 s with 8. With five other processes each keeping a processor busy on an 8-processor computer, the same scan read with 3 threads and took 23.4 s instead of 20.5 s. Windows and Linux are supported; on other systems the count stays at the chosen number. The setting belongs to this computer: presets, workspace templates and the command line do not carry it.
+**Options → Adjust scan threads to storage and CPU load** is on by default for new folder scans. The ceiling is the selected worker count, capped at 2 for HDD, USB and removable drives and 4 for network drives and non-NVMe SSDs. NVMe and unknown storage retain the selected ceiling. CPU load can reduce concurrency to one. FileTree compares processor use twice a second and changes the count one thread at a time; its own work is not counted as another program's. The count is not raised past the chosen number because more threads did not make scans faster when measured: 696,000 files took 12.1 s with 4 threads and 12.7–13.5 s with 8. With five other processes each keeping a processor busy on an 8-processor computer, the same scan read with 3 threads and took 23.4 s instead of 20.5 s. Windows and Linux are supported; on other systems the count stays at the chosen number. The setting belongs to this computer: presets, workspace templates and the command line do not carry it.
 
 **Options → Read NTFS drives from the file table** is on by default (Windows). When FileTree runs as administrator and the scan starts at a drive or folder on an NTFS drive, it reads the drive's master file table in one pass instead of opening every folder. Measured on a 237 GB system drive with 1.1 million files: the folders were read in 10.7 s instead of 41 s, and results were ready in the window after 16–20 s instead of 30 s. A folder with 687,000 files took 7.0–8.7 s instead of 12.7 s. Reading the whole table takes about 2 s on that drive whatever the folder, so a small folder is listed instead: FileTree first lists the folder quickly and uses the table only when it holds 20,000 entries or more, or when that first pass takes longer than half a second. A drive root always uses the table. Any other scan lists folders as before: a network share, a drive that is not NTFS, FileTree without administrator rights, or a scan with Windows owners or exact allocation turned on. **Rescan this folder** on one folder of a finished scan also lists it, so it shows what has just changed. The table on disk can be a few seconds behind, so a file that is being written may show an older size. The table also names what Windows will not list for your account, such as the contents of `System Volume Information`; those entries are shown with their sizes. Nothing changes for file operations: before every move, deletion or other operation FileTree asks Windows about the entry again and refuses it when it differs from what the scan recorded. Rescan that folder to record it afresh. Of 1.42 million entries compared on that drive, 323 differed from a scan that lists folders, in size or modification time. The setting belongs to this computer and is not carried by presets, workspace templates or the command line.
 
@@ -341,7 +482,7 @@ Result tables (including Problems, Search, Largest files, Changes, file types an
 
 FileTree runs on Windows, macOS and Linux.
 
-**Windows, without Python**: download `FileTree-<version>-windows-standalone.zip` from the [Releases](https://github.com/JeffreyChen-s-Utils/FileTree/releases) page. Extract the **whole folder** and run its `FileTree.exe`; no Python installation is required.
+**Windows, without Python**: download `FileTree-<version>-windows-standalone.zip` from the [Releases](https://github.com/Jeffrey-Tool-Projects/FileTree/releases) page. Extract the **whole folder** and run its `FileTree.exe`; no Python installation is required.
 
 Keep all DLLs, plugins and translation files in that folder. Move or copy the **whole folder** when relocating FileTree; its executable uses those files directly.
 
@@ -378,7 +519,7 @@ je-file-tree
 Or run it from a copy of the source:
 
 ```bash
-git clone https://github.com/JeffreyChen-s-Utils/FileTree.git
+git clone https://github.com/Jeffrey-Tool-Projects/FileTree.git
 cd FileTree
 pip install -r requirements.txt
 python start_file_tree.py
@@ -425,7 +566,25 @@ To give FileTree to someone without Python, compile it with Nuitka into a progra
 | Age | Space by when files last changed (within a month … over two years ago); double-click a row to list its largest files |
 | Problems | Folders FileTree was not allowed to read; their contents are not counted |
 
-Every list above except Clean up shows its rows as **cards** at first: a large icon in the row's colour (file type, age group, change, problem…), the name, the figures that matter and a share bar. The two buttons at the list's top right switch it to the table with all columns and back; each list remembers its choice. Both show the same rows with the same selection, so double-click, the context menu, Delete and Ctrl+C work the same in either.
+**Customize your workspace.** Reorder home sections, compare folder growth and open pending reviews. Collapse the sidebar, tree or details independently. Pin frequent commands in Ctrl+K and search settings by keyword.
+
+Home reads saved totals without starting a scan. Choose 7 days, 30 days or a custom range of local dates. Notifications and capacity reports compares recent and scheduled folders over 7, 30 or 90 days. CSV rates use the first and last complete scans with matching options. Weekly and 30-day values extrapolate the daily average. Session notifications include scheduled growth alerts when the configured MiB threshold is reached. Zero turns that alert off.
+
+In Clean up, switch between cards and details, expand a group and check individual rows. Defer hides suggestions until the next analysis. Use policy exclusions for lasting changes. Compare paths, timestamps and optional previews before choosing a copy to keep. The earliest modification is a suggestion only. The keeper cannot be checked. Review the queue before confirming a move to Trash. The report separates estimates from observed free space and can recheck failed paths after a complete rescan.
+
+Open Picture and video sizes and start reading metadata to group files by resolution and size. **Media details** — Filter by category, reason or extension. SVG canvases appear separately. Each hard link shows the path counted toward the total. Retry unresolved files after fixing access or adding FFprobe. Cancelling keeps previous results. Verified files with unknown resolution still count toward size. Rescan changed files.
+
+Images can exceed 32 MiB. The reader checks headers progressively up to 4 MiB, using Pillow as a fallback. Some HEIC, HEIF and SVG files lack usable pixel dimensions. Video analysis tries built-in readers first. To extend support to WMV, FLV, MPEG and TS, put FFprobe on PATH before launching FileTree. The optional tool receives only the first 4 MiB of each candidate, so it may miss late metadata.
+
+With automatic units, the media window shows sizes in MB. A fixed unit still applies to file sizes and totals. Nonempty files smaller than 0.1 MB display as < 0.1 MB.
+
+A text-based TypeScript or Qt translation file with the .ts extension is excluded from video totals. The MP4 size reader seeks to track headers, skipping large sample tables. If FFprobe is absent from PATH, a source checkout also checks its own .venv (Scripts on Windows, bin elsewhere). A compiled app also checks its executable directory.
+
+The archive tooltip shows declared expanded size. Folder age uses recorded access times, which some systems update infrequently.
+
+Double-click a group or choose **View files**. Sort by name, size, resolution, modification time or full path. Use Ctrl or Shift to select files, then press **Delete** or use the Trash button. The media window closes before confirmation. Cancel to leave the files in place.
+
+Each list above shows its rows as **cards** at first: a large icon in the row's colour (file type, age group, change, problem…), the name, the figures that matter and a share bar. The two buttons at the list's top right switch it to the table with all columns and back; each list remembers its choice. Both show the same rows with the same selection, so double-click, the context menu, Delete and Ctrl+C work the same in either.
 
 Focus a list and press Ctrl+C (Command+C on macOS) to copy complete selected rows with headers in list order. Large selections and their quoted TSV text are prepared in small batches, protecting spreadsheet formula text. A new copy in any list replaces the pending request. Changes to displayed data or selection, an observed clipboard change, closing the view or its owner, explicitly hiding its top-level window, or quitting cancel preparation. Only the current complete result replaces the clipboard; canceled or partial rows never publish. Preparation can take longer than one bulk pass. Individual model calls, final string extraction and native clipboard access can still pause; an OS call already in progress cannot be interrupted.
 
@@ -455,7 +614,7 @@ open (Windows Restart Manager or Linux `/proc`). No program is closed automatica
 cover at most 256 scanned files; inaccessible processes, directory handles and other failure causes
 may remain unknown, and an observed holder is not proof of why the move failed.
 
-Clean-up group selection and *Select all* open one review queue before the existing confirmations. Every
+Clean-up group selection and *Review all* open one review queue before the existing confirmations. Every
 path has its rule, reason, date, logical/allocated size, protection and consequence; the selected row's
 full explanation appears below the table. Uncheck entries to keep them or open their containing folder.
 Parent/child selections collapse to the outermost entry. The background estimate counts shared hard-link
@@ -479,7 +638,7 @@ files/empty folders, 30 for package downloads/development tool caches/crash dump
 package stores (`.m2/repository`, `.nuget/packages`, `.gradle/caches`) and bare cache/build names are
 excluded: an application cache is recognised by the cache folders Chromium itself names (`Cache_Data`, `Code Cache`, `GPUCache`) or by its program's own path, never by a folder merely called `Cache`. Windows Update and Delivery Optimization downloads stay with Windows' own clean-up, since Windows manages them. Project outputs require manifest evidence; Python caches require generated-file evidence.
 Temporary files, crash evidence, downloads, build output and empty folders use *Review manually*, start
-unchecked and are excluded from *Select all*. Even a lower-risk cache requires review and confirmation.
+unchecked even when included via *Select all*. Even a lower-risk cache requires review and confirmation. In the review window, use Select all or Deselect all to change every checkbox before continuing.
 
 **Options → Clean-up policy** enables/disables each rule, sets its minimum age and excludes absolute
 paths or name patterns (one per line). Excluded descendants also prevent suggesting their ancestors
@@ -577,8 +736,7 @@ On macOS use ⌘ instead of Ctrl (⌘R rescans).
   replies. Closing keeps any active native capacity query owned until it finishes.
 - Hidden files are counted. Turn off *View → Include hidden files* to leave them out of the next scan.
 - Clean-up shows known bytes and counts of skipped, inaccessible and unread folders; omitted bytes are
-  unknown. An incomplete branch is never suggested as a whole or as empty. *Select all* is disabled for
-  incomplete scans; rescan the relevant branch before cleaning it. Refreshing clears stale suggestions.
+  unknown. An incomplete branch is never suggested as a whole or as empty. On incomplete scans, review starts with every item unchecked. Rescan the relevant branch before cleaning it. Live updates keep the list visible but suspend file actions until new results arrive. After each live update, the previous summary stays visible and changes are grouped for at least five seconds before the next automatic refresh.
 - To leave folders out of every scan, list them in *View → Skip while scanning*: a name such as
   `node_modules` or `*.cache` skips every folder of that name, a path skips one folder. Skipped folders are
   listed greyed out, with size 0.
@@ -680,6 +838,8 @@ je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
 
+Choose a different file for each export. Use 1 to 32 threads with `--workers` and up to 256 scan roots. Sizes must resolve to whole bytes. The minimum size or depth cannot exceed its maximum.
+
 `search`, `duplicates`, `cleanup` and `budget` scan with the same options and print one more JSON record of that kind; no option moves, deletes or changes anything. `search` takes the conditions of the Search tab (`--name`, `--regex`, `--exclude-names`, `--owner`, sizes such as `10M`, ages in days, `--type`, `--kind`, depths) and checks them before scanning. `duplicates` reads files of the same size, 1 MiB and more unless `--min-size` says otherwise. `cleanup` lists candidates with their rule and risk, with the built-in rules or a policy file. `budget` compares folders with limits: exit code **4** when one is over, **1** when a size is unknown. An interrupted scan prints no report.
 
 Exit codes: **0** complete coverage, **1** incomplete coverage (including exclusions/unreadable entries),
@@ -773,3 +933,11 @@ MIT — see [LICENSE](../LICENSE).
 The recovery probe measures OS free space before Trash, after Trash and after reviewed native emptying for one, last and all hard-link names, compressed files and sparse files. It verifies the retained alias by full hash/identity/link count and saves each completed case even if a later case fails. Raw free deltas include independently unknown filesystem/bin metadata; they do not change the conservative zero lower bound or promise file-data recovery.
 
 A 64 MiB sparse payload reported successful Qt Trash but the native bin query found no item on the small private volume; no native emptying was claimed. The allocation proof retains that 64 MiB fixture, while actual reviewed recovery uses a separate 8 MiB sparse file. Pending post-Trash JSON includes receipts, OS free and observed bin metadata before approving emptying.
+
+- In **Picture and video sizes**, select a group and choose **View files** to review individual files or move selected items to the Trash. Sizes default to MB. The file list marks 4K/8K, portrait or landscape, videos over an hour, high bit rates and unusually large pictures, and can show only one of them. **Export list…** writes every surveyed file, failures and their reasons included, to CSV.
+
+- **See what grew**: compare scans to find folders using more space than before. Scan history adds a growth heat map of the folder's subfolders; File types shows a ring chart whose slices filter the list, and File ages a heat map of bytes changed per day. Hover for value and share, use the arrow keys, and right-click to save PNG or SVG.
+
+After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above the results. Smart cleanup also checks WebView2, Gradle and Homebrew caches and generated folders in Swift, Zig and web projects. Duplicates can also group documents with similar text or the same structure for review; the comparison window chains keep rules (for example resolution, then oldest) and overlays two pictures as a difference or with a slider.
+
+- **Track a folder over time**: choose a loaded folder and a recent or custom period in Scan history. Select chart points or rows to read sizes, signed changes and unknown reasons. In the loaded-folder picker, Enter opens a folder; Use this folder confirms the current folder. It also names the largest daily increase and the fastest-growing subfolders with their likely cause and the name it rests on; Scan history settings can drop scans older than a chosen number of days, always keeping each folder's newest.

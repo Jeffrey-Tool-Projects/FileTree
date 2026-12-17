@@ -81,6 +81,20 @@ def test_incomplete_and_special_payloads_refuse_before_tools(tmp_path):
         packager._complete(source, "linux")
 
 
+@pytest.mark.parametrize("name", ["libQt6Core.so.6", "libqxcb.so", "qtbase_ko.qm", "FileTree"])
+@pytest.mark.parametrize("kind", ["directory", "empty"])
+def test_runtime_requires_nonempty_files(tmp_path, name, kind):
+    source = _source(tmp_path)
+    entry = source / name
+    if kind == "directory":
+        entry.unlink()
+        entry.mkdir()
+    else:
+        entry.write_bytes(b"")
+    with pytest.raises(ValueError):
+        packager._complete(source, "linux")
+
+
 def test_internal_framework_links_preserved_and_external_links_refused(tmp_path):
     source = _source(tmp_path, "macos")
     link = source / "Framework"

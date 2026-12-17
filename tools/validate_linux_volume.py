@@ -184,12 +184,12 @@ def live_bind_proof(root: Path) -> dict[str, object]:
 def _live_before(root: Path, source: Path, target: Path) -> dict[str, object]:
     original, mounted = scanner._read_folder, False
 
-    def changed(folder, path, *args):
+    def changed(folder, path, *args, **options):
         nonlocal mounted
         if path == str(target):
             command(["/usr/bin/mount", "--bind", str(source), str(target)])
             mounted = True
-        return original(folder, path, *args)
+        return original(folder, path, *args, **options)
 
     try:
         with patch.object(scanner, "_read_folder", changed):

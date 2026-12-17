@@ -49,6 +49,8 @@ _DISK_LIMIT = 64
 _SECTOR = 512
 _MILLI = 1000
 _PERCENT = 100
+_UINT64_MAX = (1 << 64) - 1
+_TEMPERATURE_LIMIT = 255
 _LSBLK = ("/usr/bin/lsblk", "/bin/lsblk", "/usr/sbin/lsblk", "/sbin/lsblk")
 _DISKUTIL = "/usr/sbin/diskutil"
 _MAC_WHOLE_DISK = re.compile(r"disk\d{1,4}")
@@ -61,6 +63,8 @@ _VERBATIM_PATH = "\\\\?\\"
 _WINDOWS_SCRIPT = "; ".join((
     "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
     "$ErrorActionPreference = 'Stop'",
+    "$io = @{}; try { foreach ($c in @(Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk)) {"
+    " $id = ($c.Name -split ' ')[0]; $io[$id] = $c.DiskWriteBytesPerSec } } catch { }",
     "$rows = foreach ($d in @(Get-PhysicalDisk)) { $rel = $null; $relCat = ''"
     "; try { $rel = Get-StorageReliabilityCounter -PhysicalDisk $d }"
     " catch { $relCat = [string]$_.CategoryInfo.Category }"
@@ -74,7 +78,7 @@ _WINDOWS_SCRIPT = "; ".join((
     "; [pscustomobject]@{ Id = [string]$d.DeviceId; Model = [string]$d.FriendlyName; Bus = [string]$d.BusType"
     "; Media = [string]$d.MediaType; Size = $d.Size; Health = [string]$d.HealthStatus; Style = $style"
     "; Temperature = $rel.Temperature; Wear = $rel.Wear; Hours = $rel.PowerOnHours; Reliability = $relCat"
-    "; Partitions = $parts } }",
+    "; WriteBytes = $io[[string]$d.DeviceId]; Partitions = $parts } }",
     "ConvertTo-Json -InputObject @($rows) -Depth 4 -Compress",
 ))
 
@@ -125,6 +129,14 @@ class PhysicalDisk:
     power_on_hours: int | None
     counters: str
     partitions: tuple[Partition, ...]
+    write_bytes: int | None = None  # OS counter, resets independently of device lifetime
+
+    @property
+    def endurance_remaining(self) -> int | None:
+        """SSD wear margin relative to the reported limit, independent of health and time to failure."""
+        if self.media != MEDIA_SSD or self.counters != COUNTERS_REPORTED:
+            return None
+        return _PERCENT - self.wear if type(self.wear) is int and 0 <= self.wear <= _PERCENT else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,11 +169,13 @@ def _integer(value: Any) -> int | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
-        return value if value >= 0 else None
+        return value if 0 <= value <= _UINT64_MAX else None
     if isinstance(value, float) and value.is_integer():
         return _integer(int(value))
-    if isinstance(value, str) and value.strip().isdigit():
-        return int(value.strip())
+    if isinstance(value, str):
+        text = value.strip()
+        if len(text) <= len(str(_UINT64_MAX)) and text.isdecimal():
+            return _integer(int(text))
     return None
 
 
@@ -198,15 +212,17 @@ def _windows_partition(row: Mapping[str, Any]) -> Partition:
 
 
 def _windows_counters(row: Mapping[str, Any]) -> tuple[int | None, int | None, int | None, str]:
-    temperature = _integer(row.get("Temperature")) or None  # 0 means "not reported" on many drives
+    temperature = _integer(row.get("Temperature"))
+    if not temperature or temperature >= _TEMPERATURE_LIMIT:
+        temperature = None
     wear, hours = _integer(row.get("Wear")), _integer(row.get("Hours"))
     if wear is not None and wear > _PERCENT:
         wear = None
     category = _text(row.get("Reliability"))
     if category:
         state = COUNTERS_DENIED if category.casefold() == "permissiondenied" else COUNTERS_MISSING
-    else:
-        state = COUNTERS_REPORTED if (temperature, wear, hours) != (None, None, None) else COUNTERS_MISSING
+        return None, None, None, state
+    state = COUNTERS_REPORTED if (temperature, wear, hours) != (None, None, None) else COUNTERS_MISSING
     return temperature, wear, hours, state
 
 
@@ -219,7 +235,8 @@ def _windows_disk(row: Mapping[str, Any]) -> PhysicalDisk:
                         _lookup(_MEDIA, row.get("Media"), MEDIA_UNKNOWN), _integer(row.get("Size")),
                         _lookup(_HEALTH, row.get("Health"), HEALTH_UNKNOWN), _lookup(_STYLE, row.get("Style"), ""),
                         temperature, wear, hours, counters,
-                        tuple(_windows_partition(part) for part in parts if isinstance(part, dict)))
+                        tuple(_windows_partition(part) for part in parts if isinstance(part, dict)),
+                        _integer(row.get("WriteBytes")))
 
 
 def parse_windows(text: str) -> tuple[PhysicalDisk, ...]:
@@ -335,6 +352,14 @@ def sysfs_temperature(folder: str) -> int | None:
     return None
 
 
+def _write_bytes(folder: str) -> int | None:
+    """Linux block stat field seven counts 512-byte sectors written."""
+    fields = _read(os.path.join(folder, "stat")).split()
+    write_index = 6
+    sectors = _integer(fields[write_index]) if len(fields) > write_index else None
+    return sectors * _SECTOR if sectors is not None else None
+
+
 def sysfs_disks(root: str = "/sys/block") -> tuple[PhysicalDisk, ...]:
     """Whole physical disks from ``/sys/block`` when lsblk is missing; partitions lack file systems/mounts."""
     try:
@@ -352,7 +377,8 @@ def sysfs_disks(root: str = "/sys/block") -> tuple[PhysicalDisk, ...]:
         disks.append(PhysicalDisk(f"/dev/{name}", _read(os.path.join(folder, "device", "model")), "",
                                   _linux_media(_read(os.path.join(folder, "queue", "rotational"))),
                                   None if sectors is None else sectors * _SECTOR, HEALTH_UNKNOWN, "",
-                                  sysfs_temperature(folder), None, None, COUNTERS_UNSUPPORTED, parts))
+                                  sysfs_temperature(folder), None, None, COUNTERS_UNSUPPORTED, parts,
+                                  _write_bytes(folder)))
     return tuple(disks[:_DISK_LIMIT])
 
 
@@ -544,8 +570,14 @@ def _linux(cancel: threading.Event | None) -> tuple[PhysicalDisk, ...] | None:
         disks = parse_lsblk(output.decode("utf-8", "replace"))
     except (_QueryError, ValueError):
         return sysfs_disks()  # an old or broken lsblk: /sys/block still names the disks and partitions
-    return tuple(replace(disk, temperature=sysfs_temperature(os.path.join("/sys/block", disk.identifier[5:])))
-                 if disk.identifier.startswith("/dev/") else disk for disk in disks[:_DISK_LIMIT])
+    def observed(disk: PhysicalDisk) -> PhysicalDisk:
+        name = disk.identifier.removeprefix("/dev/")
+        if not disk.identifier.startswith("/dev/") or "/" in name or name in ("", ".", ".."):
+            return disk
+        folder = os.path.join("/sys/block", name)
+        return replace(disk, temperature=sysfs_temperature(folder), write_bytes=_write_bytes(folder))
+
+    return tuple(observed(disk) for disk in disks[:_DISK_LIMIT])
 
 
 def _macos(cancel: threading.Event | None) -> tuple[PhysicalDisk, ...] | None:

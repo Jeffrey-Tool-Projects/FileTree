@@ -123,6 +123,7 @@ def test_altered_policy_files_are_refused(change):
 
 def test_background_proposals_never_use_own_rules(tmp_path):
     own = CleanupPolicy(custom=(CustomRule("Files", files=("*.bak",)),))
-    candidates, _count = recurring._candidates(_tree(str(tmp_path)), own, time.time(), None)
+    candidates, count, size = recurring._candidates(_tree(str(tmp_path)), own, time.time(), None)
+    assert count == len(candidates) and size == sum(row.size for row in candidates)
     assert all(not candidate.rule.startswith(CUSTOM_PREFIX) for candidate in candidates)
     assert recurring.policy_version(own) == recurring.policy_version(own.built_in())

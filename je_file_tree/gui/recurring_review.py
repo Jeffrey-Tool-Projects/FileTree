@@ -13,8 +13,9 @@ from PySide6.QtCore import QObject, QThread, QTimer, Qt
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMessageBox, QVBoxLayout
 
 from je_file_tree.core.background import MonitorConfig, ScanAttempt
-from je_file_tree.core.cleanup import CleanupGroup, find_cleanup
+from je_file_tree.core.cleanup import CleanupGroup
 from je_file_tree.core.cleanup_policy import CleanupPolicy
+from je_file_tree.core.cleanup_risk import find_reviewable
 from je_file_tree.core.node import Node
 from je_file_tree.core.operations import validate_tree
 from je_file_tree.core.recurring import ProposalCancelledError, RecurringProposal, proposal_status
@@ -75,7 +76,7 @@ class ReviewWorker(QThread):
             if validate_tree(self.root, cancel=self.cancel) is not None:
                 self.status = "paths_changed"
                 return
-            groups = find_cleanup(self.root, policy=binding.policy, cancel=self.cancel)
+            groups = find_reviewable(self.root, policy=binding.policy, cancel=self.cancel)
             if groups is None:
                 return
             wanted = {(os.path.normcase(os.path.normpath(row.path)), row.rule)

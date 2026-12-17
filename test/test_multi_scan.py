@@ -7,7 +7,7 @@ import threading
 
 import pytest
 
-from je_file_tree.core import capacity, export
+from je_file_tree.core import capacity, export, multi_scan
 from je_file_tree.core.analysis import summarise
 from je_file_tree.core.cleanup import empty_folders, find_cleanup
 from je_file_tree.core.compare import SavedScanError, compare, load_saved
@@ -45,6 +45,21 @@ def test_duplicate_and_ordinary_nested_roots_do_not_count_data_twice(sources):
     result = scan_roots([root / "empty", root, root])
     assert len(result.root.children) == 1 and result.root.size == 1
     assert result.root.children[0].path == str(root)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows case-insensitive paths")
+def test_nested_root_with_different_case_stops_at_selected_parent(sources, monkeypatch):
+    parent = str(sources[0].with_name("B"))
+    child = str(sources[0] / "empty")
+    original = os.lstat
+
+    def bounded(path):
+        assert path == child, "walk continued past the selected parent"
+        return original(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "lstat", bounded)
+        assert multi_scan._roots([parent, child]) == (parent,)
 
 
 @pytest.mark.parametrize("value", [[], "folder", ["folder"] * 257])

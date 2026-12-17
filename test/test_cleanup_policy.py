@@ -9,6 +9,7 @@ from conftest import make_tree
 from test_cleanup import age_tree, home as home_fixture
 from je_file_tree.core.cleanup import find_cleanup
 from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting, load_policy
+from je_file_tree.core.multi_scan import scan_roots
 from je_file_tree.core.scanner import scan
 
 home = home_fixture
@@ -40,6 +41,19 @@ def test_excluded_ancestor_is_not_traversed_and_cannot_be_selected_as_empty(tmp_
     policy = CleanupPolicy(exclusions=("keep",))
     assert find_cleanup(root, policy=policy) == []
     assert find_cleanup(root, policy=CleanupPolicy(exclusions=(str(tmp_path),))) == []
+
+
+@pytest.mark.parametrize("pattern", ["keep-private", "keep-*", "KEEP-?rivate"])
+@pytest.mark.parametrize("relative", ["keep-private", "keep-private/sub"])
+def test_name_exclusion_survives_both_single_and_multiple_scan_roots(tmp_path, pattern, relative):
+    make_tree(tmp_path, {"keep-private": {"sub": {"secret.dmp": b"x"}}, "other": {"ok.dmp": b"y"}})
+    age_tree(tmp_path)
+    policy = CleanupPolicy(exclusions=(pattern,))
+    start = tmp_path / relative
+    assert find_cleanup(scan(start).root, policy=policy) == []
+    multi = scan_roots([start, tmp_path / "other"]).root
+    assert [n.name for group in find_cleanup(multi, policy=policy) for n in group.nodes] == ["ok.dmp"]
+    assert multi.size == 2
 
 
 @pytest.mark.parametrize("rules,exclusions", [

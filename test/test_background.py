@@ -8,7 +8,7 @@ import pytest
 
 from je_file_tree.core.background import (
     CapacityObservation, MAX_CONFIG_BYTES, MAX_ROOTS, MAX_VOLUMES, MonitorConfig,
-    ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts, load_attempts, load_config,
+    ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts, load_attempts, load_config, mount_changes,
 )
 
 
@@ -124,3 +124,33 @@ def test_attempt_serialization_rejects_duplicate_or_unknown_authority_fields(tmp
         dump_attempts({"foreign": attempt})
     with pytest.raises(ValueError):
         load_attempts('{"version":1,"version":1,"attempts":[]}')
+
+
+def test_drive_specific_reserves_latch_by_device_and_ignore_unknown(tmp_path):
+    state = SpaceWarnings()
+    a = CapacityObservation(str(tmp_path / "a"), 1000, 150, "A")
+    b = CapacityObservation(str(tmp_path / "b"), 1000, 75, "B")
+    limits = {"A": 20, "B": 5}
+    assert state.observe((a, b), 10, limits) == (a,)
+    assert not state.observe((replace(a, available=None), b), 10, limits)
+    assert not state.observe((a, b), 10, limits)
+    assert not state.observe((replace(a, available=200), b), 10, limits)
+    assert state.observe((a, b), 10, limits) == (a,)
+    replacement = replace(a, volume_id="C", available=90)
+    assert state.observe((replacement, b), 10, limits) == (replacement,)
+    with pytest.raises(ValueError):
+        state.observe((a, b), 10, {"A": True})
+    assert not state.observe((replacement, b), 10, limits)
+
+
+def test_mount_snapshot_requires_distinct_roots_and_keeps_last_known_identity(tmp_path):
+    root = str(tmp_path)
+    original, changes = mount_changes(None, [(root, "a")])
+    assert not changes
+    assert mount_changes(original, [(root, "")]) == (original, [])
+    assert mount_changes(original, [(root, "a")]) == (original, [])
+    assert mount_changes(original, [(root, "b")])[1] == [root]
+    with pytest.raises(ValueError, match="Duplicate"):
+        mount_changes(original, [(root, "a"), (root + os.sep, "b")])
+    with pytest.raises(ValueError, match="Too many"):
+        mount_changes(original, [(root, "a")] * (MAX_VOLUMES + 1))

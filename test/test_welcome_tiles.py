@@ -60,7 +60,9 @@ def test_tab_follows_drive_order_after_refresh(window, qapp, monkeypatch):
         assert len(page.drive_cards) == count
         order = [page._choose]
         if count:
-            order.extend([page.scan_all, *(card.button for card in page.drive_cards)])
+            order.append(page.scan_all)
+        order.extend(page.shortcuts.values())
+        order.extend(card.button for card in page.drive_cards)
         order.append(page._overview)
         page._choose.setFocus()
         for target in order[1:]:

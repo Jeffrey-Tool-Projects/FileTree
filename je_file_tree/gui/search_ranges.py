@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -13,13 +12,12 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from je_file_tree.core.size_input import INPUT_LIMIT, MAX_BYTES, parse_bytes
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.optional_date import OptionalDateEdit
 
-INPUT_LIMIT = 128
 TEXT_LIMIT = 500
 MAX_DEPTH = 1000
-MAX_BYTES = (1 << 63) - 1
 UNITS = ("B", "KiB", "MiB", "GiB", "TiB")
 
 
@@ -46,20 +44,8 @@ def exact_bytes(text: str, unit: str) -> int | None:
     if not text.strip():
         return None
     try:
-        if len(text) > INPUT_LIMIT:
-            raise ValueError
-        value = Decimal(text.strip())
-        if not value.is_finite() or value < 0 or value > MAX_BYTES:
-            raise ValueError
-        if abs(value.as_tuple().exponent) > INPUT_LIMIT:
-            raise ValueError
-        numerator, denominator = value.as_integer_ratio()
-        numerator *= 1024 ** UNITS.index(unit)
-        result, remainder = divmod(numerator, denominator)
-        if remainder or result > MAX_BYTES:
-            raise ValueError
-        return result
-    except (InvalidOperation, ValueError, OverflowError) as error:
+        return parse_bytes(text, 1024 ** UNITS.index(unit))
+    except ValueError as error:
         raise ValueError(tr("search_range_size_error")) from error
 
 

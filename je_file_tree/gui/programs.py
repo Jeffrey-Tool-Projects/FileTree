@@ -19,6 +19,7 @@ from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QTableView, QVBoxLayout, QWidget)
 
+from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.programs import (FolderMeasure, Program, Programs, drive_of, installed_programs,
@@ -161,7 +162,10 @@ class ProgramsWorker(QThread):
     def run(self) -> None:
         """Discard canceled inventories and report unexpected OS/metadata failures visibly."""
         try:
-            result = installed_programs(self.root, partial=self.partial, cancel=self.cancel)
+            with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
+                if not admitted:
+                    return
+                result = installed_programs(self.root, partial=self.partial, cancel=self.cancel)
         except (OSError, ValueError) as error:
             if not self.cancel.is_set():
                 self.failed.emit(str(error))
@@ -192,6 +196,7 @@ class ProgramsPanel(QWidget):
     """Read when the tab is first shown; a new scan or a change to the results matches the folders again."""
 
     selected = Signal(object)
+    history_requested = Signal(object)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -226,6 +231,12 @@ class ProgramsPanel(QWidget):
         layout.addWidget(self.status)
         self.cards = CardSwitch(self.view, "programs")
         layout.addWidget(self.cards, 1)
+        self.history_button = QPushButton()
+        self.history_button.setEnabled(False)
+        self.history_button.clicked.connect(self._history)
+        self.view.selectionModel().currentChanged.connect(self._history_state)
+        self.model.modelReset.connect(self._history_state)
+        layout.addWidget(self.history_button, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.hint)
         self._root: Node | None = None
         self._partial = self._active = self._stale = False
@@ -316,6 +327,8 @@ class ProgramsPanel(QWidget):
         self.refresh_button.setText(tr("program_refresh"))
         self.stop_button.setText(tr("action_stop"))
         self.os_button.setText(tr("program_uninstall_page"))
+        self.history_button.setText(tr("action_history"))
+        self.history_button.setToolTip(tr("action_history_tip"))
         self.refresh_button.setEnabled(not self.busy)
         self.stop_button.setEnabled(self.busy)
         self.hint.setText(tr("program_hint"))
@@ -440,6 +453,16 @@ class ProgramsPanel(QWidget):
             self.model.refresh()
         worker.deleteLater()
         self.retranslate()
+
+    def _history_state(self) -> None:
+        node = self.view.currentIndex().data(NODE_ROLE)
+        self.history_button.setEnabled(isinstance(node, Node) and self._root is not None
+                                       and self._root.path is not None and node.is_in(self._root))
+
+    def _history(self) -> None:
+        self._history_state()
+        if self.history_button.isEnabled():
+            self.history_requested.emit(self.view.currentIndex().data(NODE_ROLE))
 
     def _activate(self, index) -> None:
         node = index.data(NODE_ROLE)

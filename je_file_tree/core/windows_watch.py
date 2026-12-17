@@ -6,15 +6,17 @@ import logging
 import ntpath
 import struct
 import threading
+import time
 
 from je_file_tree.core.change_watch import (
-    POLL_SECONDS, ChangeBatch, Position, WatchFile, WatchFolder, changed, check_folder,
+    POLL_SECONDS, ChangeBatch, Position, WatchFile, WatchFolder, changed, check_folder, surrogate_tag,
 )
 from je_file_tree.core.compression_ops import _kernel
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.windows_allocation import _FileID, _Identity
 from je_file_tree.core.windows_trash import _volume
 
+_VOLUME_CHECK_SECONDS = 2.0
 _BUFFER = 32768
 # ReadDirectoryChangesW keeps changes for its handle in a buffer this size; when a burst fills it, all
 # of them are lost and the whole root is read again. Over a network it refuses more than 64 KiB.
@@ -264,6 +266,16 @@ def _with_linked(kernel, volume, batch: ChangeBatch, linked: set[int], drive: st
     return changed(set(batch.folders) | elsewhere, trees=set(batch.trees))
 
 
+def _verify_mount(path: str, expected: tuple[str, str], deadline: float, batch: ChangeBatch, linked: set[int]) -> float:
+    """Recheck before any link lookup or refresh, even between periodic checks."""
+    now = time.monotonic()
+    if now < deadline and not (linked or batch.folders or batch.trees or batch.full):
+        return deadline
+    if _volume(path) != expected:
+        raise ValueError("Watched NTFS volume changed")
+    return now + _VOLUME_CHECK_SECONDS
+
+
 def _watch_usn(kernel, folders, on_change, cancel, ready, shared, *, since=None, moved=None) -> None:  # noqa: PLR0913
     moved = moved or (lambda _position: None)
     root, identifier = _volume(folders[0].path)
@@ -282,17 +294,21 @@ def _watch_usn(kernel, folders, on_change, cancel, ready, shared, *, since=None,
             return
         if ready:
             ready("usn")
+        verify_at = time.monotonic() + _VOLUME_CHECK_SECONDS
         while not cancel.is_set():
             check_folder(folders[0])
-            if _volume(folders[0].path) != (root, identifier):
-                raise ValueError("Watched NTFS volume changed")
             current, first, next_usn = _journal(kernel, handle)
             if current != journal or not first <= cursor <= next_usn:
-                on_change(changed(set(), full=True, reason="journal_changed"))
+                gap = changed(set(), full=True, reason="journal_changed")
+                _verify_mount(folders[0].path, (root, identifier), verify_at, gap, set())
+                on_change(gap)
                 return
-            payload = _control(kernel, handle, _READ_USN, _READ.pack(cursor, 0xFFFFFFFF, 0, 0, 0, journal))
             started, linked = cursor, set()
-            cursor, batch = parse_usn(payload, scopes, folders[0].path, cursor, aliases, linked)
+            batch = ChangeBatch()
+            if cursor < next_usn:
+                payload = _control(kernel, handle, _READ_USN, _READ.pack(cursor, 0xFFFFFFFF, 0, 0, 0, journal))
+                cursor, batch = parse_usn(payload, scopes, folders[0].path, cursor, aliases, linked)
+            verify_at = _verify_mount(folders[0].path, (root, identifier), verify_at, batch, linked)
             batch = _with_linked(kernel, handle, batch, linked, root, folders[0].path)
             moved((journal, cursor))
             if (batch.folders or batch.trees or batch.full) and not cancel.is_set():
@@ -308,6 +324,22 @@ def _watch_usn(kernel, folders, on_change, cancel, ready, shared, *, since=None,
         kernel.CloseHandle(handle)
 
 
+class _AttributeTag(ctypes.Structure):
+    _fields_ = (("attributes", ctypes.c_uint32), ("tag", ctypes.c_uint32))
+
+
+_FILE_ATTRIBUTE_TAG_INFO = 9
+
+
+def _linked(kernel, handle) -> bool:
+    """Whether the reparse point opened at ``handle`` is a link; a cloud placeholder folder is not."""
+    info = _AttributeTag()
+    if not kernel.GetFileInformationByHandleEx(handle, _FILE_ATTRIBUTE_TAG_INFO, ctypes.byref(info),
+                                               ctypes.sizeof(info)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return surrogate_tag(info.tag)
+
+
 def _checked_handle(kernel, folder: WatchFolder):
     check_folder(folder)
     handle = kernel.CreateFileW(folder.path, 1, 7, None, 3, 0x42200000, None)
@@ -320,7 +352,7 @@ def _checked_handle(kernel, folder: WatchFolder):
             raise ctypes.WinError(ctypes.get_last_error())
         legacy = (identity.device, (identity.inode_high << 32) | identity.inode_low)
         extended = (file_id.device, int.from_bytes(file_id.inode, "little"))
-        if (not identity.attributes & 0x10 or identity.attributes & 0x400
+        if (not identity.attributes & 0x10 or identity.attributes & 0x400 and _linked(kernel, handle)
                 or (folder.device, folder.inode) not in (legacy, extended)):
             raise ValueError("Notification handle differs from captured ordinary folder")
         check_folder(folder)

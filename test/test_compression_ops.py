@@ -132,3 +132,22 @@ def test_nested_folder_scope_and_path_escape_validation(tmp_path, monkeypatch):
     assert ops.compress_files(root, [node], "ntfs").completed == 1
     node.name = str(tmp_path / "outside.log")
     assert not ops._approved(root, node)
+
+
+def test_a_command_that_survives_kill_is_reported_as_os_error(monkeypatch):
+    class Process:
+        returncode = None
+        def poll(self):
+            return None
+        def terminate(self):
+            pass
+        def kill(self):
+            pass
+        def wait(self, **kwargs):
+            raise ops.subprocess.TimeoutExpired("compact", kwargs.get("timeout"))
+    monkeypatch.setattr(ops.subprocess, "Popen", lambda *_args, **_kwargs: Process())
+    monkeypatch.setattr(ops.subprocess, "CREATE_NO_WINDOW", 0, raising=False)
+    event = threading.Event()
+    event.set()
+    with pytest.raises(OSError, match="did not stop"):
+        ops._run("trusted-compact", ["/c", "/q", "exact-path"], event)

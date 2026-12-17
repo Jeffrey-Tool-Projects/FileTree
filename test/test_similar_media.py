@@ -42,11 +42,11 @@ def ebml(kind: int, body: bytes, *, unknown=False) -> bytes:
     return kind.to_bytes((kind.bit_length() + 7) // 8, "big") + size + body
 
 
-def mkv(seconds: float, width=0, height=0, title="", *, unknown=False) -> bytes:
+def mkv(seconds: float, width=0, height=0, title="", *, unknown=False, payload=bytes(100)) -> bytes:
     info = ebml(0x2AD7B1, (1_000_000).to_bytes(3, "big")) + ebml(0x4489, struct.pack(">d", seconds * 1000))
     info += ebml(0x7BA9, title.encode()) if title else b""
     video = ebml(0xE0, ebml(0xB0, width.to_bytes(2, "big")) + ebml(0xBA, height.to_bytes(2, "big"))) if width else b""
-    body = ebml(0x1549A966, info) + ebml(0x1654AE6B, ebml(0xAE, video)) + ebml(0x1F43B675, b"\0" * 100)
+    body = ebml(0x1549A966, info) + ebml(0x1654AE6B, ebml(0xAE, video)) + ebml(0x1F43B675, payload)
     return ebml(0x1A45DFA3, b"") + ebml(0x18538067, body, unknown=unknown)
 
 

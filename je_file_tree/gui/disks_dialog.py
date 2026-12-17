@@ -8,12 +8,14 @@ import threading
 
 from PySide6.QtCore import QModelIndex, QRect, QThread, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPalette
-from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox, QPushButton,
-                               QTableView, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QAbstractItemView, QDialogButtonBox, QLabel, QMessageBox, QPushButton,
+                               QTableView, QWidget)
 
 from je_file_tree.core.disks import (COUNTERS_REPORTED, DiskSurvey, Partition, PhysicalDisk, Segment,
                                      layout_segments, physical_disks)
 from je_file_tree.core.formatting import format_count, format_size
+from je_file_tree.gui.disk_samples import HealthHistory, record
+from je_file_tree.gui.dialog_cards import DialogCards, DialogRow, dialog_body
 from je_file_tree.gui.colours import blend, readable_ink
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
@@ -196,6 +198,16 @@ class DisksDialog(WorkerDialog):
         fit_window(self, 1100, 640)
         self._closed = False
         self._provider = provider
+        self.settings = getattr(parent, "settings", None)
+        self.record = QCheckBox(tr("trend_record"))
+        self.record.setEnabled(self.settings is not None)
+        self.record.setChecked(self.settings is not None and self.settings.value("disk_record") == "yes")
+        self.record.toggled.connect(self._recording)
+        self.history = HealthHistory(self)
+        self.toggle_history = QPushButton(tr("trend_history"))
+        self.toggle_history.setToolTip(tr("trend_hint"))
+        self.toggle_history.setCheckable(True)
+        self.toggle_history.toggled.connect(self.history.setVisible)
         self.survey: DiskSurvey | None = None
         self.disks = DisksModel(self)
         self.partitions = PartitionsModel(self)
@@ -205,6 +217,8 @@ class DisksDialog(WorkerDialog):
         self.partition_view = _table(self.partitions, (40, 130, 130, 240, 90, 100, 100))
         self.partition_view.selectionModel().currentRowChanged.connect(
             lambda current, _previous: self.bar.set_selected(current.row() if current.isValid() else None))
+        self.disk_cards = DialogCards(self.disk_view, "disks", "drive", (0, 1), (5, 6), (2, 3, 4))
+        self.partition_cards = DialogCards(self.partition_view, "partitions", "types", (0, 2, 3), (6, 4), (1, 5))
         self.bar = PartitionBar()
         self.bar.partition_clicked.connect(self.partition_view.selectRow)
         self.hint, self.health, self.counters, self.note, self.status = (QLabel() for _ in range(5))
@@ -215,29 +229,36 @@ class DisksDialog(WorkerDialog):
         self.refresh_button = QPushButton()
         self.refresh_button.clicked.connect(lambda _checked=False: self.refresh())
         self.tool_buttons = {tool: QPushButton() for tool, _key in TOOLS}
-        buttons = QHBoxLayout()
-        buttons.addWidget(self.refresh_button)
         for tool, button in self.tool_buttons.items():
             if sys.platform != "win32":
                 button.hide()  # the fixed tools exist only on Windows
             button.clicked.connect(lambda _checked=False, chosen=tool: self.open_tool(chosen))
-            buttons.addWidget(button)
-        buttons.addStretch(1)
         self.close_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.close_box.rejected.connect(self.reject)
-        buttons.addWidget(self.close_box)
-        layout = QVBoxLayout(self)
-        for widget, stretch in ((self.hint, 0), (self.disk_view, 2), (self.health, 0), (self.counters, 0),
-                                (self.note, 0), (self.bar, 0), (self.partition_view, 2), (self.status, 0)):
+        layout = dialog_body(self)
+        for widget, stretch in ((self.hint, 0), (self.disk_cards, 2), (self.health, 0), (self.counters, 0),
+                                (self.note, 0), (self.bar, 0), (self.partition_cards, 2), (self.status, 0)):
             layout.addWidget(widget, stretch)
-        layout.addLayout(buttons)
+        layout.addWidget(DialogRow(self.record, self.toggle_history))
+        layout.addWidget(self.history, 2)
+        buttons = [self.refresh_button, *self.tool_buttons.values(), self.close_box]
+        for start in range(0, len(buttons), 3):
+            layout.addWidget(DialogRow(*buttons[start:start + 3]))
         self.retranslate()
         self.refresh()
 
     def retranslate(self) -> None:
         """Re-read every text in the current language."""
         self.setWindowTitle(tr("disks_title"))
+        self.record.setText(tr("trend_record"))
+        self.toggle_history.setText(tr("trend_history"))
+        self.toggle_history.setToolTip(tr("trend_hint"))
+        self.history.retranslate()
+        self.close_box.button(QDialogButtonBox.StandardButton.Close).setText(tr("budget_close"))
         self.hint.setText(tr("disks_hint"))
+        for cards, key in ((self.disk_cards, "disks_col_disk"), (self.partition_cards, "disks_bar_name")):
+            cards.retranslate()
+            cards.tiles.setAccessibleName(tr(key))
         self.bar.setAccessibleName(tr("disks_bar_name"))
         self.refresh_button.setText(tr("disks_refresh"))
         for tool, key in TOOLS:
@@ -267,10 +288,21 @@ class DisksDialog(WorkerDialog):
         worker.ready.connect(lambda survey: self.worker is worker and self._show(survey))
         queue_worker(worker, lambda: not self._closed and self.worker is worker and not worker.cancel.is_set(), self)
 
+    def _recording(self, checked: bool) -> None:
+        if self.settings is not None:
+            self.settings.setValue("disk_record", "yes" if checked else "no")
+            if checked and self.survey:
+                for disk in self.survey.disks:
+                    record(self.settings, disk)
+                self._show_details(self.selected_disk())
+
     def _show(self, survey: DiskSurvey) -> None:
         if self._closed or self.worker.cancel.is_set():
             return
         self.survey = survey
+        if self.settings is not None and self.record.isChecked():
+            for disk in survey.disks:
+                record(self.settings, disk)
         self.disks.set_rows(survey.disks)
         self._show_status()
         if survey.disks:
@@ -294,6 +326,7 @@ class DisksDialog(WorkerDialog):
         self._show_details(self.disks.row_at(current.row()) if current.isValid() else None)
 
     def _show_details(self, disk: PhysicalDisk | None) -> None:
+        self.history.load(self.settings, disk, self.disks.unit)
         if disk is None:
             self.partitions.set_rows([])
             self.bar.set_disk(None)
@@ -307,7 +340,13 @@ class DisksDialog(WorkerDialog):
             self.bar.set_disk(disk)
         self.health.setText(tr("disks_health_line", state=tr(f"disks_state_{disk.health}"),
                                meaning=tr(f"disks_meaning_{disk.health}")))
-        self.counters.setText(self._counters(disk))
+        if disk.endurance_remaining is not None:
+            self.health.setText(self.health.text() + " · " + tr("trend_margin", percent=disk.endurance_remaining))
+        text = self._counters(disk)
+        if disk.write_bytes is not None:
+            text += f" · {tr('trend_writes')} {format_size(disk.write_bytes, self.disks.unit)}"
+        self.counters.setText(text)
+        self.counters.setToolTip(tr("trend_hint"))
         note = "" if disk.counters == COUNTERS_REPORTED else tr(f"disks_counters_{disk.counters}")
         if not disk.partitions:
             note = " ".join(part for part in (note, tr("disks_no_partitions")) if part)

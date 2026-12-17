@@ -9,8 +9,9 @@ from PySide6.QtTest import QTest
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetObservation
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanResult
-from je_file_tree.gui import history, window_dialogs
+from je_file_tree.gui import history
 from je_file_tree.gui.app import create_workspace
+from je_file_tree.gui.cards import DETAILS, TILES
 from je_file_tree.gui.folder_budget_dialog import FolderBudgetDialog
 from je_file_tree.gui.folder_budget_store import FolderBudgetStore
 from je_file_tree.gui.i18n import set_language, tr
@@ -70,18 +71,22 @@ def visible_names(dialog):
             if not dialog.table.isRowHidden(index)]
 
 
-def test_filter_counts_keyboard_and_hidden_draft_survive_refresh(workspace, tmp_path, qapp):
+@pytest.mark.parametrize('mode', [DETAILS, TILES])
+def test_filter_counts_keyboard_and_hidden_draft_survive_refresh(workspace, tmp_path, qapp, mode):
     observations(workspace.budgets, tmp_path)
     workspace.budget_unknown.setFocus()
     QTest.keyClick(workspace.focusWidget(), Qt.Key.Key_Space)
     dialog = workspace._budget_dialog
+    dialog.cards.set_mode(mode)
+    expected = dialog.table if mode == DETAILS else dialog.cards.tiles
+    assert expected.isVisible()
     assert visible_names(dialog) == ['unknown', 'waiting']
     assert workspace.budget_unknown.text() == tr('budget_count_unknown', count=2)
     assert workspace.budget_over.text() == tr('budget_count_over', count=1)
     dialog.status_filter.setFocus()
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Home)
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Tab)
-    assert dialog.focusWidget() is dialog.table
+    assert dialog.focusWidget() is expected
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Down)
     assert dialog.selected_identity == workspace.budgets.rows[0].rule.identity
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Tab)
@@ -197,16 +202,16 @@ def test_history_uses_one_query_and_retains_current_tab_selection_scroll(workspa
         queries.append(args)
         return original_query(*args, **kwargs)
     monkeypatch.setattr(history, 'query_trend', query)
+    host = second.results.host_history
+
     def inspect(dialog):
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-        dialog.show()
+        host(dialog)
         dialogs.append(dialog)
         _wait(qapp, lambda: not dialog._running)
         assert dialog.root == root.path
         assert dialog.folder_input.text() == os.path.relpath(folder.path, root.path)
-        dialog.reject()
-        return 0
-    monkeypatch.setattr(window_dialogs.HistoryDialog, 'exec', inspect)
+        assert second.results.tabs.currentWidget() is second.results.history_page, "a page, not a window"
+    monkeypatch.setattr(second.results, 'host_history', inspect)
     before = second.results.tree.verticalScrollBar().value()
     details.history_requested.emit()
     assert len(dialogs) == len(queries) == 1
@@ -223,10 +228,19 @@ def test_history_uses_one_query_and_retains_current_tab_selection_scroll(workspa
         second._path_dialogs.clear()
 
 
+def _open_details(workspace, qapp):
+    results = workspace.current.results
+    if not results.navigation.details.isChecked():
+        results.navigation.details.click()
+    details = results.details
+    details.toggle.setChecked(True)
+    _wait(qapp, details.history_button.isVisible)
+    return details
+
+
 def test_details_tab_chain_reaches_workspace_counts(workspace, tmp_path, qapp):
     loaded(workspace.current, tmp_path / 'source')
-    details = workspace.current.results.details
-    details.toggle.setChecked(True)
+    details = _open_details(workspace, qapp)
     details.budget_button.setFocus()
     qapp.processEvents()
     visited = set()
@@ -240,8 +254,7 @@ def test_details_tab_chain_reaches_workspace_counts(workspace, tmp_path, qapp):
 
 def test_focused_details_action_remains_visible_after_translation_and_resize(workspace, tmp_path, qapp):
     loaded(workspace.current, tmp_path / 'source')
-    details = workspace.current.results.details
-    details.toggle.setChecked(True)
+    details = _open_details(workspace, qapp)
     details.history_button.setFocus()
     set_language('ja')
     workspace.retranslate()
@@ -256,8 +269,7 @@ def test_focused_details_action_remains_visible_after_translation_and_resize(wor
 
 def test_unfocused_details_keeps_its_scroll_on_context_and_language_refresh(workspace, tmp_path, qapp):
     loaded(workspace.current, tmp_path / 'source')
-    details = workspace.current.results.details
-    details.toggle.setChecked(True)
+    details = _open_details(workspace, qapp)
     details.history_button.setFocus()
     _wait(qapp, lambda: not details._timer.isActive() and not details._running)
     workspace.current.path_edit.setFocus()

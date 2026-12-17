@@ -391,6 +391,7 @@ JA: dict[str, str] = {
     'background_scanning': 'スケジュールされたスキャン: {detail}',
     'background_saved': '保存されたスケジュールされた履歴: {detail}',
     'background_saved_partial': '未読スコープで保存されたスケジュールされた履歴: {detail}',
+    'background_not_saved': '定期スキャンは終了しましたが、履歴を保存していません: {detail}',
     'background_canceled': "定期スキャンをキャンセルしました。途中までのスキャン結果は保存していません: {detail}",
     'background_warning': '{detail}',
     'background_low_space': '{root} の空き容量が少ない: {free} ({percent}%)',
@@ -917,11 +918,8 @@ JA: dict[str, str] = {
         "速くなる場合がありますが、同時実行が多すぎるとディスクやサーバーに過負荷がかかります。"
         "実行中のスキャンは現在のワーカー数のままです。実際の UNC の性能は共有先によって異なります。"
     ),
-    'action_auto_cpu': 'CPU 使用率に合わせてスキャンスレッドを調整',
-    'action_auto_cpu_tip': (
-        '他のプログラムが CPU を使用している間は、新しいスキャンの読み取りスレッドを減らし、'
-        '空いたら設定したスレッド数に戻します'
-    ),
+    "action_auto_cpu": "ドライブの種類と CPU 負荷に合わせてスキャンスレッドを調整",
+    "action_auto_cpu_tip": "ドライブの種類で同時読み込み数を制限し、CPU 負荷が高い場合はさらに減らします",
     'action_mft_scan': 'NTFS ドライブをファイルテーブルから読み取る',
     'action_mft_scan_tip': (
         '管理者として実行し NTFS ドライブ上のフォルダーをスキャンするとき、フォルダーを一つずつ一覧する代わりに'

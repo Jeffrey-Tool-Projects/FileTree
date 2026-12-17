@@ -46,6 +46,8 @@ def test_virtual_rows_expand_lazily_without_actions_or_scan_totals(qapp, tmp_pat
     original = result.root.size, result.root.allocated, result.root.file_count, archive.children
     view.tree.expand(index)
     _wait(qapp, lambda: not view.archives.busy(archive) and view.tree_model.rowCount(index) == 2)
+    assert "2 listed files" in index.data(Qt.ItemDataRole.ToolTipRole)
+    assert "2.0 KB" in index.data(Qt.ItemDataRole.ToolTipRole)
     virtual = view.tree_model.index(0, NAME, index)
     assert virtual.data(NODE_ROLE) is None
     assert view.tree_model.node(virtual) is None

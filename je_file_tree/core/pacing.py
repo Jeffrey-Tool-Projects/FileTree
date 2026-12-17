@@ -16,6 +16,7 @@ thread that closed the gate never waits at it, so code run by the window itself 
 from __future__ import annotations
 
 import threading
+import time
 
 PAUSE_LIMIT = 0.05  # s: the longest one give_way() waits; past it the worker takes one more step
 
@@ -55,3 +56,45 @@ WINDOW = Gate()  # the gate the window drives; background work in the core waits
 def give_way() -> None:
     """A step of background work: let the window go first while it is busy (see ``WINDOW``)."""
     WINDOW.give_way()
+
+
+class TaskControl(threading.Event):
+    """Ordinary cancellation event. Pause only at explicit boundaries outside locks and subprocess deadlines."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._started = time.monotonic()
+        self._paused: float | None = None
+        self._delay = 0.0
+
+    @property
+    def paused(self) -> bool:
+        """Read or toggle from the owning thread."""
+        return self._paused is not None and not self.is_set()
+
+    def toggle(self) -> None:
+        """Resume or pause a running operation without resetting cancellation."""
+        if not self.is_set():
+            now = time.monotonic()
+            if self._paused is None:
+                self._paused = now
+            else:
+                self._delay += now - self._paused
+                self._paused = None
+
+    @property
+    def elapsed(self) -> float:
+        """Seconds of active time, excluding pauses."""
+        return max(.001, (self._paused or time.monotonic()) - self._started - self._delay)
+
+    def checkpoint(self) -> None:
+        """Worker only. Cancellation wakes every parked reader immediately."""
+        while self._paused is not None and not self.wait(.05):
+            pass
+
+
+def stopped(cancel: threading.Event | None) -> bool:
+    """Park only a pausable worker at explicit checkpoints. Signal polling itself never waits."""
+    if isinstance(cancel, TaskControl):
+        cancel.checkpoint()
+    return cancel is not None and cancel.is_set()

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from je_file_tree.core import history
-from je_file_tree.core.compare import load_saved
+from je_file_tree.core.compare import folder_key, load_saved
 from je_file_tree.core.history import HistoryCancelledError, ScanHistory, load_history, root_key
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanOptions, scan
@@ -72,6 +72,47 @@ def test_oversized_and_canceled_writes_keep_prior_complete_history(sample_tree, 
         store.save(root, cancel=cancel)
     assert store.read(root.path).entries == [first]
     assert not list(first.path.parent.glob(".file-tree-*"))
+
+
+@pytest.mark.parametrize("native", ["0", "1"])
+def test_surrogate_names_round_trip_with_exact_byte_limit(tmp_path, monkeypatch, native):
+    monkeypatch.setenv("FILE_TREE_NATIVE_TREE", native)
+    root = Node(str(tmp_path / "source\udcff"), True, children=[])
+    root.children.append(Node("sub\udcfe", True, parent=root))
+    store = ScanHistory(tmp_path / "history")
+    entry = store.save(root)
+    saved = load_history(entry)
+    assert saved.root == root.name and saved.folders["sub\udcfe"].path == "sub\udcfe"
+    store.max_bytes = entry.disk_bytes - 1
+    with pytest.raises(ValueError, match="byte limit"):
+        store.save(root)
+    assert store.read(root.name).entries == [entry]
+
+
+def test_backslash_names_round_trip_where_backslash_is_not_a_separator(tmp_path, monkeypatch):
+    root = Node(str(tmp_path / "source"), True, children=[])
+    root.children.append(Node("dev-disk-by\\x2duuid", True, parent=root))
+    entry = ScanHistory(tmp_path / "history").save(root)
+    if os.name == "nt":
+        with pytest.raises(ValueError, match="folder name"):
+            load_history(entry)
+    else:
+        assert folder_key("dev-disk-by\\x2duuid") in load_history(entry).folders  # keys use "/" everywhere
+
+
+def test_latest_and_retained_history_use_instants_across_offsets(tmp_path):
+    root = Node(str(tmp_path / "source"), True)
+    store = ScanHistory(tmp_path / "history")
+    entries = []
+    for stamp in ("2026-01-01T10:00:00+02:00", "2026-01-01T09:00:00+00:00"):
+        entry = store.save(root)
+        body = entry.path.read_text(encoding="utf-8")
+        entry.path.write_text(body.replace(entry.saved, stamp, 1), encoding="utf-8", newline="")
+        entries.append(entry)
+    assert store.read(root.name, limit=1).entries[0].path == entries[1].path
+    store.max_bytes = entries[0].disk_bytes * 2
+    store.save(root)
+    assert not entries[0].path.exists() and entries[1].path.exists()
 
 
 def test_deep_history_load_is_iterative_and_matches_nested_folder_sizes(tmp_path):
@@ -179,3 +220,13 @@ def test_retention_uses_anchored_bucket_when_path_is_replaced(tmp_path, monkeypa
     assert swapped == [True]
     assert first.path.read_text(encoding="utf-8") == "foreign; preserve"
     assert not (relocated / first.path.name).exists()
+
+
+def test_saves_on_one_clock_tick_are_still_strictly_ordered(tmp_path, monkeypatch):
+    monkeypatch.setattr(history.time, "time_ns", lambda: 1_797_442_584_982_045_000)  # a coarse clock stands still
+    root = Node(str(tmp_path / "source"), True, children=[])
+    store = ScanHistory(tmp_path / "history")
+    first, second = store.save(root), store.save(root)
+    assert first.saved == "2026-12-16T17:36:24.982045+00:00"
+    assert second.saved > first.saved and second.path.name > first.path.name
+    assert store.read(root.name).entries == [first, second]

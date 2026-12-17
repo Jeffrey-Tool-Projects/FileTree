@@ -89,7 +89,7 @@ class ArchiveController(QObject):
                                                 parent=worker.node)]
         if not children:
             children = [VirtualEntry(tr("archive_empty"), False, parent=worker.node)]
-        self.model.set_archive(worker.node, children)
+        self.model.set_archive(worker.node, children, totals=(inventory.size, inventory.files, inventory.rejected))
 
     def _failed(self, worker: ArchiveWorker, reason: str) -> None:
         if self._valid(worker):

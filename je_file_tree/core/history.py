@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime, UTC
+from datetime import datetime, timedelta, UTC
 from typing import TextIO
 
 from je_file_tree.core.compare import SavedFolder, SavedScan, folder_key
@@ -36,6 +36,7 @@ _KEY = re.compile(r"[0-9a-f]{64}\Z")
 _NAME = re.compile(r"scan-[0-9]{20}-[0-9a-f]{32}\.json\Z")
 _SUFFIX = ', "root":\n'
 _CHILDREN = ', "children": ['
+_MAX_DAYS = 36500
 
 
 def _folder_json(root: Node, _depth: None) -> Iterator[str]:
@@ -64,6 +65,9 @@ class HistoryEntry:
     disk_bytes: int
     measurement: Measurement | None = None
     measurement_issue: str | None = None
+
+    def sort_key(self) -> tuple[datetime, str]:
+        return datetime.fromisoformat(self.saved), self.path.name
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,10 +237,13 @@ def _windows_directory(path: Path) -> Iterator[None]:
 class ScanHistory:
     """Atomically store folder metadata; enforce a global byte cap only on recognized owned entries."""
 
-    def __init__(self, directory: str | os.PathLike[str], *, max_bytes: int = DEFAULT_LIMIT) -> None:
+    def __init__(self, directory: str | os.PathLike[str], *, max_bytes: int = DEFAULT_LIMIT,
+                 max_days: int = 0) -> None:
         if type(max_bytes) is not int or max_bytes <= 0:
             raise ValueError("History byte limit must be positive")
-        self.directory, self.max_bytes = Path(directory), max_bytes
+        if type(max_days) is not int or not 0 <= max_days <= _MAX_DAYS:
+            raise ValueError("History retention must be 0 (keep) to 36500 days")
+        self.directory, self.max_bytes, self.max_days = Path(directory), max_bytes, max_days
 
     def save(self, root: Node, *, cancel: threading.Event | None = None,
              baseline: Baseline | None = None, options: ScanOptions | None = None,
@@ -264,13 +271,13 @@ class ScanHistory:
         with _lock(lock):
             bucket = self.directory / root_key(root.path)
             _directory(bucket, create=True)
-            name = f"scan-{time.time_ns():020d}-{uuid.uuid4().hex}.json"
+            name, saved = _new_observation(bucket)
             target = bucket / name
             coverage = coverage or coverage_of(root, cancel=cancel)
             _check(cancel)
             if coverage is None:
                 raise HistoryCancelledError
-            header = {"format": JSON_FORMAT, "saved": datetime.now(UTC).isoformat(timespec="microseconds"),
+            header = {"format": JSON_FORMAT, "saved": saved,
                       "history": {"format": "file-tree-history/1", "id": name, "root": root.path,
                                   "size": root.size, "allocated": root.allocated,
                                   "incomplete": not coverage.complete or bool(coverage.unsafe)}}
@@ -288,15 +295,18 @@ class ScanHistory:
                 if len(text) > MAX_BASELINE_BYTES:
                     raise ValueError("Recurring baseline exceeds its metadata limit")
                 header["recurring"] = json.loads(text)
-            encoded = json.dumps(header, ensure_ascii=False)[:-1] + _SUFFIX
+            header_text = json.dumps(header, ensure_ascii=False)[:-1] + _SUFFIX
+            header_bytes = header_text.encode("utf-8", errors="backslashreplace")
+            encoded = header_bytes.decode("utf-8")
             if len(encoded) > _HEADER_LIMIT:
                 raise ValueError("History header exceeds the limit")
             with _atomic_file(target, encoding="utf-8") as stream:
                 stream.write(encoded)
-                size = len(encoded.encode("utf-8"))
+                size = len(header_bytes)
                 for chunk in _folder_json(root, None):
                     _check(cancel)
-                    size += (len(chunk) if chunk.isascii() else len(chunk.encode("utf-8"))) + 1
+                    chunk_size = len(chunk) if chunk.isascii() else len(chunk.encode("utf-8", "backslashreplace"))
+                    size += chunk_size + 1
                     if size + 2 > self.max_bytes:
                         raise ValueError("Scan metadata exceeds the configured history byte limit")
                     stream.write(chunk + "\n")
@@ -305,14 +315,15 @@ class ScanHistory:
             self._retain(target, None)
             return _read_entry(target)
 
-    def _entries(self, cancel: threading.Event | None) -> tuple[list[HistoryEntry], int]:
+    def _entries(self, cancel: threading.Event | None, *,
+                 buckets: set[str] | None = None) -> tuple[list[HistoryEntry], int]:
         entries, invalid, examined = [], 0, 0
         if not _directory(self.directory):
             return entries, invalid
         for bucket in self.directory.iterdir():
             _check(cancel)
             give_way()
-            if not _KEY.fullmatch(bucket.name):
+            if not _KEY.fullmatch(bucket.name) or buckets is not None and bucket.name not in buckets:
                 continue
             if not _directory(bucket):
                 continue
@@ -334,8 +345,28 @@ class ScanHistory:
         entries, invalid = self._entries(cancel)
         key = root_key(root)
         matching = sorted((entry for entry in entries if entry.path.parent.name == key),
-                          key=lambda entry: (entry.saved, entry.path.name))
+                          key=HistoryEntry.sort_key)
         return HistoryRead(matching[-max(1, limit):], len(matching), invalid)
+
+    def endpoints(self, roots: tuple[str, ...], *, start: datetime, end: datetime,
+                  cancel: threading.Event | None = None) -> dict[str, tuple[HistoryEntry, HistoryEntry]]:
+        """Read the first and last headers of each selected root in [start, end) in one inventory pass."""
+        if start.tzinfo is None or end.tzinfo is None or start >= end:
+            raise ValueError("Invalid observation period")
+        selected = {root_key(root): root for root in roots}
+        limits: dict[str, tuple[HistoryEntry, HistoryEntry]] = {}
+        _check(cancel)
+        entries, invalid = self._entries(cancel, buckets=set(selected))
+        if invalid:
+            raise ValueError("History includes unreadable observations")
+        for entry in entries:
+            _check(cancel)
+            root = selected.get(entry.path.parent.name)
+            if root is None or not start <= datetime.fromisoformat(entry.saved) < end:
+                continue
+            first, last = limits.get(root, (entry, entry))
+            limits[root] = min(first, entry, key=HistoryEntry.sort_key), max(last, entry, key=HistoryEntry.sort_key)
+        return limits
 
     def period(self, root: str, *, start: datetime | None = None, end: datetime | None = None,
                limit: int = 1000, cancel: threading.Event | None = None) -> HistoryPeriod:
@@ -353,29 +384,73 @@ class ScanHistory:
             _check(cancel)
             if entry.path.parent.name != key:
                 continue
-            instant = datetime.fromisoformat(entry.saved).astimezone(UTC)
-            if (start is None or instant >= start.astimezone(UTC)) and (
-                    end is None or instant < end.astimezone(UTC)):
+            instant = datetime.fromisoformat(entry.saved)
+            if (start is None or instant >= start) and (end is None or instant < end):
                 matching.append(entry)
-        matching.sort(key=lambda entry: (datetime.fromisoformat(entry.saved).astimezone(UTC), entry.path.name))
+        matching.sort(key=HistoryEntry.sort_key)
         return HistoryPeriod(tuple(matching[-limit:]), len(matching), invalid, len(matching) > limit)
 
     def _retain(self, latest: Path, cancel: threading.Event | None) -> None:
+        """Drop the oldest owned entries over the byte cap, then those older than ``max_days``.
+
+        Age retention always keeps each root's newest entry, so a later scan still has something to compare
+        with; the byte cap may remove even that one, except the entry just saved.
+        """
         entries, _invalid = self._entries(cancel)
         total = sum(entry.disk_bytes for entry in entries)
-        for entry in sorted(entries, key=lambda entry: (entry.saved, entry.path.name)):
+        removed: set[Path] = set()
+        for entry in sorted(entries, key=HistoryEntry.sort_key):
             _check(cancel)
             if total <= self.max_bytes:
                 break
             if entry.path == latest:
                 continue
-            with (_pinned_directory(self.directory) as root_fd,
-                  _pinned_directory(entry.path.parent, root_fd) as bucket_fd):
-                if _read_entry(entry.path, bucket_fd) != entry:
-                    raise OSError("History entry changed before retention")
-                # Only recognized metadata in the anchored bucket, never its recorded source path.
-                os.unlink(entry.path if bucket_fd is None else entry.path.name, dir_fd=bucket_fd)
+            self._remove(entry)
+            removed.add(entry.path)
             total -= entry.disk_bytes
+        if self.max_days:
+            self._expire([entry for entry in entries if entry.path not in removed], latest, cancel)
+
+    def _expire(self, entries: list[HistoryEntry], latest: Path, cancel: threading.Event | None) -> None:
+        cutoff = datetime.now(UTC) - timedelta(days=self.max_days)
+        newest: dict[Path, HistoryEntry] = {}
+        for entry in entries:
+            kept = newest.get(entry.path.parent)
+            if kept is None or HistoryEntry.sort_key(entry) > HistoryEntry.sort_key(kept):
+                newest[entry.path.parent] = entry
+        for entry in entries:
+            _check(cancel)
+            if (entry.path != latest and newest[entry.path.parent] is not entry
+                    and datetime.fromisoformat(entry.saved) < cutoff):
+                self._remove(entry)
+
+    def _remove(self, entry: HistoryEntry) -> None:
+        with (_pinned_directory(self.directory) as root_fd,
+              _pinned_directory(entry.path.parent, root_fd) as bucket_fd):
+            if _read_entry(entry.path, bucket_fd) != entry:
+                raise OSError("History entry changed before retention")
+            # Only recognized metadata in the anchored bucket, never its recorded source path.
+            os.unlink(entry.path if bucket_fd is None else entry.path.name, dir_fd=bucket_fd)
+
+
+# Characters that would turn one saved name into a path. A backslash is an ordinary name character
+# on POSIX, so a tree saved there must load again (only Windows treats it as a separator).
+_NAME_SEPARATORS = tuple({"/", "\0", os.sep, os.altsep or "/"})
+
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+def _new_observation(bucket: Path) -> tuple[str, str]:
+    """A new entry name and its saved instant, at least a microsecond after every one already saved here.
+
+    Called under the history lock. A coarse clock (Windows on Python 3.11 ticks every 15.6 ms) gave two
+    quick saves the same instant, and which one was the latest then fell to their random names.
+    """
+    newest = max((int(path.name[5:25]) for path in bucket.iterdir() if _NAME.fullmatch(path.name)), default=0)
+    instant = max(time.time_ns(), newest // 1000 * 1000 + 1000)
+    saved = (_EPOCH + timedelta(microseconds=instant // 1000)).isoformat(timespec="microseconds")  # exact
+    return f"scan-{instant:020d}-{uuid.uuid4().hex}.json", saved
 
 
 def _folder_record(piece: str, entry: HistoryEntry, is_root: bool) -> tuple[dict, bool]:
@@ -386,7 +461,7 @@ def _folder_record(piece: str, entry: HistoryEntry, is_root: bool) -> tuple[dict
     if data["size"] < 0:
         raise ValueError("Invalid history folder size")
     if not is_root and (not data["name"] or data["name"] in {".", ".."}
-                        or any(character in data["name"] for character in ("/", "\\", "\0"))):
+                        or any(character in data["name"] for character in _NAME_SEPARATORS)):
         raise ValueError("Invalid history folder name")
     if is_root and (data["name"] != entry.root or data["size"] != entry.size):
         raise ValueError("History root does not match its header")

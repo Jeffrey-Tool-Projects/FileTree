@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
 import signal
 import sys
 import threading
@@ -17,8 +18,8 @@ from je_file_tree.core.analysis import summarise
 from je_file_tree.core.compare import SavedScan, compare, load_saved
 from je_file_tree.core.capacity import capacity_ledger
 from je_file_tree.core.coverage import Coverage, coverage_of
-from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanResult, scan
-from je_file_tree.core.multi_scan import scan_roots
+from je_file_tree.core.scanner import MAX_SCAN_WORKERS, ScanCancelledError, ScanOptions, ScanResult, scan
+from je_file_tree.core.multi_scan import MAX_ROOTS, scan_roots
 
 OK, INCOMPLETE, INVALID_ARGUMENTS, IO_ERROR, INTERRUPTED = 0, 1, 2, 3, 130
 
@@ -47,7 +48,7 @@ def _parser() -> argparse.ArgumentParser:
 def _add_scan_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("root")
     parser.add_argument("--also", action="append", default=[], metavar="ROOT")
-    parser.add_argument("--workers", type=_positive, default=2)
+    parser.add_argument("--workers", type=_positive, default=2, help=f"scan threads (1-{MAX_SCAN_WORKERS})")
     parser.add_argument("--limit", type=_positive, default=1000)
     parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--no-hidden", action="store_true")
@@ -55,9 +56,31 @@ def _add_scan_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--count-hard-links", action="store_true")
 
 
+def _check_exports(args: argparse.Namespace) -> None:
+    destinations = set()
+    for target in (args.folders, args.largest, args.json):
+        if target is None:
+            continue
+        folder, name = os.path.split(target)
+        if name in ("", ".", "..") or os.name == "nt" and name.endswith((" ", ".")):
+            raise ValueError("expected an export filename")
+        destination = os.path.normcase(os.path.join(os.path.realpath(folder or "."), name))
+        if destination in destinations:
+            raise ValueError("each export needs a different filename")
+        destinations.add(destination)
+
+
 def _usable(args: argparse.Namespace) -> bool:
     """Whether a report's conditions can be used; says why not on stderr."""
     try:
+        if not args.root or not all(args.also) or len(args.also) >= MAX_ROOTS:
+            raise ValueError(f"expected 1 to {MAX_ROOTS} nonempty scan roots")
+        if args.workers > MAX_SCAN_WORKERS:
+            raise ValueError(f"--workers cannot exceed {MAX_SCAN_WORKERS}")
+        if args.command == "scan":
+            _check_exports(args)
+            if args.compare == "":
+                raise ValueError("expected a saved scan filename")
         check_arguments(args)
     except ValueError as error:
         _emit(sys.stderr, {"kind": "error", "reason": str(error)})
@@ -143,9 +166,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     previous = signal.signal(signal.SIGINT, interrupt)
     try:
-        saved = load_saved(args.compare) if getattr(args, "compare", None) else None
         if not _usable(args):
             return INVALID_ARGUMENTS
+        saved = load_saved(args.compare) if getattr(args, "compare", None) else None
         result, interrupted = _run_scan(args, cancel)
         coverage = coverage_of(result.root)
         _emit(sys.stdout, _summary(result, coverage, interrupted))

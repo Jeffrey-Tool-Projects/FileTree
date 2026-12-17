@@ -143,3 +143,20 @@ def test_content_verification_ignores_optional_access_dates_and_missing_snapshot
     assert verify_pair(row).state == "identical"
     row.left.snapshot = None
     assert verify_pair(row).state == "unavailable"
+
+def test_old_folders_count_only_disjoint_complete_subtrees(tmp_path):
+    for name in ("cold/inside", "mixed/old", "empty"):
+        (tmp_path / name).mkdir(parents=True)
+    for name in ("cold/inside/a", "mixed/old/b", "mixed/recent"):
+        file = tmp_path / name
+        file.write_bytes(b"abc")
+        os.utime(file, (1_700_000_000 if "recent" not in name else 1_799_999_999, 1_700_000_000))
+    root = scan(tmp_path, options=ScanOptions(file_times=True)).root
+    result = file_times.folders_older_than(root, 30, now=1_800_000_000, policy=AccessPolicy("enabled"))
+    assert {row.name for row in result.rows} == {"old", "cold"}
+    assert (result.size, result.count, result.total) == (6, 2, 3)
+    disabled = file_times.folders_older_than(root, 30, policy=AccessPolicy("disabled"))
+    assert not disabled.rows and disabled.unknown == 3
+    stop = threading.Event()
+    stop.set()
+    assert file_times.folders_older_than(root, 30, cancel=stop) is None

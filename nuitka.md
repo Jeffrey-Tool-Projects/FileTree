@@ -4,7 +4,7 @@
 
 Windows builds explicitly embed `--product-name=FileTree` and `--file-description=FileTree`, with `--product-version` and `--file-version` taken from the package version. Elevation relaunches that actual executable. Python source instead elevates Python/pythonw and UAC identifies that interpreter; changing a window title cannot change it. These resource settings do not establish a verified publisher or a signed build.
 
-Native macOS arm64 compilation and bundle packaging passed Desktop builds run [37788683269](https://github.com/JeffreyChen-s-Utils/FileTree/actions/runs/37788683269): all 167 source entries were preserved and extraction matched. This proves compilation/packaging of that checked commit; the app was neither launched nor published. Finder/consent validation and Developer ID/notarization remain unavailable, so the POSIX release gate stays disabled.
+Native macOS arm64 compilation and bundle packaging passed Desktop builds run [37788683269](https://github.com/Jeffrey-Tool-Projects/FileTree/actions/runs/37788683269): all 167 source entries were preserved and extraction matched. This proves compilation/packaging of that checked commit; the app was neither launched nor published. Finder/consent validation and Developer ID/notarization remain unavailable, so the POSIX release gate stays disabled.
 
 Windows release signing can be explicitly enabled through Azure Artifact Signing with OIDC; missing enabled configuration or invalid signature/timestamp/publisher stops Windows artifact and GitHub release publication. The version commit/tag is created first; PyPI upload and Windows compilation then run independently. A later Windows failure does not roll back the version or a successful PyPI upload. The standalone executable is verified before packaging, and the MSI before upload and manifest hashing. Development builds stay unsigned. Account setup and native successful signing remain unavailable; see [Windows signing setup](docs/windows-signing.md).
 
@@ -64,6 +64,8 @@ python -m tools.require_native_reader
 
 The last command stops with an error when the module is missing or does not agree with this Python. Without these steps the build works all the same and scans with the Python reader, with the same results. The module needs no Visual C++ redistributable on the user's machine: it carries its C++ runtime and loads only `python3.dll` and `KERNEL32.dll`. The release workflow runs these steps and then `python -m tools.require_native_reader --compiled build/standalone/start_file_tree.dist`, which stops the release when the build folder lacks the module.
 
+On Windows, `tools/build_nuitka.py` loads `tools/filetree.nuitka-package.config.yml` for both folder and one-file builds. It includes the stable ABI library `python3.dll` from the build interpreter's base installation at the distribution root. A versioned library such as `python312.dll` alone cannot satisfy the reader's import. The compiled check requires both the reader and the stable ABI library.
+
 ## 2. Build
 
 Run these from the repository root with the virtual environment active. `tools/build_nuitka.py` finds
@@ -99,7 +101,10 @@ This writes `FileTree-0.1.0-windows-x64.msi`. The compiler version is checked; p
 unsupported MSI versions, changed runtime inventories and failed builds refuse publication. WiX
 validation remains enabled. The per-machine package includes all runtime files and a Start-menu
 shortcut, supports major upgrades, and uses no custom actions/startup registration. Its installer
-requires administrator approval; the builder only compiles. The release workflow attaches it from
+requires administrator approval. Before replacing an existing MSI, the builder uses WiX to unpack
+the new cabinet into temporary storage. It checks each installation path and SHA-256 digest against
+the standalone files without starting Windows Installer. A mismatch leaves the previous MSI intact.
+The release workflow attaches it from
 the same tag. The Desktop builds workflow shares the release's pinned tooling through
 `tools/install_compiler.py`; it compiles a standalone program and retains its ZIP/MSI plus native
 install/upgrade/removal evidence. Package-version upgrade validation copies the compiled payload

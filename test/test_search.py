@@ -5,8 +5,32 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
+import pytest
+
+from je_file_tree.core import search as search_module
+from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
 from je_file_tree.core.search import Query, SearchResult, name_matcher, search
+
+
+@pytest.mark.parametrize("stage", ["matching", "ranking"])
+def test_cancel_in_last_wide_folder_discards_matches_and_export_rows(monkeypatch, stage):
+    cancel = threading.Event()
+    root = Node("root", True, children=[Node(str(i), False, size=i) for i in range(10_000)])
+    calls = []
+
+    def interrupt(value):
+        calls.append(value)
+        cancel.set()
+        return True
+
+    if stage == "matching":
+        monkeypatch.setattr(search_module, "name_matcher", lambda _text: interrupt)
+    else:
+        monkeypatch.setattr(search_module, "_size", interrupt)
+    result = search(root, "*", limit=10, cancel=cancel, capture=True)
+    assert result is None
+    assert 0 < len(calls) < len(root.children)
 
 
 def _names(result: SearchResult | None) -> list[str]:

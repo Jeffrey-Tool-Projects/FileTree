@@ -2,7 +2,7 @@
 
 > 目標：將目前以「磁碟空間分析」為核心的 FileTree，逐步升級為一套跨平台、以安全為優先的完整磁碟管理工具。
 >
-> Repository: `JeffreyChen-s-Utils/FileTree`
+> Repository: `Jeffrey-Tool-Projects/FileTree`
 >
 > 本文件是產品、架構與實作 roadmap；不要求一次完成，建議以 Phase 為單位逐步合併。
 

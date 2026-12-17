@@ -22,6 +22,7 @@ from je_file_tree.gui.window_settings import RESULTS_PAGE
 def _shown(window: MainWindow, sample_tree: Path) -> Node:
     outcome = analyse(scan(sample_tree))
     window.results.show_outcome(outcome)
+    window.results.tabs.setCurrentIndex(CONTENTS_TAB)
     return outcome.result.root
 
 

@@ -6,7 +6,9 @@ import os
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -17,6 +19,56 @@ from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanProgr
 
 def _child(node: Node, name: str) -> Node:
     return next(child for child in node.children if child.name == name)
+
+
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_wide_folder_reads_metadata_as_it_lists_without_publishing_failed_listing(tmp_path, monkeypatch, disconnect):
+    for name in ("one", "two"):
+        (tmp_path / name).write_bytes(b"abc")
+    recorded = []
+    record = scanner._entry_node
+    listing = scanner.MountSurvey.listing
+
+    def observe(entry, *args):
+        recorded.append(entry.name)
+        return record(entry, *args)
+
+    def entries(source):
+        first = next(source)
+        yield first
+        assert recorded == [first.name]
+        if disconnect:
+            raise PermissionError(13, "disconnected")
+        yield from source
+
+    @contextmanager
+    def watched(survey, path, snapshot):
+        with listing(survey, path, snapshot) as source:
+            yield entries(source)
+
+    monkeypatch.setattr(scanner, "_native_reader", lambda *_: (None, ("", "")))
+    monkeypatch.setattr(scanner.MountSurvey, "listing", watched)
+    monkeypatch.setattr(scanner, "_entry_node", observe)
+    result = scan(tmp_path)
+    if disconnect:
+        assert result.root.error == scanner.ACCESS_DENIED and result.errors
+        assert not result.root.children and result.root.size == result.root.file_count == 0
+    else:
+        assert result.root.file_count == 2 and result.root.size == 6 and not result.errors
+
+
+def test_repeated_leaf_names_share_only_exact_spelling(tmp_path: Path) -> None:
+    names = ("Example-long-name.txt", "Example-long-name.txt", "example-long-name.txt")
+    for number, name in enumerate(names):
+        parent = tmp_path / str(number)
+        parent.mkdir()
+        (parent / name).write_bytes(bytes(number + 1))
+    result = scan(tmp_path, options=ScanOptions(workers=1))
+    children = [folder.children[0] for folder in sorted(result.root.children, key=lambda n: n.name)]
+    assert [node.path for node in children] == [str(tmp_path / str(i) / name) for i, name in enumerate(names)]
+    assert [node.size for node in children] == [1, 2, 3]
+    assert children[0].snapshot != children[1].snapshot
+    assert children[0].name is children[1].name
 
 
 @pytest.mark.parametrize("workers", [1, 4])
@@ -123,6 +175,38 @@ def test_progress_is_reported_from_the_calling_thread_and_ends_with_the_totals(s
     assert (last.files, last.folders, last.size) == (6, 3, 1000)
 
 
+@pytest.mark.parametrize("reader", ["python", "native", "table"])
+def test_cancel_inside_wide_folder_keeps_only_processed_entries(tmp_path, monkeypatch, reader):
+    for i in range(100):
+        (tmp_path / str(i)).write_bytes(b"abc")
+    cancel = threading.Event()
+    original = scanner._entry_node
+    seen = []
+
+    def stop(entry, *args):
+        seen.append(entry.name)
+        cancel.set()
+        return original(entry, *args)
+
+    def rows(*_):
+        return [(str(i), scanner.native_scan.KIND_ASK_PYTHON, 0, 0.0, None, 0) for i in range(100)]
+
+    ordinary = scanner.OrdinaryAllocation(int, 0, 1, ())
+    native = scanner._NativeRead(rows, ordinary) if reader == "native" else None
+    if reader == "table":
+        source = scanner._TableRead(SimpleNamespace(root=1, rows=rows), ordinary)
+        monkeypatch.setattr(scanner, "_table_for", lambda *_: source)
+    monkeypatch.setattr(scanner, "_native_reader", lambda *_: (native, ("", "")))
+    monkeypatch.setattr(scanner, "_entry_node", stop)
+    with pytest.raises(ScanCancelledError) as stopped:
+        scan(tmp_path, cancel=cancel)
+    root = stopped.value.partial.root
+    assert 0 < len(seen) < 100
+    assert root.error == scanner.PARTIAL_FOLDER
+    assert root.file_count == len(seen) and root.size == 3 * len(seen)
+    assert {n.name for n in root.children} == set(seen)
+
+
 def test_setting_cancel_stops_the_scan(sample_tree: Path) -> None:
     cancel = threading.Event()
     cancel.set()
@@ -137,9 +221,9 @@ def test_setting_cancel_stops_the_scan(sample_tree: Path) -> None:
 def _slow_reads(monkeypatch: pytest.MonkeyPatch, delay: float) -> None:
     real = scanner._read_folder
 
-    def slow(*args: object):
+    def slow(*args: object, **options: object):
         time.sleep(delay)
-        return real(*args)
+        return real(*args, **options)
 
     monkeypatch.setattr(scanner, "_read_folder", slow)
 

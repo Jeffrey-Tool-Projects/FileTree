@@ -12,6 +12,7 @@ import csv
 import json
 import os
 import tempfile
+import threading
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
@@ -51,10 +52,10 @@ def export_files_csv(files: Iterable[Node], target: str | os.PathLike[str]) -> i
 
 
 def export_table_csv(header: Sequence[str], rows: Iterable[Sequence[str]],
-                     target: str | os.PathLike[str]) -> int:
+                     target: str | os.PathLike[str], *, cancel: threading.Event | None = None) -> int:
     """Atomically save displayed table text as UTF-8/BOM CSV, escaping spreadsheet formulas."""
     return _write_csv(target, tuple(spreadsheet_text(cell) for cell in header),
-                      ([spreadsheet_text(cell) for cell in row] for row in rows))
+                      ([spreadsheet_text(cell) for cell in row] for row in rows), cancel=cancel)
 
 
 def _has_accounting(node: Node) -> bool:
@@ -181,9 +182,9 @@ def _iso_time(timestamp: float) -> str:
 
 
 def _write_csv(target: str | os.PathLike[str], header: tuple[str, ...],
-               rows: Iterable[list[Any]]) -> int:
+               rows: Iterable[list[Any]], *, cancel: threading.Event | None = None) -> int:
     count = 0
-    with _atomic_file(target, encoding="utf-8-sig") as stream:
+    with _atomic_file(target, encoding="utf-8-sig", cancel=cancel) as stream:
         writer = csv.writer(stream)
         writer.writerow(header)
         for row in rows:
@@ -193,7 +194,8 @@ def _write_csv(target: str | os.PathLike[str], header: tuple[str, ...],
 
 
 @contextmanager
-def _atomic_file(target: str | os.PathLike[str], *, encoding: str) -> Iterator[TextIO]:
+def _atomic_file(target: str | os.PathLike[str], *, encoding: str,
+                 cancel: threading.Event | None = None) -> Iterator[TextIO]:
     """Write to a temporary sibling, replacing the destination only after a successful close.
 
     A lone surrogate in a file name (Windows and Linux allow them) is written as ``\\udXXX``, which JSON reads back.
@@ -204,6 +206,8 @@ def _atomic_file(target: str | os.PathLike[str], *, encoding: str) -> Iterator[T
     try:
         with os.fdopen(handle, "w", encoding=encoding, errors="backslashreplace", newline="") as stream:
             yield stream
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError("Export stopped")
         os.replace(temporary, target)
     except BaseException:
         os.unlink(temporary)

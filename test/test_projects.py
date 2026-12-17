@@ -125,8 +125,8 @@ def test_cancellation_includes_coverage_inventory(project_tree, monkeypatch):
     assert len(calls) == 1
 
 
-def test_review_entries_are_bounded_without_losing_total_count():
-    root = Node("/recorded", True, size=1002, modified=1_600_000_000, children=[])
+def test_review_entries_are_bounded_without_losing_total_count(tmp_path):
+    root = Node(str(tmp_path / "recorded"), True, size=1002, modified=1_600_000_000, children=[])
     root.children.append(Node("package.json", False, parent=root))
     for number in range(1002):
         project = Node(str(number), True, size=1, modified=1_600_000_000, parent=root, children=[])
@@ -139,3 +139,16 @@ def test_review_entries_are_bounded_without_losing_total_count():
     assert result.count == 1003
     assert result.rows[0].node is root
     assert result.rows[0].reviewable.count == 1002 and len(result.rows[0].reviewable.nodes) == 1000
+
+
+def test_protected_builds_remain_in_project_totals_without_a_review_target(project_tree, monkeypatch):
+    from je_file_tree.core import cleanup_risk
+    from je_file_tree.core.custom_rules import Guard
+    from je_file_tree.core.protected import PROGRAMS, Protection
+
+    baseline = _rows(project_tree)["jvm"]
+    assert baseline.reviewable.count == 1
+    guard = Guard([Protection(baseline.node.path, PROGRAMS)])
+    monkeypatch.setattr(cleanup_risk, "Guard", lambda: guard)
+    row = _rows(project_tree)["jvm"]
+    assert row.generated == baseline.generated and not row.reviewable.count

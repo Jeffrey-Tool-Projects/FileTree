@@ -108,7 +108,7 @@ def test_unknown_mount_table_stops_before_reading_children(tmp_path, monkeypatch
         raise OSError("No mount table")
 
     monkeypatch.setattr(scanner, "mount_points", unknown)
-    monkeypatch.setattr(scanner, "_read_folder", lambda *_args: reached.append(True))
+    monkeypatch.setattr(scanner, "_read_folder", lambda *_args, **_options: reached.append(True))
     with pytest.raises(OSError, match="No mount table"):
         scan(tmp_path)
     assert reached == []

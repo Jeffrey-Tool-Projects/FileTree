@@ -134,3 +134,71 @@ def test_welcome_and_view_share_the_scan_root_controller(qapp, window, monkeypat
     assert window.welcome._overview.rect().isValid()
     QTest.mouseClick(window.welcome._overview, Qt.MouseButton.LeftButton)
     assert requested == ["D:/", "D:/"]
+
+
+def test_volume_reserves_follow_sorted_selection_and_home_without_enabling_background(window, monkeypatch, qapp):
+    from je_file_tree.gui import welcome
+    from je_file_tree.gui.background_settings import configuration
+    from je_file_tree.gui.i18n import tr
+
+    _sources(monkeypatch, [_storage("D:/", available=150), _storage("E:/", available=50)])
+    settings = window.settings
+    settings.setValue("forecast_enabled", False)
+    dialog = volumes.VolumesDialog("B", window, settings=settings)
+    try:
+        _wait(qapp, lambda: dialog.model.rowCount() == 2)
+        dialog.proxy.sort(0, Qt.SortOrder.DescendingOrder)
+        for row, percent in ((0, 5), (1, 20)):
+            dialog.view.selectRow(row)
+            dialog.reserve.setValue(percent)
+            if percent == 20:
+                assert "200 B" in dialog.reserve_label.text() and "50 B" in dialog.reserve_label.text()
+            dialog.save_reserve.click()
+        d, e = dialog.model.rows()
+        assert d.volume_id and e.volume_id and d.volume_id != e.volume_id
+        assert "20%" in dialog.model.index(0, 10).data()
+        assert "5%" in dialog.model.index(1, 10).data()
+        assert "D:/" in dialog.status.text() and "E:/" not in dialog.status.text()
+        assert not configuration(settings).enabled
+        page = window.welcome
+        page.drive_rows = (welcome.DriveSnapshot(d.root, "D", 1000, 150, volume_id=d.volume_id),
+                           welcome.DriveSnapshot(e.root, "E", 1000, 50, volume_id=e.volume_id))
+        page.retranslate()
+        assert page.drive_cards[0].usage.text() == tr("dash_low", percent="85.0 %")
+        assert page.drive_cards[1].usage.text() == tr("welcome_drive_used", percent="95.0 %")
+        dialog.refresh()
+        _wait(qapp, lambda: not dialog.stop_button.isEnabled())
+        dialog.view.selectRow(1)
+        assert dialog.reserve.value() == 20
+        dialog.reserve.setValue(0)
+        dialog.save_reserve.click()
+        assert "D:/" not in dialog.status.text()
+    finally:
+        dialog.reject()
+
+
+def test_reserve_uses_device_identity_unknown_and_rounds_bytes_up(qapp, tmp_path, monkeypatch):
+    from PySide6.QtCore import QSettings
+    from je_file_tree.gui.background_settings import save_reserve, volume_reserve, volume_token
+    from je_file_tree.gui.i18n import tr
+
+    drive = _storage(available=-1)
+    drive.bytesTotal = lambda: 1001
+    _sources(monkeypatch, [drive])
+    settings = QSettings(str(tmp_path / "reserves.ini"), QSettings.IniFormat)
+    settings.setValue("forecast_enabled", False)
+    old = volume_token(drive)
+    save_reserve(settings, old, 20)
+    dialog = volumes.VolumesDialog("B", settings=settings)
+    try:
+        _wait(qapp, lambda: dialog.model.rowCount() == 1)
+        assert "201 B" in dialog.reserve_label.text() and tr("dash_space_unknown") in dialog.reserve_label.text()
+        assert "D:/" not in dialog.status.text()
+        drive.device = lambda: QByteArray(b"replacement")
+        assert volume_reserve(settings, volume_token(drive)) is None
+        dialog.refresh()
+        _wait(qapp, lambda: not dialog.stop_button.isEnabled())
+        assert dialog.reserve.value() == 0
+        assert volume_reserve(settings, old) == 20
+    finally:
+        dialog.reject()

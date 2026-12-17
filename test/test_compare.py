@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ import pytest
 from je_file_tree.core import export
 from je_file_tree.core.compare import SavedScanError, compare, folder_key, load_saved
 from je_file_tree.core.formatting import format_change
+from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
 
 
@@ -58,6 +60,25 @@ def test_folder_keys_ignore_the_separator_and_trailing_slashes() -> None:
     assert folder_key("a\\b/") == folder_key("a/b") == folder_key("/a/b")
 
 
+def test_virtual_total_is_distinct_from_posix_root(tmp_path):
+    root = Node("", True, size=7)
+    root.children = [Node("/", True, size=5, parent=root), Node("/mnt", True, size=2, parent=root)]
+    target = tmp_path / "combined.json"
+    export.export_json(root, target)
+    saved = load_saved(target)
+    assert saved.size == 7 and len(saved.folders) == 3
+    assert compare(root, saved) == []
+
+
+def test_ambiguous_saved_paths_are_refused(tmp_path):
+    target = tmp_path / "duplicate.json"
+    children = [{"name": "same", "size": 1}, {"name": "same", "size": 2}]
+    target.write_text(json.dumps({"format": export.JSON_FORMAT,
+                                  "root": {"name": "root", "size": 3, "children": children}}), encoding="utf-8")
+    with pytest.raises(SavedScanError, match="ambiguous"):
+        load_saved(target)
+
+
 @pytest.mark.parametrize(("content", "reason"), [
     ("not json", "Expecting value"),
     (json.dumps({"format": "other", "root": {}}), "not a FileTree scan"),
@@ -82,6 +103,16 @@ def test_folders_nested_past_the_parser_are_refused_not_raised(tmp_path: Path) -
     target.write_text('{"format": "file-tree/1", "root": ' + '{"name": "a", "size": 1, "children": [' * depth
                       + ']}' * depth + '}', encoding="utf-8")
     with pytest.raises(SavedScanError, match="nested too deeply"):
+        load_saved(target)
+
+
+def test_overlong_json_integer_is_a_saved_scan_error(tmp_path: Path) -> None:
+    limit = sys.get_int_max_str_digits()
+    if not limit:
+        pytest.skip("Integer digit limit disabled")
+    target = tmp_path / "integer.json"
+    target.write_text("9" * (limit + 1), encoding="utf-8")
+    with pytest.raises(SavedScanError):
         load_saved(target)
 
 

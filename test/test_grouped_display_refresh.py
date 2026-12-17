@@ -68,7 +68,7 @@ def displayed(request, qapp):
 def test_preference_change_preserves_selected_rows_geometry_and_captured_members(displayed, qapp, action):
     panel, kind, members = displayed
     parent = panel.model.index(2, 0)
-    current = panel.model.index(70, 2, parent)
+    current = panel.model.index(71, 2, parent)
     selection = panel.view.selectionModel()
     selection.setCurrentIndex(current, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
     pinned = QPersistentModelIndex(current)
@@ -87,7 +87,7 @@ def test_preference_change_preserves_selected_rows_geometry_and_captured_members
         i18n.set_language("zh-TW")
         panel.retranslate()
     qapp.processEvents()
-    assert [index.data(NODE_ROLE) for index in selection.selectedRows()] == [members[2][70]]
+    assert [index.data(NODE_ROLE) for index in selection.selectedRows()] == [members[2][71]]
     assert pinned.isValid() and selection.currentIndex() == pinned and not resets
     assert not panel.view.isExpanded(panel.model.index(0, 0)) and panel.view.isExpanded(parent)
     assert panel.view.columnWidth(0) == 317
@@ -151,7 +151,8 @@ def test_display_change_keeps_the_estimate_worker_and_latest_preferences(display
     monkeypatch.setattr(duplicate_savings_worker, "check_group", lambda *_args, **_kwargs: None)
     current = panel.model.index(70, 0, panel.model.index(2, 0))
     selection = panel.view.selectionModel()
-    selection.setCurrentIndex(current, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
+    selection.setCurrentIndex(current, QItemSelectionModel.NoUpdate)
+    selection.select(current.siblingAtRow(71), QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
     pinned = QPersistentModelIndex(current)
     try:
         panel._start_estimate()
@@ -166,7 +167,7 @@ def test_display_change_keeps_the_estimate_worker_and_latest_preferences(display
         release.set()
         _wait(qapp, lambda: not panel.running)
         assert pinned.isValid() and selection.currentIndex() == pinned
-        assert [index.data(NODE_ROLE) for index in selection.selectedRows()] == [members[2][70]]
+        assert [index.data(NODE_ROLE) for index in selection.selectedRows()] == [members[2][71]]
         assert pinned.data() == i18n.tr("duplicates_kept_name", name=members[2][70].name)
         assert panel.model.index(70, 1, panel.model.index(2, 0)).data() == format_size(1536, panel.unit)
         assert panel.model.index(2, 0).data() == panel._group_title(2, panel.groups[2])
@@ -206,7 +207,7 @@ def test_window_preference_entry_points_keep_grouped_selection_after_font_change
     states = []
     for panel in (cleanup, duplicates):
         panel._rebuild()
-        index = panel.model.index(0, 0, panel.model.index(0, 0))
+        index = panel.model.index(1, 0, panel.model.index(0, 0))
         panel.view.selectionModel().setCurrentIndex(index,
                                                    QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
         panel.view.setColumnWidth(0, 317)
@@ -219,7 +220,7 @@ def test_window_preference_entry_points_keep_grouped_selection_after_font_change
     for panel, pinned, captured in states:
         selection = panel.view.selectionModel()
         assert pinned.isValid() and selection.currentIndex() == pinned
-        assert [index.data(NODE_ROLE) for index in selection.selectedRows()] == [files[0]]
+        assert [index.data(NODE_ROLE) for index in selection.selectedRows()] == [captured[1]]
         assert panel.model._groups[0].nodes is captured and panel.view.columnWidth(0) == 317
         assert panel.model.headerData(0, Qt.Horizontal) == i18n.tr("column_name")
         assert panel.model.index(0, 1, panel.model.index(0, 0)).data() == format_size(files[0].size, panel.unit)

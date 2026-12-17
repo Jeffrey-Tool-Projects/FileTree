@@ -1,0 +1,157 @@
+"""Search expressions and reviewed batch operations."""
+
+_LABELS = {
+    "logic_ok": ("OK", "確定", "确定", "決定", "확인"),
+    "logic_cancel": ("Cancel", "取消", "取消", "キャンセル", "취소"),
+    "search_export_all": (
+        "Export all matches (CSV)…", "匯出全部符合項目（CSV）…", "导出全部匹配项（CSV）…",
+        "一致した全件を出力 (CSV)…", "일치 항목 전체 내보내기 (CSV)…"),
+    "search_export_tip": (
+        "Includes matches beyond the display limit. Sum counted_bytes to match the summary.",
+        "包含超過顯示上限的結果。加總 counted_bytes 欄即可核對摘要容量。",
+        "包含超出显示上限的结果。汇总 counted_bytes 列即可核对摘要容量。",
+        "表示上限を超えた結果も含みます。counted_bytes の合計は検索結果の合計サイズです。",
+        "표시 한도를 초과한 결과도 포함합니다. counted_bytes 합계로 요약 용량을 확인하세요."),
+    "search_export_stopped": ("Export stopped.", "已停止匯出。", "已停止导出。", "出力を停止しました。",
+                              "내보내기를 중지했습니다."),
+    "batch_new_group": (
+        "Create folder and move",
+        "建立資料夾並移動",
+        "创建文件夹并移动",
+        "フォルダーを作成して移動",
+        "폴더 생성 후 이동",
+    ),
+    "batch_export": (
+        "Save results (CSV)…",
+        "儲存結果 (CSV)…",
+        "保存结果 (CSV)…",
+        "結果を保存 (CSV)…",
+        "결과 저장 (CSV)…",
+    ),
+    "logic_build": ("Combine filters…", "組合搜尋條件…", "组合搜索条件…", "条件を組み合わせる…", "검색 조건 조합…"),
+    "logic_help": (
+        "Each new condition applies to the whole preview. Use NOT to exclude matches. OK applies the preview.",
+        "每個新條件都會套用到上方整組條件。勾選 NOT 可排除符合項目，按確定套用預覽。",
+        "每个新条件都会应用于上方整组条件。勾选 NOT 可排除匹配项，点击确定应用预览。",
+        "新しい条件はプレビュー全体に適用されます。NOT で一致項目を除外し、OK で確定します。",
+        "새 조건은 미리 보기 전체에 적용됩니다. NOT으로 일치 항목을 제외하고 확인을 눌러 적용합니다."),
+    "logic_and": ("AND · both", "AND · 同時符合", "AND · 同时满足", "AND · 両方", "AND · 모두 일치"),
+    "logic_or": ("OR · either", "OR · 任一符合", "OR · 满足任一", "OR · いずれか", "OR · 하나 이상"),
+    "logic_not": ("NOT · exclude", "NOT · 排除", "NOT · 排除", "NOT · 除外", "NOT · 제외"),
+    "logic_operator": ("Comparison", "比較運算子", "比较运算符", "比較演算子", "비교 연산자"),
+    "logic_more": ("Add another", "再加一項", "再加一项", "さらに追加", "조건 추가"),
+    "logic_undo": ("Undo last addition", "復原上次新增", "撤销上次添加", "追加を取り消す", "마지막 추가 취소"),
+    "logic_clear": ("Clear expression", "清除運算式", "清空表达式", "式をクリア", "수식 지우기"),
+    "logic_error": ("Check the value or simplify the expression.", "請檢查輸入值或簡化條件。",
+                    "请检查输入值或简化条件。", "値を確認するか条件を減らしてください。",
+                    "입력값을 확인하거나 조건을 줄이세요."),
+    "logic_example": ('(ext:jpg OR ext:png) AND NOT name:"draft*" AND modified:>=2025-01-01',) * 5,
+    "inline_add": ("Add filter", "加入條件", "添加条件", "条件を追加", "조건 추가"),
+    "inline_empty": ("Empty folders", "空資料夾", "空文件夹", "空フォルダー", "빈 폴더"),
+    "inline_long": ("Long paths", "過長路徑", "过长路径", "長いパス", "긴 경로"),
+    "inline_examples": (
+        "size:>1GB ext:mp4,mkv modified:30d\nwidth:>=3840 duration:>60m\n"
+        "duplicate:true cleanup:low cache:true\nempty:true longpath:true",
+    )
+    * 5,
+    "inline_invalid": (
+        "Invalid condition. Examples",
+        "條件格式有誤，範例",
+        "条件格式有误，示例",
+        "条件が不正です。例",
+        "잘못된 조건입니다. 예시",
+    ),
+    "inline_missing": (
+        "Run these analyses first — {sources}",
+        "請先執行分析 — {sources}",
+        "请先执行分析 — {sources}",
+        "先に分析してください — {sources}",
+        "먼저 분석하세요 — {sources}",
+    ),
+    "inline_scope": (
+        "Uses completed analyses only.",
+        "僅比對已完成的分析結果。",
+        "仅匹配已完成的分析结果。",
+        "完了した分析結果のみ検索します。",
+        "완료된 분석 결과만 검색합니다.",
+    ),
+    "inline_media": (
+        "Image and video sizes",
+        "圖片與影片大小",
+        "图片与视频大小",
+        "画像と動画のサイズ",
+        "이미지 및 동영상 크기",
+    ),
+    "inline_cleanup": ("Smart cleanup", "智慧清理", "智能清理", "スマートクリーンアップ", "스마트 정리"),
+    "inline_duplicates": ("Exact duplicates", "完全重複", "完全重复", "完全一致", "완전 중복"),
+    "batch_group_none": ("No grouping", "不分類", "不分类", "分類なし", "분류 안 함"),
+    "batch_group_year": (
+        "Files by modified year",
+        "檔案依修改年份",
+        "文件按修改年份",
+        "更新年別のファイル",
+        "파일 수정 연도별",
+    ),
+    "batch_group_month": (
+        "Files by modified month",
+        "檔案依修改年月",
+        "文件按修改年月",
+        "更新年月別のファイル",
+        "파일 수정 월별",
+    ),
+    "batch_group_extension": (
+        "Files by extension",
+        "檔案依副檔名",
+        "文件按扩展名",
+        "拡張子別のファイル",
+        "파일 확장자별",
+    ),
+    "batch_copy": ("Copy to folder…", "複製到資料夾…", "复制到文件夹…", "フォルダーへコピー…", "폴더로 복사…"),
+    "batch_copy_hint": (
+        "Copy files or folders and verify them. Keep originals.",
+        "複製並驗證檔案或資料夾，保留原始項目。",
+        "复制并验证文件或文件夹，保留原始项目。",
+        "ファイルやフォルダーをコピーして検証し、元の項目を保持します。",
+        "파일이나 폴더를 복사하고 검증합니다. 원본은 유지합니다.",
+    ),
+    "batch_copy_apply": ("Copy and verify", "複製並驗證", "复制并验证", "コピーして検証", "복사 및 검증"),
+    "batch_copy_confirm": (
+        "Copy {count} items and skip {skipped}? Originals will be kept.",
+        "複製 {count} 項並略過 {skipped} 項？原始項目會保留。",
+        "复制 {count} 项并跳过 {skipped} 项？原始项目将保留。",
+        "{count} 件をコピーして {skipped} 件をスキップしますか？元の項目は残ります。",
+        "{count}개를 복사하고 {skipped}개를 건너뛸까요? 원본은 유지됩니다.",
+    ),
+    "namespace_reason_space": ("Insufficient free space", "可用空間不足", "可用空间不足", "空き容量不足", "공간 부족"),
+    "namespace_reason_file_required": ("Files only", "僅限檔案", "仅限文件", "ファイルのみ", "파일만"),
+    "batch_selection_hint": (
+        "Select a row to compare paths. Confirmation applies to all eligible rows.",
+        "選取一列可對照左右路徑。確認後會處理所有可執行的項目。",
+        "选中一行可对照左右路径。确认后会处理所有可执行的项目。",
+        "行を選択して左右のパスを比較できます。確認後は実行可能な全項目が処理されます。",
+        "행을 선택하면 양쪽 경로를 비교할 수 있습니다. 확인하면 실행 가능한 모든 항목을 처리합니다.",
+    ),
+    "batch_waiting": ("Queued", "等待執行", "等待执行", "実行待ち", "대기 중"),
+    "batch_running": ("Processing", "處理中", "处理中", "処理中", "처리 중"),
+    "batch_paused_waiting": (
+        "Paused in queue", "已暫停，尚未開始", "已暂停，尚未开始", "開始前に一時停止中", "시작 전 일시 중지됨"),
+    "batch_pausing": (
+        "Pause requested. The current pair will finish first.",
+        "已要求暫停。目前這組路徑會先處理完畢。",
+        "已请求暂停。当前这组路径会先处理完毕。",
+        "一時停止を要求しました。処理中のペアが完了するまでお待ちください。",
+        "일시 중지를 요청했습니다. 현재 항목을 먼저 완료합니다.",
+    ),
+    "batch_paused": (
+        "Paused before", "已暫停，下一組", "已暂停，下一组", "一時停止中、次の項目", "일시 중지됨, 다음 항목"),
+    "batch_stopping": ("Stopping…", "正在停止…", "正在停止…", "停止中…", "중지 중…"),
+    "batch_result": ("Result", "執行結果", "执行结果", "実行結果", "실행 결과"),
+    "batch_success": ("Completed", "已完成", "已完成", "完了", "완료"),
+    "batch_pending": ("Not attempted", "未執行", "未执行", "未実行", "실행 안 함"),
+    "batch_created": ("Created folder", "已建立資料夾", "已创建文件夹", "作成したフォルダー", "생성한 폴더"),
+}
+
+STRINGS = {
+    code: {key: values[i] for key, values in _LABELS.items()}
+    for i, code in enumerate(("en", "zh-TW", "zh-CN", "ja", "ko"))
+}
