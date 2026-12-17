@@ -9,6 +9,7 @@ import threading
 import time
 from pathlib import Path
 
+from je_file_tree.gui import portable
 from PySide6.QtCore import QObject, QLockFile, QSettings, QStandardPaths, QThread, QTimer, Signal
 from PySide6.QtWidgets import QLabel, QMainWindow
 
@@ -94,7 +95,7 @@ class UpdateNotice(QObject):
                 self.worker.cancel.set()
 
     def _claim(self) -> bool:
-        location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
+        location = portable.location(QStandardPaths.StandardLocation.AppLocalDataLocation)
         if not location:
             raise OSError("Application data location is unavailable")
         folder = Path(location)

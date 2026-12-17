@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from je_file_tree.core.folder_budgets import budget_path
 from je_file_tree.core.formatting import SIZE_UNITS, format_size
+from je_file_tree.gui.dialog_cards import DialogCards, DialogRow, dialog_body
 from je_file_tree.gui.folder_budget_store import (
     MAX_NAME, MAX_PATH, BudgetRow, FolderBudgetStore, display_error,
 )
@@ -79,9 +80,7 @@ class FolderBudgetDialog(QDialog):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.addRow(self.name_label, self.name)
-        path_row = QHBoxLayout()
-        path_row.addWidget(self.path, 1)
-        path_row.addWidget(self.choose_button)
+        path_row = DialogRow(self.path, self.choose_button, stretch=0)
         form.addRow(self.path_label, path_row)
         capacity = QHBoxLayout()
         capacity.addWidget(self.limit, 1)
@@ -97,30 +96,30 @@ class FolderBudgetDialog(QDialog):
         self.editor_scroll.setWidgetResizable(True)
         self.editor_scroll.setWidget(editor)
         self.editor_scroll.setMinimumHeight(145)
-        buttons = QHBoxLayout()
-        for button in (self.new_button, self.add_button, self.update_button, self.delete_button):
-            buttons.addWidget(button)
         self.close_buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.close_buttons.rejected.connect(self.reject)
-        buttons.addWidget(self.close_buttons)
-        layout = QVBoxLayout(self)
+        buttons = DialogRow(self.new_button, self.add_button, self.update_button, self.delete_button,
+                            self.close_buttons)
+        layout = dialog_body(self)
         self.filter_label = QLabel()
         self.filter_label.setBuddy(self.status_filter)
-        filters = QHBoxLayout()
-        filters.addWidget(self.filter_label)
-        filters.addWidget(self.status_filter, 1)
-        layout.addLayout(filters)
+        layout.addWidget(DialogRow(self.filter_label, self.status_filter, stretch=1))
         layout.addWidget(self.empty_hint)
-        layout.addWidget(self.table, 3)
+        self.cards = DialogCards(self.table, "budgets", "folder", (0,), (6, 3, 2, 5), (1, 4))
+        layout.addWidget(self.cards, 3)
         layout.addWidget(self.editor_scroll, 2)
-        layout.addLayout(buttons)
-        fields = (self.status_filter, self.table, self.name, self.path, self.choose_button, self.limit, self.unit,
-                  self.new_button, self.add_button, self.update_button, self.delete_button,
-                  self.close_buttons.button(QDialogButtonBox.StandardButton.Close))
-        for before, after in zip(fields, fields[1:], strict=False):
-            QWidget.setTabOrder(before, after)
+        layout.addWidget(buttons)
+        self.cards.mode_changed.connect(self._tab_order)
+        self._tab_order()
         for column, width in enumerate((95, 135, 110, 110, 135, 100, 220)):
             self.table.setColumnWidth(column, text_scaled(width))
+
+    def _tab_order(self) -> None:
+        fields = (self.status_filter, self.cards.active, self.name, self.path, self.choose_button, self.limit,
+                  self.unit, self.new_button, self.add_button, self.update_button, self.delete_button,
+                  *self.cards.buttons.values(), self.close_buttons.button(QDialogButtonBox.StandardButton.Close))
+        for before, after in zip(fields, fields[1:], strict=False):
+            QWidget.setTabOrder(before, after)
 
     def retranslate(self) -> None:
         """Translate controls and observations without replacing the edited input."""
@@ -137,6 +136,8 @@ class FolderBudgetDialog(QDialog):
         self.table.setHorizontalHeaderLabels([tr(key) for key in (
             "budget_name", "budget_path", "budget_limit", "budget_usage", "budget_observed",
             "budget_excess", "budget_status")])
+        self.cards.retranslate()
+        self.cards.tiles.setAccessibleName(tr("budget_title"))
         self.table.setAccessibleName(tr("budget_title"))
         self.unit.setAccessibleName(tr("budget_input_unit"))
         self.close_buttons.button(QDialogButtonBox.StandardButton.Close).setText(tr("budget_close"))
@@ -168,7 +169,7 @@ class FolderBudgetDialog(QDialog):
             if budget_path(row.rule.path) == normalized:
                 self.table.selectRow(index)
                 self._selection()
-                self.table.scrollToItem(self.table.item(index, 0))
+                self.cards.active.scrollTo(self.table.model().index(index, 0))
                 self.name.setFocus()
                 return
         self._new()
@@ -193,6 +194,7 @@ class FolderBudgetDialog(QDialog):
                 matches = (chosen in ("all", row.status)
                            or chosen == "unknown" and row.status == "waiting")
                 self.table.setRowHidden(index, not matches)
+                self.cards.tiles.setRowHidden(index, not matches)
                 visible += matches
                 if row.rule.identity == self.selected_identity:
                     selected = (row, matches)

@@ -4,7 +4,7 @@
 
 Windows ビルドには `--product-name=FileTree` と `--file-description=FileTree` を明示的に埋め込み、`--product-version` と `--file-version` はパッケージのバージョンから取得します。昇格時はその実行ファイルを再起動します。Python ソースでは Python/pythonw を昇格するため、UAC はそのインタープリターを識別します。ウィンドウ名では変更できません。このリソース設定は発行元の検証や署名済みビルドを証明しません。
 
-macOS arm64 のネイティブコンパイルとバンドル作成は Desktop builds [37788683269](https://github.com/JeffreyChen-s-Utils/FileTree/actions/runs/37788683269) に合格しました。167 個の元の項目をすべて保持し、解凍結果も一致しました。この証拠は検証したコミットのコンパイルとパッケージ作成に限られ、アプリは起動・公開していません。Finder の操作・同意検証と Developer ID・公証の環境は未提供のため、POSIX リリースのゲートは無効のままです。
+macOS arm64 のネイティブコンパイルとバンドル作成は Desktop builds [37788683269](https://github.com/Jeffrey-Tool-Projects/FileTree/actions/runs/37788683269) に合格しました。167 個の元の項目をすべて保持し、解凍結果も一致しました。この証拠は検証したコミットのコンパイルとパッケージ作成に限られ、アプリは起動・公開していません。Finder の操作・同意検証と Developer ID・公証の環境は未提供のため、POSIX リリースのゲートは無効のままです。
 
 Windows リリースでは Azure Artifact Signing と OIDC による署名を明示的に有効化できます。有効時に設定が不足した場合や、署名・タイムスタンプ・発行者の検証に失敗した場合は Windows 成果物と GitHub リリースの公開を停止します。最初にバージョンのコミットとタグを作成し、その後 PyPI へのアップロードと Windows のコンパイルを独立して実行します。後続の Windows の失敗でバージョンや成功済みの PyPI アップロードは取り消されません。独立フォルダー版の実行ファイルはパッケージ作成前、MSI はアップロードとマニフェストのハッシュ計算前に検証します。開発ビルドは未署名です。アカウントとネイティブ署名の成功検証はまだ利用できません。[Windows 署名の設定](docs/windows-signing.md)を参照してください。
 
@@ -60,6 +60,8 @@ python -m tools.require_native_reader
 ```
 
 モジュールがない場合や、この Python と結果が一致しない場合、最後のコマンドはエラーで終了します。これらの手順を省いてもビルドはできますが、スキャンは Python の読み取りで行われ、結果は同じです。このモジュールは利用者のコンピューターに Visual C++ 再頒布可能パッケージを必要としません。C++ ランタイムを内蔵し、`python3.dll` と `KERNEL32.dll` だけを読み込みます。リリース ワークフローはこれらの手順を実行し、続けて `python -m tools.require_native_reader --compiled build/standalone/start_file_tree.dist` を実行します。ビルド フォルダーにモジュールがない場合、リリースは停止します。
+
+Windows のフォルダー版と単一ファイル版では、`tools/build_nuitka.py` が `tools/filetree.nuitka-package.config.yml` を読み込み、ビルド用 Python のベース環境から安定 ABI ライブラリ `python3.dll` を配布ディレクトリの直下に配置します。`python312.dll` などのバージョン固有のライブラリだけではネイティブ読み取りモジュールを読み込めません。ビルド後にモジュールと安定 ABI ライブラリの両方を確認します。
 
 ## 2.ビルドする
 

@@ -15,15 +15,17 @@ from je_file_tree.core.analysis import Summary
 from je_file_tree.core.cleanup import CleanupGroup, DETAILS
 from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting, load_policy
 from je_file_tree.core.copy_approval import CopyApproval
+from je_file_tree.core.review_queue import ReviewPlan, Source
 from je_file_tree.core.duplicates import DuplicateGroup
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
 from je_file_tree.core.hard_links import HardLinkPlan
-from je_file_tree.core.node import Node, folder_holding, outermost
+from je_file_tree.core.node import Node, Outermost, folder_holding, outermost
 from je_file_tree.core.operation_journal import JournalApproval, OperationJournal
 from je_file_tree.core.operations import MoveResult, MoveSummary
 from je_file_tree.core.permanent_delete import DeleteResult
 from je_file_tree.core.protected import Protection, protected_places, protection_of
-from je_file_tree.core.system_files import system_file
+from je_file_tree.core.savings import Savings
+from je_file_tree.core.system_files import ordinary_children, system_file
 from je_file_tree.gui import elevation, file_actions, notices, shell_integration
 from je_file_tree.gui.bin_dialog import BinDialog
 from je_file_tree.gui.bin_labels import BinLabels
@@ -32,6 +34,7 @@ from je_file_tree.gui.trash_retry import TrashRetry
 from je_file_tree.gui.operation_progress import OperationProgress
 from je_file_tree.gui.change_watch import FollowChanges
 from je_file_tree.gui.cleanup_review import CleanupReview
+from je_file_tree.gui.clipboard_copy import copy_selected
 from je_file_tree.gui.compression import CompressionDialog
 from je_file_tree.gui.copy_dialog import CopyDialog
 from je_file_tree.gui.duplicate_link_dialog import DuplicateLinksDialog
@@ -44,6 +47,7 @@ from je_file_tree.gui.lazy_details import set_lazy_details
 from je_file_tree.gui.live_refresh import LiveRefresh
 from je_file_tree.gui.locale_font import apply_language_font
 from je_file_tree.gui.namespace_dialog import NamespaceDialog
+from je_file_tree.gui.organize_dialog import OrganizeDialog
 from je_file_tree.gui.node_text import node_name
 from je_file_tree.gui.operation_group import OperationGroup
 from je_file_tree.gui.permanent_delete import (
@@ -70,9 +74,11 @@ from je_file_tree.gui.trash_undo import TrashUndo
 from je_file_tree.gui.trash_worker import TrashWorker
 from je_file_tree.gui.welcome import WelcomePage
 from je_file_tree.gui.window_fit import fit_window
+from je_file_tree.gui.cleanup_hits import record_hits
 from je_file_tree.gui.window_settings import (
     ASK_ADMIN_KEY,
     AUTO_CPU_KEY,
+    LOW_MEMORY_KEY,
     CLEANUP_POLICY_KEY,
     CLOSE_WITH_LAST_TAB_KEY,
     MFT_SCAN_KEY,
@@ -83,6 +89,7 @@ from je_file_tree.gui.window_settings import (
     read_flag,
     saved_searches,
 )
+from je_file_tree.gui.task_sources import track_for
 from je_file_tree.gui.worker_lifecycle import WorkerDialog, after_threads, queue_worker
 from je_file_tree.gui.zip_dialog import ZipDialog
 from je_file_tree.gui.window_dialogs import DialogActions
@@ -101,7 +108,7 @@ _WAIT_FOR_SCAN = frozenset({
     "permanent_delete", "find", "compare", "special_files", "problem_files", "dev_tools", "live_compare",
     "git_history", "history",
     "recurring", "scan_presets", "projects", "programs", "virtual_disks", "file_times", "volumes", "disks",
-    "bins", "cleanup_policy",
+    "bins", "cleanup_policy", "media_distribution",
 })
 # These start a scan or a restart themselves, so only a running source operation makes them wait.
 _WAIT_FOR_OPERATION = frozenset({"open", "multi_scan", "elevate"})
@@ -150,7 +157,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._unit = str(self.settings.value("unit", AUTO_UNIT))
         if self._unit not in UNITS:
             self._unit = AUTO_UNIT
-        self.welcome = WelcomePage()
+        self.welcome = WelcomePage(settings=self.settings)
         self.results = ResultsView(settings=self.settings)
         self._follow = FollowChanges(self)
         self._undo = TrashUndo(self)
@@ -201,6 +208,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._restart_arguments: Callable[[], list[str]] | None = None
         self._scan_defaults: ScanDefaults | None = None
         self._worker: ScanWorker | None = None
+        self._home_target = ""
         self._scan_workers: set[ScanWorker] = set()
         self._pending_scan: ScanWorker | None = None
         self._folder_drops = FolderDrops(self)
@@ -210,6 +218,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._rescanning: tuple[Node, bool] | None = None  # the changed folder a refresh reads now; exact allocation
         self._exact_rescans: set[Node] = set()  # of those, the ones to read with per-file allocation
         self._refreshing = False  # the user asked for the changed folders: go through all of them
+
+    def _record_cleanup_hits(self, keys: tuple[str, ...], observed: float) -> None:
+        record_hits(self.settings, keys, observed)
 
     def _restore_cleanup_policy(self) -> None:
         self._cleanup_policy = CleanupPolicy()
@@ -320,6 +331,48 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self._show_in_chart(node)
             return
         menu = QMenu(self)
+        if len(picked) > 1:
+            source = self.results.menu_source
+            if source is not None:
+                menu.addAction(tr("interface_copy_rows")).triggered.connect(lambda: copy_selected(source))
+        else:
+            self._add_single_entries(menu, node)
+        virtual = self.results.outcome is not None and self.results.outcome.result.root.path is None
+        movable = [] if virtual else [entry for entry in _movable(picked) if system_file(entry.path) is None]
+        if movable:
+            menu.addSeparator()
+            if self._worker is None and not self.operation_busy:
+                self._add_move_entries(menu, picked, movable)
+                self._add_queue_entry(menu, movable)
+            text = tr("action_trash") if len(movable) == 1 else tr("action_trash_many",
+                                                                    count=format_count(len(movable)))
+            menu.addAction(text).triggered.connect(lambda: self.move_to_trash(movable))
+            if not self.results.in_suggestions():  # never from FileTree's Clean up or duplicate suggestions
+                text = tr("permanent_delete") if len(movable) == 1 else tr("permanent_menu_many",
+                                                                            count=format_count(len(movable)))
+                menu.addAction(text).triggered.connect(lambda: self.delete_permanently(movable))
+        if chart:
+            menu.addSeparator()
+            for key in ("export_chart_png", "export_chart_svg"):
+                menu.addAction(self._actions[key])
+        menu.exec(point)
+        menu.deleteLater()
+
+    def _queue_compared(self, nodes: list[Node]) -> None:
+        """Copies sent from the comparison window; the queue rechecks them against the verified groups."""
+        if self.results.duplicates.verified_groups:
+            self.review_queue.add(nodes, Source.DUPLICATES)
+
+    def _add_queue_entry(self, menu: QMenu, nodes: list[Node]) -> None:
+        view = self.results.menu_source
+        cleanup = self.results.cleanup
+        if view is cleanup.view and cleanup.model.nodes_available and not cleanup.busy:
+            menu.addAction(tr("queue_add")).triggered.connect(lambda: self.review_queue.add(nodes, Source.CLEANUP))
+        elif view is self.results.duplicates.view and self.results.duplicates.verified_groups:
+            menu.addAction(tr("queue_add")).triggered.connect(
+                lambda: self.review_queue.add(nodes, Source.DUPLICATES))
+
+    def _add_single_entries(self, menu: QMenu, node: Node) -> None:
         path = node.path  # as it is now: a refresh while the menu is open can detach the node, and its path with it
         entries: list[tuple[str, Callable[[], object]]] = [
             ("menu_open_item", lambda: file_actions.open_path(path)),
@@ -340,28 +393,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                 entries.append(("menu_compression", lambda: self.show_compression(node)))
         for key, handler in entries:
             menu.addAction(tr(key)).triggered.connect(handler)
-        virtual = self.results.outcome is not None and self.results.outcome.result.root.path is None
-        movable = [] if virtual else [entry for entry in _movable(picked) if system_file(entry.path) is None]
-        if movable:
-            menu.addSeparator()
-            if self._worker is None and not self.operation_busy:
-                self._add_move_entries(menu, picked, movable)
-            text = tr("action_trash") if len(movable) == 1 else tr("action_trash_many",
-                                                                    count=format_count(len(movable)))
-            menu.addAction(text).triggered.connect(lambda: self.move_to_trash(movable))
-            if not self.results.in_suggestions():  # never from FileTree's Clean up or duplicate suggestions
-                text = tr("permanent_delete") if len(movable) == 1 else tr("permanent_menu_many",
-                                                                            count=format_count(len(movable)))
-                menu.addAction(text).triggered.connect(lambda: self.delete_permanently(movable))
-        if chart:
-            menu.addSeparator()
-            for key in ("export_chart_png", "export_chart_svg"):
-                menu.addAction(self._actions[key])
-        menu.exec(point)
 
     def _add_move_entries(self, menu: QMenu, picked: Sequence[Node], movable: Sequence[Node]) -> None:
         menu.addAction(tr("menu_move_folder")).triggered.connect(lambda: self.show_namespace(picked))
+        menu.addAction(tr("batch_copy")).triggered.connect(lambda: self.show_copy(picked, copy_only=True))
         menu.addAction(tr("menu_rename")).triggered.connect(lambda: self.show_namespace(picked, rename=True))
+        menu.addAction(tr("menu_organize")).triggered.connect(lambda: self.show_namespace(picked, organize=True))
         if any(entry.is_dir and not entry.is_link for entry in movable):
             menu.addAction(tr("menu_move_drive")).triggered.connect(lambda: self.show_copy(picked))
         if len(movable) == 1 and movable[0].is_dir and not movable[0].is_link:
@@ -372,7 +409,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if not shell_integration.show_properties(path, int(self.winId())):
             QMessageBox.warning(self, tr("menu_properties"), tr("properties_failed", path=path))
 
-    def show_namespace(self, nodes: Sequence[Node], *, rename: bool = False) -> None:
+    def show_namespace(self, nodes: Sequence[Node], *, rename: bool = False, organize: bool = False) -> None:
         """Review real selected entries; join operations and refresh the current affected scan scope."""
         outcome = self.results.outcome
         if (outcome is None or self._path_dialogs or self._worker is not None or self.operation_busy
@@ -382,7 +419,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         root = outcome.result.root
         if root.path is None:
             return
-        dialog = NamespaceDialog(root, nodes, self._unit, self, rename=rename)
+        dialog = (OrganizeDialog(root, nodes, self._unit, self, self.settings) if organize
+                  else NamespaceDialog(root, nodes, self._unit, self, rename=rename))
         self._undo.expire()
         self._path_dialogs.add(dialog)
         self._update_actions()
@@ -395,7 +433,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             dialog.deleteLater()
             QTimer.singleShot(0, self._rescan_after_trash)
         if not self._closing and dialog.changed and self.results.outcome is outcome:
-            self._analyser = None
+            self._drop_analysis()
             self.results.clear_capacity()
             self._bin_labels.refresh()
             self._mark_changed([root])
@@ -430,7 +468,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if holder is not None:  # last: with Follow changes on, this reads the folder again
             self._mark_changed([holder])
 
-    def show_copy(self, nodes: Sequence[Node]) -> None:
+    def show_copy(self, nodes: Sequence[Node], *, copy_only: bool = False) -> None:
         """Review copied folders, join the copy worker, then use ordinary protected-folder Trash approval."""
         outcome = self.results.outcome
         if (outcome is None or self._path_dialogs or self._worker is not None or self.operation_busy
@@ -440,7 +478,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         root = outcome.result.root
         if root.path is None:
             return
-        dialog = CopyDialog(root, nodes, self._unit, self)
+        dialog = (CopyDialog(root, nodes, self._unit, self, copy_only=True) if copy_only
+                  else CopyDialog(root, nodes, self._unit, self))
         self._undo.expire()
         self._path_dialogs.add(dialog)
         self._update_actions()
@@ -454,10 +493,10 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             QTimer.singleShot(0, self._rescan_after_trash)
         if self._closing or not dialog.changed or self.results.outcome is not outcome:
             return
-        self._analyser = None
+        self._drop_analysis()
         self.results.clear_capacity()
         self._bin_labels.refresh()
-        if dialog.finish_requested and dialog.approval is not None:
+        if not copy_only and dialog.finish_requested and dialog.approval is not None:
             self.move_to_trash([proof.item.node for proof in dialog.approval.proofs], copies=dialog.approval)
         self._mark_changed([root])
 
@@ -487,7 +526,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             dialog.deleteLater()
             QTimer.singleShot(0, self._rescan_after_trash)
         if not self._closing and dialog.changed and self.results.outcome is outcome:
-            self._analyser = None
+            self._drop_analysis()
             self.results.clear_capacity()
             self._bin_labels.refresh()
             self._mark_changed([root])
@@ -515,9 +554,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
     def _without_managed(self, nodes: list[Node]) -> list[Node]:
         # 10k managed refusals: the old full warning label took 5.14 s to display.
-        blocked, allowed = [], []
-        for node in nodes:
-            (blocked if system_file(node.path) is not None else allowed).append(node)
+        allowed, blocked = _partition_managed(nodes)
         if blocked:
             self._show_skipped([(node, "system_managed") for node in blocked])
         return allowed
@@ -550,7 +587,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             closed()
 
     def move_to_trash(self, nodes: Sequence[Node], *, copies: CopyApproval | None = None,
-                      proposal: RecurringReview | None = None) -> None:
+                      proposal: RecurringReview | None = None, staged: ReviewPlan | None = None) -> None:
         """Ask once, then move ``nodes`` to the Recycle Bin / Trash and take them out of the results.
 
         An entry inside another of ``nodes`` goes along with its folder; the scanned folder itself is
@@ -570,8 +607,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if self._closing:
             return
         reasons = self.results.cleanup.reasons_for(chosen) if proposal is None else proposal.reasons
-        if reasons and chosen:
-            chosen = self._review_cleanup(chosen, reasons, root)
+        reviewed: list[Savings] = []
+        if chosen and (reasons or staged is not None):
+            chosen = self._review_cleanup(chosen, reasons, root, reviewed, staged)
         if not chosen or proposal is not None and not self._proposal_current(proposal):
             return
         approvals = {node: protection_of(node.path, self._protected) for node in chosen}
@@ -581,25 +619,32 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self, tr("trash_confirm_title"), self._trash_question(chosen))
         if answer != QMessageBox.StandardButton.Yes or proposal is not None and not self._proposal_current(proposal):
             return
-        if self.removal_blocked or self.results.tree_model.root is not root:
-            self._show_skipped([(node, "outside") for node in chosen])
+        stale = staged is not None and not self.review_queue.matches(staged, chosen)
+        if stale or self.removal_blocked or self.results.tree_model.root is not root:
+            self._show_skipped([(node, "queue_stale" if stale else "outside") for node in chosen])
             return
         if not self._already_removing(chosen):  # another removal of these may have started meanwhile
-            self._start_trash(root, chosen, approvals, reasons, copies, proposal)
+            audit = self._review_audit(chosen, reasons, staged)
+            self._start_trash(root, chosen, approvals, audit, copies, proposal, reviewed[0] if reviewed else None)
+
+    def _review_audit(self, chosen: list[Node], reasons: dict[Node, CleanupGroup],
+                      staged: ReviewPlan | None) -> JournalApproval:
+        explanations = {node: f"cleanup:{reasons[node].key}" for node in chosen if node in reasons}
+        origins = {node: tuple(sorted(staged.sources[node])) for node in chosen} if staged else {}
+        return JournalApproval(self._journal, explanations, origins)
 
     def _start_trash(self, root: Node, chosen: list[Node], approvals: dict[Node, Protection | None],
-                     reasons: dict[Node, CleanupGroup], copies: CopyApproval | None,
-                     proposal: RecurringReview | None) -> None:
+                     audit: JournalApproval, copies: CopyApproval | None,
+                     proposal: RecurringReview | None, estimate: Savings | None) -> None:
         """Start the approved Recycle Bin move of ``chosen``, beside any other removal running."""
         if self.results.duplicates.running:
             self.results.duplicates.stop()
         decisions = self.results.duplicates.decisions_for(chosen)
         # 20k captured duplicate members: repeated selected-list searches took 1.55 s.
         selected = set(chosen)
-        explanations = {node: f"cleanup:{group.key}" for node, group in reasons.items() if node in selected}
-        explanations.update((node, "duplicates") for group in decisions for node in group.files if node in selected)
-        audit = JournalApproval(self._journal, explanations)
+        audit.reasons.update((node, "duplicates") for group in decisions for node in group.files if node in selected)
         worker = TrashWorker(root, chosen, self._protected, approvals, self, decisions=decisions, audit=audit)
+        worker.reviewed_estimate = estimate
         if self.results.outcome is not None:
             worker.summary_now = self.results.outcome.now
         worker.proposal_context = proposal.report.context if proposal is not None else None
@@ -614,6 +659,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         worker.progressed.connect(lambda count: worker in self._trash_workers and self._progress.move(worker, count))
         beside = (*self._trash_workers, *self._delete_workers)
         self._trash_workers.append(worker)
+        track_for(self, worker, tr("action_trash"), target=format_count(len(chosen)))
         self._update_actions()  # the results stay usable; actions that would change them wait
         self.statusBar().showMessage(tr("trash_running"))
         self._progress.track(worker, "operation_trash_progress", len(chosen))
@@ -703,6 +749,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                                                          self))
         beside = (*self._trash_workers, *self._delete_workers)
         self._delete_workers.append(worker)
+        track_for(self, worker, tr("task_delete_permanently"), target=format_count(len(chosen)), irreversible=True)
         self._update_actions()  # the results stay usable; actions that would change them wait
         self.statusBar().showMessage(tr("permanent_running", count=format_count(0)))
         self._progress.track(worker, "operation_delete_progress", sum(_entries(node) for node in chosen))
@@ -770,7 +817,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         A scan counting hard links needs the worker's plan too: a name left alone of its group counts in
         full again. Its counted chart categories then follow from a summary on a worker.
         """
-        self._analyser = None
+        self._drop_analysis()
         outcome = self.results.outcome
         counting = outcome is not None and outcome.result.hard_links is not None
         if outcome is None or removed is None or removed.now != outcome.now or (counting and counted is None):
@@ -824,12 +871,21 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         question.setDefaultButton(QMessageBox.StandardButton.No)
         return question.exec()
 
-    def _review_cleanup(self, nodes: list[Node], reasons: dict[Node, CleanupGroup], root: Node) -> list[Node]:
-        dialog = CleanupReview(nodes, reasons, self._protected, self._unit, root, self)
+    def _review_cleanup(self, nodes: list[Node], reasons: dict[Node, CleanupGroup], root: Node,
+                        reviewed: list[Savings], staged: ReviewPlan | None = None) -> list[Node]:
+        # ``nodes`` came from ``_movable`` and the managed-path filter: already outermost.
+        dialog = CleanupReview(Outermost(nodes), reasons, self._protected, self._unit, root, self,
+                               precheck=staged is None and self.results.cleanup.allow_precheck)
+        if staged is not None:
+            dialog.show_queue(staged, self.review_queue.remove)
         self._path_dialogs.add(dialog)
         self._update_actions()
         try:
-            return dialog.selected_nodes() if dialog.exec() == QDialog.DialogCode.Accepted else []
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return []
+            if dialog.estimate is not None:
+                reviewed.append(dialog.estimate)
+            return dialog.selected_nodes()
         finally:
             dialog.shutdown()
             self._path_dialogs.discard(dialog)
@@ -837,6 +893,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             dialog.deleteLater()
 
     def _trash_finished(self, result: MoveResult, worker: TrashWorker | None = None) -> None:
+        self.review_queue.remove(result.moved)
         worker = worker if worker is not None else self._trash_worker
         if worker is not None:
             worker.deleteLater()
@@ -859,7 +916,10 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         moved_size = format_size(summary.moved_bytes, self._unit)
         outcome = self.results.outcome
         self.results.completion.show_summary(summary, outcome.result.root if outcome is not None else None,
-                                             outcome.capacity if outcome is not None else None)
+                                             outcome.capacity if outcome is not None else None,
+                                             estimate=worker.reviewed_estimate if worker is not None else None,
+                                             observation=worker.observation if worker is not None else None,
+                                             failed=failed)
         changed = [*(node.parent for node in moved if node.parent is not None), *result.parents]
         shown = False  # whether the results already show everything this batch did
         if moved and self._drop_removed(moved, worker.removed_summary if worker is not None else None,
@@ -1035,6 +1095,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.delete_permanently(self.results.focused_selection())
 
     def _selection_changed(self, node: Node | None) -> None:
+        if self._worker is not None and self.results.tree_model.live:
+            self._worker.focus.folder = node if node is not None and node.is_dir else None
         self._update_folder_context()
         picked = self.results.selected_nodes()
         if len(picked) > 1:
@@ -1086,6 +1148,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             action.setToolTip(tr(f"{text}_tip"))
             action.setStatusTip(tr(f"{text}_tip"))
         self._reclaim_action.setText(tr("reclaim_action"))
+        self.review_queue.refresh()
         self._reclaim_action.setToolTip(tr("reclaim_action_tip"))
         self._reclaim_action.setStatusTip(tr("reclaim_action_tip"))
         if elevation.supported() and not elevation.compiled():
@@ -1106,6 +1169,11 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.retranslate()
         self.theme_menu.retranslate()
         self.text_size_menu.retranslate()
+        self.layout_action.setText(tr("layout_manage"))
+        self.density_menu.retranslate()
+        self.interface_menu.setTitle(tr("interface_mode"))
+        self.more_tools.setTitle(tr("toolbar_more"))
+        self.analysis_status.refresh()
         self._undo.retranslate()
         self._progress.retranslate()
         self._updates.retranslate()
@@ -1133,6 +1201,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._actions["hidden"].setChecked(read_flag(self.settings, "include_hidden", True))
         self._actions["ask_admin"].setChecked(read_flag(self.settings, ASK_ADMIN_KEY, True))
         self._actions["gentle"].setChecked(read_flag(self.settings, "gentle_scan", False))
+        self._actions["low_memory"].setChecked(read_flag(self.settings, LOW_MEMORY_KEY, False))
+        self.set_low_memory(self._actions["low_memory"].isChecked())
         self._actions["close_with_last_tab"].setChecked(read_flag(self.settings, CLOSE_WITH_LAST_TAB_KEY, False))
         self._actions["auto_cpu"].setChecked(read_flag(self.settings, AUTO_CPU_KEY, True))
         self._actions["mft_scan"].setChecked(read_flag(self.settings, MFT_SCAN_KEY, True))
@@ -1232,11 +1302,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if not wait:
             return
         for worker in self._analysers.copy():
+            worker.stop()  # read-only and its answer is no longer wanted: a closing window only joins it
             wait_for(worker)
         for worker in self._exports.copy():  # a file being written is finished, never left half-written
             wait_for(worker)
         self.settings.setValue("geometry", self.saveGeometry())
-        self.settings.setValue("splitter", self.results.splitter.saveState())
+        self.settings.setValue("splitter", self.results.splitter_state())
         if self._scan_defaults is None:
             self.settings.setValue("include_hidden", self._actions["hidden"].isChecked())
 
@@ -1269,7 +1340,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self._paint_action_icons()
 
     def _connect(self) -> None:
+        self.results.tabs.currentChanged.connect(self._clear_home_target)
         self.results.details.history_requested.connect(self.show_history)
+        self.results.programs.history_requested.connect(self._program_history)
         self.results.details.budget_requested.connect(self._show_context_budget)
         self.results.completion.records_requested.connect(self.show_recent_actions)
         self.results.completion.undo_requested.connect(self._undo.undo)
@@ -1277,15 +1350,20 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._undo.timer.timeout.connect(self._update_actions)
         self.welcome.drives_changed.connect(self._update_actions)
         self.results.duplicates.link_requested.connect(self.show_duplicate_links)
+        self.results.duplicates.queue_requested.connect(self._queue_compared)
         self.results.cleanup.review_requested.connect(self.move_to_trash)
         self.results.cleanup.reclaim_requested.connect(self.show_reclaim)
         self.results.cleanup.policy_requested.connect(self.edit_cleanup_policy)
+        self.results.cleanup.rules_matched.connect(self._record_cleanup_hits)
+        self.results.cleanup.exclusions_requested.connect(self._edit_cleanup_exclusions)
+        self.results.cleanup.cache_report_requested.connect(self.show_cache_report)
         self.results.ai.review_requested.connect(self.move_to_trash)
         self.results.ai.policy_requested.connect(self.edit_cleanup_policy)
         self.results.git.review_requested.connect(self.move_to_trash)
         self.results.git.policy_requested.connect(self.edit_cleanup_policy)
         self.results.git.history_requested.connect(self.show_git_history_for)
         self.welcome.choose_folder_requested.connect(self.choose_folder)
+        self.welcome.shortcut_requested.connect(self.choose_analysis)
         self.welcome.scan_requested.connect(self.start_scan)
         self.welcome.presets_requested.connect(self.configure_scan_presets)
         self.welcome.scan_all_requested.connect(self.scan_all_drives)
@@ -1370,7 +1448,30 @@ def _ancestry(node: Node) -> Iterator[Node]:
         current = current.parent
 
 
+def _partition_managed(nodes: list[Node]) -> tuple[list[Node], list[Node]]:
+    """Separate system-managed entries before presenting a review or confirmation."""
+    blocked, allowed = [], []
+    previous = None
+    plain = None
+    for node in nodes:
+        parent = node.parent
+        if parent is not previous:
+            previous, plain = parent, None
+        elif parent is not None and plain is None:
+            plain = ordinary_children(parent.path)
+        name = node.name
+        if plain and name not in ("", ".", "..") and "\\" not in name and "/" not in name and ":" not in name:
+            allowed.append(node)
+        elif system_file(node.path) is not None:
+            # A refusal in this sibling run rules out sharing any decision for the rest of it.
+            plain = False
+            blocked.append(node)
+        else:
+            allowed.append(node)
+    return allowed, blocked
+
+
 def _movable(nodes: Sequence[Node]) -> list[Node]:
     """What moving ``nodes`` to the Recycle Bin really moves: the outermost entries, never the scanned folder."""
-    return outermost(node for node in nodes if node.parent is not None)
+    return outermost([node for node in nodes if node.parent is not None])
 

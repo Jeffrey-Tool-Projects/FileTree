@@ -52,6 +52,8 @@ def test_disk_list_details_bar_and_table_follow_the_selection(qapp, dialog) -> N
     shown = dialog(_provider(_SSD, _HDD))
     _wait(qapp, lambda: shown.disks.rowCount() == 2)
     assert shown.status.text() == "Physical disks found: 2."
+    assert shown.disk_cards.tiles.selectionModel() is shown.disk_view.selectionModel()
+    assert shown.partition_cards.tiles.selectionModel() is shown.partition_view.selectionModel()
     assert shown.disks.index(0, 2).data() == "SSD" and shown.disks.index(0, 6).data() == "Healthy"
     assert shown.disks.index(1, 1).data() == "Unknown" and shown.disks.index(1, 5).data() == "Unknown"
     assert shown.selected_disk() is _SSD and shown.partitions.rowCount() == 3
@@ -130,6 +132,9 @@ def test_every_text_retranslates(qapp, dialog, language) -> None:
     assert shown.partitions.headerData(3, Qt.Orientation.Horizontal) == table["disks_col_mounts"]
     assert shown.disks.index(0, 6).data() == table["disks_state_healthy"]
     assert table["disks_meaning_healthy"] in shown.health.text()
+    assert table["trend_margin"].format(percent=97) in shown.health.text()
+    assert shown.toggle_history.text() == table["trend_history"]
+    assert shown.history.horizontalHeaderItem(6).text() == table["trend_write_delta"]
     assert shown.status.text() == table["disks_summary"].format(count="2")
     assert shown.bar.accessibleName() == table["disks_bar_name"]
 
@@ -216,3 +221,84 @@ def test_partition_bar_ignores_clicks_without_a_disk(qapp) -> None:
     QTest.mouseClick(bar, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(50, 15))
     assert clicked == [] and not bar.grab().isNull()
     bar.deleteLater()
+
+
+def test_health_samples_are_opt_in_and_bounded(window, qapp, monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from je_file_tree.gui import disk_samples
+
+    disk = replace(_SSD, write_bytes=12 * _GB)
+    shown = disks_dialog.DisksDialog("auto", window, provider=_provider(disk))
+    try:
+        _wait(qapp, lambda: shown.survey is not None)
+        assert not disk_samples.samples(window.settings, disk)
+        stamp = 1_800_000_000
+        monkeypatch.setattr(disk_samples, "time", SimpleNamespace(time=lambda: stamp))
+        shown.record.click()
+        assert shown.history.rowCount() == 1
+        assert disk_samples.samples(window.settings, disk)[0][-1] == 12 * _GB
+        for _ in range(100):
+            stamp += 60
+            disk_samples.record(window.settings, disk)
+        assert len(disk_samples.samples(window.settings, disk)) == 90
+        assert not disk_samples.samples(window.settings, replace(disk, model="replacement"))
+        window.settings.setValue(disk_samples._key(disk), "[[false]]")
+        assert not disk_samples.samples(window.settings, disk)
+    finally:
+        shown.shutdown()
+        shown.deleteLater()
+
+
+def test_endurance_and_write_deltas_follow_selection_and_resets(window, qapp):
+    import json
+
+    from je_file_tree.gui import disk_samples
+    from je_file_tree.gui.i18n import tr
+
+    settings = window.settings
+    base = 1_700_000_000
+    rows = [[base + i * 60, "unknown", None, None, hours, written]
+            for i, (hours, written) in enumerate(((9, 10), (10, 20), (11, 5), (1, 7), (2, None), (3, 13)))]
+    settings.setValue(disk_samples._key(_SSD), json.dumps(rows))
+    shown = disks_dialog.DisksDialog("B", window, provider=_provider(_SSD, _HDD))
+    try:
+        _wait(qapp, lambda: shown.survey is not None)
+        assert "97%" in shown.health.text()
+        history = shown.history
+        assert history.columnCount() == 7
+        missing = tr("disks_not_reported")
+        reset = tr("trend_counter_reset")
+        assert [history.item(i, 6).text() for i in range(6)] == [missing, missing, reset, reset, "10 B", missing]
+        shown.disk_view.selectRow(1)
+        assert "97%" not in shown.health.text() and history.rowCount() == 0
+    finally:
+        shown.reject()
+
+
+def test_disk_history_rejects_invalid_sensors_and_prunes_future_on_record(window, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    from je_file_tree.gui import disk_samples
+
+    now = 1_800_000_000
+    monkeypatch.setattr(disk_samples, "time", SimpleNamespace(time=lambda: now))
+    settings = window.settings
+    settings.setValue(disk_samples._key(_SSD), json.dumps([
+        [now - 60, "unknown", 65535, 999, 12, 5], [now + 3600, "healthy", 2, 2, 2, 2]]))
+    disk_samples.record(settings, _SSD)
+    rows = disk_samples.samples(settings, _SSD)
+    assert [r[0] for r in rows] == [now - 60, now]
+    assert rows[0][2:] == [None, None, 12, 5]
+
+
+def test_history_skips_deltas_when_wear_rewinds():
+    from je_file_tree.gui import disk_samples
+    from je_file_tree.gui.i18n import tr
+
+    before = [100, "unknown", 44, 10, None, 900]
+    after = [200, "unknown", 39, 5, None, 1000]
+    assert disk_samples._write_change(after, before, "B") == tr("trend_counter_reset")
+    assert disk_samples._write_change(after, [100, "unknown", None, 5, None, 1000], "B") == "0 B"

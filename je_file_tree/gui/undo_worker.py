@@ -9,11 +9,22 @@ import uuid
 
 from PySide6.QtCore import QObject, QThread, Signal
 
+from je_file_tree.core import bin_empty, windows_restore
 from je_file_tree.core.mounts import mount_points
 from je_file_tree.core.node import Node
 from je_file_tree.core.operation_journal import OperationJournal, OperationOutcome, OperationRecord
 from je_file_tree.core.trash_restore import RestorePlan, RestoreResult, TrashOrigin, prepare_restore, restore
 from je_file_tree.core.windows_restore import WindowsRestorePlan, prepare_windows_restore, restore_windows
+
+
+OFFER_SECONDS = 8
+
+
+def undo_entry_limit(platform: str) -> int | None:
+    """Native manifest cap, including the selected root. No disk probing or restore guarantee."""
+    if platform == "win32":
+        return windows_restore.MAX_ENTRIES
+    return bin_empty.MAX_ENTRIES if platform.startswith("linux") else None
 
 
 @dataclass(frozen=True, slots=True)

@@ -8,16 +8,17 @@ runs, everything that waits for a scan waits for it.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, QTimer
 
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.node import Node
-from je_file_tree.core.refresh import kept_subfolders
+from je_file_tree.core.refresh import kept_subfolders, unchanged_listing
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanResult, scan
-from je_file_tree.core.snapshot import unpack_snapshot
+from je_file_tree.core.snapshot import stat_snapshot, unpack_snapshot
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import ScanWorker
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker
@@ -36,15 +37,19 @@ class ListingWorker(ScanWorker):
     def __init__(self, plans: tuple[Plan, ...], options: ScanOptions, parent: QObject | None = None) -> None:
         super().__init__(plans[0][0], options, parent)
         self.plans = plans
+        self.expected: tuple[bytes | None, ...] = ()
+        self.completed = 0
         self.linked = False  # a file listed has another name: the feed's scope must be captured again
 
     def _run_scan(self) -> None:
         results: list[ScanResult | None] = []
-        for path, keep in self.plans:
+        for index, (path, keep) in enumerate(self.plans):
             if self._cancel.is_set():
                 self.cancelled.emit(None)
                 return
             try:
+                if self.expected and not _same_folder(self.expected[index], stat_snapshot(path)):
+                    break
                 result = scan(path, options=replace(self._options, keep=keep), cancel=self._cancel, pause=self._pause)
                 self.linked = self.linked or _has_links(result.root)
                 results.append(result)
@@ -53,8 +58,25 @@ class ListingWorker(ScanWorker):
             except ScanCancelledError:
                 self.cancelled.emit(None)
                 return
+            self.completed = len(results)
+        if self.expected and len(results) == len(self.plans):
+            for (path, _), expected in zip(self.plans, self.expected, strict=True):
+                if self._cancel.is_set():
+                    self.cancelled.emit(None)
+                    return
+                if not _same_folder(expected, stat_snapshot(path)):
+                    results.clear()
+                    break
         self._scanning = False
         self.succeeded.emit(tuple(results))
+
+
+def _same_folder(recorded: bytes | None, current: bytes | None) -> bool:
+    if not recorded or not current:
+        return False
+    old, fresh = unpack_snapshot(recorded), unpack_snapshot(current)
+    return bool(old.is_dir and fresh.is_dir and not old.is_link and not fresh.is_link
+                and old.inode and old.identity == fresh.identity)
 
 
 def _has_links(folder: Node) -> bool:
@@ -67,7 +89,8 @@ def _subfolders(node: Node) -> set[tuple[str, tuple[int, int] | None]]:
             for child in node.children if child.is_dir}
 
 
-def refresh_folders(window: MainWindow, chosen: list[tuple[Node, bool]]) -> None:
+def refresh_folders(window: MainWindow, chosen: list[tuple[Node, bool]], *,
+                    completed: Callable[[], None] | None = None) -> None:
     """Read ``chosen`` again on a worker: each folder's own entries, or all of it when its flag is set."""
     outcome = window.results.outcome
     if window._worker is not None or window.operation_busy or outcome is None or not chosen:
@@ -79,15 +102,31 @@ def refresh_folders(window: MainWindow, chosen: list[tuple[Node, bool]]) -> None
         return
     paused = window._background_pause(wait=False) if window._background_pause is not None else ()
     window._undo.expire()
-    window._analyser = None
+    window._drop_analysis()
     plans = tuple((node.path, frozenset() if whole else kept_subfolders(node)) for node, whole in chosen)
     # Listed, never taken from the file table, which can be a few seconds behind; hard links are counted
     # again over the whole tree afterwards, as after a folder rescan.
     options = replace(window._scan_options(), mft=False, count_hard_links=False)
     worker = ListingWorker(plans, options, window)
+    if completed is not None:
+        worker.expected = tuple(node.snapshot for node, _ in chosen)
     before = [_subfolders(node) for node, _whole in chosen]
-    worker.succeeded.connect(lambda results: window._is_current(worker) and _refreshed(
-        window, chosen, results, before=before, linked=worker.linked))
+
+    def publish(results: tuple[ScanResult | None, ...]) -> None:
+        if not window._is_current(worker):
+            return
+        if worker.expected and (len(results) != len(chosen) or any(
+                result is None or not _same_folder(expected, result.root.snapshot)
+                for expected, result in zip(worker.expected, results, strict=True))):
+            window._scan_ended()
+            window._update_actions()
+            window.statusBar().showMessage(tr("capacity_root_changed"), STATUS_TIMEOUT_MS)
+            return
+        applied = _refreshed(window, chosen, results, before=before, linked=worker.linked)
+        if applied and completed is not None:
+            QTimer.singleShot(0, window, completed)
+
+    worker.succeeded.connect(publish)
     worker.failed.connect(lambda reason: window._is_current(worker) and _ended(
         window, tr("follow_refresh_failed", reason=reason), chosen))
     worker.cancelled.connect(
@@ -102,11 +141,20 @@ def refresh_folders(window: MainWindow, chosen: list[tuple[Node, bool]]) -> None
 
 
 def _refreshed(window: MainWindow, chosen: list[tuple[Node, bool]], results: tuple[ScanResult | None, ...], *,
-               before: list[set[tuple[str, tuple[int, int] | None]]], linked: bool) -> None:
+               before: list[set[tuple[str, tuple[int, int] | None]]], linked: bool) -> bool:
     window._scan_ended()
     listings = [(node, result) for (node, _whole), result in zip(chosen, results, strict=True) if result is not None]
     follow = window._follow
-    read = {id(node) for node, _result in listings}
+    outcome = window.results.outcome
+    if outcome is not None and window.results.cleanup.analysis_current:
+        unchanged = {node for (node, whole), fresh in zip(chosen, results, strict=True)
+                     if not whole and fresh is not None and not fresh.errors and unchanged_listing(node, fresh.root)}
+        if len(unchanged) == len(chosen):
+            follow.refreshed(outcome.result.root, structural=False)
+            window._update_actions()
+            return True
+        listings = [(node, fresh) for node, fresh in listings if node not in unchanged]
+    read = {id(node) for (node, _whole), result in zip(chosen, results, strict=True) if result is not None}
     for (node, _whole), result in zip(chosen, results, strict=True):
         if result is None and (node.parent is None or id(node.parent) not in read):  # its folder shows it gone
             follow.request(node.parent.path if node.parent is not None else None)
@@ -115,7 +163,7 @@ def _refreshed(window: MainWindow, chosen: list[tuple[Node, bool]], results: tup
         follow.request(node.path, whole=True)  # a kept subfolder was replaced meanwhile: read it all
     # The feed's scope holds every folder and every file with another name: capture it again only when
     # a listing found, lost or replaced a subfolder, or listed such a file. Otherwise the feed carries on.
-    structural = linked or bool(failed) or len(listings) != len(chosen) or any(
+    structural = linked or bool(failed) or len(read) != len(chosen) or any(
         whole or _subfolders(node) != folders for (node, whole), folders in zip(chosen, before, strict=True))
     window._update_actions()
     root = window.results.tree_model.root
@@ -123,6 +171,7 @@ def _refreshed(window: MainWindow, chosen: list[tuple[Node, bool]], results: tup
         window._start_analysis(root, with_capacity=True, count=window.results.outcome.result.hard_links is not None)
         follow.refreshed(root, structural=structural)
     window.statusBar().showMessage(tr("follow_refreshed", count=format_count(len(listings))), STATUS_TIMEOUT_MS)
+    return not failed and len(read) == len(chosen)
 
 
 def _ended(window: MainWindow, message: str, chosen: list[tuple[Node, bool]]) -> None:

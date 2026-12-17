@@ -28,6 +28,11 @@ function New-FixturePayload {
     New-Item -ItemType Directory -Path (Join-Path $payload 'PySide6/plugins/platforms') -Force | Out-Null
     [IO.File]::WriteAllBytes((Join-Path $payload 'PySide6/plugins/platforms/qwindows.dll'),
                            [Text.Encoding]::UTF8.GetBytes('owned platform fixture'))
+    # The package drafts require the native folder reader and the stable Python runtime it loads.
+    New-Item -ItemType Directory -Path (Join-Path $payload 'je_file_tree') -Force | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $payload 'je_file_tree/_native.pyd'),
+                           [Text.Encoding]::UTF8.GetBytes('owned native reader fixture'))
+    [IO.File]::WriteAllBytes((Join-Path $payload 'python3.dll'), [Text.Encoding]::UTF8.GetBytes('owned runtime fixture'))
 }
 function Read-OwnedInventory([string]$root) {
     $pending = [Collections.Generic.Stack[string]]::new()

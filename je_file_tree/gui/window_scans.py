@@ -10,27 +10,35 @@ from PySide6.QtCore import QSignalBlocker, QTimer
 from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox
 
 from je_file_tree.core.analysis import Summary
-from je_file_tree.core.formatting import format_size
+from je_file_tree.core.formatting import format_count, format_size
+from je_file_tree.gui.index_options import configured_index
 from je_file_tree.core.hard_links import HardLinkPlan
+from je_file_tree.core.low_memory import icon_budget, inventory_slots, limit_scan
 from je_file_tree.core.node import Node, outermost
 from je_file_tree.core.scanner import DEFAULT_WORKERS, ScanOptions
 from je_file_tree.gui import folder_refresh
+from je_file_tree.gui import portable
 from je_file_tree.gui.elevation_dialog import ElevationDialog
 from je_file_tree.gui.folder_budget_store import display_error
 from je_file_tree.gui.history import configured_history
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.media_gallery import set_icon_budget
 from je_file_tree.gui.multi_scan import MultiScanDialog
 from je_file_tree.gui.reasons import problem_text
+from je_file_tree.gui.results_view import LARGEST_TAB
 from je_file_tree.gui.scan_preferences import MAX_SCAN_WORKERS as _MAX_SCAN_WORKERS, SCAN_FLAGS, ScanDefaults
 from je_file_tree.gui.scan_presets import ScanPreset
 from je_file_tree.gui.scan_worker import AnalyseWorker, CountWorker, ScanOutcome, ScanWorker, wait_for
 from je_file_tree.gui.startup_state import WorkspaceState
+from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.gui.window_settings import (
     EXCLUSIONS_KEY,
+    LOW_MEMORY_KEY,
     RESULTS_PAGE,
     SCAN_WORKERS_KEY,
     STATUS_TIMEOUT_MS,
     WELCOME_PAGE,
+    exclusion_patterns,
     read_workers,
 )
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker
@@ -127,6 +135,7 @@ class ScanControls:
             self.start_scan_roots(roots)
 
     def _begin_scan(self, path: str | tuple[str, ...], *, exact_allocation: bool = False) -> None:
+        self._clear_home_target()
         self._folder_drops.cancel()
         background = self._background_pause(wait=False) if self._background_pause is not None else ()
         following = self._follow.stop(clear=True, wait=False)
@@ -134,22 +143,31 @@ class ScanControls:
         self._forget_changed()
         previous = self._worker
         if previous is not None:
+            # A scan displaced here never reports back (its signals no longer reach the window), so a pending
+            # *Rescan and try again* waiting for it ends now instead of acting after this unrelated scan.
+            # A retry starts its own whole scans only while no worker runs (``rescan_folder``).
+            self._retry_rescanned(succeeded=False)
             previous.cancel()
             if previous is self._pending_scan:
                 previous.deleteLater()
         self._bin_labels.stop()
-        self._analyser = None
+        self._drop_analysis()
         self._last_roots = path if isinstance(path, tuple) else ()
         self._last_path = path if isinstance(path, str) else ""
         self.prepare_scan_scope(path)
+        self._scan_problems = []
         ticket = None
         if self._budget_store is not None:
             try:
                 ticket = self._budget_store.ticket()
             except (OSError, ValueError) as error:
-                self.statusBar().showMessage(tr("budget_save_error", reason=display_error(str(error))))
+                self._scan_problem(tr("budget_save_error", reason=display_error(str(error))))
         worker = ScanWorker(path, self._scan_options(exact_allocation=exact_allocation), self,
                             history=configured_history(self.settings), budget_ticket=ticket)
+        worker.index_config = configured_index(self)
+        if worker.index_config:
+            worker.index_preview.connect(lambda data: self._is_current(worker) and self.statusBar().showMessage(
+                tr("index_preview", files=format_count(data.files), size=format_size(data.size)), STATUS_TIMEOUT_MS))
         # Signals of a worker that was replaced (a new scan started while it was
         # stopping) arrive late and must not touch the window any more.
         worker.started.connect(lambda root: self._is_current(worker) and self.results.show_live_root(root))
@@ -160,11 +178,13 @@ class ScanControls:
         worker.cancelled.connect(lambda outcome: self._is_current(worker) and self._scan_cancelled(outcome))
         worker.analysing.connect(lambda: self._is_current(worker) and self.results.scan_bar.analysing())
         worker.history_failed.connect(lambda reason: self._is_current(worker) and not self._closing
-                                      and self.statusBar().showMessage(tr("history_save_failed", reason=reason)))
+                                      and self._scan_problem(tr("history_save_failed", reason=reason)))
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._release_scan(worker), self))
         self._worker = worker
         self._pending_scan = worker
-        self.results.begin_scan()
+        current = self.results.outcome
+        same_scope = self._follow.enabled and current is not None and current.result.root.path == path
+        self.results.begin_scan(keep_cleanup=same_scope)
         self.scan_activity_changed.emit()
         self.pages.setCurrentIndex(RESULTS_PAGE)
         self._leave_path_box()
@@ -240,12 +260,13 @@ class ScanControls:
             self.start_scan(self._last_path)
 
     def _scan_succeeded(self, outcome: ScanOutcome) -> None:
+        target = self._home_target
         self._scan_ended()
         if self._budget_store is not None and outcome.budget_batch is not None:
             try:
                 self._budget_store.publish(outcome.budget_batch)
             except (OSError, ValueError) as error:
-                self.statusBar().showMessage(tr("budget_save_error", reason=display_error(str(error))))
+                self._scan_problem(tr("budget_save_error", reason=display_error(str(error))))
         self.results.show_outcome(outcome)
         self.scan_activity_changed.emit()
         self.pages.setCurrentIndex(RESULTS_PAGE)
@@ -255,11 +276,17 @@ class ScanControls:
                 self._remember(source.path)
         self._update_actions()
 
-        if outcome.result.warnings:
-            self.statusBar().showMessage(tr("scan_priority_warning", reason="; ".join(
-                problem_text(reason) for reason in outcome.result.warnings)))
+        self._show_scan_notes(outcome)
         self._follow.adopt(root)
         self._retry_rescanned(succeeded=True)
+        if target == "smart_cleanup":
+            self.results.smart_cleanup.trigger()
+        elif target == "tab_duplicates":
+            self.results.show_duplicates.trigger()
+        elif target == "tab_largest":
+            self.results.tabs.setCurrentIndex(LARGEST_TAB)
+        elif target == "action_media_distribution" and (self.isWindow() or self.isVisibleTo(self.window())):
+            self.show_media_distribution()
 
     def _scan_failed(self, reason: str, path: str | None = None) -> None:
         self._retry_rescanned(succeeded=False)
@@ -284,6 +311,7 @@ class ScanControls:
                 problem_text(reason) for reason in outcome.result.warnings)))
 
     def _scan_ended(self) -> None:
+        self._clear_home_target()
         self._worker = None
         self.scan_activity_changed.emit()
         self._live_timer.stop()
@@ -320,7 +348,7 @@ class ScanControls:
         if node.parent is None:
             self.start_scan(node.path, exact_allocation=exact_allocation)
             return
-        self._analyser = None
+        self._drop_analysis()
         # One folder of a finished scan is listed, never taken from the file table on disk, which can be
         # a few seconds behind what an operation has just changed. Hard links are counted afterwards over
         # the whole tree (_branch_rescanned), since a name inside the folder can share data with one outside.
@@ -395,6 +423,16 @@ class ScanControls:
         worker.start()
         self._update_actions()
 
+    def _drop_analysis(self) -> None:
+        """Forget the current analysis and stop it: its answer is for a tree that just changed.
+
+        Both workers only read the tree, so a stopped one leaves nothing half-done; without the stop it
+        went on over the whole tree, and closing the window or a later removal waited for it.
+        """
+        worker, self._analyser = self._analyser, None
+        if worker is not None:
+            worker.stop()
+
     def _analysis_ended(self, worker: AnalyseWorker | CountWorker) -> None:
         """Reports wait for the analysis: their actions follow it."""
         self._analysers.discard(worker)
@@ -407,6 +445,29 @@ class ScanControls:
 
     def _summary_ready(self, summary: Summary) -> None:
         self.results.apply_summary(summary)
+
+    def _show_scan_notes(self, outcome: ScanOutcome) -> None:
+        """Index changes, then warnings, then failures: each later line takes the status bar from the earlier."""
+        root = outcome.result.root
+        if outcome.indexed and root.path and configured_index(self):
+            if self.settings.value("index_resume") == "yes":
+                self.settings.setValue("index_root", root.path)
+            if delta := outcome.index_changes:
+                self.statusBar().showMessage(tr("index_changes", added=format_count(delta.added),
+                                                modified=format_count(delta.modified),
+                                                removed=format_count(delta.removed)), STATUS_TIMEOUT_MS)
+        if outcome.result.warnings:
+            self.statusBar().showMessage(tr("scan_priority_warning", reason="; ".join(
+                problem_text(reason) for reason in outcome.result.warnings)))
+        if problems := getattr(self, "_scan_problems", ()):
+            # Shown again once the results are up: showing them selects the root, whose status line
+            # would otherwise replace a failure to save history or budgets before it was ever painted.
+            self.statusBar().showMessage("; ".join(problems))
+
+    def _scan_problem(self, text: str) -> None:
+        """Show a failure beside the running scan and keep it for the finished scan's status line."""
+        self._scan_problems.append(text)
+        self.statusBar().showMessage(text)
 
     def _retry_rescanned(self, *, succeeded: bool) -> None:
         """Tell a pending *Rescan and try again* (``gui/trash_retry.py``) that its folder rescan ended."""
@@ -501,6 +562,19 @@ class ScanControls:
         self.path_edit.setText(preset.path)
         self.statusBar().showMessage(tr("presets_loaded", name=preset.name), STATUS_TIMEOUT_MS)
 
+    def _clear_home_target(self) -> None:
+        self._home_target = ""
+
+    def choose_analysis(self, target: str) -> None:
+        """Apply a shortcut only to this scan, unless the user switches pages first."""
+        if target not in self.welcome.shortcuts or self._worker or self._closing or self.operation_busy:
+            return
+        folder = QFileDialog.getExistingDirectory(self, tr(target), self._last_path or os.path.expanduser("~"))
+        if folder and not self._worker and not self._closing:
+            self.start_scan(folder)
+            if self._worker is not None:
+                self._home_target = target
+
     def choose_folder(self) -> None:
         """Ask for a folder and scan it."""
         start = self._last_path or os.path.expanduser("~")
@@ -518,10 +592,12 @@ class ScanControls:
         try:
             arguments = (self._restart_arguments() if self._restart_arguments is not None
                          else WorkspaceState((self.capture_restart_scope(),),
-                                             options=(self._scan_options(),)).arguments())
+                                             options=(self.chosen_scan_options(),)).arguments())
         except ValueError as error:
             self.statusBar().showMessage(tr("elevate_failed", reason=str(error)), STATUS_TIMEOUT_MS)
             return
+        if portable.enabled():
+            arguments = ["--portable", *arguments]
         dialog = ElevationDialog(arguments, self)
         self._settings_dialogs.add(dialog)
         self._update_actions()
@@ -552,10 +628,7 @@ class ScanControls:
         """The folder name patterns and folder paths that scans skip (the ``exclusions`` setting)."""
         if self._scan_defaults is not None:
             return list(self._scan_defaults.exclude)
-        value = self.settings.value(EXCLUSIONS_KEY, [])
-        if isinstance(value, str):  # an INI file keeps a one-item list as a plain string
-            return [value] if value else []
-        return [str(pattern) for pattern in value or []]
+        return exclusion_patterns(self.settings.value(EXCLUSIONS_KEY, []))
 
     def restore_scan_preferences(self, options: ScanOptions, defaults: ScanDefaults) -> None:
         """Apply captured choices without emitting preference writes or starting any operation."""
@@ -565,6 +638,17 @@ class ScanControls:
                 self._actions[action].setChecked(getattr(options, field))
 
     def _scan_options(self, *, exact_allocation: bool = False) -> ScanOptions:
+        options = self.chosen_scan_options(exact_allocation=exact_allocation)
+        return limit_scan(options) if self._actions["low_memory"].isChecked() else options
+
+    def set_low_memory(self, enabled: bool) -> None:
+        """Remember low-memory mode and apply it to whole-tree readers and thumbnail caches now."""
+        self.settings.setValue(LOW_MEMORY_KEY, enabled)
+        INVENTORIES.resize(inventory_slots(enabled))
+        set_icon_budget(icon_budget(enabled))
+
+    def chosen_scan_options(self, *, exact_allocation: bool = False) -> ScanOptions:
+        """The user's own scan choices, before low-memory mode limits them; presets and restarts keep these."""
         return ScanOptions(include_hidden=self._actions["hidden"].isChecked(), exclude=tuple(self.exclusions()),
                            gentle=self._actions["gentle"].isChecked(),
                            workers=(self._scan_defaults.workers if self._scan_defaults is not None
@@ -580,7 +664,7 @@ class ScanControls:
         """Persist bounded concurrency for new scans and branch rescans, leaving running workers alone."""
         value, accepted = QInputDialog.getInt(self, tr("action_scan_workers"),
                                              tr("workers_prompt", default=DEFAULT_WORKERS),
-                                             self._scan_options().workers, 1, _MAX_SCAN_WORKERS, 1)
+                                             self.chosen_scan_options().workers, 1, _MAX_SCAN_WORKERS, 1)
         if accepted:
             self.set_workers(value)
 

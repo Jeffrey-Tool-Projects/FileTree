@@ -1,5 +1,6 @@
 """The settings window drives the menu actions; the settings file is validated value by value, all or nothing."""
 
+from dataclasses import replace
 import json
 
 import pytest
@@ -9,6 +10,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 from test_gui import window as window  # noqa: PLC0414 - explicit pytest fixture re-export
 from je_file_tree.gui import i18n, settings_dialog, settings_file, updates, window_settings
 from je_file_tree.gui.change_watch import ENABLED_KEY as FOLLOW_KEY
+from je_file_tree.gui.scan_preferences import ScanDefaults
 from je_file_tree.gui.settings_dialog import SettingsDialog, apply_settings
 from je_file_tree.gui.text_scale import text_percent
 from je_file_tree.gui.themes import theme_controller
@@ -60,6 +62,31 @@ def test_search_shows_only_matching_rows_and_says_when_none_match(dialog):
     assert dialog.empty.isVisibleTo(dialog) and all(group.isHidden() for group in dialog.groups)
     dialog.search.clear()
     assert all(not row.isHidden() for row, _box, _words in dialog.rows)
+
+
+def test_settings_category_and_search_filter_the_same_actions(dialog):
+    dialog.category.setCurrentIndex(dialog.category.findData("settings_scanning"))
+    assert [group.title() for group in dialog.groups if not group.isHidden()] == ["Scanning"]
+    dialog.search.setText("gentle")
+    assert not dialog.boxes["gentle"].parentWidget().isHidden()
+    dialog.category.setCurrentIndex(dialog.category.findData("settings_appearance"))
+    assert dialog.empty.isVisibleTo(dialog)
+    dialog.search.clear()
+    assert not dialog.preview.isHidden() and not dialog.empty.isVisibleTo(dialog)
+    dialog.category.setCurrentIndex(0)
+    assert all(not group.isHidden() for group in dialog.groups)
+
+
+def test_preview_uses_live_theme_unit_and_language(dialog):
+    dialog.category.setCurrentIndex(dialog.category.findData("settings_appearance"))
+    for combo, value in ((dialog.theme, "dark"), (dialog.unit, "MB"), (dialog.language, "zh-TW")):
+        combo.setCurrentIndex(combo.findData(value))
+        combo.activated.emit(combo.currentIndex())
+    assert i18n.tr("theme_dark") in dialog.preview.tile.caption
+    assert "MB" in dialog.preview.tile.caption
+    assert i18n.tr("settings_preview") in dialog.preview.accessibleName()
+    assert dialog.category.currentText() == i18n.tr("settings_appearance")
+    assert dialog.windowTitle() == i18n.tr("settings_title")
 
 
 def test_buttons_open_the_existing_windows(window, dialog, monkeypatch):
@@ -119,6 +146,57 @@ def test_an_oversized_file_is_refused(tmp_path):
     path.write_text(" " * (settings_file.MAX_BYTES + 1), encoding="utf-8")
     with pytest.raises(ValueError, match="too large"):
         settings_file.read(str(path))
+
+
+def test_portable_limit_counts_utf8_bytes_in_both_directions(tmp_path, monkeypatch):
+    values = {"exclusions": ["快取"]}
+    text = settings_file.dumps(values)
+    monkeypatch.setattr(settings_file, "MAX_BYTES", len(text.encode("utf-8")))
+    path = tmp_path / "settings.json"
+    settings_file.write(str(path), values)
+    assert settings_file.read(str(path)) == values
+    monkeypatch.setattr(settings_file, "MAX_BYTES", len(text))
+    with pytest.raises(ValueError, match="too large"):
+        settings_file.read(str(path))
+    with pytest.raises(ValueError, match="too large"):
+        settings_file.write(str(path), {"exclusions": ["資料夾"]})
+    assert path.read_bytes() == text.encode("utf-8")
+
+
+def test_portable_settings_follow_the_active_restored_tab(window, dialog, tmp_path, monkeypatch):
+    before = dialog._current()
+    options = window._scan_options()
+    defaults = ScanDefaults(7, ("cache",))
+    window.restore_scan_preferences(replace(options, include_hidden=False), defaults)
+    active = dialog._current()
+    assert active == {**before, "include_hidden": False, "scan_workers": 7, "exclusions": ["cache"]}
+    path = tmp_path / "settings.json"
+    settings_file.write(str(path), before)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args: (str(path), ""))
+    monkeypatch.setattr(QMessageBox, "information", lambda *_args: pytest.fail("settings differ"))
+    monkeypatch.setattr(QMessageBox, "exec", lambda _box: QMessageBox.StandardButton.Yes)
+    dialog._import()
+    assert window._scan_options() == options
+
+
+def test_export_refuses_unimportable_exclusions_without_overwriting(window, dialog, tmp_path, monkeypatch):
+    path = tmp_path / "settings.json"
+    path.write_bytes(b"previous")
+    window.set_exclusions(["a" * 4097])
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(path), ""))
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[2]))
+    dialog._export()
+    assert len(warnings) == 1 and path.read_bytes() == b"previous"
+
+
+def test_damaged_registry_values_do_not_stop_scan_or_export(window, dialog):
+    window.settings.setValue("exclusions", 123)
+    window.settings.setValue("scan_workers", "9" * 5000)
+    window.settings.setValue("saved_searches", "[" * 5000)
+    assert window.exclusions() == []
+    assert dialog._current()["scan_workers"] == window_settings.DEFAULT_WORKERS
+    assert window_settings.saved_searches(window.settings) == {}
 
 
 def test_registry_text_is_read_as_the_files_types(window):

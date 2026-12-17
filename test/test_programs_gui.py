@@ -54,6 +54,13 @@ def test_sizes_come_from_the_scan_a_measured_folder_or_the_installer(qapp, tmp_p
     panel.selected.connect(selected.append)
     panel._activate(top)
     assert selected == [game]
+    requested = []
+    panel.history_requested.connect(requested.append)
+    panel.view.setCurrentIndex(top)
+    panel.history_button.click()
+    assert requested == [game]
+    panel.view.setCurrentIndex(panel.proxy.index(0, 0))
+    assert not panel.history_button.isEnabled()
     panel.stop(wait=True)
     panel.deleteLater()
 

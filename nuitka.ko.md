@@ -4,7 +4,7 @@
 
 Windows 빌드는 `--product-name=FileTree` 및 `--file-description=FileTree`를 명시적으로 포함하고 `--product-version` 및 `--file-version`은 패키지 버전을 사용합니다. 권한을 높일 때 해당 실행 파일을 다시 시작합니다. Python 소스는 Python/pythonw의 권한을 높이므로 UAC에 해당 인터프리터가 표시됩니다. 창 제목으로 변경할 수 없습니다. 이 리소스 설정은 검증된 게시자나 서명된 빌드를 증명하지 않습니다.
 
-macOS arm64의 실제 컴파일과 번들 패키징은 Desktop builds [37788683269](https://github.com/JeffreyChen-s-Utils/FileTree/actions/runs/37788683269)에서 통과했습니다. 원본 항목 167개가 모두 보존되었으며 압축 해제 결과도 일치했습니다. 이는 검증한 커밋의 컴파일과 패키징에 대한 증거이며 앱을 실행하거나 게시하지 않았습니다. Finder 작업·동의 검증 및 Developer ID·공증 환경이 없어 POSIX 릴리스 게이트는 비활성 상태를 유지합니다.
+macOS arm64의 실제 컴파일과 번들 패키징은 Desktop builds [37788683269](https://github.com/Jeffrey-Tool-Projects/FileTree/actions/runs/37788683269)에서 통과했습니다. 원본 항목 167개가 모두 보존되었으며 압축 해제 결과도 일치했습니다. 이는 검증한 커밋의 컴파일과 패키징에 대한 증거이며 앱을 실행하거나 게시하지 않았습니다. Finder 작업·동의 검증 및 Developer ID·공증 환경이 없어 POSIX 릴리스 게이트는 비활성 상태를 유지합니다.
 
 Windows 릴리스에서 Azure Artifact Signing과 OIDC 서명을 명시적으로 활성화할 수 있습니다. 활성화된 설정이 누락되거나 서명·타임스탬프·게시자 검증에 실패하면 Windows 산출물과 GitHub 릴리스 게시를 중지합니다. 먼저 버전 커밋과 태그를 만든 뒤 PyPI 업로드와 Windows 컴파일을 각각 실행합니다. 이후 Windows 실패는 버전이나 성공한 PyPI 업로드를 취소하지 않습니다. 독립 폴더 실행 파일은 패키징 전에, MSI는 업로드와 매니페스트 해시 계산 전에 검증합니다. 개발 빌드는 서명되지 않습니다. 계정과 실제 운영체제 서명 성공 검증은 아직 사용할 수 없습니다. [Windows 서명 설정](docs/windows-signing.md)을 참조하세요.
 
@@ -60,6 +60,8 @@ python -m tools.require_native_reader
 ```
 
 모듈이 없거나 이 Python과 결과가 일치하지 않으면 마지막 명령이 오류로 끝납니다. 이 단계를 생략해도 빌드는 그대로 되지만 검사는 Python 읽기로 수행되며 결과는 같습니다. 이 모듈은 사용자의 컴퓨터에 Visual C++ 재배포 가능 패키지가 필요하지 않습니다. C++ 런타임을 포함하고 `python3.dll`과 `KERNEL32.dll`만 불러옵니다. 릴리스 워크플로는 이 단계를 실행한 다음 `python -m tools.require_native_reader --compiled build/standalone/start_file_tree.dist`를 실행합니다. 빌드 폴더에 모듈이 없으면 릴리스가 중단됩니다.
+
+Windows 폴더 버전과 단일 파일 버전을 빌드할 때 `tools/build_nuitka.py`는 `tools/filetree.nuitka-package.config.yml`을 읽고 빌드용 Python의 기본 설치 경로에서 안정 ABI 라이브러리 `python3.dll`을 배포 폴더의 최상위에 복사합니다. `python312.dll` 같은 버전별 라이브러리만으로는 네이티브 읽기 모듈을 불러올 수 없습니다. 빌드 후 모듈과 안정 ABI 라이브러리가 모두 있는지 확인합니다.
 
 ## 2. 빌드
 

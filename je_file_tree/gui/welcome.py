@@ -3,13 +3,19 @@ large icons, then the recently scanned folders; any of them is scanned in one cl
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+import json
 import os
+import sys
 import threading
+import time
 
-from PySide6.QtCore import QDir, QSize, QStandardPaths, QStorageInfo, QThread, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPalette, QShowEvent
+from PySide6.QtCore import QDir, QSettings, QSize, QStandardPaths, QStorageInfo, QTimer, Qt, Signal, QThread
+from PySide6.QtGui import QColor, QHideEvent, QPainter, QPaintEvent, QPalette, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
+    QDialog,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -22,21 +28,35 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from je_file_tree.core.formatting import AUTO_UNIT, format_share, format_size
+from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
+from je_file_tree.core.recurring import RecurringProposal
+from je_file_tree.core.disks import physical_disks
+from je_file_tree.core.storage_kind import storage_kind
 from je_file_tree.core.trash_size import TrashUsage
+from je_file_tree.gui.background_settings import configuration, volume_reserve, volume_token
 from je_file_tree.gui.bin_labels import bin_caption, bin_key
 from je_file_tree.gui.chart_palette import CATEGORY_COLOURS
 from je_file_tree.gui.cards import paint_badge
 from je_file_tree.gui.entry_tiles import FOLDER_TINT
+from je_file_tree.gui.home_dashboard import GrowthPanel, HomeLayoutDialog, LAYOUT_KEY, Layout, read_layout, reflow_grid
 from je_file_tree.gui.icon_tile import IconTile
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.locale_font import emphasise
+from je_file_tree.gui.result_highlights import ElidedButton
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.worker_lifecycle import after_threads
 
 _MAX_RECENT = 6
-NEARLY_FULL = .9  # used share from which a drive's bar turns red
+_HOME_WIDTH = 1120
+_SHORTCUTS = (
+    ("smart_cleanup", "cleanup", "#16866c"),
+    ("tab_largest", "largest", "#347ec5"),
+    ("tab_duplicates", "search", "#9464cd"),
+    ("action_media_distribution", "image", "#c57931"),
+)
+
 _DRIVE_COLUMNS = 2
 _NEARLY_FULL_COLOUR = "#d13438"  # readable on light and dark surfaces
 _TILE_COLUMNS = 3
@@ -87,12 +107,25 @@ class DriveSnapshot:
     name: str
     total: int
     available: int
+    kind: str = "unknown"
+    volume_id: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class OpenReview:
+    """A navigation target. The dashboard holds no scanned tree or deletion selection."""
+
+    tab: int
+    path: str
+    count: int
+    size: int
 
 
 class DriveWorker(QThread):
     """Discover native volumes on a cancellable worker, publishing copied values only."""
 
     ready = Signal(object)
+    identified = Signal(object)
     failed = Signal(str)
 
     def __init__(self, parent: QWidget) -> None:
@@ -102,23 +135,45 @@ class DriveWorker(QThread):
     def run(self) -> None:
         """An in-progress OS query remains owned; canceled results never refresh the UI."""
         try:
-            rows = []
+            rows, sources = [], []
             for volume in drives():
                 if self.cancel.is_set():
                     return
                 rows.append(DriveSnapshot(volume.rootPath(), volume.displayName(),
-                                          volume.bytesTotal(), volume.bytesAvailable()))
+                                          volume.bytesTotal(), volume.bytesAvailable(), volume_id=volume_token(volume)))
+                sources.append(volume)
             if not self.cancel.is_set():
                 self.ready.emit(tuple(rows))
+                self._identify(sources)
         except (OSError, ValueError) as error:
             if not self.cancel.is_set():
                 self.failed.emit(str(error))
+
+    def _identify(self, sources: list[QStorageInfo]) -> None:
+        kinds = {}
+        for volume in sources:
+            if self.cancel.is_set():
+                return
+            root = volume.rootPath()
+            filesystem = bytes(volume.fileSystemType()).decode("ascii", "replace")
+            kinds[root] = storage_kind(root, filesystem=filesystem)
+        if sys.platform == "darwin" and "unknown" in kinds.values() and not self.cancel.is_set():
+            survey = physical_disks(cancel=self.cancel)
+            if survey:
+                for disk in survey.disks:
+                    for partition in disk.partitions:
+                        for mount in partition.mounts:
+                            if kinds.get(mount) == "unknown":
+                                kinds[mount] = "usb" if disk.bus.upper() == "USB" else disk.media
+        if kinds and not self.cancel.is_set():
+            self.identified.emit(kinds)
 
 
 class WelcomePage(QWidget):
     """A big "choose a folder" button, one button per drive, and the recently scanned folders."""
 
     choose_folder_requested = Signal()
+    shortcut_requested = Signal(str)
     scan_requested = Signal(str)
     scan_all_requested = Signal()
     overview_requested = Signal()
@@ -126,9 +181,11 @@ class WelcomePage(QWidget):
     presets_requested = Signal()
     bin_refresh_requested = Signal()
     drives_changed = Signal()
+    review_requested = Signal(object)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, settings: QSettings | None = None) -> None:
         super().__init__(parent)
+        self._dashboard(settings)
         self._recent: list[str] = []
         self.drive_rows: tuple[DriveSnapshot, ...] = ()
         self._drive_worker: DriveWorker | None = None
@@ -164,10 +221,64 @@ class WelcomePage(QWidget):
         self._workflow = QLabel()
         self._build()
         self.retranslate()
+        text_size_controller().changed.connect(self._fit_text)
         self._drive_timer = QTimer(self)
         self._drive_timer.setSingleShot(True)
         self._drive_timer.timeout.connect(self.refresh_drives)
         self._drives_requested = False  # discovery starts when the page is first shown (showEvent)
+
+    def _dashboard(self, settings: QSettings | None) -> None:
+        self.settings = settings
+        self.guide = QPushButton()
+        self.guide.setCheckable(True)
+        self.guide_text = QLabel()
+        self.guide_text.setWordWrap(True)
+        self.guide_text.setProperty("role", "card")
+        self.guide_text.setMargin(8)
+        self.guide.toggled.connect(self.guide_text.setVisible)
+        self.guide.clicked.connect(self._save_guide)
+        self._active_scans = 0
+        self.activity = QLabel()
+        self.activity.setWordWrap(True)
+        self.activity.setProperty("role", "caption")
+        self._shortcut_label = QLabel()
+        self._shortcut_label.setWordWrap(True)
+        emphasise(self._shortcut_label)
+        self._shortcuts = QGridLayout()
+        self.shortcuts: dict[str, IconTile] = {}
+        for column, (key, icon, tint) in enumerate(_SHORTCUTS):
+            button = IconTile(icon, tint, "")
+            button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            button.clicked.connect(lambda _checked=False, name=key: self.shortcut_requested.emit(name))
+            self.shortcuts[key] = button
+            self._shortcuts.addWidget(button, 0, column)
+        self.pin = QPushButton()
+        self.pin.clicked.connect(self._pin_folder)
+        self._pinned = QVBoxLayout()
+        self._pins: list[str] = []
+        self._tools = QGridLayout()
+        self._tool_columns = 4
+        self._drive_columns = _DRIVE_COLUMNS
+        self._tile_columns = _TILE_COLUMNS
+        self.customize = QPushButton()
+        self.customize.clicked.connect(self._customize)
+        self.refresh = QPushButton()
+        self.refresh.clicked.connect(self._refresh)
+        self.sections: dict[str, QWidget] = {}
+        self._sections = QVBoxLayout()
+        self.growth = GrowthPanel(settings)
+        self.growth.scan_requested.connect(self.scan_requested)
+        self.review = IconTile("cleanup", "#338e8b", "")
+        self.open_reviews: tuple[OpenReview, ...] = ()
+        self.review_tiles: list[IconTile] = []
+        self._review_box = QWidget()
+        self._review_layout = QVBoxLayout(self._review_box)
+        self._review_layout.setContentsMargins(0, 0, 0, 0)
+        self._review_layout.addWidget(self.review)
+        self._proposals: Callable[[], tuple[RecurringProposal, ...]] | None = None
+        self._review_timer = QTimer(self)
+        self._review_timer.setInterval(30000)
+        self._review_timer.timeout.connect(self._update_proposals)
 
     def showEvent(self, event: QShowEvent) -> None:
         """Qt: query drives once the page is first visible.
@@ -177,14 +288,194 @@ class WelcomePage(QWidget):
         still-running worker, which Qt 6 treats as fatal (U-20261017-67, #104).
         """
         super().showEvent(event)
+        if self._closed:
+            return
+        if self.settings is not None:
+            self._apply_layout(read_layout(self.settings))
+            self._read_pins()
+        self._sync_guide()
+        self._update_proposals()
+        if self._proposals:
+            self._review_timer.start()
+        self.growth.refresh()
         if not self._drives_requested:
             self._drives_requested = True
             self._drive_timer.start(0)
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        self._review_timer.stop()
+        super().hideEvent(event)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._reflow()
+
+    def _fit_text(self) -> None:
+        self._card.setMaximumWidth(text_scaled(_HOME_WIDTH))
+        for card in self.drive_cards:
+            card.badge.fit()
+        self._reflow()
+
+    def _reflow(self) -> None:
+        width = min(self._card.maximumWidth(), max(1, self.width() - 70))
+        tile_width = text_scaled(238) + self._shortcuts.horizontalSpacing()
+        reflow_grid(self._shortcuts, next((n for n in (4, 2) if n * tile_width <= width), 1), 4)
+        tools_width = sum(b.sizeHint().width() for b in (self.guide, self.pin, self.refresh, self.customize))
+        tools_width += 3 * self._header_tools.spacing()
+        self._header_tools.setDirection(_direction(tools_width, width))
+        self._header.setDirection(_direction(tools_width + text_scaled(300), width))
+        self._actions.setDirection(_direction(
+            self._choose.sizeHint().width() + self.scan_all.sizeHint().width() + self._actions.spacing(), width))
+        self.growth.fit(width)
+        buttons = (self._overview, self._bins, self.bin_refresh, self.presets)
+        button_width = max(button.sizeHint().width() for button in buttons) + self._tools.horizontalSpacing()
+        columns = next((n for n in (4, 2) if button_width * n <= width), 1)
+        if columns != self._tool_columns:
+            self._tool_columns = columns
+            reflow_grid(self._tools, columns, 4)
+        drive_columns = _DRIVE_COLUMNS if width >= text_scaled(600) else 1
+        if drive_columns != self._drive_columns:
+            self._drive_columns = drive_columns
+            reflow_grid(self._drives, drive_columns, _DRIVE_COLUMNS)
+        tile_columns = min(_TILE_COLUMNS, max(1, width // text_scaled(192)))
+        if tile_columns != self._tile_columns:
+            self._tile_columns = tile_columns
+            for grid in (self._places, self._recent_box):
+                reflow_grid(grid, tile_columns, _TILE_COLUMNS)
+        # Refresh the scroll area's cached minimum before it sizes the resized grid.
+        for section in self.sections.values():
+            section.updateGeometry()
+        self._card.updateGeometry()
+
+    def bind_proposals(self, reports: Callable[[], tuple[RecurringProposal, ...]], show: Callable[[], None]) -> None:
+        """Show dated observations only. The original review flow checks each proposal before use."""
+        self._proposals = reports
+        self.review.clicked.connect(show)
+        self._update_proposals()
+        if self.isVisible():
+            self._review_timer.start()
+
+    def _update_proposals(self) -> None:
+        now = time.time()
+        reports = self._proposals() if self._proposals else ()
+        counts = [report.baseline.candidate_count for report in reports
+                  if report.context.prepared_at <= now < report.context.expires_at and report.baseline.candidates]
+        caption = (tr("dash_pending", count=format_count(sum(counts)), roots=format_count(len(counts)))
+                   if counts else tr("dash_wait"))
+        self.review.set_texts(tr("dash_review"), caption)
+        self.review.setToolTip(tr("action_recurring_tip"))
+        self.review.setEnabled(self._proposals is not None)
+
+    def _sync_guide(self) -> None:
+        visible = not self._recent
+        if self.settings is not None:
+            visible = self.settings.value("home/guide", visible, type=bool)
+        self.guide.setChecked(visible)
+        self.guide_text.setVisible(visible)
+
+    def _save_guide(self, checked: bool) -> None:
+        if self.settings is not None:
+            self.settings.setValue("home/guide", checked)
+
+    def set_open_reviews(self, rows: tuple[OpenReview, ...], active: int = 0) -> None:
+        """Link to the suggestions in open tabs. No item is preselected or approved."""
+        self.open_reviews = rows
+        self._active_scans = active
+        self.activity.setText(tr("home_activity", active=format_count(active), reviews=format_count(len(rows))))
+        self.activity.setVisible(bool(active or rows))
+        while len(self.review_tiles) > len(rows):
+            tile = self.review_tiles.pop()
+            self._review_layout.removeWidget(tile)
+            tile.hide()
+            tile.deleteLater()
+        for index, row in enumerate(rows):
+            if index == len(self.review_tiles):
+                tile = IconTile("cleanup", "#338e8b", "")
+                tile.clicked.connect(lambda _checked=False, i=index: self.review_requested.emit(self.open_reviews[i]))
+                self.review_tiles.append(tile)
+                self._review_layout.insertWidget(index, tile)
+            tile = self.review_tiles[index]
+            caption = tr("highlights_cleanup", count=format_count(row.count), size=format_size(row.size, self.unit))
+            tile.set_texts(row.path, caption)
+            tile.setToolTip(f"{row.path}\n{caption}\n{tr('highlights_cleanup_hint')}")
+
+    def _refresh(self) -> None:
+        self.refresh_drives()
+        self.growth.refresh()
+        self._update_proposals()
+
+    def _customize(self) -> None:
+        dialog = HomeLayoutDialog(self.section_order, self)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                choices = dialog.choices()
+                if self.settings is not None:
+                    self.settings.setValue(LAYOUT_KEY, json.dumps(choices))
+                self._apply_layout(choices)
+                self.growth.refresh()
+        finally:
+            dialog.deleteLater()
+
+    def _apply_layout(self, order: Layout) -> None:
+        self.section_order = order
+        for position, (key, visible) in enumerate(order):
+            section = self.sections[key]
+            if self._sections.indexOf(section) != position:
+                self._sections.insertWidget(position, section)
+            section.setVisible(visible)
+
+    def _read_pins(self, *, draw: bool = True) -> None:
+        if self.settings is not None:
+            values = self.settings.value("home/pins", [])
+            if isinstance(values, str):
+                values = [values]
+            if not isinstance(values, list):
+                values = []
+            self._pins = [v for v in values if isinstance(v, str) and os.path.isabs(v) and "\0" not in v]
+        if draw:
+            self._draw_pins()
+
+    def _pin_folder(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, tr("home_pin"))
+        if folder:
+            self._edit_pin(folder, add=True)
+
+    def _edit_pin(self, folder: str, *, add: bool) -> None:
+        self._read_pins(draw=False)
+        key = os.path.normcase(os.path.normpath(folder))
+        self._pins = [v for v in self._pins if os.path.normcase(os.path.normpath(v)) != key]
+        if add:
+            self._pins.insert(0, folder)
+        if self.settings is not None:
+            self.settings.setValue("home/pins", self._pins)
+        self._draw_pins()
+
+    def _draw_pins(self) -> None:
+        while self._pinned.count():
+            old = self._pinned.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        for path in self._pins:
+            row = QWidget()
+            layout = QHBoxLayout(row)
+            layout.setContentsMargins(0, 0, 0, 0)
+            scan = IconTile("folder", FOLDER_TINT, os.path.basename(path) or path, path, compact=True)
+            scan.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            scan.setToolTip(path)
+            scan.clicked.connect(lambda _checked=False, folder=path: self.scan_requested.emit(folder))
+            unpin = QPushButton(tr("home_unpin"))
+            unpin.setAccessibleName(f"{tr('home_unpin')} {path}")
+            unpin.clicked.connect(lambda _checked=False, folder=path: self._edit_pin(folder, add=False))
+            layout.addWidget(scan, 1)
+            layout.addWidget(unpin)
+            self._pinned.addWidget(row)
 
     def set_recent(self, folders: list[str]) -> None:
         """Show these recently scanned folders (most recent first)."""
         self._recent = folders[:_MAX_RECENT]
         self._fill_recent()
+        self.growth.roots = tuple(self._recent)
+        self.growth.refresh()
 
     def refresh_drives(self) -> None:
         """Queue native discovery; repeated requests coalesce while one OS query is active."""
@@ -197,6 +488,7 @@ class WelcomePage(QWidget):
         worker = DriveWorker(self)
         self._drive_worker = worker
         worker.ready.connect(lambda rows: self._show_drives(worker, rows))
+        worker.identified.connect(lambda kinds: self._show_kinds(worker, kinds))
         worker.failed.connect(lambda reason: not self._closed and self._drives_title.setToolTip(reason))
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._drive_finished(worker), self))
         worker.start()
@@ -209,6 +501,13 @@ class WelcomePage(QWidget):
         self._fill_drives()
         self.drives_changed.emit()
 
+    def _show_kinds(self, worker: DriveWorker, kinds: dict[str, str]) -> None:
+        if self._closed or worker is not self._drive_worker or worker.cancel.is_set() or self._drive_refresh_pending:
+            return
+        self.drive_rows = tuple(replace(row, kind=kinds.get(row.root, "unknown")) for row in self.drive_rows)
+        for card, row in zip(self.drive_cards, self.drive_rows, strict=True):
+            _drive_title(card.button, row)
+
     def _drive_finished(self, worker: DriveWorker) -> None:
         self._drive_worker = None
         worker.deleteLater()
@@ -219,6 +518,8 @@ class WelcomePage(QWidget):
     def shutdown(self, *, wait: bool = True) -> None:
         """Invalidate replies and join discovery before this page is destroyed."""
         self._closed = True
+        self._review_timer.stop()
+        self.growth.shutdown(wait=wait)
         self._drive_timer.stop()
         if self._drive_worker is not None:
             self._drive_worker.cancel.set()
@@ -234,6 +535,8 @@ class WelcomePage(QWidget):
         """Format cached drive capacities and per-drive bin amounts in the current size unit."""
         self.unit = unit
         self._fill_drives()
+        self.growth.retranslate(unit)
+        self.set_open_reviews(self.open_reviews, self._active_scans)
 
     def _update_bin_labels(self) -> None:
         for key, (root, label) in self._bin_labels.items():
@@ -243,6 +546,20 @@ class WelcomePage(QWidget):
         """Re-read every translated text."""
         self._title.setText(tr("welcome_title"))
         self._subtitle.setText(tr("welcome_subtitle"))
+        self.guide.setText(tr("home_guide"))
+        self.guide_text.setText(tr("home_guide_text"))
+        self._sync_guide()
+        self._shortcut_label.setText(tr("home_shortcuts"))
+        for key, button in self.shortcuts.items():
+            button.set_texts(tr(key).rstrip("…"))
+            button.setToolTip(tr("home_shortcuts") + " — " + tr(key))
+        self.pin.setText(tr("home_pin"))
+        self._read_pins()
+        self.refresh.setText(tr("disks_refresh"))
+        self.customize.setText(tr("dash_layout"))
+        self.growth.retranslate(self.unit)
+        self._update_proposals()
+        self.set_open_reviews(self.open_reviews, self._active_scans)
         self._choose.setText(tr("welcome_choose"))
         self._choose.setToolTip(tr("action_open_tip"))
         self.scan_all.setText(tr("scan_all_drives"))
@@ -261,6 +578,8 @@ class WelcomePage(QWidget):
         self._fill_drives()
         self._fill_places()
         self._fill_recent()
+        if self.isVisible():
+            self._reflow()
 
     def _decorate(self) -> None:
         emphasise(self._title, 1.8)
@@ -282,40 +601,47 @@ class WelcomePage(QWidget):
 
     def _build(self) -> None:
         self._decorate()
-        card = QWidget()
-        card.setMaximumWidth(920)
+        self._card = card = QWidget()
+        card.setMaximumWidth(text_scaled(_HOME_WIDTH))
         column = QVBoxLayout(card)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(12)
-        column.addWidget(self._title)
-        column.addWidget(self._subtitle)
-        actions = QHBoxLayout()
-        actions.addWidget(self._choose, 2)
-        actions.addWidget(self.scan_all, 1)
-        column.addLayout(actions)
+        self._header = QHBoxLayout()
+        self._header_tools = QHBoxLayout()
+        for button in (self.guide, self.pin, self.refresh, self.customize):
+            self._header_tools.addWidget(button)
+        self._header.addWidget(self._title, 1)
+        self._header.addLayout(self._header_tools)
+        column.addLayout(self._header)
+        for widget in (self._subtitle, self.guide_text, self.activity):
+            column.addWidget(widget)
+        self._actions = QHBoxLayout()
+        self._actions.addWidget(self._choose, 2)
+        self._actions.addWidget(self.scan_all, 1)
+        column.addLayout(self._actions)
+        column.addWidget(self._shortcut_label)
+        column.addLayout(self._shortcuts)
+        column.addLayout(self._pinned)
         column.addWidget(self._workflow)
-        column.addSpacing(8)
-        column.addWidget(self._drives_title)
-        column.addLayout(self._drives)
-        tools = QHBoxLayout()
-        for button in (self._overview, self._bins, self.bin_refresh, self.presets):
-            tools.addWidget(button)
-        column.addLayout(tools)
-        column.addSpacing(8)
-        column.addWidget(self._places_title)
-        column.addLayout(self._places)
-        column.addSpacing(8)
-        column.addWidget(self._recent_title)
-        column.addLayout(self._recent_box)
+        column.addLayout(self._sections)
+        self._section("welcome_drives", self._drives_title, self._drives)
+        self.sections["welcome_drives"].layout().addLayout(self._tools)
+        for index, button in enumerate((self._overview, self._bins, self.bin_refresh, self.presets)):
+            self._tools.addWidget(button, 0, index)
+        self._section("welcome_places", self._places_title, self._places)
+        self._section("welcome_recent", self._recent_title, self._recent_box)
+        self.sections["dash_growth"] = self.growth
+        self.sections["dash_review"] = self._review_box
+        self._apply_layout(read_layout(self.settings))
         column.addSpacing(8)
         column.addWidget(self._tip)
         content = QWidget()
         outer = QVBoxLayout(content)
         outer.setContentsMargins(24, 32, 24, 24)
         centered = QHBoxLayout()
-        centered.addStretch(1)
-        centered.addWidget(card, 4)
-        centered.addStretch(1)
+        centered.addStretch()
+        centered.addWidget(card, 1)
+        centered.addStretch()
         outer.addLayout(centered)
         outer.addStretch(1)
         self.scroll = QScrollArea()
@@ -326,50 +652,74 @@ class WelcomePage(QWidget):
         page.setContentsMargins(0, 0, 0, 0)
         page.addWidget(self.scroll)
 
+    def _section(self, key: str, title: QLabel, grid: QGridLayout) -> None:
+        box = QWidget()
+        column = QVBoxLayout(box)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.addWidget(title)
+        column.addLayout(grid)
+        self.sections[key] = box
+
     def _fill_drives(self) -> None:
         _clear(self._drives)
         self._bin_labels = {}
         self.drive_cards = []
+        try:
+            threshold = configuration(self.settings).threshold if self.settings is not None else 10
+        except ValueError:
+            threshold = 10
         previous = self.scan_all
+        for shortcut in self.shortcuts.values():
+            QWidget.setTabOrder(previous, shortcut)
+            previous = shortcut
         for index, volume in enumerate(self.drive_rows):
-            card = DriveCard(*self._drive_widgets(volume))
+            limit = volume_reserve(self.settings, volume.volume_id) or threshold
+            card = DriveCard(*self._drive_widgets(volume, limit))
             card.bin_label.setToolTip(tr("bin_labels_hint"))
             self._bin_labels[bin_key(volume.root)] = (volume.root, card.bin_label)
-            self._drives.addWidget(card, index // _DRIVE_COLUMNS, index % _DRIVE_COLUMNS)
+            self._drives.addWidget(card, index // self._drive_columns, index % self._drive_columns)
             QWidget.setTabOrder(previous, card.button)
             previous = card.button
             self.drive_cards.append(card)
-        for column in range(_DRIVE_COLUMNS):
+        QWidget.setTabOrder(previous, self._overview)
+        for column in range(self._drive_columns):
             self._drives.setColumnStretch(column, 1)
         self._update_bin_labels()
 
-    def _drive_widgets(self, volume: DriveSnapshot) -> tuple[QPushButton, QProgressBar, QLabel]:
+    def _drive_widgets(self, volume: DriveSnapshot, threshold: int) -> tuple[QPushButton, QProgressBar, QLabel, QLabel]:
         """One drive's scan button, fill bar and free-space text; the scan path stays the native root."""
         root = volume.root
-        shown = QDir.toNativeSeparators(root)
-        name = volume.name or shown
-        button = QPushButton((f"{name}  ({shown})" if name != shown else shown).replace("&", "&&"))
-        button.setToolTip(tr("welcome_drive_tip", path=shown))
+        button = ElidedButton()
+        _drive_title(button, volume)
+        button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         button.clicked.connect(lambda _checked=False, path=root: self.scan_requested.emit(path))
-        used = volume.total - volume.available
-        share = used / volume.total
+        known = 0 <= volume.available <= volume.total and volume.total > 0
+        share = (volume.total - volume.available) / volume.total if known else 0
         bar = QProgressBar()
         bar.setRange(0, 1000)
         bar.setValue(round(1000 * share))
         bar.setTextVisible(False)
         bar.setMaximumHeight(6)
         percent = format_share(share)
-        bar.setToolTip(tr("welcome_drive_used", percent=percent))
-        bar.setAccessibleName(tr("welcome_drive_used", percent=percent))
-        if share >= NEARLY_FULL:
+        usage = tr("welcome_drive_used", percent=percent) if known else tr("dash_space_unknown")
+        bar.setToolTip(usage)
+        bar.setAccessibleName(usage)
+        low = known and volume.available * 100 < volume.total * threshold
+        caption = QLabel(tr("dash_low", percent=percent) if low else usage)
+        caption.setWordWrap(True)
+        if not known:
+            bar.hide()
+            caption.hide()
+        if low:
+            emphasise(caption)
             palette = bar.palette()
             for role in (QPalette.ColorRole.Highlight, QPalette.ColorRole.Accent):
                 palette.setColor(role, QColor(_NEARLY_FULL_COLOUR))
             bar.setPalette(palette)
         free = QLabel(tr("welcome_drive_free", free=format_size(volume.available, self.unit),
-                         total=format_size(volume.total, self.unit)))
+                         total=format_size(volume.total, self.unit)) if known else tr("dash_space_unknown"))
         free.setTextFormat(Qt.TextFormat.PlainText)
-        return button, bar, free
+        return button, bar, free, caption
 
     def _fill_places(self) -> None:
         """One card per common folder, scanned on a click; a language change only rewords them.
@@ -384,8 +734,8 @@ class WelcomePage(QWidget):
             for number, (_key, path, name, tint) in enumerate(self._place_paths):
                 tile = IconTile(name, tint, "")
                 tile.clicked.connect(lambda _checked=False, target=path: self.scan_requested.emit(target))
-                self._places.addWidget(tile, number // _TILE_COLUMNS, number % _TILE_COLUMNS)
-            _even_columns(self._places)
+                self._places.addWidget(tile, number // self._tile_columns, number % self._tile_columns)
+            reflow_grid(self._places, self._tile_columns, _TILE_COLUMNS)
         self._places_title.setVisible(bool(self._place_paths))
         for number, (key, path, _name, _tint) in enumerate(self._place_paths):
             tile = self._places.itemAt(number).widget()
@@ -412,14 +762,27 @@ class WelcomePage(QWidget):
             tile.setAccessibleName(folder)
             tile.setToolTip(tr("welcome_drive_tip", path=folder))
             tile.clicked.connect(lambda _checked=False, path=folder: self.scan_requested.emit(path))
-            self._recent_box.addWidget(tile, number // _TILE_COLUMNS, number % _TILE_COLUMNS)
-        _even_columns(self._recent_box)
+            self._recent_box.addWidget(tile, number // self._tile_columns, number % self._tile_columns)
+        reflow_grid(self._recent_box, self._tile_columns, _TILE_COLUMNS)
+
+
+def _drive_title(button: QPushButton, volume: DriveSnapshot) -> None:
+    shown = QDir.toNativeSeparators(volume.root)
+    name = volume.name or shown
+    title = f"{name}  ({shown})" if name != shown else shown
+    labels = {"nvme": "NVMe", "ssd": "SSD", "hdd": "HDD", "usb": "USB",
+              "network": tr("home_network"), "removable": tr("home_removable")}
+    if label := labels.get(volume.kind):
+        title = f"{label}  ·  {title}"
+    button.setText(title.replace("&", "&&"))
+    button.setAccessibleName(title)
+    button.setToolTip(tr("welcome_drive_tip", path=title))
 
 
 class DriveCard(QFrame):
     """One drive as a card: its scan button as the title, free space, usage bar and Recycle Bin caption."""
 
-    def __init__(self, button: QPushButton, bar: QProgressBar, free: QLabel) -> None:
+    def __init__(self, button: QPushButton, bar: QProgressBar, free: QLabel, usage: QLabel) -> None:
         super().__init__()
         self.setProperty("role", "card")
         self.button, self.bar, self.free = button, bar, free
@@ -433,15 +796,17 @@ class DriveCard(QFrame):
         self.bin_label.setTextFormat(Qt.TextFormat.PlainText)
         self.bin_label.setProperty("role", "caption")
         self.badge = Badge("drive", _DRIVE_TINT)
+        self.usage = usage
         layout = QGridLayout(self)
         layout.setContentsMargins(12, 8, 12, 10)
         layout.setHorizontalSpacing(8)
         layout.setVerticalSpacing(6)
-        layout.addWidget(self.badge, 0, 0, 4, 1, Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self.badge, 0, 0, 5, 1, Qt.AlignmentFlag.AlignVCenter)
         layout.addWidget(button, 0, 1)
         layout.addWidget(free, 1, 1)
         layout.addWidget(bar, 2, 1)
-        layout.addWidget(self.bin_label, 3, 1)
+        layout.addWidget(self.usage, 3, 1)
+        layout.addWidget(self.bin_label, 4, 1)
         layout.setColumnStretch(1, 1)
 
 
@@ -451,6 +816,9 @@ class Badge(QWidget):
     def __init__(self, icon_name: str, tint: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.icon_name, self.tint = icon_name, QColor(tint)
+        self.fit()
+
+    def fit(self) -> None:
         side = text_scaled(_BADGE)
         self.setFixedSize(QSize(side, side))
 
@@ -461,9 +829,8 @@ class Badge(QWidget):
         painter.end()
 
 
-def _even_columns(grid: QGridLayout) -> None:
-    for column in range(_TILE_COLUMNS):
-        grid.setColumnStretch(column, 1)
+def _direction(needed: int, width: int) -> QHBoxLayout.Direction:
+    return QHBoxLayout.Direction.TopToBottom if needed > width else QHBoxLayout.Direction.LeftToRight
 
 
 def _clear(layout: QGridLayout) -> None:

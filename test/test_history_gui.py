@@ -3,7 +3,7 @@
 import threading
 
 import pytest
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QThread, QTimer
 from PySide6.QtWidgets import QDialog
 
 from test_gui import _scanned, _wait, window as window  # noqa: PLC0414
@@ -35,15 +35,17 @@ def test_full_scan_history_chart_and_modal_comparison_use_earlier_saved_tree(
         dialog.show()
         qapp.processEvents()
         assert not dialog.chart.grab().isNull()
-        dialog.tabs.setCurrentWidget(dialog.view)
+        dialog.tabs.setCurrentWidget(dialog.compare_cards)
         dialog.view.setCurrentIndex(dialog.model.index(0, 0))
         assert dialog.compare_button.isEnabled()
         dialog.compare_selected()
         _wait(qapp, lambda: dialog._closed)
         return QDialog.DialogCode.Accepted
 
-    monkeypatch.setattr(HistoryDialog, "exec", select_earlier)
     window.show_history()
+    dialog = window.results.history_view()
+    assert isinstance(dialog, HistoryDialog) and window.results.tabs.currentWidget() is window.results.history_page
+    select_earlier(dialog)
     _wait(qapp, lambda: window.results.changes.saved is not None)
     assert window.results.changes.saved.saved == first.saved
     assert window.results.changes_model.rows()[0].change == 300
@@ -64,8 +66,9 @@ def test_trend_apply_before_header_read_restores_comparison_and_invalid_retry(
         assert dialog.trend_view.rowCount() == 2
         assert dialog.model.rowCount() == 2
         assert dialog.chart.points[-1].change == 17
-        assert dialog.tabs.count() == 3 and dialog.tabs.currentWidget() is dialog.trend_view
-        dialog.tabs.setCurrentWidget(dialog.view)
+        assert dialog.tabs.count() == 4 and dialog.tabs.currentWidget() is dialog.trend_cards
+        assert dialog.tabs.indexOf(dialog.growth) == 3, "the growth heat map is the last tab"
+        dialog.tabs.setCurrentWidget(dialog.compare_cards)
         dialog.view.setCurrentIndex(dialog.model.index(0, 0))
         assert dialog.compare_button.isEnabled()
         dialog.start_input.setText("bad-date")
@@ -190,7 +193,7 @@ def test_history_ready_waits_asynchronously_for_join_before_enabling_comparison(
         QTimer.singleShot(20, release.set)
         _wait(qapp, lambda: not dialog._running)
         assert release.is_set() and dialog.worker.wait(0) and dialog.model.rowCount() == 1
-        dialog.tabs.setCurrentWidget(dialog.view)
+        dialog.tabs.setCurrentWidget(dialog.compare_cards)
         dialog.view.setCurrentIndex(dialog.model.index(0, 0))
         dialog.compare_selected()
         _wait(qapp, lambda: bool(compared))
@@ -289,7 +292,7 @@ def test_comparing_works_again_after_a_stop(window, qapp, sample_tree, tmp_path,
     store.save(scan(sample_tree).root, options=ScanOptions())
     dialog = HistoryDialog(store, str(sample_tree), "auto", window)
     _wait(qapp, lambda: not dialog._running)
-    dialog.tabs.setCurrentWidget(dialog.view)
+    dialog.tabs.setCurrentWidget(dialog.compare_cards)
     dialog.view.setCurrentIndex(dialog.model.index(0, 0))
     assert dialog.compare_button.isEnabled()
     monkeypatch.setattr(dialog, "_start_read", lambda: None)  # a read that has not answered yet
@@ -299,3 +302,36 @@ def test_comparing_works_again_after_a_stop(window, qapp, sample_tree, tmp_path,
     assert dialog.compare_button.isEnabled() and not dialog.stop_button.isEnabled()
     dialog.reject()
     dialog.deleteLater()
+
+
+def test_history_reads_while_an_unrelated_window_worker_runs(window, qapp, sample_tree, tmp_path):
+    class Busy(QThread):
+        def run(self):
+            release.wait(20)
+
+    _scanned(window, qapp, sample_tree)
+    store = ScanHistory(tmp_path / "history")
+    store.save(scan(sample_tree).root, options=ScanOptions())
+    release = threading.Event()
+    busy = Busy(window.results.duplicates)  # stands in for a running duplicate search or clean-up analysis
+    busy.start()
+    try:
+        dialog = HistoryDialog(store, str(sample_tree), "auto", window)
+        _wait(qapp, lambda: not dialog._running, timeout=5)
+        assert dialog.model.rowCount() >= 1, "the history list is shown without waiting for the search"
+        dialog.reject()
+        _wait(qapp, lambda: not dialog._finish_waiting)
+    finally:
+        release.set()
+        busy.wait()
+
+
+def test_a_history_save_failure_stays_on_the_status_line_after_the_results_appear(
+        window, qapp, sample_tree, monkeypatch):
+    def failing(*_args, **_options):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(ScanHistory, "save", failing)
+    _scanned(window, qapp, sample_tree)
+    _wait(qapp, lambda: window._worker is None)
+    assert "disk full" in window.statusBar().currentMessage()

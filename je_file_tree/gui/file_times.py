@@ -11,7 +11,7 @@ from PySide6.QtCore import QSortFilterProxyModel, QThread, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialogButtonBox, QHBoxLayout, QLabel,
                               QPushButton, QSpinBox, QTableView, QVBoxLayout, QWidget)
 
-from je_file_tree.core.file_times import TimeInventory, files_older_than
+from je_file_tree.core.file_times import TimeInventory, files_older_than, folders_older_than
 from je_file_tree.core.formatting import format_count, format_size, format_time
 from je_file_tree.core.node import Node
 from je_file_tree.gui.i18n import tr
@@ -60,7 +60,10 @@ class FileTimesWorker(QThread):
 
     def run(self) -> None:
         """Return a bounded inventory with full match/unknown counts and reported NTFS policy."""
-        result = files_older_than(self.root, self.days, clock=self.clock, cancel=self.cancel)
+        if self.clock == "folders":
+            result = folders_older_than(self.root, self.days, cancel=self.cancel)
+        else:
+            result = files_older_than(self.root, self.days, clock=self.clock, cancel=self.cancel)
         if result is not None and not self.cancel.is_set():
             self.ready.emit(result)
 
@@ -77,7 +80,7 @@ class FileTimesDialog(WorkerDialog):
         self.setWindowTitle(tr("action_file_times"))
         fit_window(self, 1120, 600)
         self.mode = QComboBox()
-        for key in ("accessed", "created"):
+        for key in ("accessed", "created", "folders"):
             self.mode.addItem(tr(f"file_times_{key}"), key)
         self.mode.setAccessibleName(tr("file_times_mode"))
         self.days = QSpinBox()
@@ -126,6 +129,8 @@ class FileTimesDialog(WorkerDialog):
             self.worker.cancel.set()
             retire_worker(self.worker, self)
         self.model.set_rows([])
+        for column in (3, 4):
+            self.view.setColumnHidden(column, self.mode.currentData() == "folders")
         self.status.setText(tr("file_times_reading"))
         self.stop_button.setEnabled(True)
         worker = FileTimesWorker(self.root, self.mode.currentData(), self.days.value(), self)

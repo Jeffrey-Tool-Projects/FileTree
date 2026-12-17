@@ -15,7 +15,7 @@ from typing import BinaryIO
 from je_file_tree.core.duplicates import _check_snapshot
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
-from je_file_tree.core.snapshot import pack_snapshot, stat_snapshot, unpack_snapshot
+from je_file_tree.core.snapshot import pack_snapshot, stat_snapshot
 
 MAX_METADATA_BYTES = 32 * 1024 * 1024
 MAX_MEMBERS = 100_000
@@ -26,6 +26,10 @@ CONTROL_CHAR_LIMIT = 32
 
 class ArchiveError(OSError):
     """An archive is unavailable, unsafe, changed, malformed or exceeds inventory limits."""
+
+
+class SourceChangedError(ArchiveError):
+    """Metadata changed between the two reads of the same open handle."""
 
 
 class ArchiveCancelledError(Exception):
@@ -108,23 +112,36 @@ def zip_members(stream: MetadataReader) -> Iterable[ArchiveMember]:
 
 
 @contextmanager
-def opened(node: Node) -> Iterator[BinaryIO]:
+def verified_descriptor(node: Node) -> Iterator[int]:
     """Open a recorded regular file that is unchanged since its scan; refuses links and files kept online."""
-    current = stat_snapshot(node.path)
-    _check_snapshot(node, current)
-    if not stat.S_ISREG(unpack_snapshot(current).mode):
+    path = node.path
+    current = stat_snapshot(path)
+    recorded = node.snapshot
+    snapshot = _check_snapshot(node, current)
+    if not stat.S_ISREG(snapshot.mode):
         raise ArchiveError("Only regular recorded files can be read")
     # A FIFO substituted after the path check must not block the worker before fstat can refuse it.
     flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
              | getattr(os, "O_NONBLOCK", 0))
-    descriptor = os.open(node.path, flags)
-    with os.fdopen(descriptor, "rb") as stream:
-        before = pack_snapshot(os.fstat(stream.fileno()))
-        _check_snapshot(node, before, descriptor=True)
+    descriptor = os.open(path, flags)
+    try:
+        before = pack_snapshot(os.fstat(descriptor))
+        if before != current:
+            _check_snapshot(node, before, descriptor=True)
+        yield descriptor
+        if before != pack_snapshot(os.fstat(descriptor)):
+            raise SourceChangedError("Archive metadata changed while reading")
+        if recorded != node.snapshot or path != node.path or current != stat_snapshot(path):
+            raise SourceChangedError("Source changed while reading")
+    finally:
+        os.close(descriptor)
+
+
+@contextmanager
+def opened(node: Node) -> Iterator[BinaryIO]:
+    """Wrap an owned and verified descriptor for buffered reads."""
+    with verified_descriptor(node) as descriptor, os.fdopen(descriptor, "rb", closefd=False) as stream:
         yield stream
-        if before != pack_snapshot(os.fstat(stream.fileno())):
-            raise ArchiveError("Archive metadata changed while reading")
-        _check_snapshot(node, stat_snapshot(node.path))
 
 
 def read_archive(node: Node, *, reader: ArchiveReader = zip_members,
@@ -146,7 +163,8 @@ def _check_cancel(cancel: threading.Event | None) -> None:
         raise ArchiveCancelledError
 
 
-def _parts(name: str) -> list[str] | None:
+def member_parts(name: str) -> list[str] | None:
+    """Normalize an untrusted archive display path or reject unsafe segments."""
     parts = name.replace("\\", "/").rstrip("/").split("/")
     if (not name or len(name) > MAX_NAME_LENGTH or len(parts) > MAX_DEPTH
             or any(part in ("", ".", "..") or ":" in part
@@ -164,7 +182,7 @@ def _inventory(source: Node, members: Iterable[ArchiveMember], cancel: threading
         give_way()
         if count > MAX_MEMBERS:
             raise ArchiveError("Archive has more than 100,000 members")
-        parts = _parts(member.name)
+        parts = member_parts(member.name)
         if parts is None or member.is_link or member.size < 0 or member.size > 2**63 - 1:
             rejected += 1
             continue

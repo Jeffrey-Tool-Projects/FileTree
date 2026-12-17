@@ -109,3 +109,14 @@ def test_index_preserves_first_representative_and_scores_across_thresholds():
         actual = {tuple(n.name for n in group.files): tuple(group.distances)
                   for group in group_similar(signatures, threshold)}
         assert actual == expected
+
+
+def test_raw_preview_quality_leaves_the_photo_size_unknown(tmp_path):
+    from je_file_tree.photo_reader import _decode
+
+    for name, subfile in (("preview.nef", 1), ("main.dng", 0), ("plain.tif", 1)):
+        Image.new("RGB", (160, 120), "gray").save(tmp_path / name, "TIFF", tiffinfo={254: subfile})
+    sizes = {node.name: _decode(node, None)[2] for node in scan(tmp_path).root.children}
+    assert (sizes["preview.nef"].width, sizes["preview.nef"].height) == (0, 0), "zero is unknown, not 160x120"
+    assert (sizes["main.dng"].width, sizes["main.dng"].height) == (160, 120)
+    assert (sizes["plain.tif"].width, sizes["plain.tif"].height) == (160, 120)

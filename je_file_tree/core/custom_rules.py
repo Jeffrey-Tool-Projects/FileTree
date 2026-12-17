@@ -116,9 +116,15 @@ class Guard:
     def __init__(self, places: Iterable[Protection] | None = None, platform: str = sys.platform) -> None:
         self._places = tuple(protected_places() if places is None else places)
         self._platform = platform
+        self._managed = {key: os.environ.get(key, "") for key in ("WINDIR", "SystemRoot", "ProgramData")}
         paths = ntpath if platform == "win32" else posixpath
         self._paths = paths
         self._held = [self._normal(place.path) for place in self._places if place.reason != FREE]
+
+    def equivalent(self, other: Guard) -> bool:
+        """Path-only decisions can be shared when every protected and managed location agrees."""
+        return (self._platform == other._platform and self._managed == other._managed
+                and self._places == other._places)
 
     def _normal(self, path: str) -> str:
         normal = self._paths.normpath(path)
@@ -129,7 +135,7 @@ class Guard:
         if path is None or not os.path.isabs(path):
             return True
         if (protection_of(path, self._places, self._platform) is not None
-                or system_file(path, platform=self._platform) is not None):
+                or system_file(path, platform=self._platform, environ=self._managed) is not None):
             return True
         inside = self._normal(path).rstrip(self._paths.sep) + self._paths.sep
         return any(place.startswith(inside) for place in self._held)

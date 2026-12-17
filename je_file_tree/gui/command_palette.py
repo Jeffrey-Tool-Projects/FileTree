@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QEvent, QObject, QSettings, Qt
 from PySide6.QtGui import QAction, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import (
     QDialog,
@@ -59,12 +59,19 @@ def commands(bar: QMenuBar) -> Iterator[tuple[str, QAction]]:
 class CommandPalette(QDialog):
     """A list of commands narrowed by typing; Enter or a double-click runs the chosen one after closing."""
 
-    def __init__(self, bar: QMenuBar, parent: QWidget | None = None) -> None:
+    def __init__(self, bar: QMenuBar, parent: QWidget | None = None, *, settings: QSettings | None = None,
+                 actions: Mapping[str, QAction] | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("palette_title"))
         fit_window(self, 620, 420)
         self.chosen: QAction | None = None
         self._commands = list(commands(bar))
+        self._settings = settings
+        self._keys = {action: key for key, action in (actions or {}).items()}
+        saved = settings.value("pinned_commands", []) if settings is not None else []
+        if isinstance(saved, str):
+            saved = [saved]
+        self._pinned = {key for key in saved if isinstance(key, str)} if isinstance(saved, list) else set()
         self.box = QLineEdit()
         self.box.setPlaceholderText(tr("palette_hint"))
         self.box.setAccessibleName(tr("palette_title"))
@@ -75,18 +82,47 @@ class CommandPalette(QDialog):
         self.list = QListWidget()
         self.list.setAccessibleName(tr("palette_title"))
         self.list.itemActivated.connect(lambda _item: self._run())
+        self.pin = QPushButton()
+        self.pin.setAutoDefault(False)
+        self.pin.clicked.connect(self._toggle_pin)
+        self.pin.setVisible(settings is not None)
+        self.list.currentItemChanged.connect(self._pin_state)
         layout = QVBoxLayout(self)
         layout.addWidget(self.box)
         layout.addWidget(self.list, 1)
+        layout.addWidget(self.pin)
         self._filter("")
+
+    def _key(self) -> str | None:
+        item = self.list.currentItem()
+        return self._keys.get(item.data(Qt.ItemDataRole.UserRole)) if item is not None else None
+
+    def _pin_state(self) -> None:
+        key = self._key()
+        self.pin.setEnabled(key is not None)
+        self.pin.setText(tr("unpin_action" if key in self._pinned else "pin_action"))
+
+    def _toggle_pin(self) -> None:
+        key = self._key()
+        if key is None or self._settings is None:
+            return
+        self._pinned.symmetric_difference_update({key})
+        self._settings.setValue("pinned_commands", sorted(self._pinned))
+        self._filter(self.box.text())
+        for row in range(self.list.count()):
+            if self._keys.get(self.list.item(row).data(Qt.ItemDataRole.UserRole)) == key:
+                self.list.setCurrentRow(row)
+                break
 
     def _filter(self, text: str) -> None:
         words = text.casefold().split()
         self.list.clear()
-        for path, action in self._commands:
+        for path, action in sorted(self._commands, key=lambda pair: self._keys.get(pair[1]) not in self._pinned):
             if not all(word in f"{path} {action.toolTip()}".casefold() for word in words):
                 continue
             mark = "✓ " if action.isCheckable() and action.isChecked() else ""
+            if self._keys.get(action) in self._pinned:
+                mark = "★ " + mark
             keys = action.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
             item = QListWidgetItem(f"{mark}{path}" + (f"   ({keys})" if keys else ""))
             item.setToolTip(action.toolTip())
@@ -97,6 +133,7 @@ class CommandPalette(QDialog):
         first = next((row for row in range(self.list.count())
                       if self.list.item(row).flags() & Qt.ItemFlag.ItemIsEnabled), -1)
         self.list.setCurrentRow(first)
+        self._pin_state()
 
     def _run(self) -> None:
         item = self.list.currentItem()

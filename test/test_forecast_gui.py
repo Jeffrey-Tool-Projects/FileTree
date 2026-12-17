@@ -218,3 +218,35 @@ def test_the_recycle_bin_dialog_neither_records_nor_shows_a_forecast(qapp, sourc
     finally:
         dialog.reject()
         dialog.deleteLater()
+
+
+def test_refresh_within_record_interval_uses_live_usage(qapp, sources, settings, tmp_path):
+    store = _history(tmp_path / "forecast.json", days=30)
+    store.record([(KEY, Sample(NOW - 60, 40 * GIB, 100 * GIB))])
+    saved = store.path.read_bytes()
+    sources[0] = _storage(free=50 * GIB)
+    dialog = _open(qapp, settings, store)
+    try:
+        row = dialog.model.row_at(0)
+        assert row.trend[-1] == pytest.approx(.5)
+        assert row.forecast.remaining_days == pytest.approx(50)
+        assert row.forecast.surge
+        tip = dialog.model.index(0, COLUMN).data(Qt.ItemDataRole.ToolTipRole)
+        for change in ("+11.0 GB", "+17.0 GB", "+40.0 GB"):
+            assert change in tip
+        assert store.path.read_bytes() == saved
+    finally:
+        dialog.reject()
+
+
+def test_capacity_resize_during_record_interval_restarts_forecast(qapp, sources, settings, tmp_path):
+    store = _history(tmp_path / "forecast.json")
+    store.record([(KEY, Sample(NOW - 60, 40 * GIB, 100 * GIB))])
+    sources[0] = _storage(free=160 * GIB, total=200 * GIB)
+    dialog = _open(qapp, settings, store)
+    try:
+        row = dialog.model.row_at(0)
+        assert row.forecast.samples == 1 and row.trend == (.2,)
+        assert store.load()[0][KEY][-1].total == 200 * GIB
+    finally:
+        dialog.reject()

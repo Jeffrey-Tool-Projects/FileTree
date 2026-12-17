@@ -9,6 +9,7 @@ from datetime import datetime
 from dataclasses import dataclass
 from pathlib import Path
 
+from je_file_tree.gui import portable
 from PySide6.QtCore import QLockFile, QObject, QSettings, QStandardPaths, Signal
 
 from je_file_tree.core.folder_budgets import (
@@ -72,6 +73,7 @@ class FolderBudgetStore(QObject):
     """Serialize every edit and scan publication under one settings lock."""
 
     changed = Signal()
+    crossed = Signal(object)
 
     def __init__(self, settings: QSettings, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -88,7 +90,7 @@ class FolderBudgetStore(QObject):
         if self.settings.format() == QSettings.Format.IniFormat:
             target = Path(self.settings.fileName()).with_suffix(".folder-budgets.lock")
         else:
-            location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
+            location = portable.location(QStandardPaths.StandardLocation.AppLocalDataLocation)
             if not location:
                 raise OSError("Folder budget data location is unavailable")
             target = Path(location) / "folder-budgets.lock"
@@ -226,7 +228,10 @@ class FolderBudgetStore(QObject):
             if tuple(rows) != self.rows:
                 self._save(tuple(rows), self.sequence)
             return tuple(row for row in rows if row.rule.identity in alerts)
-        return self._transaction(apply)
+        crossed = self._transaction(apply)
+        if crossed:
+            self.crossed.emit(crossed)
+        return crossed
 
 
 def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:

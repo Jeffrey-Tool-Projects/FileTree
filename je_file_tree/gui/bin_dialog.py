@@ -113,11 +113,11 @@ class BinDialog(VolumesDialog):
         self.empty_button.setEnabled(False)
         self.empty_button.setVisible(sys.platform in ("win32", "darwin") or sys.platform.startswith("linux"))
         self.empty_button.clicked.connect(self.empty_selected)
-        self.layout().insertWidget(self.layout().count() - 1, self.empty_button)
+        self.body.insertWidget(self.body.count() - 1, self.empty_button)
         self.contents_button = QPushButton(tr("trash_view_show"))
         self.contents_button.setToolTip(tr("trash_view_show_tip"))
         self.contents_button.clicked.connect(self.show_contents)
-        self.layout().insertWidget(self.layout().count() - 1, self.contents_button)
+        self.body.insertWidget(self.body.count() - 1, self.contents_button)
         self.contents: TrashContentsDialog | None = None
         self.view.selectionModel().currentChanged.connect(self._buttons)
 
@@ -169,7 +169,7 @@ class BinDialog(VolumesDialog):
             self._approval_worker = worker
             self.empty_button.setEnabled(False)
             self.stop_button.setEnabled(True)
-            self.view.setEnabled(False)
+            self.cards.setEnabled(False)
             self.status.setText(tr("bin_preparing", root=root))
             queue_worker(worker, lambda: not self._closed and self._approval_worker is worker
                          and not worker.cancel.is_set(), self)
@@ -184,7 +184,7 @@ class BinDialog(VolumesDialog):
         worker.deleteLater()
         if self._closed:
             return
-        self.view.setEnabled(True)
+        self.cards.setEnabled(True)
         self.stop_button.setEnabled(False)
         self._buttons()
         if worker.cancel.is_set():
@@ -220,7 +220,7 @@ class BinDialog(VolumesDialog):
         self.empty_button.setEnabled(False)
         self.stop_button.setEnabled(False)
         self.close_box.setEnabled(False)
-        self.view.setEnabled(False)
+        self.cards.setEnabled(False)
         self.status.setText(tr("bin_running", root=root))
         worker = EmptyBinWorker(root, approved, self)
         worker.completed.connect(lambda reason: after_threads((worker,), lambda: self._empty_finished(reason), self))
@@ -242,7 +242,7 @@ class BinDialog(VolumesDialog):
         if worker is not None:
             self.emptied.emit(worker.root)
         self.close_box.setEnabled(True)
-        self.view.setEnabled(True)
+        self.cards.setEnabled(True)
         self.refresh()
 
     def _scan(self, index) -> None:
@@ -256,7 +256,7 @@ class BinDialog(VolumesDialog):
                 self._approval_worker.cancel.set()
                 retire_worker(self._approval_worker, self)
                 self._approval_worker = None
-                self.view.setEnabled(True)
+                self.cards.setEnabled(True)
             super().stop()
             self.empty_button.setEnabled(False)
 

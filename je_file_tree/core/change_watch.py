@@ -110,11 +110,24 @@ def captured_scope(root: Node, cancel: threading.Event) -> WatchScope:
     return WatchScope(tuple(result), files)
 
 
+_REPARSE_POINT = 0x400  # FILE_ATTRIBUTE_REPARSE_POINT
+_NAME_SURROGATE = 0x20000000  # reparse tag bit: the entry stands for another named one (any kind of link)
+
+
+def surrogate_tag(tag: int) -> bool:
+    """Whether a Windows reparse tag makes a folder a link (symlink, junction, WSL link and the like).
+
+    Other reparse points, such as cloud placeholders (OneDrive) or deduplicated data, are ordinary
+    folders to the scanner, so they may be followed for changes too.
+    """
+    return bool(tag & _NAME_SURROGATE)
+
+
 def check_folder(folder: WatchFolder) -> None:
     """Reject changed/linked folder paths; a passing observation grants no filesystem operation."""
     info = unpack_snapshot(stat_snapshot(folder.path))
     if (info.is_link or not stat.S_ISDIR(info.mode) or info.identity != (folder.device, folder.inode)
-            or info.attributes & 0x400):
+            or info.attributes & _REPARSE_POINT and surrogate_tag(getattr(os.lstat(folder.path), "st_reparse_tag", 0))):
         raise ValueError("Watched folder identity changed")
 
 

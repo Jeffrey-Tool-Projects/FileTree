@@ -330,3 +330,20 @@ def test_a_malformed_trash_receipt_is_an_os_error(monkeypatch, tmp_path):
     monkeypatch.setattr(bin_empty, "pack_snapshot", lambda _info: b"")
     with pytest.raises(OSError, match="Unrecognized"):
         bin_empty._receipt(3, "x.trashinfo")
+
+
+def _ebml(element: bytes, payload: bytes) -> bytes:
+    size = bytes([0x80 | len(payload)]) if len(payload) < 0x7F else b"\x01" + len(payload).to_bytes(7, "big")
+    return element + size + payload
+
+
+def test_matroska_size_fields_longer_than_eight_bytes_are_refused():
+    from je_file_tree.core.media_info import MediaError, _matroska_picture
+
+    def track(width: bytes, height: bytes) -> bytes:
+        return _ebml(b"\xae", _ebml(b"\xe0", _ebml(b"\xb0", width) + _ebml(b"\xba", height)))
+
+    assert _matroska_picture(track((1920).to_bytes(2, "big"), (1080).to_bytes(2, "big")))[:2] == (1920, 1080)
+    huge = b"\xff" * (1 << 20)
+    with pytest.raises(MediaError, match="malformed"):  # refused before any multi-megabyte arithmetic
+        _matroska_picture(track(huge, huge))

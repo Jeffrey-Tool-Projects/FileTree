@@ -8,9 +8,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 import pytest
 
-from test_gui import window as window  # noqa: PLC0414 - shared fixture
+from test_gui import _scanned, _wait, window as window  # noqa: PLC0414 - shared fixture
 from je_file_tree.core.node import Node
 from je_file_tree.core.formatting import format_size, format_time
+from je_file_tree.core.operation_journal import BatchObservation
 from je_file_tree.core.operations import MoveResult, MoveSummary, summarise_moves
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui import i18n
@@ -58,12 +59,15 @@ def test_summary_retains_selection_and_collapse_across_language_and_unit(window,
     selected = results.selected_node()
     completion = results.completion
     summary = MoveSummary(1, 2, 1, 4096, (("changed", 2),))
-    completion.show_summary(summary, outcome.result.root, outcome.capacity)
+    completion.show_summary(summary, outcome.result.root, outcome.capacity,
+                            observation=BatchObservation(4096, 8192, 6144))
     i18n.set_language(language)
     results.retranslate()
     results.set_unit("KB")
     assert completion.toggle.text().startswith(i18n.tr("completion_title"))
     assert "4.0 KB" in completion.counts.text()
+    assert completion.batch.text() == i18n.tr("audit_history_observed", estimate="4.0 KB", moved="4.0 KB",
+                                              before="8.0 KB", after="6.0 KB", delta="−2.0 KB")
     assert completion.counts.text() in completion.toggle.text()
     assert i18n.tr("trash_skip_changed") in completion.reasons.text()
     completion.toggle.setChecked(True)
@@ -156,3 +160,21 @@ def test_main_window_keeps_existing_failure_reports_and_shows_captured_totals(wi
     assert window.results.completion._summary is result.summary
     assert not window.results.completion.isHidden()
     assert window._worker is None
+
+
+def test_a_new_scan_ends_a_pending_rescan_and_try_again(window, qapp, sample_tree, monkeypatch):
+    _scanned(window, qapp, sample_tree)
+    _wait(qapp, lambda: window._worker is None)
+    folder = next(child for child in window.results.outcome.result.root.children if child.is_dir)
+    target = next(child for child in folder.children if not child.is_dir)
+    asked, notices = [], []
+    monkeypatch.setattr(window, "move_to_trash", lambda nodes, **_options: asked.append(nodes))
+    monkeypatch.setattr("je_file_tree.gui.trash_retry.show_notice", lambda *args: notices.append(args))
+    window.trash_retry.start([target.path])
+    assert window.trash_retry._waiting and window._worker is not None, "the folder rescan is running"
+    window.start_scan(str(sample_tree))  # the user starts another scan meanwhile
+    assert not window.trash_retry._waiting
+    _wait(qapp, lambda: window._worker is None and window.results.outcome is not None)
+    for _ in range(20):
+        qapp.processEvents()
+    assert asked == [] and notices == [], "nothing is offered for removal after the unrelated scan"

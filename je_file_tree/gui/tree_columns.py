@@ -8,14 +8,22 @@ from PySide6.QtCore import QPoint, QSettings, Qt
 from PySide6.QtWidgets import QMenu, QTreeView
 
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.navigation_profile import MODE_KEY, MODES
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.tree_model import (
-    ACCESSED, ACCOUNTED_ALLOCATED, ACCOUNTED_SIZE, COLUMN_KEYS, CREATED, DRIVE_SHARE, NAME,
+    ACCESSED, ACCOUNTED_ALLOCATED, ACCOUNTED_SIZE, ADVICE, COLUMN_KEYS, CREATED, DRIVE_SHARE, NAME, SHARE, SIZE,
 )
 
 _SETTING = "tree_visible_columns"
 _DEFAULT = [key for column, key in enumerate(COLUMN_KEYS)
             if column not in (DRIVE_SHARE, ACCESSED, CREATED, ACCOUNTED_SIZE, ACCOUNTED_ALLOCATED)]
+
+
+_PRESETS = {
+    "standard": _DEFAULT,
+    "simple": [COLUMN_KEYS[i] for i in (NAME, SIZE, SHARE, ADVICE)],
+    "advanced": list(COLUMN_KEYS),
+}
 
 
 class TreeColumns:
@@ -24,16 +32,26 @@ class TreeColumns:
     def __init__(self, tree: QTreeView, settings: QSettings | None = None) -> None:
         self.tree, self.settings = tree, settings
         self.views: list[QTreeView] = [tree]  # every view of the tree's model that shows these columns
-        visible = _DEFAULT
-        if settings is not None:
+        self._mode = "standard"
+        self.apply_mode(settings.value(MODE_KEY, "standard") if settings is not None else "standard")
+        self._offer_menu(tree)
+
+    @property
+    def _key(self) -> str:
+        return _SETTING if self._mode == "standard" else f"{_SETTING}_{self._mode}"
+
+    def apply_mode(self, mode: str) -> None:
+        """Keep optional technical columns independent across presentation modes."""
+        self._mode = mode if mode in MODES else "standard"
+        visible = _PRESETS[self._mode]
+        if self.settings is not None:
             try:
-                stored = json.loads(str(settings.value(_SETTING, "null")))
+                stored = json.loads(str(self.settings.value(self._key, "null")))
             except (ValueError, RecursionError):
                 stored = None  # Invalid local preferences use the default layout.
             if isinstance(stored, list) and all(isinstance(key, str) and key in COLUMN_KEYS for key in stored):
                 visible = stored
         self._apply(visible)
-        self._offer_menu(tree)
 
     def add_view(self, view: QTreeView) -> None:
         """Show the same columns in ``view`` (another view of the same model) and offer the same chooser."""
@@ -75,9 +93,13 @@ class TreeColumns:
 
     def reset(self) -> None:
         """Restore the default columns and a readable name width."""
-        self._apply(_DEFAULT)
+        self._apply(_PRESETS[self._mode])
         for view in self.views:
             view.setColumnWidth(NAME, text_scaled(250))
+            header = view.header()
+            for column in range(header.count()):
+                header.moveSection(header.visualIndex(column), column)
+            header.moveSection(header.visualIndex(ADVICE), 2)
         self._save()
 
     def _apply(self, visible: list[str]) -> None:
@@ -87,5 +109,5 @@ class TreeColumns:
 
     def _save(self) -> None:
         if self.settings is not None:
-            self.settings.setValue(_SETTING, json.dumps(
+            self.settings.setValue(self._key, json.dumps(
                 [key for column, key in enumerate(COLUMN_KEYS) if not self.tree.isColumnHidden(column)]))

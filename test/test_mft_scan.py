@@ -12,7 +12,7 @@ import pytest
 
 from test_gui import window as window  # noqa: PLC0414 - explicit fixture re-export
 from je_file_tree.core import mft_scan, native_scan
-from je_file_tree.core.scanner import NOT_SCANNED, ScanCancelledError, ScanOptions, scan
+from je_file_tree.core.scanner import NOT_SCANNED, ScanCancelledError, ScanFocus, ScanOptions, scan
 from je_file_tree.core.snapshot import pack_snapshot, path_metadata
 from je_file_tree.gui import window_scans
 from je_file_tree.gui.window_settings import MFT_SCAN_KEY, read_flag
@@ -223,6 +223,26 @@ def _use(monkeypatch, table) -> list[str]:
     opened: list[str] = []
     monkeypatch.setattr(mft_scan, "open_table", lambda root: opened.append(root) or table)
     return opened
+
+
+@windows_only
+def test_table_walk_prioritizes_only_the_selected_pending_reference(made_up_tree, monkeypatch):
+    table = _FolderTable(made_up_tree)
+    _use(monkeypatch, table)
+    focus = ScanFocus()
+    roots = []
+
+    def choose(_progress):
+        if focus.folder is None:
+            directories = [n for n in roots[0].children if n.is_dir and not n.is_link]
+            assert len(directories) >= 2
+            focus.folder = directories[0]
+
+    result = scan(made_up_tree, options=ScanOptions(mft=True), focus=focus,
+                  on_root=roots.append, progress=choose, progress_interval=0)
+    assert table.asked[1] == focus.folder.path
+    assert len(set(table.asked)) == len(table.asked)
+    assert _flat(result) == _flat(scan(made_up_tree))
 
 
 @windows_only

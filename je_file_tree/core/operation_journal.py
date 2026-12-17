@@ -13,14 +13,15 @@ import time
 import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import BinaryIO
 
-from je_file_tree.core.export import _atomic_file
+from je_file_tree.core.export import _atomic_file, spreadsheet_text
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
+from je_file_tree.core.review_queue import Source
 from je_file_tree.core.snapshot import unpack_snapshot
 
 if os.name == "nt":
@@ -35,6 +36,9 @@ _SEGMENT = re.compile(r"actions-(\d{8})-([0-9a-f]{32})\.jsonl\Z")
 _STATUSES = frozenset({"approved", "moved", "restored", "linked", "compacted", "deleted", "partial", "skipped",
                        "failed"})
 _IDENTITY_PARTS = 2
+_VERSION = 2
+_REVIEW_VERSION = 3
+_ORIGINS = {source.name.lower(): source for source in Source}
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +48,20 @@ class OperationOutcome:
     status: str
     detail: str = ""
     destination: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BatchObservation:
+    """A single Trash batch's reviewed ceiling and two root-volume measurements in bytes."""
+
+    estimate: int | None
+    before: int | None
+    after: int | None
+
+    @property
+    def delta(self) -> int | None:
+        """Free-space change including unrelated activity, never summed across overlapping batches."""
+        return None if self.before is None or self.after is None else self.after - self.before
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,12 +75,17 @@ class OperationRecord:
     identity: tuple[int, int] | None
     reason: str
     outcome: OperationOutcome
+    logical: int | None = None
+    retryable: bool = False
+    observation: BatchObservation | None = None
+    origins: tuple[Source, ...] = ()
 
     @classmethod
     def approved(cls, batch: str, node: Node, reason: str) -> OperationRecord:
         """Capture the original path/identity before any tree detachment or platform move."""
         identity = unpack_snapshot(node.snapshot).identity if node.snapshot is not None else None
-        return cls(uuid.uuid4().hex, batch, _now(), node.path, identity, reason, OperationOutcome("approved"))
+        return cls(uuid.uuid4().hex, batch, _now(), node.path, identity, reason, OperationOutcome("approved"),
+                   logical=node.size)
 
     def finished(self, outcome: OperationOutcome) -> OperationRecord:
         """Append a new event for the same operation; the approved event is never edited."""
@@ -97,13 +120,15 @@ class OperationJournal:
             limit = min(_SEGMENT_BYTES, self.max_bytes)
             paths = self._segments()
             current = next((path for path in reversed(paths) if path.name.startswith(f"actions-{today}-")), None)
+            written: set[Path] = set()
             for block in _blocks(records, limit):
                 if current is None or current.stat().st_size + len(block) > limit:
                     current = self.directory / f"actions-{today}-{uuid.uuid4().hex}.jsonl"
                 _append_atomic(current, block)
-            self._retain()
+                written.add(current)
+            self._retain(written)
 
-    def recent(self, *, limit: int = 500) -> JournalRead:
+    def recent(self, *, limit: int | None = 500) -> JournalRead:
         """Read latest outcomes on a worker; an approved-only operation has an unknown final outcome."""
         latest: dict[str, OperationRecord] = {}
         invalid = unavailable = 0
@@ -124,7 +149,7 @@ class OperationJournal:
                             break
                         try:
                             record = _decode(line)
-                        except (ValueError, TypeError, KeyError, RecursionError):
+                        except (ValueError, TypeError, KeyError, RecursionError, OverflowError):
                             invalid += 1
                             continue
                         previous = latest.get(record.id)
@@ -134,7 +159,7 @@ class OperationJournal:
             except (OSError, UnicodeError):
                 unavailable += 1
         records = sorted(latest.values(), key=lambda record: record.timestamp, reverse=True)
-        return JournalRead(records[:max(0, limit)], invalid, unavailable)
+        return JournalRead(records if limit is None else records[:max(0, limit)], invalid, unavailable)
 
     def _segments(self) -> list[Path]:
         if not self.directory.exists():
@@ -143,11 +168,15 @@ class OperationJournal:
                        if _SEGMENT.fullmatch(path.name) and path.is_file() and not path.is_symlink()),
                       key=lambda path: (path.stat().st_mtime_ns, path.name))
 
-    def _retain(self) -> None:
+    def _retain(self, written: set[Path]) -> None:
         cutoff = (datetime.now(UTC) - timedelta(days=self.days)).strftime("%Y%m%d")
         paths = self._segments()
         total = sum(path.stat().st_size for path in paths)
-        for path in paths[:-1]:  # Never remove the segment just written, even under a tiny budget.
+        # Never remove what this append wrote, even under a tiny budget: one append can span several
+        # segments, and only the oldest segments make room. The budget is met again by later appends.
+        for path in paths[:-1]:
+            if path in written:
+                continue
             if path.name[8:16] < cutoff or total > self.max_bytes:
                 size = path.stat().st_size
                 with suppress(OSError):  # In use: the events are written, and the next append tries again.
@@ -162,10 +191,14 @@ def _now() -> str:
 def _encode(record: OperationRecord) -> bytes:
     if record.outcome.status not in _STATUSES:
         raise ValueError("invalid operation outcome")
-    value = {"version": 1, "id": record.id, "batch": record.batch, "time": record.timestamp,
+    value = {"version": _VERSION, "id": record.id, "batch": record.batch, "time": record.timestamp,
              "source": record.source, "identity": list(map(str, record.identity)) if record.identity else None,
              "reason": record.reason, "result": record.outcome.status, "detail": record.outcome.detail,
+             "logical": record.logical, "retryable": record.retryable,
+             "observation": asdict(record.observation) if record.observation else None,
              "destination": record.outcome.destination}
+    if record.origins:
+        value.update(version=_REVIEW_VERSION, origins=[origin.name.lower() for origin in record.origins])
     text = json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
     encoded = text.encode("utf-8", "backslashreplace")  # a lone surrogate in a name becomes its JSON escape
     if len(encoded) > _EVENT_BYTES:
@@ -173,11 +206,38 @@ def _encode(record: OperationRecord) -> bytes:
     return encoded
 
 
+def _bytes(value: object) -> int | None:
+    if value is None or type(value) is int and 0 <= value < 1 << 128:
+        return value
+    raise ValueError("invalid journal byte count")
+
+
+def _observation(value: object) -> BatchObservation | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != {"estimate", "before", "after"}:
+        raise ValueError("invalid batch measurements")
+    return BatchObservation(_bytes(value["estimate"]), _bytes(value["before"]), _bytes(value["after"]))
+
+
 def _decode(line: str) -> OperationRecord:
     value = json.loads(line)
     fields = {"version", "id", "batch", "time", "source", "identity", "reason", "result", "detail", "destination"}
-    if (not isinstance(value, dict) or set(value) != fields
-            or type(value["version"]) is not int or value["version"] != 1):
+    if (not isinstance(value, dict) or type(value.get("version")) is not int
+            or value["version"] not in (1, _VERSION, _REVIEW_VERSION)):
+        raise ValueError("invalid journal version")
+    origins = ()
+    if value["version"] == _REVIEW_VERSION:
+        fields.add("origins")
+        names = value.get("origins")
+        if (not isinstance(names, list) or not 1 <= len(names) <= len(_ORIGINS)
+                or any(not isinstance(name, str) or name not in _ORIGINS for name in names)
+                or len(set(names)) != len(names)):
+            raise ValueError("invalid review sources")
+        origins = tuple(_ORIGINS[name] for name in names)
+    if value["version"] >= _VERSION:
+        fields.update(("logical", "retryable", "observation"))
+    if set(value) != fields or type(value.get("retryable", False)) is not bool:
         raise ValueError("invalid journal record")
     for key in ("id", "batch", "time", "source", "reason", "result", "detail"):
         if not isinstance(value[key], str):
@@ -197,7 +257,9 @@ def _decode(line: str) -> OperationRecord:
     return OperationRecord(value["id"], value["batch"],
                            timestamp.astimezone(UTC).isoformat(timespec="microseconds"),
                            value["source"], identity, value["reason"],
-                           OperationOutcome(value["result"], value["detail"], destination))
+                           OperationOutcome(value["result"], value["detail"], destination),
+                           _bytes(value.get("logical")), value.get("retryable", False),
+                           _observation(value.get("observation")), origins)
 
 
 def _blocks(records: Sequence[OperationRecord], limit: int) -> Iterator[bytes]:
@@ -273,19 +335,37 @@ def _file_lock(stream: BinaryIO, *, acquire: bool) -> None:
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB if acquire else fcntl.LOCK_UN)
 
 
+# What can still be undone after each recorded result (the ``undo`` export column).
+_UNDO = {"moved": "recycle_bin", "restored": "restored", "deleted": "irreversible", "partial": "irreversible",
+         "linked": "irreversible", "failed": "unchanged", "skipped": "unchanged"}
+
+
+def undo_status(record: OperationRecord) -> str:
+    """``recycle_bin`` (restorable), ``irreversible``, ``restored``, ``unchanged`` or ``unknown``.
+
+    Permanent deletion and replacing a duplicate with a hard link keep no copy, so neither can be undone
+    from FileTree; an event with only its approval recorded has an unknown result.
+    """
+    return _UNDO.get(record.outcome.status, "unknown")
+
+
 def export_journal(records: Sequence[OperationRecord], target: str | os.PathLike[str], *,
                    home: str | None = None) -> int:
     """Atomically export metadata CSV, replacing home-directory prefixes with {HOME}."""
     home = os.path.abspath(home or os.path.expanduser("~"))
     with _atomic_file(target, encoding="utf-8-sig") as stream:
         writer = csv.writer(stream)
-        writer.writerow(("time", "original_path", "identity", "reason", "result", "detail", "trash_destination"))
+        writer.writerow(("time", "original_path", "identity", "reason", "result", "detail", "trash_destination",
+                         "batch", "logical_bytes", "review_sources", "undo"))
         for record in records:
             status = "unknown" if record.outcome.status == "approved" else record.outcome.status
             detail = "approved only; final outcome unknown" if status == "unknown" else record.outcome.detail
-            writer.writerow((record.timestamp, redact_home(record.source, home), str(record.identity), record.reason,
-                             status, detail,
-                             redact_home(record.outcome.destination, home) if record.outcome.destination else ""))
+            destination = record.outcome.destination
+            cells = (record.timestamp, redact_home(record.source, home), str(record.identity), record.reason,
+                     status, detail, redact_home(destination, home) if destination else "",
+                     record.batch, str(record.logical) if record.logical is not None else "",
+                     "|".join(source.name.lower() for source in record.origins), undo_status(record))
+            writer.writerow(spreadsheet_text(cell) for cell in cells)
     return len(records)
 
 
@@ -341,3 +421,4 @@ class JournalApproval:
 
     journal: OperationJournal
     reasons: dict[Node, str]
+    origins: dict[Node, tuple[Source, ...]] = field(default_factory=dict)

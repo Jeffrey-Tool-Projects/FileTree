@@ -201,7 +201,10 @@ def _run(program: str, arguments: list[str], cancel: threading.Event) -> tuple[i
                     process.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     process.kill()
-                    process.wait(timeout=5)
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired as error:  # callers report OSError; never a stray exception
+                        raise OSError("compact.exe did not stop after it was ended") from error
                 break
         output.seek(0)
         codepage = _kernel().GetOEMCP()

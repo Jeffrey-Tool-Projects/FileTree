@@ -58,6 +58,18 @@ def test_windows_executables_carry_filetree_identity(monkeypatch) -> None:
     assert "--file-description=FileTree" not in build.nuitka_command("standalone", [])
 
 
+def test_windows_builds_include_the_stable_abi_runtime(monkeypatch) -> None:
+    build = _load()
+    monkeypatch.setattr(build.sys, "platform", "win32")
+    config = _SCRIPT.with_name("filetree.nuitka-package.config.yml")
+    option = f"--user-package-configuration-file={config}"
+    for mode in ("standalone", "onefile"):
+        assert option in build.nuitka_command(mode, [])
+    assert "python3.dll" in config.read_text(encoding="utf-8")
+    monkeypatch.setattr(build.sys, "platform", "linux")
+    assert option not in build.nuitka_command("standalone", [])
+
+
 def test_the_catalogues_keep_their_place_relative_to_the_package(tmp_path: Path) -> None:
     translations = tmp_path / "PySide6" / "Qt" / "translations"
     translations.mkdir(parents=True)

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.formatting import AUTO_UNIT
 from je_file_tree.core.node import Node
@@ -60,7 +61,10 @@ class SurveyWorker(QThread):
 
     def run(self) -> None:
         """Emit only a complete, uncanceled summary."""
-        result = self._survey_fn(self.root, policy=self.policy, partial=self.partial, cancel=self.cancel)
+        with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
+            if not admitted:
+                return
+            result = self._survey_fn(self.root, policy=self.policy, partial=self.partial, cancel=self.cancel)
         if result is not None and not self.cancel.is_set():
             self.ready.emit(result)
 

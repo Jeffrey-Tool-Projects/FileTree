@@ -5,14 +5,16 @@ from __future__ import annotations
 import os
 from collections.abc import Sequence
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from je_file_tree import __version__
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.history import ScanHistory
-from je_file_tree.gui import shell_integration
+from je_file_tree.gui import folder_refresh, shell_integration
 from je_file_tree.core.node import Node
 from je_file_tree.gui.bin_dialog import BinDialog
+from je_file_tree.gui.cache_report import CacheReportDialog
 from je_file_tree.gui.cleanup_policy_dialog import CleanupPolicyDialog
 from je_file_tree.gui.command_palette import CommandPalette, ShortcutsDialog
 from je_file_tree.gui.dev_tools import DevToolsDialog
@@ -24,9 +26,10 @@ from je_file_tree.gui.help_dialog import HelpDialog
 from je_file_tree.gui.history import HistoryDialog, HistorySettings, history_folder, history_limit
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.live_compare import LiveCompareDialog
+from je_file_tree.gui.media_distribution import MediaDialog, MediaRefresh
 from je_file_tree.gui.problem_files import ProblemFilesDialog
 from je_file_tree.gui.projects import ProjectsDialog
-from je_file_tree.gui.recent_actions import RecentActions
+from je_file_tree.gui.recent_actions import RecentActions, dispatch_request
 from je_file_tree.gui.reclaim_dialog import ReclaimDialog, reclaim_sources
 from je_file_tree.gui.remote_scan import RemoteScanDialog
 from je_file_tree.gui.scan_overview import ScanOverviewDialog
@@ -36,7 +39,7 @@ from je_file_tree.gui.shell_dialog import ShellIntegrationDialog
 from je_file_tree.gui.special_files import SpecialFilesDialog
 from je_file_tree.gui.virtual_disks import VirtualDisksDialog
 from je_file_tree.gui.volumes import VolumesDialog
-from je_file_tree.gui.window_settings import CLEANUP_POLICY_KEY, STATUS_TIMEOUT_MS
+from je_file_tree.gui.window_settings import CLEANUP_POLICY_KEY, RESULTS_PAGE, STATUS_TIMEOUT_MS
 
 
 class DialogActions:
@@ -61,7 +64,7 @@ class DialogActions:
             dialog.deleteLater()
             self._update_actions()
         if not self._closing and dialog.changed and self.results.outcome is outcome:
-            self._analyser = None
+            self._drop_analysis()
             self.results.clear_capacity()
             self._bin_labels.refresh()
             self._mark_changed([outcome.result.root])
@@ -80,6 +83,7 @@ class DialogActions:
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 self.settings.setValue("history_enabled", dialog.enabled.isChecked())
                 self.settings.setValue("history_limit_mib", dialog.limit.value())
+                self.settings.setValue("history_days", dialog.days.value())
         finally:
             dialog.deleteLater()
 
@@ -90,7 +94,7 @@ class DialogActions:
         try:
             scope = self.capture_scan_scope()
             dialog = ScanPresetsDialog(self.settings, scope if isinstance(scope, str) else "",
-                                       self._scan_options(), self)
+                                       self.chosen_scan_options(), self)
         except (ValueError, TypeError, RecursionError):
             QMessageBox.warning(self, tr("action_scan_presets"), tr("presets_read_failed"))
             return
@@ -105,6 +109,91 @@ class DialogActions:
             self._update_actions()
             dialog.deleteLater()
 
+    def show_cache_report(self) -> None:
+        """Review scanned application data separately from reclaimable space."""
+        outcome = self.results.outcome
+        if self._closing or self._worker is not None or self.operation_busy or outcome is None:
+            return
+        partial = outcome.partial or outcome.capacity is None or not outcome.capacity.coverage.complete
+        panel = self.results.cleanup
+        if panel.busy:
+            return
+        dialog = CacheReportDialog(outcome.result.root, panel.groups, self._cleanup_policy, self._unit, partial, self)
+        dialog.selected.connect(self.results.select_node)
+        self._path_dialogs.add(dialog)
+        self._update_actions()
+        try:
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        finally:
+            dialog.shutdown()
+            self._path_dialogs.discard(dialog)
+            dialog.deleteLater()
+            self._update_actions()
+
+        if not accepted or self._closing or self.results.outcome is not outcome:
+            return
+        if dialog.focus_node is not None and dialog.focus_node.is_in(outcome.result.root):
+            self.results.select_node(dialog.focus_node)
+        elif dialog.requested and not panel.busy:
+            visible = {node for group in panel.groups for node in group.nodes}
+            if all(node in visible and node.is_in(outcome.result.root) for node in dialog.requested):
+                self.move_to_trash(dialog.requested)
+
+    def show_media_distribution(self) -> None:
+        """Keep the scanned tree stable until the opt-in header reader has stopped."""
+        self._media_survey()
+
+    def _media_survey(self, changes: MediaRefresh | None = None) -> None:
+        """Open the media page. While it is open it holds the scan: new scans and file operations wait."""
+        outcome = self.results.outcome
+        if self.results.media_view() is not None:
+            self.pages.setCurrentIndex(RESULTS_PAGE)
+            self.results.tabs.setCurrentWidget(self.results.media_page)
+            return
+        if self._closing or self._worker is not None or self.operation_busy or outcome is None:
+            return
+        partial = outcome.partial or outcome.capacity is None or not outcome.capacity.coverage.complete
+        dialog = MediaDialog(outcome.result.root, self._unit, partial=partial, parent=self)
+        dialog.setWindowFlags(Qt.WindowType.Widget)  # a page of the workspace, not a window
+        self._path_dialogs.add(dialog)
+        if changes is not None:
+            dialog.resume_changes(changes)
+        dialog.finished.connect(lambda result, dialog=dialog: self._media_closed(dialog, result))
+        self.pages.setCurrentIndex(RESULTS_PAGE)
+        self.results.host_media(dialog)
+        self._update_actions()
+
+    def _media_closed(self, dialog: MediaDialog, result: int) -> None:
+        """The media page was closed: release the scan, then act on what it asked for."""
+        if dialog not in self._path_dialogs:
+            return  # already released
+        accepted = result == QDialog.DialogCode.Accepted
+        dialog.shutdown()
+        self._path_dialogs.discard(dialog)
+        self.results.release_media(dialog)
+        dialog.deleteLater()
+        self._update_actions()
+        if not self._closing and self.results.tabs.currentWidget() is self.results.media_page:
+            self.results.navigation.step(-1)  # Close returns to the last page
+        if (plan := getattr(dialog, "requested_changes", None)) and self.results.tree_model.root is dialog.root:
+            root = dialog.root
+
+            def reopen() -> None:
+                if self.results.tree_model.root is root and not self._closing:
+                    self._media_survey(plan)
+
+            if not self._closing:
+                folder_refresh.refresh_folders(self, [(folder, False) for folder in plan.changes.folders],
+                                               completed=reopen)
+            return
+        distribution = getattr(dialog, "distribution", None)
+        if distribution is not None and not self._closing and self.results.tree_model.root is dialog.root:
+            self.results.search.observed("media", distribution.entries)
+
+        # Release the source reader before the normal protection review and confirmation.
+        if accepted and dialog.requested_trash and not self._closing and self.results.tree_model.root is dialog.root:
+            self.move_to_trash(dialog.requested_trash)
+
     def show_file_times(self) -> None:
         """Query optional recorded file dates on an owned worker, without opening scanned payloads."""
         if self._worker is not None or self.operation_busy or self.results.outcome is None:
@@ -118,6 +207,13 @@ class DialogActions:
             dialog.shutdown()
             dialog.deleteLater()
 
+    def _program_history(self, node: Node) -> None:
+        outcome = self.results.outcome
+        if outcome is not None and node.is_in(outcome.result.root):
+            self.results.select_node(node)
+            if self.results.selected_node() is node:
+                self.show_history()
+
     def show_history(self) -> None:
         """Review local history for the full current root and reuse the Changes worker for comparison."""
         context = self.folder_context()
@@ -127,14 +223,12 @@ class DialogActions:
         store = ScanHistory(history_folder(), max_bytes=history_limit(self.settings) * 1024 * 1024)
         folder = context.node
         relative = os.path.relpath(folder.path, root.path)
-        dialog = HistoryDialog(store, root.path, self._unit, self,
+        dialog = HistoryDialog(store, root.path, self._unit, self.results.history_page,
                                folder="" if relative == "." else relative, loaded_root=root)
+        dialog.setWindowFlags(Qt.WindowType.Widget)  # a page of the workspace, not a window
         dialog.compare_requested.connect(self.results.compare_saved)
-        try:
-            dialog.exec()
-        finally:
-            dialog.shutdown()
-            dialog.deleteLater()
+        dialog.finished.connect(lambda _result: self.results.navigation.step(-1))  # Close returns to the last page
+        self.results.host_history(dialog)
 
     def show_bins(self) -> None:
         """Review OS bin metadata and exact-scope emptying after two explicit questions."""
@@ -158,7 +252,7 @@ class DialogActions:
             self.start_scan(requested[-1])
 
     def _bin_emptied(self, _root: str) -> None:
-        self._analyser = None
+        self._drop_analysis()
         self.results.clear_capacity()
 
     def show_volumes(self) -> None:
@@ -166,6 +260,7 @@ class DialogActions:
         if self._worker is not None or self.operation_busy:
             return
         dialog = VolumesDialog(self._unit, self, settings=self.settings)
+        dialog.reserve_changed.connect(self.welcome.refresh_drives)
         dialog.scan_requested.connect(self.start_scan)
         try:
             dialog.exec()
@@ -187,11 +282,14 @@ class DialogActions:
     def edit_exclusions(self) -> None:
         """Edit the folders to skip while scanning; they apply from the next scan."""
         dialog = ExclusionsDialog(self.exclusions(), self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        self.set_exclusions(dialog.patterns())
-        self.statusBar().showMessage(tr("exclusions_saved", count=format_count(len(dialog.patterns()))),
-                                     STATUS_TIMEOUT_MS)
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            patterns = dialog.patterns()
+        finally:
+            dialog.deleteLater()  # parented to the window: without this, every opening stays alive until it closes
+        self.set_exclusions(patterns)
+        self.statusBar().showMessage(tr("exclusions_saved", count=format_count(len(patterns))), STATUS_TIMEOUT_MS)
 
     def show_settings(self) -> None:
         """Every setting in one window; it changes them through the menu actions."""
@@ -211,7 +309,7 @@ class DialogActions:
 
     def show_palette(self) -> None:
         """Find a menu command by typing and run it exactly as its menu entry would."""
-        dialog = CommandPalette(self.menuBar(), self)
+        dialog = CommandPalette(self.menuBar(), self, settings=self.settings, actions=self._actions)
         try:
             chosen = dialog.chosen if dialog.exec() == QDialog.DialogCode.Accepted else None
         finally:
@@ -221,10 +319,16 @@ class DialogActions:
 
     def edit_cleanup_policy(self) -> None:
         """Preview and save clean-up settings independently of scan exclusions."""
+        self._edit_cleanup_exclusions(())
+
+    def _edit_cleanup_exclusions(self, paths: tuple[str, ...]) -> None:
         if self._worker is not None or self.operation_busy:
             return
         dialog = CleanupPolicyDialog(self._cleanup_policy, self.results.tree_model.root, self._unit, self)
         try:
+            dialog.show_hits(self.settings)
+            if paths:
+                dialog.propose_exclusions(paths)
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 self._cleanup_policy = dialog.policy()
                 self.settings.setValue(CLEANUP_POLICY_KEY, self._cleanup_policy.dumps())
@@ -383,13 +487,19 @@ class DialogActions:
 
     def show_help(self) -> None:
         """Open the how-to-use window."""
-        HelpDialog(self, self.text_size_menu).exec()
-
-    def show_recent_actions(self) -> None:
-        """Open the retained metadata trail, without proposing or restoring any entry."""
-        dialog = RecentActions(self._journal, self)
+        dialog = HelpDialog(self, self.text_size_menu)
         try:
             dialog.exec()
+        finally:
+            dialog.deleteLater()
+
+    def show_recent_actions(self) -> None:
+        """Show retained results. Only an explicit request goes back to the guarded operation path."""
+        dialog = RecentActions(self._journal, self)
+        dialog.enable_requests(self)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                dispatch_request(self, dialog)
         finally:
             dialog.shutdown()
             dialog.deleteLater()

@@ -4,7 +4,7 @@
 
 Windows 建置明確嵌入 `--product-name=FileTree` 與 `--file-description=FileTree`，`--product-version` 與 `--file-version` 取自套件版本。提升權限時重新啟動該實際執行檔。Python 原始碼則提升 Python/pythonw，UAC 會識別該直譯器；更改視窗標題無法改變此名稱。這些資源設定不代表已驗證發行者或已簽章建置。
 
-macOS arm64 原生編譯與套件打包已通過 Desktop builds [37788683269](https://github.com/JeffreyChen-s-Utils/FileTree/actions/runs/37788683269)：167 個來源項目全部保留，解壓內容一致。這份證據確認該提交的編譯與打包，未啟動或發佈程式。Finder／同意驗證與 Developer ID／公證仍缺環境，因此 POSIX 發行閘門維持關閉。
+macOS arm64 原生編譯與套件打包已通過 Desktop builds [37788683269](https://github.com/Jeffrey-Tool-Projects/FileTree/actions/runs/37788683269)：167 個來源項目全部保留，解壓內容一致。這份證據確認該提交的編譯與打包，未啟動或發佈程式。Finder／同意驗證與 Developer ID／公證仍缺環境，因此 POSIX 發行閘門維持關閉。
 
 Windows 發行版可明確啟用 Azure Artifact Signing 的 OIDC 簽章；已啟用但設定缺漏，或簽章、時間戳、發行者驗證失敗時會停止 Windows 產物與 GitHub 發行版的發佈。先建立版本提交與標籤，接著 PyPI 上傳與 Windows 編譯各自執行。後續 Windows 失敗不會撤銷版本或已成功的 PyPI 上傳。獨立資料夾執行檔在打包前驗證，MSI 在上傳與套件清單雜湊前驗證。開發建置維持未簽署。目前仍缺帳號與原生成功簽署驗證，請參閱 [Windows 簽章設定](docs/windows-signing.md)。
 
@@ -60,6 +60,8 @@ python -m tools.require_native_reader
 ```
 
 模組不存在或與這個 Python 不一致時，最後一個指令會以錯誤結束。不做這些步驟也能照常編譯，只是改用 Python 讀取，掃描結果相同。模組不需要使用者的電腦安裝 Visual C++ 可轉散發套件：它內含 C++ 執行階段，只載入 `python3.dll` 與 `KERNEL32.dll`。發行工作流程會執行這些步驟，接著執行 `python -m tools.require_native_reader --compiled build/standalone/start_file_tree.dist`；編譯資料夾裡沒有模組時，發行會停止。
+
+Windows 的資料夾版和單檔版都會透過 `tools/build_nuitka.py` 載入 `tools/filetree.nuitka-package.config.yml`，將建置用 Python 基礎安裝目錄中的穩定 ABI 程式庫 `python3.dll` 放到發行目錄根層。原生讀取模組需要這個檔案，只有 `python312.dll` 等版本專用程式庫仍無法載入。編譯後的檢查會同時確認模組及穩定 ABI 程式庫。
 
 ## 2. 編譯
 

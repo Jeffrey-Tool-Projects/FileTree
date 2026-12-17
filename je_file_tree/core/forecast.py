@@ -1,7 +1,7 @@
 """Per-volume used-space observations and a robust free-space forecast.
 
 The store is one small application-owned JSON file: per volume identity, timestamped ``(used, total)``
-samples, at most one every few hours and a bounded count, the oldest thinned first. A corrupt or unreadable
+samples, normally one every few hours and a bounded count, the oldest thinned first. A corrupt or unreadable
 file is treated as empty and replaced; a file saved by a newer format version is left untouched. Nothing
 outside that one file (and its temporary sibling) is ever written or removed.
 
@@ -18,7 +18,7 @@ import os
 import statistics
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -26,8 +26,9 @@ from typing import Any
 FORMAT = "file-tree-forecast"
 VERSION = 1
 DAY = 86400.0
+BASELINE_TOLERANCE = 3 * 3600.0
 MIN_INTERVAL = 3 * 3600.0
-"""Seconds between two recorded samples of one volume; more frequent readings are not stored."""
+"""Minimum recording interval unless a change of capacity starts a new series."""
 MAX_SAMPLES = 400
 """Samples kept per volume; beyond it the older half is thinned to every second sample."""
 MAX_VOLUMES = 256
@@ -74,6 +75,15 @@ class Sample:
 
 
 @dataclass(frozen=True, slots=True)
+class UsageChange:
+    """Signed change between two actual observations near the requested interval."""
+
+    days: int
+    elapsed_hours: float | None = None
+    delta: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Forecast:
     """The recent growth of one volume.
 
@@ -87,6 +97,10 @@ class Forecast:
     full_at: float | None
     samples: int
     span_days: float
+    consistent: bool = False
+    surge: bool = False
+    remaining_days: float | None = None
+    changes: tuple[UsageChange, ...] = ()
 
     @property
     def not_soon(self) -> bool:
@@ -100,7 +114,8 @@ def _same_total(first: int, second: int) -> bool:
 
 def _current_series(samples: Sequence[Sample]) -> list[Sample]:
     """The newest run of samples whose total matches the newest total, in time order."""
-    ordered = sorted(samples, key=lambda sample: sample.when)
+    unique = {sample.when: sample for sample in samples}
+    ordered = [unique[key] for key in sorted(unique)]
     if not ordered:
         return []
     newest = ordered[-1].total
@@ -125,6 +140,24 @@ def _theil_sen(samples: Sequence[Sample]) -> float | None:
     return statistics.median(slopes) if slopes else None
 
 
+def _quality(series: Sequence[Sample], slope: float) -> tuple[bool, bool]:
+    """Check fit residuals and highlight a recent jump relative to the preceding history."""
+    first, last = series[0], series[-1]
+    errors = [abs(s.used - first.used - slope * (s.when - first.when)) for s in series]
+    tolerance = max(GROWTH_FLOOR, abs(slope) * (last.when - first.when) / 4)
+    consistent = (len(series) >= 2 * MIN_SAMPLES and last.when - first.when >= 7 * DAY
+                  and statistics.median(errors) <= tolerance and errors[-1] <= tolerance)
+    previous = series[-2]
+    elapsed = last.when - previous.when
+    rates = [(b.used - a.used) / (b.when - a.when)
+             for a, b in zip(series[:-2], series[1:-1], strict=True) if b.when > a.when]
+    if not rates or not 0 < elapsed <= DAY:
+        return consistent, False
+    threshold = max(1 << 30, last.total // 100, 4 * statistics.median(rates) * elapsed)
+    surge = last.used - previous.used >= threshold
+    return consistent, surge
+
+
 def forecast(samples: Sequence[Sample], now: float) -> Forecast:
     """Forecast one volume from its samples; ``now`` is the caller's clock (POSIX seconds).
 
@@ -132,9 +165,25 @@ def forecast(samples: Sequence[Sample], now: float) -> Forecast:
     sample. The full date is extrapolated from the newest observation at the fitted rate.
     """
     series = _current_series([sample for sample in samples if sample.when <= now])
-    if series:
-        cutoff = series[-1].when - WINDOW_DAYS * DAY
-        series = [sample for sample in series if sample.when >= cutoff]
+    if not series:
+        return _fit(series, now)
+    newest = series[-1]
+    changes = []
+    for days in (1, 7, 30):
+        target = newest.when - days * DAY
+        anchor = min(series, key=lambda point: abs(point.when - target))
+        if abs(anchor.when - target) <= BASELINE_TOLERANCE:
+            changes.append(UsageChange(days, (newest.when - anchor.when) / 3600, newest.used - anchor.used))
+        else:
+            changes.append(UsageChange(days))
+    cutoff = newest.when - WINDOW_DAYS * DAY
+    result = _fit([s for s in series if s.when >= cutoff], now)
+    # A repeated live reading is harmless. Conflicting readings at one instant cannot establish a spike.
+    conflict = any(sample.when == newest.when and sample != newest for sample in samples)
+    return replace(result, changes=tuple(changes), surge=result.surge and not conflict)
+
+
+def _fit(series: Sequence[Sample], now: float) -> Forecast:
     span = (series[-1].when - series[0].when) / DAY if series else 0.0
     if len(series) < MIN_SAMPLES or span < MIN_SPAN_DAYS:
         return Forecast(ForecastState.NOT_ENOUGH_DATA, 0.0, None, len(series), span)
@@ -142,13 +191,15 @@ def forecast(samples: Sequence[Sample], now: float) -> Forecast:
     if slope is None or not math.isfinite(slope):
         return Forecast(ForecastState.NOT_ENOUGH_DATA, 0.0, None, len(series), span)
     per_day = slope * DAY
+    consistent, surge = _quality(series, slope)
     if per_day < GROWTH_FLOOR:
-        return Forecast(ForecastState.STABLE_OR_SHRINKING, per_day, None, len(series), span)
+        return Forecast(ForecastState.STABLE_OR_SHRINKING, per_day, None, len(series), span, consistent, surge)
     newest = series[-1]
     full_at = newest.when + max(0, newest.total - newest.used) / slope
     if full_at - now > HORIZON_DAYS * DAY:
-        return Forecast(ForecastState.GROWING, per_day, None, len(series), span)
-    return Forecast(ForecastState.GROWING, per_day, max(full_at, newest.when), len(series), span)
+        return Forecast(ForecastState.GROWING, per_day, None, len(series), span, consistent, surge)
+    return Forecast(ForecastState.GROWING, per_day, max(full_at, newest.when), len(series), span,
+                    consistent, surge, max(0.0, (full_at - now) / DAY))
 
 
 def recent_series(samples: Sequence[Sample], now: float) -> tuple[Sample, ...]:
@@ -190,9 +241,9 @@ def _sample(value: Any) -> Sample | None:
     numbers = all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in value)
     if not numbers or not isinstance(used, int) or not isinstance(total, int):
         return None
-    if isinstance(when, int) and when > _MAX_WHEN or not math.isfinite(when):  # a huge int overflows a float
+    if isinstance(when, int) and abs(when) > _MAX_WHEN or not math.isfinite(when):  # a huge int overflows a float
         return None
-    if when <= 0 or total <= 0 or not 0 <= used <= total:
+    if when <= 0 or not 0 < total < 1 << 64 or not 0 <= used <= total:
         return None
     return Sample(float(when), used, total)
 
@@ -244,7 +295,7 @@ class ForecastStore:
         return _parse(document) or {}, True
 
     def record(self, observations: Iterable[tuple[str, Sample]]) -> RecordOutcome:
-        """Add each observation unless its volume has a sample within ``min_interval``, then save atomically.
+        """Add each observation unless its unchanged volume has a sample within ``min_interval``, then save atomically.
 
         Samples dated after the new observation (a clock set back) are dropped from that volume. A save that
         fails leaves the previous file in place and reports its reason; the returned volumes include the new
@@ -253,9 +304,16 @@ class ForecastStore:
         volumes, writable = self.load()
         changed = False
         for key, sample in observations:
-            history = [old for old in volumes.get(key, ()) if old.when <= sample.when]
-            if history and sample.when - history[-1].when < self.min_interval:
+            previous = volumes.get(key, ())
+            history = tuple(old for old in previous if old.when <= sample.when)
+            if (history and _same_total(history[-1].total, sample.total)
+                    and sample.when - history[-1].when < self.min_interval):
+                if len(history) != len(previous):
+                    volumes[key] = history
+                    changed = True
                 continue
+            if history and history[-1].when == sample.when:
+                history = history[:-1]
             volumes[key] = thin([*history, sample], self.max_samples)
             changed = True
         if len(volumes) > self.max_volumes:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import QModelIndex, Qt
 from PySide6.QtWidgets import QTabWidget, QWidget
 
 from je_file_tree.core.node import Node
@@ -84,3 +85,29 @@ def test_the_clean_up_list_is_marked(qapp):
     panel = CleanupPanel()
     assert panel.view.findChild(grouped_list._ExpandWhenShown) is not None
     panel.deleteLater()
+
+
+def test_large_groups_keep_full_width_headers_and_last_row_after_refill(qapp):
+    panel = CleanupPanel()
+    panel.setAttribute(Qt.WA_DontShowOnScreen)
+    panel.resize(1000, 600)
+    model, view = panel.model, panel.view
+    nodes, groups = _groups(10_000)
+    try:
+        for _ in range(2):
+            grouped_list.fill(model, view, groups, "auto")
+            panel.show()
+            qapp.processEvents()
+            for row in range(len(groups)):
+                parent = model.index(row, 0)
+                assert view.isExpanded(parent)
+                assert view.isFirstColumnSpanned(row, QModelIndex())
+                assert view.visualRect(parent).width() > view.columnWidth(0)
+            last = model.index(1, 0, model.index(1, 0))
+            view.scrollTo(last)
+            qapp.processEvents()
+            assert last.data(NODE_ROLE) is nodes[-1]
+            assert view.visualRect(last).intersects(view.viewport().rect())
+    finally:
+        panel.close()
+        panel.deleteLater()

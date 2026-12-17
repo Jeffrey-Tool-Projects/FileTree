@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QByteArray, QSettings, QThread, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtCore import QByteArray, QEvent, QSettings, QSize, QThread, Qt, QTimer
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QResizeEvent
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QHBoxLayout,
-    QLabel,
     QMainWindow,
     QMessageBox,
     QTabWidget,
@@ -18,7 +17,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from je_file_tree.gui.fluent_icons import palette_icon
+from je_file_tree.gui.elided_label import StatusLabel
 from je_file_tree.gui.i18n import current_language, tr
+from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.locale_font import apply_language_font
 from je_file_tree.gui.main_window import MainWindow
 from je_file_tree.gui.operation_group import OperationGroup
@@ -32,6 +35,7 @@ from je_file_tree.core.scanner import ScanOptions
 from je_file_tree.gui.workspace_templates import ReplacementImpact, TabImpact, WorkspaceTemplate
 from je_file_tree.gui.workspace_templates_dialog import WorkspaceTemplatesDialog
 from je_file_tree.gui.window_fit import fit_window
+from je_file_tree.gui.welcome import OpenReview
 from je_file_tree.gui.window_settings import CLOSE_WITH_LAST_TAB_KEY, WELCOME_PAGE, read_flag
 
 
@@ -44,6 +48,7 @@ class ScanWorkspace(QMainWindow):
         self.operations = OperationGroup()
         self._scan_defaults: ScanDefaults | None = None
         self.tabs = QTabWidget(self)
+        self.tabs.setMinimumWidth(320)
         self.tabs.setTabsClosable(True)
         self.tabs.setMovable(True)
         self.tabs.tabCloseRequested.connect(self.close_tab)
@@ -64,6 +69,7 @@ class ScanWorkspace(QMainWindow):
         self.templates_action.triggered.connect(self.show_templates)
         self.templates_button = QToolButton(self)
         self.templates_button.setDefaultAction(self.templates_action)
+        self._corner_icons()
         corner = QWidget(self)
         controls = QHBoxLayout(corner)
         controls.setContentsMargins(0, 0, 0, 0)
@@ -71,6 +77,7 @@ class ScanWorkspace(QMainWindow):
         controls.addWidget(self.budget_button)
         controls.addWidget(self.new_button)
         self.tabs.setCornerWidget(corner, Qt.Corner.TopRightCorner)
+        text_size_controller().changed.connect(self._fit_controls)
         self.new_action = QAction(self)
         self.new_action.setShortcut(QKeySequence("Ctrl+T"))
         self.new_action.triggered.connect(lambda _checked=False: self.add_tab())
@@ -87,10 +94,44 @@ class ScanWorkspace(QMainWindow):
         self.retranslate()
         self._budget_status()
 
+    def _fit_controls(self) -> None:
+        buttons = (self.templates_button, self.budget_button)
+        space = self.width() - max(180, self.tabs.tabBar().minimumSizeHint().width())
+        new = self.new_action.text()
+        new_width = self.new_button.fontMetrics().horizontalAdvance(new) + 24
+        size = min(28, text_scaled(18))
+        self.new_button.setText(new if new_width + 2 * (size + 24) <= space else "+")
+        width = new_width + sum(b.fontMetrics().horizontalAdvance(b.text()) + 24 for b in buttons)
+        style = Qt.ToolButtonStyle
+        for button in buttons:
+            button.setIconSize(QSize(size, size))
+            button.setToolButtonStyle(style.ToolButtonIconOnly if width > space else style.ToolButtonTextOnly)
+        self._fit_counts()
+
+    def _fit_counts(self) -> None:
+        buttons = (self.budget_over, self.budget_unknown)
+        needed = sum(b.fontMetrics().horizontalAdvance(b.accessibleName() + "  ") + 16 for b in buttons)
+        for button in buttons:
+            label = button.accessibleName() if needed + 100 <= self.width() else button.property("short_count")
+            button.setText(label)
+
+    def _corner_icons(self) -> None:
+        self.templates_action.setIcon(palette_icon("tiles", self.palette()))
+        self.budget_action.setIcon(palette_icon("types", self.palette()))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit_controls()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and hasattr(self, "templates_button"):
+            self._corner_icons()
+
     def _init_budgets(self, settings: QSettings) -> None:
         self.budgets = FolderBudgetStore(settings, self)
         self._budget_dialog: FolderBudgetDialog | None = None
-        self.budget_label = QLabel(self)
+        self.budget_label = StatusLabel(self)
         self.statusBar().addPermanentWidget(self.budget_label)
         self.budget_over = QToolButton(self)
         self.budget_unknown = QToolButton(self)
@@ -111,6 +152,7 @@ class ScanWorkspace(QMainWindow):
 
     def _insert(self, window: MainWindow) -> None:
         window._menus["menu_file"].addAction(self.templates_action)
+        window._menus["menu_file"].addAction(self.background.activity_action)
         window._budget_store = self.budgets
         window._budget_show = self.show_budgets
         window._actions["folder_budgets"].setEnabled(True)
@@ -121,6 +163,9 @@ class ScanWorkspace(QMainWindow):
         window._background_settings = self.background.configure_dialog
         window._background_pause = self.background.quiesce
         window._recurring_show = self.background.show_proposals
+        window.welcome.bind_proposals(lambda: tuple(self.background.reports.values()), self.background.show_proposals)
+        window.welcome.review_requested.connect(self._show_tab_review)
+        window.results.cleanup.summary_changed.connect(self._refresh_home_reviews)
         window._actions["background_monitor"].setEnabled(True)
         window._language_changed = self.retranslate
         window.setWindowFlags(Qt.WindowType.Widget)
@@ -129,6 +174,7 @@ class ScanWorkspace(QMainWindow):
         window.path_edit.textChanged.connect(lambda: self._label(window))
         window.scan_scope_changed.connect(lambda: self._label(window))
         window.scan_activity_changed.connect(self._refresh_template_impact)
+        window.scan_activity_changed.connect(self._refresh_home_reviews)
         window.size_unit_changed.connect(lambda _unit: self._budget_unit())
         window.results.tree_model.modelReset.connect(lambda: self._label(window))
         self.tabs.setCurrentIndex(self.tabs.addTab(window, tr("workspace_empty")))
@@ -148,7 +194,7 @@ class ScanWorkspace(QMainWindow):
                    if not self.tabs.widget(index)._closing]
         scopes = tuple(window.capture_restart_scope() for window in windows)
         active = windows.index(self.current) if self.current in windows else 0
-        return WorkspaceState(scopes, active, tuple(window._scan_options() for window in windows)).arguments()
+        return WorkspaceState(scopes, active, tuple(window.chosen_scan_options() for window in windows)).arguments()
 
     def add_tab(self, folder: str | None = None) -> MainWindow | None:
         """Create a separate result/worker owner, bounded to sixteen simultaneous tabs."""
@@ -177,7 +223,34 @@ class ScanWorkspace(QMainWindow):
         if self.tabs.count() and not self._closing and self._replacement is None:
             self.current._update_actions()
             self._budget_unit()
+            self._refresh_home_reviews()
         self._refresh_template_impact()
+
+    def _refresh_home_reviews(self) -> None:
+        if (self._closing or self._replacement is not None or self.tabs.currentIndex() < 0
+                or self.current.pages.currentIndex() != WELCOME_PAGE):
+            return
+        rows = []
+        for window in self.operations.windows:
+            if window._closing or window._worker is not None or window.results.outcome is None:
+                continue
+            summary = window.results.cleanup.proposal_summary
+            root = window.results.outcome.result.root.path
+            if root and summary and summary[0]:
+                rows.append(OpenReview(id(window), root, *summary))
+        active = sum(w._worker is not None and not w._closing for w in self.operations.windows)
+        self.current.welcome.set_open_reviews(tuple(rows), active)
+
+    def _show_tab_review(self, row: OpenReview) -> None:
+        if self._closing or self._replacement is not None or self.operations.busy:
+            return
+        for window in self.operations.windows:
+            if (id(window) == row.tab and not window._closing and window._worker is None
+                    and window.results.outcome is not None and window.results.outcome.result.root.path == row.path):
+                self.tabs.setCurrentWidget(window)
+                window.results.highlights.cleanup_requested.emit()
+                return
+        self._refresh_home_reviews()
 
     def _budget_unit(self) -> None:
         if self._budget_dialog is not None and self.current is not None:
@@ -208,6 +281,7 @@ class ScanWorkspace(QMainWindow):
             return
         self.tabs.removeTab(index)
         self.operations.windows.remove(window)
+        self._refresh_home_reviews()
         self._refresh_template_impact()
         window.deleteLater()
         if self._replacement is not None:
@@ -223,7 +297,7 @@ class ScanWorkspace(QMainWindow):
         """Snapshot visual tab order, edited next inputs and transient scan choices."""
         windows = [self.tabs.widget(index) for index in range(self.tabs.count())]
         return WorkspaceState(tuple(window.capture_scan_scope() for window in windows),
-                              self.tabs.currentIndex(), tuple(window._scan_options() for window in windows))
+                              self.tabs.currentIndex(), tuple(window.chosen_scan_options() for window in windows))
 
     def show_templates(self) -> None:
         """Preview metadata without changing current scans; replacement requires its explicit action."""
@@ -275,12 +349,14 @@ class ScanWorkspace(QMainWindow):
     def _budget_status(self) -> None:
         self.budget_label.setText(tr("budget_save_error", reason=display_error(self.budgets.error))
                                  if self.budgets.error else "")
+        self.budget_label.setToolTip(self.budget_label.text())
         over = sum(row.status == "over" for row in self.budgets.rows)
         unknown = sum(row.status in ("unknown", "waiting") for row in self.budgets.rows)
         for button, status, count in ((self.budget_over, "over", over), (self.budget_unknown, "unknown", unknown)):
-            button.setText(tr("budget_count_" + status, count=count))
+            button.setAccessibleName(tr("budget_count_" + status, count=count))
+            button.setProperty("short_count", f"{'!' if status == 'over' else '?'} {count}")
             button.setToolTip(tr("budget_filter_" + status))
-            button.setAccessibleName(button.text())
+        self._fit_counts()
 
     def _templates_finished(self, dialog: WorkspaceTemplatesDialog, result: int) -> None:
         state, report = dialog.chosen, dialog.report
@@ -349,8 +425,12 @@ class ScanWorkspace(QMainWindow):
         self.templates_action.setText(tr("workspace_templates"))
         self.budget_action.setText(tr("budget_title"))
         self.new_action.setText(tr("workspace_new"))
-        self.new_button.setText(tr("workspace_new"))
+        self.new_button.setAccessibleName(tr("workspace_new"))
         self.new_button.setToolTip(tr("workspace_new_tip"))
+        for button in (self.templates_button, self.budget_button):
+            button.setAccessibleName(button.text())
+            button.setToolTip(button.text())
+        self._fit_controls()
         self.close_action.setText(tr("workspace_close"))
         for window in self.operations.windows:
             window.retranslate()

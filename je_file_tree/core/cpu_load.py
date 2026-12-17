@@ -1,4 +1,4 @@
-"""How much of the processors other programs are using, for sizing a scan's reading threads.
+"""Adjust simultaneous reads to other programs' CPU use and available physical memory.
 
 A scan reads folders on several threads. While another program needs the processors, those threads
 compete with it; ``WorkerGovernor`` watches the whole machine's processor time, takes this process's own
@@ -25,6 +25,8 @@ import os
 import sys
 import time
 from collections.abc import Callable
+
+from je_file_tree.core.memory_load import reader_limit
 
 SAMPLE_SECONDS = 0.5  # one comparison per half second: long enough for the 15.6 ms Windows clock tick
 _FILETIME_SECONDS = 1e-7
@@ -74,15 +76,15 @@ class WorkerGovernor:
     """How many threads may read folders right now (``limit``), from 1 to ``ceiling``.
 
     ``update`` is cheap and may be called as often as wanted: it compares two readings at most once
-    per ``SAMPLE_SECONDS`` and moves ``limit`` one step at a time, so a short burst elsewhere does not
-    make the count jump about.
+    per ``SAMPLE_SECONDS``. CPU adjustments move one step at a time. Memory pressure can
+    immediately lower admission without interrupting existing reads.
     """
 
     def __init__(self, ceiling: int, *, times: SystemTimes = system_times,
                  own: Callable[[], float] = time.process_time,
                  clock: Callable[[], float] = time.monotonic, processors: int | None = None) -> None:
         self.ceiling = max(1, ceiling)
-        self.limit = self.ceiling
+        self.limit = reader_limit(self.ceiling)
         self._times, self._own, self._clock = times, own, clock
         self._processors = processors or os.cpu_count() or 1
         self._last = self._read()
@@ -100,14 +102,16 @@ class WorkerGovernor:
         self._due = now + SAMPLE_SECONDS
         last, current = self._last, self._read()
         self._last = current
+        memory = reader_limit(self.ceiling)
+        self.limit = min(memory, self.limit)
         if last is None or current is None:
-            self.limit = self.ceiling  # no reading: the chosen number, as without a governor
+            self.limit = min(memory, self.limit + 1)
             return self.limit
         total = current[1] - last[1]
         if total <= 0:
             return self.limit
         others = (current[0] - last[0] - (current[2] - last[2])) / total
         free = self._processors * (1 - min(max(others, 0.0), 1.0))
-        target = min(self.ceiling, max(1, int(free + 0.5)))
+        target = min(memory, max(1, int(free + 0.5)))
         self.limit += (target > self.limit) - (target < self.limit)
         return self.limit

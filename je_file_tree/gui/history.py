@@ -7,19 +7,24 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 import threading
 
+from je_file_tree.gui import portable
 from PySide6.QtCore import QPointF, QRect, QSettings, QStandardPaths, QThread, Qt, Signal
 from PySide6.QtGui import QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
     QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QTableView, QTableWidget,
-    QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QTableWidgetItem, QTabWidget, QWidget,
 )
 
+from je_file_tree.core.capacity_events import daily_increments, fast_growth
 from je_file_tree.core.compare import SavedScan
 from je_file_tree.core.formatting import format_change, format_count, format_size
 from je_file_tree.core.history import HistoryCancelledError, HistoryEntry, HistoryRead, ScanHistory, load_history
 from je_file_tree.core.trends import HistoryTrend, TrendPoint, TrendQuery, query_trend
 from je_file_tree.core.node import Node
+from je_file_tree.gui.dialog_cards import DialogCards, DialogCheckBox, DialogRow, dialog_body
+from je_file_tree.gui.chart_panels import growth_data, trend_growth
+from je_file_tree.gui.insight_charts import HeatmapWidget
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.loaded_folder import LoadedFolderDialog
 from je_file_tree.gui.list_transfer import install_copy
@@ -33,13 +38,14 @@ from je_file_tree.gui.window_fit import fit_window
 _MIB = 1024 * 1024
 _DEFAULT_MIB = 1024
 _MAX_MIB = 16384
+_MAX_DAYS = 36500
 _POINT_CHANGE_COLUMN = 2
 _CHILD_CHANGE_COLUMN = 3
 
 
 def history_folder() -> Path:
     """Application-owned local metadata, outside the user's selected export locations."""
-    return Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)) / "history"
+    return Path(portable.location(QStandardPaths.StandardLocation.AppLocalDataLocation)) / "history"
 
 
 def history_limit(settings: QSettings) -> int:
@@ -59,7 +65,40 @@ def configured_history(settings: QSettings) -> ScanHistory | None:
     enabled = settings.value("history_enabled", True)
     if enabled is False or str(enabled).lower() == "false":
         return None
-    return ScanHistory(history_folder(), max_bytes=history_limit(settings) * _MIB)
+    return ScanHistory(history_folder(), max_bytes=history_limit(settings) * _MIB, max_days=history_days(settings))
+
+
+def capacity_text(trend: HistoryTrend, unit: str, limit: int = 3) -> str:
+    """The largest daily increase and the fastest-growing direct subfolders with their likely causes."""
+    lines = []
+    days = daily_increments([(datetime.fromisoformat(point.entry.saved), point.size) for point in trend.points
+                             if point.size is not None])
+    if days:
+        top = max(days, key=lambda row: row.change)
+        if top.change > 0:
+            lines.append(tr("capacity_day", change=format_change(top.change, unit), day=top.day.isoformat()))
+    # A folder the user chose reports every growing subfolder; the scan root only the fast ones.
+    children = [(child.folder, child.before, child.after) for child in trend.children if child.folder]
+    growth = fast_growth(children, watched=[folder for folder, _before, _after in children]
+                         if trend.query.folder else [])
+    for row in growth[:limit]:
+        lines.append(tr("capacity_growth", folder=row.folder, change=format_change(row.change, unit),
+                        cause=tr(f"capacity_cause_{row.cause.kind}"), evidence=row.cause.evidence))
+    if not growth:
+        lines.append(tr("capacity_none"))
+    return "\n".join(lines)
+
+
+def history_days(settings: QSettings) -> int:
+    """Read a validated 0–36500 day retention (0 keeps every scan the byte cap allows)."""
+    value = settings.value("history_days", 0)
+    if not isinstance(value, (str, int)) or isinstance(value, bool):
+        return 0
+    try:
+        days = int(value)
+    except ValueError:
+        return 0
+    return days if 0 <= days <= _MAX_DAYS else 0
 
 
 class HistorySettings(QDialog):
@@ -68,20 +107,32 @@ class HistorySettings(QDialog):
     def __init__(self, settings: QSettings, parent: QWidget) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("action_history_settings"))
-        self.enabled = QCheckBox(tr("history_enable"))
+        self.enabled = DialogCheckBox(tr("history_enable"))
         self.enabled.setChecked(configured_history(settings) is not None)
         self.limit = QSpinBox()
         self.limit.setRange(1, _MAX_MIB)
         self.limit.setValue(history_limit(settings))
         self.limit.setSuffix(" MiB")
         self.limit.setEnabled(self.enabled.isChecked())
+        self.days = QSpinBox()
+        self.days.setRange(0, _MAX_DAYS)
+        self.days.setValue(history_days(settings))
+        self.days.setSpecialValueText(tr("history_days_keep"))
+        self.days.setSuffix(" " + tr("history_days_unit"))
+        self.days.setToolTip(tr("history_days_tip"))
+        self.days.setEnabled(self.enabled.isChecked())
         self.enabled.toggled.connect(self.limit.setEnabled)
+        self.enabled.toggled.connect(self.days.setEnabled)
         hint = QLabel(tr("history_settings_hint"))
         hint.setWordWrap(True)
-        layout = QFormLayout(self)
+        fit_window(self, 600, 340)
+        layout = QFormLayout()
+        layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        dialog_body(self).addLayout(layout)
         layout.addRow(hint)
         layout.addRow(self.enabled)
         layout.addRow(tr("history_limit"), self.limit)
+        layout.addRow(tr("history_days"), self.days)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -296,9 +347,16 @@ class HistoryDialog(WorkerDialog):
         self.view.doubleClicked.connect(lambda _index: self.compare_selected())
         self.view.selectionModel().selectionChanged.connect(self._selection)
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.trend_view, tr("trend_tab_sizes"))
-        self.tabs.addTab(self.children_view, tr("trend_tab_sources"))
-        self.tabs.addTab(self.view, tr("trend_tab_compare"))
+        self.trend_cards = DialogCards(self.trend_view, "trend_sizes", "age", (0,), (1, 2), (3,))
+        self.children_cards = DialogCards(self.children_view, "trend_children", "folder", (0,), (1, 2, 3))
+        self.compare_cards = DialogCards(self.view, "history", "changes", (0,), (1, 2), (3,))
+        for cards, key in ((self.trend_cards, "trend_tab_sizes"), (self.children_cards, "trend_tab_sources"),
+                           (self.compare_cards, "trend_tab_compare")):
+            cards.tiles.setAccessibleName(tr(key))
+            self.tabs.addTab(cards, tr(key))
+        self.growth = HeatmapWidget()
+        self.growth.setAccessibleName(tr("chart_growth_title"))
+        self.tabs.addTab(self.growth, tr("chart_growth_title"))
         self.tabs.currentChanged.connect(lambda _index: self._selection())
         self.compare_button = QPushButton(tr("history_compare"))
         self.compare_button.clicked.connect(self.compare_selected)
@@ -318,31 +376,26 @@ class HistoryDialog(WorkerDialog):
         hint.setWordWrap(True)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
-        layout = QVBoxLayout(self)
+        layout = dialog_body(self)
         filters = QFormLayout()
-        folder_row = QHBoxLayout()
-        for widget in (self.folder_input, self.choose_folder_button, self.root_button):
-            folder_row.addWidget(widget)
+        filters.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        folder_row = DialogRow(self.folder_input, self.choose_folder_button, self.root_button, stretch=0)
         filters.addRow(tr("trend_folder"), folder_row)
         filters.addRow(tr('trend_full_path'), self.full_path)
         filters.addRow(tr('trend_period'), self.period)
-        dates = QHBoxLayout()
         for key, widget in (('trend_start', self.start_input), ('trend_end', self.end_input)):
             label = QLabel(tr(key))
             label.setBuddy(widget)
-            dates.addWidget(label)
-            dates.addWidget(widget, 1)
-        dates.addWidget(self.apply_button)
-        filters.addRow(dates)
+            filters.addRow(label, widget)
+        filters.addRow(self.apply_button)
         layout.addLayout(filters)
-        for widget in (hint, self.chart, self.point_details, self.net_label, self.tabs, self.status):
+        self.insights = QLabel()
+        self.insights.setWordWrap(True)
+        self.insights.setTextFormat(Qt.TextFormat.PlainText)
+        self.insights.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        for widget in (hint, self.chart, self.point_details, self.net_label, self.insights, self.tabs, self.status):
             layout.addWidget(widget, 1 if widget is self.tabs else 0)
-        actions = QHBoxLayout()
-        actions.addWidget(self.compare_button)
-        actions.addWidget(self.stop_button)
-        actions.addStretch()
-        actions.addWidget(close)
-        layout.addLayout(actions)
+        layout.addWidget(DialogRow(self.compare_button, self.stop_button, close, stretch=2))
 
     def _make_trend_controls(self, folder: str) -> None:
         """Build editable query inputs and bounded result tables."""
@@ -389,7 +442,7 @@ class HistoryDialog(WorkerDialog):
         self.point_details = QPlainTextEdit()
         self.point_details.setReadOnly(True)
         self.point_details.setTabChangesFocus(True)
-        self.point_details.setMaximumHeight(76)
+        self.point_details.setMaximumHeight(text_scaled(76))
         self.point_details.setAccessibleName(tr('trend_point_details'))
         self.point_details.setPlainText(tr('trend_select_point'))
         self.chart.point_selected.connect(self.select_point)
@@ -458,8 +511,10 @@ class HistoryDialog(WorkerDialog):
             (worker,), lambda: worker is self.worker and self._show(result), self))
         worker.failed.connect(lambda reason: after_threads(
             (worker,), lambda: worker is self.worker and self._failed(reason), self))
+        # Only this dialog's earlier readers: reading FileTree's own history files never touches scanned
+        # entries, so it must not wait for (or pause) the window's clean-up, search or Follow changes workers.
         previous = [thread for thread in self.findChildren(HistoryWorker) if thread is not worker]
-        after_threads((*previous, *self.pending_source_workers()),
+        after_threads(previous,
                       lambda: worker.start() if not self._closed and self.worker is worker
                       and not worker.cancel.is_set() else None, self)
 
@@ -476,7 +531,7 @@ class HistoryDialog(WorkerDialog):
             self._show_trend(result)
             return
         self.model.set_rows(result.entries)
-        self.tabs.setCurrentWidget(self.view)
+        self.tabs.setCurrentWidget(self.compare_cards)
         self.chart.set_entries(result.entries, self.model.unit)
         self.status.setText(tr("history_summary", shown=format_count(len(result.entries)),
                                count=format_count(result.count), invalid=format_count(result.invalid)))
@@ -485,7 +540,7 @@ class HistoryDialog(WorkerDialog):
     def _show_trend(self, result: HistoryTrend) -> None:
         self.trend = result
         self.model.set_rows([point.entry for point in result.points])
-        self.tabs.setCurrentWidget(self.trend_view)
+        self.tabs.setCurrentWidget(self.trend_cards)
         self.trend_view.blockSignals(True)
         self.trend_view.clearSelection()
         self.trend_view.setCurrentCell(-1, -1)
@@ -511,6 +566,9 @@ class HistoryDialog(WorkerDialog):
                     item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, reason)
                 self.children_view.setItem(row, column, item)
         self.chart.set_trend(result, self.model.unit)
+        grid = trend_growth(result)
+        self.growth.set_data(growth_data(grid, self.model.unit) if grid.folders else None)
+        self.insights.setText(capacity_text(result, self.model.unit))
         self.net_label.setText(tr("trend_net", change=self._signed(result.net)) if result.net is not None
                                else tr("trend_net_reason", reason=tr("trend_reason_" + result.net_reason.value))
                                if result.net_reason else tr("trend_net_unknown"))
@@ -620,7 +678,7 @@ class HistoryDialog(WorkerDialog):
         return datetime.combine(day, time.min).astimezone()
 
     def _selection(self) -> None:
-        self.compare_button.setEnabled(not self._running and self.tabs.currentWidget() is self.view
+        self.compare_button.setEnabled(not self._running and self.tabs.currentWidget() is self.compare_cards
                                        and self.view.currentIndex().isValid())
 
     def compare_selected(self) -> None:
@@ -658,6 +716,10 @@ class HistoryDialog(WorkerDialog):
         self._closed = True
         if self.folder_dialog is not None:
             self.folder_dialog.shutdown(wait=wait)
+            self.folder_dialog.reject()
+        for field in (self.start_input, self.end_input):
+            if field.dialog is not None:
+                field.dialog.reject()
         for worker in self.findChildren(HistoryWorker):
             worker.cancel.set()
             if wait:

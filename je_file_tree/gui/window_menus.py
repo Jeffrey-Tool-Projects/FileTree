@@ -4,24 +4,58 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
-from PySide6.QtWidgets import QPushButton, QToolBar
+from PySide6.QtWidgets import QLineEdit, QMenu, QPushButton, QToolBar, QToolButton
 
 from je_file_tree.core.trash_size import TrashUsage
-from je_file_tree.gui import elevation, shell_integration
+from je_file_tree.gui import elevation, layout_profiles, shell_integration
+from je_file_tree.gui.task_sources import feed_for
+from je_file_tree.gui.layout_dialog import manage_layouts
 from je_file_tree.gui.bin_labels import bin_key
 from je_file_tree.gui.change_watch import supported as follow_supported
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.graphics_export import SVG_MODES
 from je_file_tree.gui.i18n import LANGUAGES
+from je_file_tree.gui.scan_dashboard import AnalysisStatus
 from je_file_tree.gui.list_transfer import ListCapture
+from je_file_tree.gui.review_queue import ReviewController
+from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import TextSizeMenu
+from je_file_tree.gui.ui_preferences import DensityMenu
+from je_file_tree.gui.index_options import configure_index
+from je_file_tree.gui.review_page import ReviewPage
+from je_file_tree.gui.task_center import TaskCenter, show_tasks
 from je_file_tree.gui.themes import ThemeMenu
 from je_file_tree.gui.updates import UpdateNotice
 from je_file_tree.gui.window_settings import ASK_ADMIN_KEY, AUTO_CPU_KEY, CLOSE_WITH_LAST_TAB_KEY, MFT_SCAN_KEY, UNITS
 
 _ACTION_ICONS = {"open": "folder", "rescan": "refresh", "stop": "stop", "help": "help"}
+
+
+class _ScanToolbar(QToolBar):
+    """Reserve the path editor and scan button before showing action captions."""
+
+    def __init__(self, path: QLineEdit, scan: QPushButton) -> None:
+        super().__init__()
+        self.path = path
+        self.scan = scan
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            size = min(28, text_scaled(18))
+            if self.iconSize().width() != size:
+                self.setIconSize(QSize(size, size))
+            metrics = self.fontMetrics()
+            width = self.path.sizeHint().width() + self.scan.sizeHint().width() + 64
+            for action in self.actions():
+                if not action.icon().isNull():
+                    width += metrics.horizontalAdvance(action.iconText()) + self.iconSize().width() + 24
+            style = Qt.ToolButtonStyle
+            mode = style.ToolButtonIconOnly if width > self.width() else style.ToolButtonTextBesideIcon
+            if mode != self.toolButtonStyle():
+                self.setToolButtonStyle(mode)
+        return super().event(event)
 
 
 class WindowMenus:
@@ -65,11 +99,14 @@ class WindowMenus:
             ("programs", None, self.show_programs),
             ("virtual_disks", None, self.show_virtual_disks),
             ("file_times", None, self.show_file_times),
+            ("media_distribution", None, self.show_media_distribution),
             ("capture_file_times", None, lambda: None),
             ("capture_owners", None, lambda: None),
             ("exact_allocation", None, lambda: None),
             ("count_hard_links", None, lambda: None),
             ("follow_changes", None, lambda: None),
+            ("local_index", None, lambda: configure_index(self)),
+            ("tasks", None, lambda: show_tasks(self)),
             ("background_monitor", None, self.configure_background),
             ("folder_budgets", None, self.show_folder_budgets),
             ("volumes", None, self.show_volumes),
@@ -85,6 +122,7 @@ class WindowMenus:
             ("shortcuts", None, self.edit_shortcuts),
             ("palette", "Ctrl+K", self.show_palette),
             ("gentle", None, lambda: self.settings.setValue("gentle_scan", self._actions["gentle"].isChecked())),
+            ("low_memory", None, lambda: self.set_low_memory(self._actions["low_memory"].isChecked())),
             ("scan_workers", None, self.configure_workers),
             ("auto_cpu", None, lambda: self.settings.setValue(AUTO_CPU_KEY, self._actions["auto_cpu"].isChecked())),
             ("mft_scan", None, lambda: self.settings.setValue(MFT_SCAN_KEY, self._actions["mft_scan"].isChecked())),
@@ -105,6 +143,55 @@ class WindowMenus:
         self._reclaim_action.triggered.connect(
             lambda _checked=False: self._explain_busy(self._reclaim_action.text()) or self.show_reclaim())
         self._configure_actions()
+        self.results.quick_actions.addAction(self._reclaim_action)
+        self.review_queue = ReviewController(self)
+        self.results.host_review(ReviewPage(self.review_queue))
+        self.results.quick_actions.addAction(self.review_queue.open)
+        self.results.quick_actions.addSeparator()
+        self.more_tools = QMenu(self.results.quick_actions)
+        for key in ("media_distribution", "history", "compare", "rescan", "tasks", "recent_actions"):
+            self.results.dashboard.commands.addAction(self._actions[key])
+        self.results.navigation.mode_changed.connect(self._apply_interface)
+        self.results.tool_requested.connect(self._open_tool)
+        self._apply_interface(self.results.navigation.profile.mode)
+        self.analysis_status = AnalysisStatus(self)
+        feed_for(self)  # the task list samples from now on, even before the task center opens
+        self.results.host_tasks(TaskCenter(self, embedded=True))  # the task page of this workspace
+        self.statusBar().addPermanentWidget(self.analysis_status)
+
+    def _open_tool(self, key: str) -> None:
+        """A navigation entry or overview card asked for a tool window; its action keeps every guard."""
+        action = self.review_queue.open if key == "review" else self._actions.get(
+            {"media": "media_distribution"}.get(key, key))
+        if action is not None and action.isEnabled():
+            action.trigger()
+
+    def _apply_interface(self, mode: str) -> None:
+        """Mirror existing commands without changing their permissions or file-operation scope."""
+        results = self.results
+        bar = results.quick_actions
+        bar.removeAction(self.more_tools.menuAction())
+        self.more_tools.clear()
+        for key in layout_profiles.TOOLS:
+            bar.removeAction(self._actions[key])
+        custom = self.settings.value("quick_tools", "")
+        for key, visible in layout_profiles.tools(custom, mode):
+            if not visible:
+                continue
+            if not custom and mode == "standard" and key not in ("media_distribution", "problem_files"):
+                self.more_tools.addAction(self._actions[key])
+            else:
+                bar.addAction(self._actions[key])
+        if not self.more_tools.isEmpty():
+            action = self.more_tools.menuAction()
+            bar.addAction(action)
+            bar.widgetForAction(action).setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        for toolbar in (bar, results.dashboard.commands):
+            for action in toolbar.actions():
+                if not action.isSeparator():
+                    toolbar.widgetForAction(action).setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        results.tree_columns.apply_mode(mode)
+        results._render_dashboard()
 
     def _configure_actions(self) -> None:
         self._actions["check_updates"].setCheckable(True)
@@ -119,6 +206,7 @@ class WindowMenus:
         self._actions["ask_admin"].setCheckable(True)
         self._actions["close_with_last_tab"].setCheckable(True)
         self._actions["gentle"].setCheckable(True)
+        self._actions["low_memory"].setCheckable(True)
         self._actions["auto_cpu"].setCheckable(True)
         self._actions["mft_scan"].setCheckable(True)
         self._actions["mft_scan"].setVisible(elevation.supported())
@@ -141,6 +229,14 @@ class WindowMenus:
         self._actions["shell_integration"].setVisible(shell_integration.supported())
         self._actions["programs"].setVisible(elevation.supported())
 
+    def _appearance(self, view_menu):
+        self.theme_menu, self.text_size_menu = (ThemeMenu(view_menu, self.settings),
+                                                TextSizeMenu(view_menu, self.settings, self))
+        self.interface_menu = self.results.navigation.mode_menu(view_menu)
+        self.layout_action = view_menu.addAction("")
+        self.layout_action.triggered.connect(lambda: manage_layouts(self))
+        self.density_menu = DensityMenu(view_menu, self.settings)
+
     def _build_menus(self) -> None:
         bar = self.menuBar()
         file_menu = bar.addMenu("")
@@ -157,10 +253,12 @@ class WindowMenus:
         file_menu.addAction(self._actions["compare"])
         for key in ("recent_actions", "special_files", "problem_files", "live_compare", "git_history", "projects",
                     "dev_tools", "scan_overview", "remote_scan", "history", "programs", "virtual_disks", "file_times",
-                    "recurring", "folder_budgets"):
+                    "media_distribution", "recurring", "folder_budgets"):
             file_menu.addAction(self._actions[key])
         file_menu.addSeparator()
         file_menu.addAction(self._reclaim_action)
+        file_menu.addAction(self.review_queue.open)
+        file_menu.addAction(self.review_queue.clear)
         file_menu.addAction(self._actions["trash"])
         file_menu.addAction(self._actions["permanent_delete"])
         file_menu.addAction(self._actions["elevate"])
@@ -187,8 +285,7 @@ class WindowMenus:
             action.triggered.connect(lambda _checked=False, chosen=code: self.change_language(chosen))
             self._language_actions[code] = action
         view_menu.addSeparator()
-        self.theme_menu, self.text_size_menu = (ThemeMenu(view_menu, self.settings),
-                                                TextSizeMenu(view_menu, self.settings))
+        self._appearance(view_menu)
         view_menu.addAction(self._actions["hidden"])
         view_menu.addAction(self._actions["exclusions"])
         view_menu.addAction(self._actions["ask_admin"])
@@ -196,8 +293,8 @@ class WindowMenus:
         for key in ("settings", "shortcuts"):
             options_menu.addAction(self._actions[key])
         options_menu.addSeparator()
-        for key in ("cleanup_policy", "gentle", "scan_workers", "auto_cpu", "mft_scan", "scan_presets",
-                    "history_settings", "check_updates", "follow_changes", "background_monitor",
+        for key in ("cleanup_policy", "gentle", "low_memory", "scan_workers", "auto_cpu", "mft_scan", "scan_presets",
+                    "history_settings", "local_index", "check_updates", "follow_changes", "tasks", "background_monitor",
                     "capture_file_times", "capture_owners", "exact_allocation", "count_hard_links",
                     "close_with_last_tab", "shell_integration"):
             options_menu.addAction(self._actions[key])
@@ -209,7 +306,8 @@ class WindowMenus:
                        "menu_options": options_menu}
 
     def _build_toolbar(self) -> None:
-        toolbar = QToolBar()
+        self._scan_path = QPushButton()
+        toolbar = _ScanToolbar(self.path_edit, self._scan_path)
         toolbar.setObjectName("main_toolbar")
         toolbar.setMovable(False)
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -221,7 +319,6 @@ class WindowMenus:
         toolbar.addSeparator()
         self.path_edit.setClearButtonEnabled(True)
         toolbar.addWidget(self.path_edit)
-        self._scan_path = QPushButton()
         self._scan_path.clicked.connect(self.start_prepared_scan)
         self.path_edit.returnPressed.connect(self._scan_path.click)
         self.path_edit.textChanged.connect(self._path_input_changed)
@@ -269,7 +366,7 @@ class WindowMenus:
         """Enable the actions on the results on screen (``shown``); a running scan makes them explain instead."""
         for key in ("export_folders", "export_largest", "export_json", "export_chart_png", "find", "compare",
                     "print_view", "export_view_pdf", "special_files", "problem_files", "projects", "programs",
-                    "dev_tools", "virtual_disks", "file_times"):
+                    "dev_tools", "virtual_disks", "file_times", "media_distribution"):
             self._actions[key].setEnabled(shown)
         self._actions["export_chart_svg"].setEnabled(shown and self.results.charts.mode in SVG_MODES)
         for key in ("export_report_html", "export_report_xlsx"):
@@ -280,6 +377,7 @@ class WindowMenus:
         for key in ("trash", "permanent_delete", "history", "git_history"):
             self._actions[key].setEnabled(shown and not virtual)
         self._reclaim_action.setEnabled(shown and not virtual)
+        self.review_queue.refresh()
 
     def _update_bin_buttons(self) -> None:
         ready = not self._closing and self._worker is None and not self.operation_busy

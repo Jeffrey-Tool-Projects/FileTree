@@ -17,15 +17,17 @@ from pathlib import Path
 from PySide6.QtCore import QSettings
 
 from je_file_tree.core.formatting import AUTO_UNIT, SIZE_UNITS
+from je_file_tree.core.scanner import DEFAULT_WORKERS, MAX_SCAN_WORKERS
 from je_file_tree.gui.chart_palette import PALETTES, STANDARD
+from je_file_tree.gui import layout_profiles as layouts
 from je_file_tree.gui.i18n import LANGUAGES
-from je_file_tree.gui.text_scale import DEFAULT_TEXT_SIZE, TEXT_SIZES
+from je_file_tree.gui.text_scale import AUTO_TEXT_SIZE, TEXT_CHOICES, read_text_choice
 from je_file_tree.gui.themes import THEMES, valid_accent
+from je_file_tree.gui.window_settings import exclusion_patterns
 
 FORMAT = "file-tree-settings/1"
 MAX_BYTES = 1_000_000
 UNITS = (AUTO_UNIT, *SIZE_UNITS[1:5])
-_MAX_WORKERS = 32
 _MAX_HISTORY_MIB = 16384
 _MAX_PATTERNS, _MAX_PATTERN = 1000, 4096
 
@@ -58,15 +60,36 @@ def _patterns(value: object) -> bool:
                     for item in value))
 
 
+def _valid_library(raw: object) -> bool:
+    if not isinstance(raw, str) or len(raw) > layouts.MAX_LIBRARY:
+        return False
+    try:
+        library = json.loads(raw, object_pairs_hook=_unique)
+        return (isinstance(library, dict) and len(library) <= layouts.LIMIT
+                and all(layouts.valid_name(name) and isinstance(values, dict) and values.keys() == set(layouts.KEYS)
+                        and all(SETTINGS[key].valid(value) for key, value in values.items())
+                        for name, values in library.items()))
+    except (ValueError, RecursionError, TypeError):
+        return False
+
+
 SETTINGS: dict[str, Setting] = {
+    "layout_library": Setting("{}", _valid_library),
+    "interface_mode": _choice(layouts.MODES, "standard"),
+    "table_density": _choice(layouts.DENSITIES, "standard"),
+    "home_sections": Setting("", lambda raw: layouts.valid_rows(raw, layouts.HOME)),
+    "quick_tools": Setting("", lambda raw: layouts.valid_rows(raw, layouts.TOOLS)),
+    **{"navigation/" + mode: Setting("", lambda raw: layouts.valid_rows(raw, layouts.PAGES))
+       for mode in layouts.MODES},
     "language": _choice(tuple(LANGUAGES), "en"),
     "theme": _choice(THEMES, "system"),
     "accent": Setting("", lambda value: isinstance(value, str) and value == valid_accent(value)),
     "chart_palette": _choice(tuple(PALETTES), STANDARD),
-    "text_size": _choice(TEXT_SIZES, DEFAULT_TEXT_SIZE),
+    "text_size": _choice(TEXT_CHOICES, AUTO_TEXT_SIZE),
     "unit": _choice(UNITS, AUTO_UNIT),
     "include_hidden": _flag(True),
     "gentle_scan": _flag(False),
+    "low_memory": _flag(False),
     "auto_cpu": _flag(True),
     "mft_scan": _flag(True),
     "capture_file_times": _flag(False),
@@ -77,23 +100,29 @@ SETTINGS: dict[str, Setting] = {
     "check_updates": _flag(True),
     "ask_admin_at_start": _flag(True),
     "close_with_last_tab": _flag(False),
-    "scan_workers": _number(1, _MAX_WORKERS, min(4, os.cpu_count() or 1)),
+    "scan_workers": _number(1, MAX_SCAN_WORKERS, DEFAULT_WORKERS),
     "history_enabled": _flag(True),
     "history_limit_mib": _number(1, _MAX_HISTORY_MIB, 1024),
+    "history_days": _number(0, 36500, 0),
     "exclusions": Setting([], _patterns),
 }
 
 
 def _stored(key: str, value: object) -> object:
     """A value as ``QSettings`` returns it (the registry keeps text) in the type the file uses."""
+    if key == "text_size":
+        return read_text_choice(value)
     default = SETTINGS[key].default
     if isinstance(default, bool):
         return value if isinstance(value, bool) else str(value).lower() == "true"
     if isinstance(default, int):
         text = str(value)
-        return int(text) if text.isascii() and text.isdigit() else default
+        try:
+            return int(text) if text.isascii() and text.isdigit() else default
+        except ValueError:
+            return default
     if isinstance(default, list):
-        return [value] if isinstance(value, str) and value else [str(item) for item in value or []]
+        return exclusion_patterns(value)
     return str(value)
 
 
@@ -118,6 +147,12 @@ def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return document
 
 
+def _validate(values: Mapping[str, object]) -> None:
+    for key, value in values.items():
+        if key not in SETTINGS or not SETTINGS[key].valid(value):
+            raise ValueError(f"unusable setting: {key}")
+
+
 def loads(text: str) -> dict[str, Value]:
     """The settings a file holds; anything unknown, invalid or repeated refuses the whole file."""
     document = json.loads(text, object_pairs_hook=_unique)
@@ -126,28 +161,30 @@ def loads(text: str) -> dict[str, Value]:
     values = document["values"]
     if not isinstance(values, dict):
         raise ValueError("no settings")
-    for key, value in values.items():
-        if key not in SETTINGS or not SETTINGS[key].valid(value):
-            raise ValueError(f"unusable setting: {key}")
+    _validate(values)
     return values
 
 
 def read(path: str) -> dict[str, Value]:
     """Read a bounded settings file."""
-    with Path(path).open(encoding="utf-8") as stream:
-        text = stream.read(MAX_BYTES + 1)
-    if len(text) > MAX_BYTES:
+    with Path(path).open("rb") as stream:
+        payload = stream.read(MAX_BYTES + 1)
+    if len(payload) > MAX_BYTES:
         raise ValueError("the file is too large")
-    return loads(text)
+    return loads(payload.decode("utf-8"))
 
 
 def write(path: str, values: Mapping[str, Value]) -> None:
     """Write a settings file through a temporary sibling, so a failure leaves any earlier file as it was."""
+    _validate(values)
+    payload = dumps(values).encode("utf-8")
+    if len(payload) > MAX_BYTES:
+        raise ValueError("the file is too large")
     handle, temporary = tempfile.mkstemp(prefix=".file-tree-", suffix=".json",
                                          dir=os.path.dirname(os.path.abspath(path)))
     try:
-        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(dumps(values))
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(payload)
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):

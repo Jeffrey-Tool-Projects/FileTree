@@ -14,6 +14,7 @@ SHORTCUTS_KEY = "shortcuts"
 FIXED = frozenset({"trash", "permanent_delete", "stop", "quit"})
 # Commands outside the menu table; their keys are taken.
 TAKEN = ("Ctrl++", "Ctrl+=", "Ctrl+-", "Ctrl+0", "Ctrl+T", "Ctrl+W", "Ctrl+K", "Alt+Left", "Alt+Right",
+         "Alt+Shift+Left", "Alt+Shift+Right",
          "Ctrl+C", "Ctrl+X", "Ctrl+V", "Ctrl+A", "Ctrl+Z", "Ctrl+Y", "Delete", "Shift+Delete", "Shift+Del", "Esc")
 _MAX_TEXT = 20_000
 _STRONG = (Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.AltModifier, Qt.KeyboardModifier.MetaModifier)

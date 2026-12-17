@@ -36,7 +36,7 @@ class SavedScan:
 
     root: str | None
     saved: str
-    folders: dict[str, SavedFolder]  # keyed by ``folder_key(path)``
+    folders: dict[str, SavedFolder]  # relative keys, scoped by source for combined scans
 
     @property
     def size(self) -> int:
@@ -69,7 +69,7 @@ def load_saved(file: str | os.PathLike[str]) -> SavedScan:
     """Read a saved scan; ``SavedScanError`` (with the reason) when the file is not one."""
     try:
         document = json.loads(Path(file).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (OSError, ValueError) as error:
         raise SavedScanError(str(error)) from error
     except RecursionError as error:
         raise SavedScanError("the folders are nested too deeply") from error
@@ -85,16 +85,27 @@ def load_saved(file: str | os.PathLike[str]) -> SavedScan:
     return SavedScan(None if virtual else top["name"], saved if isinstance(saved, str) else "", _folders_of(top))
 
 
+def _child_key(parent: str, name: str, virtual: bool) -> str:
+    """Keep each absolute source distinct from the virtual total and from nested source paths."""
+    if virtual:
+        return os.path.normcase(name) + "\0"
+    return f"{parent}/{folder_key(name)}" if parent else folder_key(name)
+
+
 def _folders_of(top: dict[str, Any]) -> dict[str, SavedFolder]:
     """Every folder of the saved tree by key, read without recursion and checked on the way."""
     folders: dict[str, SavedFolder] = {}
-    stack: list[tuple[dict[str, Any], str]] = [(top, "")]
+    stack = [(top, "", "")]
     while stack:
-        entry, path = stack.pop()
+        entry, path, key = stack.pop()
         where = path or top["name"]
-        folders[folder_key(path)] = SavedFolder(path, _size_of(entry, where))
-        stack.extend((child, f"{path}/{child['name']}" if path else child["name"])
-                     for child in _children_of(entry, where))
+        if key in folders:
+            raise SavedScanError(f"ambiguous folder path: {where!r}")
+        folders[key] = SavedFolder(path, _size_of(entry, where))
+        for child in _children_of(entry, where):
+            name = child["name"]
+            stack.append((child, f"{path}/{name}" if path else name,
+                          _child_key(key, name, entry is top and not top["name"])))
     return folders
 
 
@@ -121,17 +132,18 @@ def compare(root: Node, saved: SavedScan) -> list[FolderChange]:
     """Every folder that changed since ``saved``: the biggest growth first, the biggest shrink last."""
     changes: list[FolderChange] = []
     seen: set[str] = set()
-    stack: list[tuple[Node, str]] = [(root, "")]
+    stack = [(root, "", "")]
     while stack:
         give_way()
-        folder, path = stack.pop()
-        key = folder_key(path)
+        folder, path, key = stack.pop()
         seen.add(key)
         before = saved.folders.get(key)
         if before is None or before.size != folder.size:
             changes.append(FolderChange(path, folder, None if before is None else before.size, folder.size))
-        stack.extend((child, f"{path}/{child.name}" if path else child.name)
-                     for child in folder.children if child.is_dir and not child.is_link)
+        for child in folder.children:
+            if child.is_dir and not child.is_link:
+                stack.append((child, f"{path}/{child.name}" if path else child.name,
+                              _child_key(key, child.name, folder is root and not root.name)))
     changes.extend(FolderChange(gone.path, None, gone.size, None)
                    for key, gone in saved.folders.items() if key not in seen)
     changes.sort(key=lambda change: (-change.change, change.path.lower()))

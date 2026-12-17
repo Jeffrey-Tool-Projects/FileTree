@@ -13,7 +13,7 @@ from je_file_tree.core.recycle_shell import recycle_item
 from je_file_tree.core.snapshot import stable_snapshot, stat_snapshot, unpack_snapshot
 from je_file_tree.core.trash_restore import RestoreResult, TrashOrigin, _unchanged
 
-_LIMIT = 100_000
+MAX_ENTRIES = 100_000
 _DEPTH = 128
 _RECEIPT_BYTES = 64 * 1024
 _UNAVAILABLE = 0x400 | 0x1000 | 0x40000 | 0x400000
@@ -58,7 +58,7 @@ def _manifest(path: str, cancel: threading.Event | None) -> tuple[tuple[tuple[st
             children = []
             with os.scandir(folder) as items:
                 for item in items:
-                    if len(entries) + len(children) >= _LIMIT or len(parts) >= _DEPTH:
+                    if len(entries) + len(children) >= MAX_ENTRIES or len(parts) >= _DEPTH:
                         raise ValueError("Undo payload exceeds entry/depth bounds")
                     recorded = stable_snapshot(stat_snapshot(item.path))
                     _ordinary(recorded)

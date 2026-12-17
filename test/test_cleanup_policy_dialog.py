@@ -28,6 +28,7 @@ def test_preview_requires_new_validation_after_every_edit(qapp, tmp_path) -> Non
         old_worker = dialog._current
         _wait(qapp, save.isEnabled)
         assert "removes 1 candidates (4 B)" in dialog.preview_status.text()
+        assert dialog.samples.toPlainText() == "− " + str(tmp_path / "AppData/Local/Temp")
         assert root.size == 4 and (tmp_path / "AppData/Local/Temp/file.tmp").is_file()
         dialog._controls["temp"][0].setChecked(True)
         assert not save.isEnabled()
@@ -99,14 +100,14 @@ def test_cancelled_preview_never_emits_and_shutdown_joins(qapp, tmp_path, monkey
 
     root = scan(tmp_path).root
     entered, release = threading.Event(), threading.Event()
-    original = module.find_cleanup
+    original = module.find_reviewable
 
     def delayed(*args, **kwargs):
         entered.set()
         assert release.wait(5)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(module, "find_cleanup", delayed)
+    monkeypatch.setattr(module, "find_reviewable", delayed)
     dialog = CleanupPolicyDialog(CleanupPolicy(), root, "B")
     try:
         dialog.preview()
@@ -151,3 +152,35 @@ def test_cleanup_panel_policy_button_adjusts_new_rule_days_shorter_or_longer(qap
     finally:
         window.close()
         window.deleteLater()
+
+
+def test_app_age_edit_preview_restore_and_reload(qapp, tmp_path):
+    folder = tmp_path / "AppData/Roaming/Discord/GPUCache"
+    folder.mkdir(parents=True)
+    (folder / "data").write_bytes(b"1")
+    age_tree(tmp_path)
+    dialog = CleanupPolicyDialog(CleanupPolicy(), scan(tmp_path).root, "B")
+    save = dialog.buttons.button(QDialogButtonBox.StandardButton.Save)
+    try:
+        dialog.product.setCurrentText("Discord")
+        assert dialog.product_age.value() == -1
+        dialog.product_age.setValue(36500)
+        dialog.preview()
+        _wait(qapp, save.isEnabled)
+        assert str(folder) in dialog.samples.toPlainText()
+        dialog.product.setCurrentText("Slack")
+        assert dialog.product_age.value() == -1 and save.isEnabled()
+        dialog.product_age.setValue(0)
+        assert not save.isEnabled()
+        policy = load_policy(dialog.policy().dumps())
+        assert dict(policy.app_days) == {"Slack": 0, "Discord": 36500}
+        dialog._defaults()
+        assert not dialog.policy().app_days
+        dialog._load(policy)
+        dialog.product.setCurrentText("Discord")
+        assert dialog.product_age.value() == 36500
+        dialog.product_age.setValue(-1)
+        assert dict(dialog.policy().app_days) == {"Slack": 0}
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()

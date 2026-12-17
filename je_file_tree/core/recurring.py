@@ -11,9 +11,11 @@ import os
 import re
 import threading
 
+from je_file_tree.core.automation import Automation
 from je_file_tree.core.background import MonitorConfig, ScanAttempt
-from je_file_tree.core.cleanup import DETAILS, RULES, find_cleanup
+from je_file_tree.core.cleanup import DETAILS, RULES
 from je_file_tree.core.cleanup_policy import CleanupPolicy
+from je_file_tree.core.cleanup_risk import find_reviewable
 from je_file_tree.core.compare import SavedScan, folder_key
 from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.node import Node
@@ -24,7 +26,6 @@ MAX_ROWS = 100
 MAX_BYTES = 48 * 1024
 _MAX_INTEGER = 2**63 - 1
 _MAX_PATH = 1024
-_SECONDS_PER_HOUR = 3600
 _COVERAGE_FIELDS = 5
 _MAX_DATE = 64
 _MAX_DEVICE = 2**64 - 1
@@ -64,9 +65,10 @@ def _path_key(path: str) -> str:
 def policy_version(policy: CleanupPolicy) -> str:
     """Fingerprint built-in definitions and effective overrides, including disabled/empty-folder rules."""
     effective = [asdict(policy.setting(key)) for key in sorted(DETAILS)]
-    return _digest({"format": 1, "definitions": [asdict(rule) for rule in RULES],
+    return _digest({"format": 2, "definitions": [asdict(rule) for rule in RULES],
                     "details": {key: asdict(value) for key, value in DETAILS.items()},
-                    "effective": effective, "exclusions": policy.exclusions})
+                    "effective": effective, "exclusions": policy.exclusions,
+                    "app_days": sorted(policy.app_days)})
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,19 +151,19 @@ class ProposalContext:
     attempt: ScanAttempt
     interval_hours: int
     prepared_at: float
+    schedule: Automation = Automation()
 
     def __post_init__(self) -> None:
-        config = MonitorConfig(True, interval_hours=self.interval_hours, roots=(self.attempt.root,))
+        MonitorConfig(True, interval_hours=self.interval_hours, roots=(self.attempt.root,), automation=self.schedule)
         ScanAttempt(self.attempt.root, self.prepared_at, self.attempt.schedule_id)
         if self.attempt.state not in ("claimed", "complete") or self.prepared_at < self.attempt.claimed_at:
             raise ValueError("Invalid recurring schedule context")
-        ScanAttempt(self.attempt.root, self.attempt.claimed_at + config.interval_hours * _SECONDS_PER_HOUR,
-                    self.attempt.schedule_id)
+        ScanAttempt(self.attempt.root, self.expires_at, self.attempt.schedule_id)
 
     @property
     def expires_at(self) -> float:
         """Missed schedules expire the old proposal instead of silently renewing it."""
-        return self.attempt.claimed_at + self.interval_hours * _SECONDS_PER_HOUR
+        return self.schedule.next_due(self.attempt.claimed_at, self.interval_hours)
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +190,7 @@ class RecurringProposal:
     growth: tuple[Growth, ...]
     comparison_complete: bool
     previous_saved: str
+    candidate_bytes: int = 0
 
 
 def tree_signature(root: Node, *, cancel: threading.Event | None = None) -> str | None:
@@ -214,8 +217,8 @@ def tree_signature(root: Node, *, cancel: threading.Event | None = None) -> str 
     return _digest((_path_key(root.path), count, total)) if known else None
 
 
-def _candidates(root: Node, policy: CleanupPolicy, now: float, cancel) -> tuple[tuple[Candidate, ...], int]:
-    groups = find_cleanup(root, policy=policy.built_in(), now=now, cancel=cancel)  # never user-written rules
+def _candidates(root: Node, policy: CleanupPolicy, now: float, cancel) -> tuple[tuple[Candidate, ...], int, int]:
+    groups = find_reviewable(root, policy=policy.built_in(), now=now, cancel=cancel)  # never user-written rules
     if groups is None:
         raise ProposalCancelledError
     heap, count = [], 0
@@ -230,18 +233,23 @@ def _candidates(root: Node, policy: CleanupPolicy, now: float, cancel) -> tuple[
             heapq.heappush(heap, (row.size, row.path, row))
             if len(heap) > MAX_ROWS:
                 heapq.heappop(heap)
-    return tuple(item[2] for item in sorted(heap, reverse=True)), count
+    return tuple(item[2] for item in sorted(heap, reverse=True)), count, sum(group.size for group in groups)
 
 
 def capture(root: Node, policy: CleanupPolicy, now: float, *, cancel: threading.Event | None = None) -> Baseline:
     """Capture bounded observations, reserving the history date; unrepresentable headers fail visibly."""
+    return _capture(root, policy, now, cancel)[0]
+
+
+def _capture(root: Node, policy: CleanupPolicy, now: float,
+             cancel: threading.Event | None) -> tuple[Baseline, int]:
     if root.path is None or not root.is_dir or root.is_link:
         raise ValueError("Recurring observations require an ordinary individual physical root")
     version = policy_version(policy)
     ScanAttempt(root.path, now, version)
     coverage = coverage_of(root, cancel=cancel)
     _check(cancel)
-    candidates, count = _candidates(root, policy, now, cancel)
+    candidates, count, total = _candidates(root, policy, now, cancel)
     info = unpack_snapshot(root.snapshot) if root.snapshot else None
     identity = info.identity if info is not None and info.inode else None
     result = Baseline(root.path, now, version, tree_signature(root, cancel=cancel), identity,
@@ -252,7 +260,7 @@ def capture(root: Node, policy: CleanupPolicy, now: float, *, cancel: threading.
         if not result.candidates:
             raise ValueError("Recurring baseline header exceeds its metadata limit")
         result = replace(result, candidates=result.candidates[:-1])
-    return result
+    return result, total
 
 
 def _comparison(previous: Baseline | None, current: Baseline, saved: SavedScan | None) -> bool:
@@ -289,13 +297,13 @@ def prepare(root: Node, policy: CleanupPolicy, context: ProposalContext, *, prev
     """Combine a current scan, policy and explicitly bound history; unknown baselines stay unknown."""
     if root.path is None or _path_key(root.path) != context.attempt.key:
         raise ValueError("Recurring schedule root does not match the current scan")
-    baseline = capture(root, policy, context.prepared_at, cancel=cancel)
+    baseline, total = _capture(root, policy, context.prepared_at, cancel)
     comparable = _comparison(previous, baseline, saved)
     old = {(_path_key(row.path), row.rule) for row in previous.candidates} if comparable else set()
     fresh = (tuple(row for row in baseline.candidates if (_path_key(row.path), row.rule) not in old)
              if comparable else ())
     growth = _growth(root, saved, cancel) if comparable else ()
-    return RecurringProposal(baseline, context, fresh, growth, comparable, previous.saved if comparable else "")
+    return RecurringProposal(baseline, context, fresh, growth, comparable, previous.saved if comparable else "", total)
 
 
 def binding_status(proposal: RecurringProposal, policy: CleanupPolicy, config: MonitorConfig,

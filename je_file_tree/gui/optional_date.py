@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from PySide6.QtCore import QDate, QLocale, Qt, Signal
 from PySide6.QtWidgets import (
-    QCalendarWidget, QDialog, QDialogButtonBox, QHBoxLayout, QLineEdit,
+    QCalendarWidget, QDialog, QDialogButtonBox, QLineEdit,
     QPushButton, QVBoxLayout, QWidget,
 )
 
+from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
 from je_file_tree.gui.i18n import current_language, tr
 
 
@@ -27,7 +28,7 @@ class CalendarDialog(QDialog):
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr('date_cancel'))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
-        layout = QVBoxLayout(self)
+        layout = dialog_body(self)
         layout.addWidget(self.calendar)
         layout.addWidget(self.buttons)
         self.calendar.ensurePolished()
@@ -52,11 +53,9 @@ class OptionalDateEdit(QWidget):
         self.choose_button.clicked.connect(self.choose_date)
         self.edit.textChanged.connect(self.text_changed)
         self.dialog: CalendarDialog | None = None
-        layout = QHBoxLayout(self)
+        layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.edit, 1)
-        layout.addWidget(self.choose_button)
-        layout.addWidget(self.clear_button)
+        layout.addWidget(DialogRow(self.edit, self.choose_button, self.clear_button, stretch=0))
         self.setFocusProxy(self.edit)
         QWidget.setTabOrder(self.edit, self.choose_button)
         QWidget.setTabOrder(self.choose_button, self.clear_button)

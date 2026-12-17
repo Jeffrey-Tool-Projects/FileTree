@@ -8,12 +8,14 @@ was the absence of visible progress, not a blocked window.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QPushButton, QWidget
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QPushButton, QSizePolicy, QWidget
 
 from je_file_tree.core.formatting import format_count
+from je_file_tree.gui.elided_label import StatusLabel
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.text_size import text_size_controller
 
 
 class OperationProgress(QWidget):
@@ -27,20 +29,25 @@ class OperationProgress(QWidget):
         self._total = 0
         self._done = 0
         self._parts: dict[int, list] = {}  # several operations shown as one: id(owner) -> [key, total, done]
-        self.label = QLabel()
-        self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.label = StatusLabel(self)
         self.bar = QProgressBar()
-        self.bar.setFixedWidth(text_scaled(220))
+        self.bar.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self._fit_bar()
+        text_size_controller().changed.connect(self._fit_bar)
         self.bar.setTextVisible(True)
         self.stop_button = QPushButton()
         self.stop_button.clicked.connect(self._stop)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.label)
-        layout.addWidget(self.bar)
+        layout.addWidget(self.label, 3)
+        layout.addWidget(self.bar, 2)
         layout.addWidget(self.stop_button)
         self.retranslate()
         self.hide()
+
+    def _fit_bar(self) -> None:
+        self.bar.setMinimumWidth(self.bar.fontMetrics().horizontalAdvance("100%") + 12)
+        self.bar.setMaximumWidth(text_scaled(220))
 
     @property
     def running(self) -> bool:
@@ -117,8 +124,10 @@ class OperationProgress(QWidget):
     def _stop(self) -> None:
         self.stop_button.setEnabled(False)
         self.label.setText(tr("operation_stopping"))
+        self.label.setToolTip(self.label.text())
         self.stop_requested.emit()
 
     def _update_text(self) -> None:
         self.label.setText(tr(self._key, done=format_count(min(self._done, self._total)),
                               total=format_count(self._total), count=format_count(len(self._parts))))
+        self.label.setToolTip(self.label.text())

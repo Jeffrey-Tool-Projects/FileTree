@@ -173,3 +173,46 @@ def test_unknown_entry_identity_cannot_be_approved(monkeypatch):
     monkeypatch.setattr(finder.os, "getuid", lambda: 501, raising=False)
     with pytest.raises(OSError, match="identity is unavailable"):
         finder._entry(SimpleNamespace(st_uid=501, st_dev=0, st_ino=0), ("unknown",))
+
+
+def test_finder_view_settings_are_not_an_item_and_may_stay_after_emptying(owned_finder, monkeypatch):
+    provider, scope, _external = owned_finder
+    (scope / ".DS_Store").write_bytes(b"view settings")
+    plan = finder.prepare_finder_empty(provider)
+    assert plan.usage.count == 1 and plan.usage.size == len(b"owned payload")
+    monkeypatch.setattr(finder, "_run_finder_empty", (scope / "payload").unlink)
+    assert finder.empty_finder_bin(plan, provider).count == 0
+    (scope / "payload").write_bytes(b"x")
+    (scope / "payload").unlink()
+    alone = finder.prepare_finder_empty(provider)
+    assert alone.usage.complete and alone.usage.count == 0, "only view settings: nothing to empty"
+
+
+def test_a_volume_trash_inside_a_search_only_trashes_folder_is_surveyed(owned_finder, tmp_path):
+    if os.geteuid() == 0:
+        pytest.skip("root reads every folder; the search-only permission is not exercised")
+    provider, _scope, _external = owned_finder
+    trashes = tmp_path / "volume" / ".Trashes"
+    private = trashes / str(os.getuid())
+    private.mkdir(parents=True, mode=0o700)
+    (private / "on volume").write_bytes(b"volume payload")
+    trashes.chmod(0o1333)  # as macOS creates it: others may search and add, never list
+    try:
+        plan = finder.prepare_finder_empty(provider)
+        survey = (plan.usage, [(scope.directory, scope.count) for scope in plan.scopes])
+        assert plan.usage.complete, survey
+        assert str(private) in {scope.directory for scope in plan.scopes} and plan.usage.count == 2, survey
+    finally:
+        trashes.chmod(0o755)
+
+
+def test_search_only_open_never_combines_both_no_follow_flags(monkeypatch):
+    from je_file_tree.core import bin_empty
+
+    monkeypatch.setattr(bin_empty, "_DIRECTORY_FLAGS", 0x100 | 0x100000)
+    monkeypatch.setattr(os, "O_NOFOLLOW", 0x100, raising=False)
+    monkeypatch.setattr(os, "O_NOFOLLOW_ANY", 0x20000000, raising=False)
+    # macOS answers EINVAL to O_NOFOLLOW with O_NOFOLLOW_ANY; the latter covers the last name too.
+    assert bin_empty.search_only_flags() == 0x20000000 | 0x100000
+    monkeypatch.delattr(os, "O_NOFOLLOW_ANY")
+    assert bin_empty.search_only_flags() == 0x100 | 0x100000

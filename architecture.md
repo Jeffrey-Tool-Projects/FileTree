@@ -159,9 +159,49 @@ The GUI presentation follows `docs/ui-ux.md`: `result_overview.py` renders root 
 explicit live/finished/incomplete coverage; `result_navigation.py` synchronizes a sidebar or narrow
 dropdown with existing result-page indexes and hides unavailable comparisons. Its `AnalysisTabs`
 minimum geometry follows the active page, so inactive search controls cannot squeeze the tree.
-`results_view.py` lays the page out like a file manager in a noncollapsible three-pane splitter: the
-folder tree over the list of views (left), the open folder's entries or the chosen view (middle), and a
-scrolling details pane with the totals cards, highlights, summary, capacity and `DetailsPanel` (right).
+`text_scale.py` separates the saved text choice (automatic or a fixed percentage) from the
+effective percentage. `app.py` attaches a resize timer to the workspace and standalone windows.
+Only visible top-level hosts set the application font. Tabs, previews and dialogs share that font
+and reflow their own controls. Qt supplies logical geometry, so device scaling applies once.
+`text_size.py` propagates changes to list rows, proportional columns, cards and the navigation.
+
+The navigation column sits outside the splitter. Its fold preference and optional 150 ms animation
+are independent of tree and details visibility. The center keeps the same result pages. The right
+pane scrolls totals, highlights, capacity and `DetailsPanel`. Toolbar focus in either cleanup page
+cannot direct a removal shortcut to a selection in the tree.
+
+`welcome.py` arranges saved sections. `home_dashboard.py` and `activity.py` share local calendar
+bounds and a cancellable reader of `ScanHistory.endpoints`. Only complete, comparable endpoints
+produce rates. `background_monitor.py` keeps the last 200 notices in memory and forwards growth
+alerts from scheduled results. A dashboard review opens an existing tab or the scheduled review
+flow. Neither stored totals nor notices confer permission to modify files.
+
+`group_cards.py` paints visible rows of `GroupedListModel`. Checks follow Qt row selection, while
+a keeper is excluded from that selection. `copy_comparison.py` owns its preview lifecycle.
+`dialog_cards.py` supplies the shared model-backed card and detail presentation for dialogs.
+Explicit media analysis uses four readers with up to eight outstanding jobs in `core/media_distribution.py`.
+The coordinator counts results in scan order and retries a hard link only when the earlier path failed.
+Readers check sources before and after access, even when parsers cannot determine dimensions.
+`picture_probe.py` passes bounded prefixes (64 KiB to 4 MiB) to Qt and Pillow, with separate SVG and
+HEIF header handling. The 32 MiB preview limit does not apply to this survey. Native video metadata
+parsers can return dimensions independently of duration. Optional FFprobe receives up to 4 MiB on
+stdin, never a path. At most two child processes run at once, each with a five-second deadline.
+The fallback resolves absolute PATH entries first, then the source checkout's virtual environment
+or the compiled executable directory. It never searches the working directory implicitly.
+For MP4 sizes, bounded seeks to track headers skip large sample tables. Recognized TypeScript and
+Qt translation text stays out of video groups. SVGs form a vector group with declared dimensions and an optional viewBox.
+PNG and ICO header fallbacks validate embedded metadata. Media details group all paths by outcome,
+with reason and extension filters. Each extra hard link references the node counted toward the total.
+Only verified sources enter size groups, including those missing dimensions. A parsed hard link
+takes precedence over an unresolved one, then retryable aliases take precedence over unsupported
+extensions so traversal order cannot disable a retry. Retrying revisits
+read failures and eligible unknowns, including their aliases, then
+regroups without reading the other files. Cancellation leaves the previous result available.
+The details table resolves selected rows against its current sort order. The dialog returns those nodes
+only on an explicit Trash request. After releasing the reader guard, the window checks the scan root and
+passes the selection through the usual `move_to_trash` review and confirmation.
+The command palette stores pinned action identifiers and checks current availability at dispatch.
+
 `ScanResult.reader` records how a scan read its folders (`table`, `native`, `python`) and, for a
 Windows scan that fell back to Python, `slow_reason`/`slow_detail`: a scanner code (`options`,
 `layout`, `volume`) or `native_scan.status()` (`missing`, `incompatible` with the interpreter and its
@@ -639,6 +679,12 @@ The Volumes worker records and forecasts off the GUI thread; `gui.forecast` owns
 (`forecast_enabled`), wording and the sparkline delegate. `BinDialog` reuses the survey without
 recording. Nothing outside the store file is written or removed, and no clear action exists.
 
+`gui.dialog_windows` installs one application event filter at interface setup. It adds title-bar
+controls as Qt polishes each dialog, keeping the owner, modality and close handlers intact. File and
+colour pickers use Qt widgets. Input and colour dialogs keep their layout minimums, and message boxes
+release Qt's fixed dimensions after text and detail changes. OS print and elevation prompts remain
+system-managed.
+
 `gui.window_fit.fit_window(window, width, height)` is how every top-level window and dialog takes its
 opening size: the preferred size for a 1920 x 1040 available area, bounded to 92 % of the parent
 screen's available geometry and grown by at most 1.5x on larger screens. `test_window_fit.py` rejects
@@ -778,18 +824,20 @@ addresses: an override of `drawPrimitive` would cost every painted cell. `delega
 share bars until the number on them is readable. System under high contrast keeps the native style and an empty palette.
 Explicit themes also request the matching platform colour scheme (Qt 6.8+) for the title bar.
 ThemeMenu persists the choice and startup restores it before constructing windows. Palette/style events discard chart caches.
-`text_scale` holds the chosen interface text size (no dependencies, so layout code can ask it);
-`text_size` owns the one QApplication controller, View → Text size (`text_size` setting, restored by
-`app._configure_interface` before any window) and its Ctrl++/Ctrl+-/Ctrl+0 commands, shared with the
-modal help window. `TextSizeController.apply` sets the application font through `apply_language_font`
-(always from the captured base font), delivers Qt's posted font change, scales the columns and rows of
-open lists by the ratio, then emits `changed` for geometry derived from text. New pixel sizes chosen for
-text (column widths above all) go through `text_scaled`; `fit_window` grows dialogs within the screen.
-`ScrollingPage` holds the results page, so its minimum size never becomes the window's. The totals and
-highlights live in the results page's scrolling details pane, so a short window needs no folded layout.
+`app._configure_interface` restores the `text_size` setting before creating windows. Zero represents
+Auto in preferences and portable settings. The shared Ctrl++/Ctrl+-/Ctrl+0 commands select a fixed
+size. `TextSizeController` starts from the captured base font, delivers Qt's posted font change,
+rescales list geometry and emits `changed`. New text-dependent dimensions use `text_scaled` and the
+widget's font metrics. `fit_window` bounds preferred sizes using available screen geometry.
+`ScrollingPage` contains both the outer result page and its inner analysis view. When width runs
+short, the results view folds unpinned side panes and keeps navigation outside the inner scroll area.
+`DialogRow` stacks translated controls at their measured minimum widths. `DialogCheckBox` wraps
+long captions while keeping the original text available to keyboard and accessibility clients.
 `ChangeColours` colours treemap and sunburst from the changes the Changes tab already holds.
 `SettingsDialog` shows the menu actions themselves (no second copy of a setting); `settings_file` holds the
 portable keys with their validators and reads or writes them all or nothing (`file-tree-settings/1`).
+The dialog uses the active tab's scan choices for export and import previews. Both directions enforce
+the same 1,000,000-byte UTF-8 limit before replacing a file or applying settings.
 `core.custom_rules` validates user-written clean-up rules (data in policy version 2). They run after the
 built-in rules, always as manual review; `Guard` refuses protected and Windows-managed places and folders
 holding one, and recurring proposals use `CleanupPolicy.built_in()`.
@@ -798,7 +846,10 @@ holding one, and recurring proposals use `CleanupPolicy.built_in()`.
 `core.name_regex` prices a pattern before compiling it for search: Python's engine holds the interpreter while
 it backtracks, so anything that could grow exponentially is refused. `_Bounds` prunes excluded and too deep folders.
 `cli_reports` adds the console's read-only reports (`REPORTS`: search, duplicates, cleanup, budget) over the same
-scan; their arguments are checked before anything is scanned.
+scan. The console checks root and worker limits and distinct export paths before scanning.
+`core.size_input` converts binary units to whole bytes for both the console and the search dialog.
+Search depth starts at each physical source. Saved comparisons keep each source separate from the
+combined total, including a source named `/`.
 `chart_palette.CATEGORY_COLOURS` is the one dictionary of file-type colours in use; `PaletteController` swaps
 its values and charts and legends redraw. The accent is the user's or the platform's (`ThemeController.accent_for`).
 `core.preview` reads the bounded beginning of a recorded file through `archives.opened`; `PreviewPane` is off
@@ -939,8 +990,9 @@ their ancestors unsafe to remove as a whole. Unseen bytes remain unknown.
 `cleanup.Rule.details` records category, minimum age, risk and stable explanation/rebuild keys.
 The newest descendant disqualifies active folders. Exact cache namespaces and project/generated-file
 evidence replace bare-name guesses; package stores are excluded. Manual-risk groups start unchecked
-in `CleanupReview` and are excluded from bulk selection; `cleanup_text` translates metadata in all
+in `CleanupReview` even when selected in bulk; `cleanup_text` translates metadata in all
 five languages. `CleanupGroup` carries the effective details through to the review.
+An explicit Select all or Deselect all in CleanupReview changes the whole checkbox column and requests one estimate.
 CleanupReview recomputes the wrapped recovery summary's minimum height on estimate/width changes
 and activates layout before enabling Continue. Native review evidence refuses clipped summary geometry.
 
@@ -1406,6 +1458,10 @@ foreground dispatch. Folder validation runs in ScanWorker. Welcome DriveWorker d
 per coalesced request, first when the page is shown (never from its constructor), and publishes immutable scalar DriveSnapshot values; language/unit/action updates
 render the cache without storage I/O. Tab destruction still cancels/joins these owned workers.
 
+**Result shortcuts.** Each results page shows its toolbar once it has an outcome and hides it on rescan.
+Smart cleanup and Duplicates select the existing cleanup subpages. The remaining buttons share the window's
+menu actions so availability, busy checks and review requirements stay in sync.
+
 **Show.** `ResultsView.show_outcome` hands the tree to `FolderTreeModel` (which wraps the `Node`s, sorts
 per folder lazily, and never copies), the tables to their models, and the root to `TreemapWidget` (layout
 and drawing cached in a pixmap, recomputed on resize or zoom). Selecting anything selects it in the tree and
@@ -1559,15 +1615,31 @@ SearchPanel owns query edits and worker identity. SearchFilters.state()/apply() 
 **Clean up.** The Clean up tab has two pages. *Suggestions* (`CleanupPanel`): after every scan a
 `CleanupWorker` runs `core.cleanup.find_cleanup`, one walk that tests each folder against the rules' path
 endings (indexed by their last name) and each file against their name patterns, suggesting a matching
-folder whole without looking inside it, then adds `empty_folders` (only folders known to be empty, the
+whole folders before checking each candidate for recorded access in the last day and protected personal data.
+It then adds `empty_folders` (only folders known to be empty, the
 outermost); it runs again after a move to the Recycle Bin or a folder rescan. The rules are data
 (`cleanup.RULES`). *Duplicates* is the page below; both list their groups with `grouped_list`.
+
+Path and browser profile exclusions reuse policy preview and persistence, including subsequent scans
+started inside an excluded path. Every physical root and its ancestors are checked by basename
+and absolute path. Cleanup skips protected personal trees before collapsing empty parents.
+The preview samples the largest additions and removals.
+`core.app_storage` combines visible suggestions with read-only Premiere metadata and personal storage
+roots from the captured tree. It splits partially excluded personal folders into visible subtrees without changing their classification.
+The report uses scan-time accounted sizes for totals, filters and budgets alongside named lengths.
+`CacheReportDialog` filters these rows without adding them to cleanup proposals. Only a button press
+starts `docker_usage` on a separate worker. The local engine's global build-cache size remains outside
+scan totals. Closing cancels both workers and retains the window guard until they join.
 
 `grouped_list.GroupedListModel` captures each group's membership as a tuple of original Node
 references, with optional explicit keeper and bounded photo-icon roles. Group indexes use ID zero;
 entry indexes use their one-based group number, avoiding per-cell Qt objects and row wrappers.
 Only requested display/tooltip roles format sizes, dates and paths. Every captured row is immediately
-addressable; group headers have no Node role, and entries remain selectable read-only leaves even
+addressable unless a subclass sets `batch_rows`: the clean-up model exposes a long group 4,000 members at
+a time through `canFetchMore`/`fetchMore`, and `GroupTree.fetch_visible` loads the next batch once a
+group's last loaded line is on screen. Checks on members not loaded yet live in `CleanupModel.tails`; a
+whole-group check sets them, clearing the last loaded member clears them, and `selected_entries`,
+totals and `CleanupRefresh` include them. Group headers have no Node role, and entries remain selectable read-only leaves even
 when their Nodes represent folders. Resets discard prior groups/icons and clear stale selections.
 A view marked with `open_groups_when_shown` (the clean-up list) that is hidden while it is filled
 opens its groups when it is next shown: Qt lays out every line of an opened group even in a hidden view,
@@ -1634,8 +1706,11 @@ Before matching, `coverage_of` checks excluded, unread and inaccessible folders 
 coverage to ancestors. Folder nodes start with `NOT_SCANNED`; successful reads clear it, hidden omissions
 and failed entry stats leave the parent incomplete. A matching incomplete folder is never proposed whole;
 empty-folder detection also requires successful reads. The worker returns coverage with its groups;
-the panel displays a coverage banner and disables bulk selection on partial scans. Refresh discards old
-rows immediately and ignores replaced workers; acting on incomplete branches requires their rescan.
+the panel displays a coverage banner and disables prechecks on partial scans. During a live refresh,
+CleanupRefresh retains rows for display only and restores selection and deferrals by path and snapshot.
+Unchanged groups avoid a model reset. Display totals survive live updates, including empty results.
+Actionable proposals remain unavailable until publication. FollowChanges then batches events for at least
+five seconds so a busy source cannot immediately interrupt review. Replaced workers are ignored and acting on incomplete branches requires their rescan.
 
 Group selection emits `CleanupPanel.review_requested`; `MainWindow.move_to_trash` also intercepts manual
 selections containing a current suggestion. `gui/cleanup_review.py` shows a lazy checkbox table of all
@@ -1965,6 +2040,8 @@ writes one page per language from `site/content/<language>.json` into one templa
 screenshot of that language, and `.github/workflows/pages.yml` publishes it to GitHub Pages when `main`
 changes the site, its tool or those screenshots. It loads no external fonts, scripts or trackers;
 `test/test_site.py` keeps the languages' structure and the relative links whole.
+The builder renders to a temporary sibling first. For a new build, use an empty output directory.
+Repeat builds require the FileTree marker in `.nojekyll` and refuse unexpected files.
 Outside the workspace it is published as `je_file_tree` on PyPI (command `je-file-tree`): the names
 `file_tree` and `file-tree` belong to FSL's `file-tree`, which installs a module and a command of that
 name, so they must not come back. `.github/workflows/release.yml` releases on every pull request merged
@@ -2309,3 +2386,199 @@ not code repairs or false-positive dismissals. Rules, source scope and gate thre
 Historical analysis snapshots can retain ERROR after issue review; the live project/PR gate endpoint
 reflects the reviewed state. Require matching current PR revision and completed fresh analysis, the
 analysisId gate, the live PR gate and current GitHub checks before merge.
+
+CleanupWorker publishes a CleanupAnalysis only for an accepted generation. Successful refills invalidate affected top-level branches. A root projection preserves direct file evidence and original parent chains. Coverage includes all branches. Rule expiry, clock rollback and unknown changes invalidate reuse.
+
+TaskCenter samples the owning tab without joining workers. `core/task_registry.py` (Qt-free) records every background task once: a live task with the same key absorbs a second request, dependants wait with a reason until their dependencies finish, `ready()` orders by priority then age, and `RateEstimator` shows time left only for a steady rate (four samples over three seconds, per-interval rates within 50%). Owners register `TaskControls`; the registry forwards pause, cancel, rerun and priority and never joins a thread. `gui/task_sources.TaskFeed` (a QObject owned by the window, sampling every second on its own timer, also while hidden) maps the window's scan, analysis, duplicate, survey, dialog, follow-changes and file-operation workers to tasks. Outcomes come from each worker's own `succeeded`/`done`, `cancelled` and `failed` signals; a worker that leaves without one is recorded as stopped (if a stop was asked) or `ended`, never as finished. `core/task_outcome.classify` reads operation results: skipped, refused, failed, journal and copy errors make a task `partial` (something succeeded) or `failed`, never done; workers without outcome signals (media reads, scheduled scans) are read from `result`/`error`/`state`/`cancel` when their thread ends. Work that can be shorter than one sample (Recycle Bin and permanent-delete workers, rename/move/organize operations, media reads, scheduled scans) is registered by its owner when created (`task_sources.track_for`). When a task ends, `TaskRegistry.finish` keeps only its history row and the owner's rerun; the feed's outcome callbacks hold workers weakly and forget them, so finished tasks never keep a worker, dialog or scanned tree alive. Controls are bound to the exact worker they were made for, and a queued clean-up analysis can be reprioritised through `AnalysisQueue.set_priority`; `gui/task_table.TaskTable` lists them and offers stop-all, naming tasks without cancellation. Journal exports add an `undo` column (`operation_journal.undo_status`). AnalysisQueue admits two concurrent inventories across tabs, preferring queued user actions. FollowChanges coalesces for 0.1, 0.5 or 30 seconds and retains pending batches across manual and paused states. An explicit drain still respects operation and dialog guards.
+
+Policy previews compare entries by node identity before and after each rule change. Project evidence gates engine caches. Changes beneath ProjectSettings invalidate the sibling Library branch when a Unity project is the scan root.
+
+MediaCache retains up to 100,000 snapshot, suffix and parser-version keyed records in memory. Source checks bracket the use of every hint. ComparisonScope filters groups without authorizing changes. Metadata matches cap at 250,000 files. Optional FFmpeg samples at most three keyframes from an 8 MiB prefix for up to 10,000 videos over guarded pipes.
+
+CleanupTools filters a presentation list distinct from policy reasons. CleanupModel derives check states and selected sizes from row ranges. Only visible entries reach Review all. Qt restores application dialog geometry and remembers supported column widths, visibility and sort order per view schema.
+
+Storage attribution uses the most specific known program or path classification. Growth compares direct folder bytes from complete compatible observations. Only current policy-eligible suggestions can enter review.
+
+Journal v2 reads v1 records with unknown sizes. Aggregate all retained outcomes and render up to 500 rows per month. Free-space changes include other disk activity and are never summed. Retry resolves the current identity and requires review. Restore uses the active undo offer.
+
+Calendar scheduling uses local wall time and persistent per-root claims under the existing monitor lock. The monitor keeps its start time while the schedule is unchanged so an unclaimed first period can survive a midnight delay. Optional condition probes run off the GUI thread and defer on unknown results. Reports retain summaries only.
+
+Optional local index (core/scan_index.py). ScanWorker publishes only complete single-source file fingerprints in one SQLite transaction. The most recent comparable root provides counts and added, modified and removed file totals. The worker pool batches header and hash hints under a separate lock. Every exact duplicate candidate still requires a new content read. Media readers sample completion time and CPU availability in automatic mode.
+
+MediaDialog shares the filtered model and selection between list and Gallery. A bounded paint queue processes one thumbnail at a time. Technical properties use guarded opens, a bounded prefix and explicit selection. Metadata probes have no authority to approve moves.
+
+StorageBreakdown assigns direct folder changes to the nearest currently visible app boundary. File-only owners and removed folders have no safe historical app attribution. The manually requested Docker sample uses a single pinned local engine query. Shared sizes are displayed separately.
+
+CleanupIndex caches per-directory listings, coverage inputs, inactive decisions and direct rule matches. Changed branches, ancestor and project dependencies invalidate the relevant rows. Policy exclusions and custom rules force a fresh pass. The published cleanup scope separates protected matches. Only visible candidate rows with a fresh matching identity and rule may re-enter review. Navigation preferences are per interface mode. Cooperative pause checkpoints never block GUI signal polling.
+
+Physical disk samples are grouped by device address, bus, model and size. No serial numbers are collected. OS write counters can reset and do not measure lifetime SSD writes. See [Windows raw performance data](https://learn.microsoft.com/en-us/previous-versions/aa394308%28v%3Dvs.85%29) and [Linux block statistics](https://docs.kernel.org/block/stat.html). The forecast tooltip describes fit consistency, a heuristic based on elapsed coverage and residuals, without asserting probability.
+
+Audio fingerprints sample up to 12 seconds from an 8 MiB prefix using optional FFmpeg. Folder structure, photo variants and spectral similarity never establish byte equality or recoverable space.
+
+Search predicates are conjunctive. GUI observation predicates require completed analyses for the active root. CLI rejects unavailable predicates. Copy plans keep the source and recheck space and identity before writing.
+
+Portable mode selects an explicit INI and storage directory before starting Qt services. Layout imports validate known identifiers independently of local roots and operation approvals. Each scan schedule owns its receipts. Expired windows cancel paused scans, and an invalid receipt disables just its plan.
+
+Cleanup catalog data lives in core/cleanup_catalog.py. Protection checks apply to recurring proposals and their revalidation as well as direct reports. Index open and reset reject shared or redirected SQLite files. Thumbnail updates repaint a single tile. See [review evidence](docs/review-9-18/README.md).
+
+The media coordinator prefetches at most 128 advisory headers per SQLite query. Runs of up to 32 independent hits are checked together; while each no-follow identity check averages under 200 µs they run on the coordinating thread (the pool's hand-off cost more than the checks), otherwise in the reader pool. A cache hit is shown only after `stat_snapshot` of its path matches the scanned snapshot; no hit skips that check. Each source still passes a no-follow path check, descriptor checks before and after use and a final path comparison. Cold probes and explicit retries run independently. Failed validation cannot promote a stale hint in the LRU.
+
+LayoutDialog derives action availability from its pending library and current name. Its editable combo and toolbar list have localized accessible names. Only accepting the dialog writes changes.
+
+Each ResultsView opens the dashboard once on first results in all three modes. A tab change consumes this default so a rescan or follow refresh preserves the selected page.
+
+## Home scan shortcuts
+
+WelcomePage stores pinned folder paths separately from recent scans. ScanControls clears the requested destination on replacement, cancellation or explicit navigation. Only the current scan's successful result may launch a shortcut. Normal scans retain the dashboard default.
+
+ScanDashboard reads at most three top folders from the current result. Its totals emit navigation requests only while a result exists. The allocation command requires the current capacity ledger. The details pane keeps its selectable labels.
+
+DriveWorker publishes capacity before classifying storage. The GUI updates existing buttons by root and ignores superseded probes. The storage_kind module shares local and network hints with media readers. Labels do not grant access to a device or change scan paths.
+
+ResultsView dispatches mouse navigation to the active breadcrumb history. Only explicit pane clicks save panes/tree or panes/details. The context action removes the corresponding override, allowing the existing width and text-size calculation to take over.
+
+ScanWorkspace updates the visible Home page on scan activity and cleanup summary changes. Home stores only the guide preference in home/guide. The standard toolbar shares actions with More tools unless the user has customized it. A media shortcut can open a dialog on completion only in the active workspace tab or a standalone window. Page changes share navigation_motion with the sidebar.
+
+For adaptive folder walks, _Crawler passes the root snapshot device to storage_kind once before creating threads. The CPU governor and thread pool use the same device ceiling bounded by the user's choice. Fixed workers and MFT table reads bypass the device probe.
+
+The Python folder reader consumes each directory entry inside the pinned listing context. It stages only nodes and aggregates, committing the children after the context exits. A failed iterator discards the staged folder queue and counters.
+
+All three scanner readers share _FolderRead.entries to check for cancellation while converting entries. A cancelled batch keeps only the processed prefix, propagates PARTIAL_FOLDER and leaves queued subfolders unread. OS calls and acquisition of native row buffers remain synchronous within the background worker.
+
+system_files caches compiled Windows namespace prefixes by Windows and ProgramData roots only. _partition_managed still checks each target before review. The offscreen tools.measure_cleanup_review probe exercises the live cleanup panel, guarded partition and estimate dialog on synthetic snapshots without dispatching moves.
+
+GroupedListModel checks the captured keeper directly during layout. Immediate expansion spans headers after expanding rows, avoiding a second pass over all children. Batched expansion spans headers first to avoid flushing the scheduled layout.
+
+CleanupReview retains at most two estimate workers so one stale OS disk query does not block a new selection. Later changes are coalesced into a single pending request with no captured list. Shutdown clears the pending request before joining the workers.
+
+Savings calculations read allocation_identity from packed metadata without constructing a full Snapshot. Per-group duplicate estimates skip free-space queries and use the single measurement collected for the whole root. Cancellation before or after this query suppresses the result.
+
+Each ScanWorker owns a ScanFocus. The live tree publishes a node reference, never a path to open. Both the folder crawler and table walk may only promote a key already present in their pending dictionaries. Other entries keep depth-first order and their original paths or table references.
+
+memory_load samples available physical memory from Windows GlobalMemoryStatusEx or Linux MemAvailable. Adaptive folder and media admission use 128 MiB per concurrent reader as a scheduling threshold. AnalysisQueue uses 512 MiB per simultaneous inventory and samples outside the queue lock. Both allow at least one job. Missing readings leave existing ceilings intact. These thresholds do not bound the size of the retained scan tree. `core/low_memory.py` is the user's low-memory mode: `limit_scan` caps new scans at two adaptive readers without file times, owners or the drive-table reader (identity snapshots stay), the window resizes `INVENTORIES` to one slot (`AnalysisQueue.resize`; admitted readers keep theirs) and `media_gallery.set_icon_budget` lowers decoded thumbnails to 16 MiB. `ScanControls.chosen_scan_options` keeps the user's own choices for presets, settings exports, restarts and workspace state; only `_scan_options` applies the limits.
+
+core.review_queue stores per-root proposals by scanned Node identity, captured path and snapshot. ReviewQueue.plan checks attachment, ancestry, and exact duplicate decisions before folding selected descendants into their highest queued ancestor. The queue has no filesystem mutation methods.
+
+Each scan tab owns a ReviewController. It collects explicit selections from cleanup, verified duplicates, media and reclaim views in a ReviewQueue. TreeModel.branch_refreshed invalidates queued ancestors on branch replacement or refill without walking their descendants. The controller checks active cleanup suggestions and duplicate decisions before review and after confirmation. CleanupReview starts unchecked and passes confirmed entries through the existing Trash worker. Only successful moves remove entries automatically within the same scan.
+
+JournalApproval freezes the checked rows’ origins beside their cleanup or duplicate reasons. Events with origins use journal version 3 and a bounded list of unique source identifiers. Other writes remain version 2. Readers accept versions 1–3. Undo preserves origins in its separate approval and result events. The per-item CSV appends review_sources with pipe-separated identifiers. Batch summaries retain their original byte accounting.
+
+TrashWorker exposes the immutable BatchObservation used by the journal. CleanupCompletion and RecentActions use the same formatter for the reviewed ceiling, logical bytes moved and observed free-space change. A later scan updates only the separate scan comparison. The completion panel issues no extra disk queries.
+
+ReviewModel uses scanned file and folder counts including the selected directory itself. It reads the native Windows or Linux inventory limit and the same offer duration as TrashUndo. This preflight performs no filesystem reads and grants no undo authority. Only the worker can prepare an exact native inverse operation.
+
+The GUI preflight reuses a negative namespace check only for consecutive simple leaf names below a canonical Windows drive folder outside managed trees and their ancestors. The first entry is checked independently. Refusal disables sharing for the remaining siblings. No decision survives the pass. The worker still resolves each parent and checks the actual target before moving it.
+
+CleanupReview uses FixedRowCards, a one-column QTableView over the same model and selection as the details table. Hidden headers and a fixed section height let Qt locate a distant row without a complete QListView layout. CardSwitch shares input, context menu and copy handling across both view types.
+
+For plain sibling nodes in a list or tuple, outermost uses ordered identity keys. Mixed inputs keep the two-pass identity map and reuse an ancestor check for consecutive siblings. Paced workers retain the complete per-entry traversal and both yield points.
+
+The cuda_jit and cupy_kernel rules use separate retention settings and manual review. Default path suffixes and index or binary markers qualify candidates. The cancellable activity pass rejects mixed payloads, links and unreadable entries before offering a folder. A changed descendant invalidates the indexed classification of its ancestors.
+
+The Windows Toolhelp reader in core.process_names is shared by virtual-disk runtime validation and advisory application checks. The latter maps exact executable basenames to a fixed product list and never infers a GPU workload from Python. POSIX uses a bounded, cancellable /bin/ps query with no argument listing. Neither application checks nor missing matches grant operation authority.
+
+CleanupPanel and CleanupReview each own an ActivityRow. A button starts one background name lookup. The widget keeps only recognized labels and local check time, discards cancelled replies on scan reset or shutdown, and never feeds the result into selection, estimates or removal. CUDA and CuPy require manual verification.
+
+CleanupPolicy writes version 3 only for per-product cache ages. Older documents retain their existing format. The browser_cache and app_caches recognizers resolve product names from directory layouts. A retention pass marks young caches and descendants as omitted and blocks whole-parent suggestions. Policy changes invalidate incremental decisions and expiry deadlines allow a retained cache to become eligible without a filesystem change.
+
+Recurring policy fingerprint format 2 includes sorted per-application retention overrides. Format 1 cannot distinguish schedules that used different retention settings, so their proposals and comparison baselines cannot be reused.
+
+CleanupPanel publishes rule keys and the observation time only for the current complete analysis with reviewable candidates. MainWindow stores one timestamp per built-in rule in local settings across roots. The policy editor snapshots those times on open. The history contains no paths or custom rule names and is excluded from policy exports.
+
+The app_caches rule uses exact Epic cache leaves from [Epic Games Launcher support](https://www.epicgames.com/help/c-32735058/c-36403860/pc-a20673770). The macOS bundle directory resolves to the same product as the Windows launcher for retention and activity checks.
+
+MediaDistribution groups final outcomes by normalized extension after hard-link resolution. Each timed result carries its latest worker duration, including source validation and cache promotion. The aggregate sums overlapping work and excludes queue wait and batch hint lookup. A format opens a read-only filter in the diagnostics table and never grants removal eligibility. The benchmark verifies both classifications and per-format counts across fresh workers.
+
+MediaDialog schedules one selected breakdown at a time behind earlier readers. GroupWorker groups only entries already included by the survey, using direct parent paths, local modification dates, duration bands or codecs. Camera and original capture date request a verified prefix of at most 1 MiB per raster source. A missing tag yields an unknown bucket. Source validation failures are omitted with a count. Photo tags remain in memory and do not enter the shared header cache. A cancelled or obsolete worker cannot replace the active rows.
+
+MediaReaders.quick bypasses the external video reader after a native header miss. Deferred videos remain in size totals and are eligible for selective full retries. Deferred states never enter either cache. Quick mode bypasses cached video diagnoses while successful metadata remains reusable after source verification. The offscreen mixed-media benchmark uses PyAV solely to produce temporary fixtures and the application's existing FFprobe path for the full survey.
+
+A changed-media request captures the original entries by parent object and basename before any listing detaches nodes. The modal reader closes before the normal listing worker starts. A requested continuation validates directory identities before and after the batch and compares the returned root snapshots before publishing. Only a successful refill of the same root can reopen the media survey. The worker binds old observations to the current nodes by stable snapshot and retries changed headers and orphaned hard-link aliases. Neither pending removal requests nor selections are transferred.
+
+CopyComparison keeps two or three distinct model rows visible. Locking the left position only changes navigation. Each opt-in image preview uses a separate scroll area linked by relative scrollbar travel. Hiding the middle pane clears its current reader and preview. All three panes join the existing WorkerDialog shutdown path. Only explicit exact-copy decisions can return a persistent keeper index.
+
+The photo reader captures Pillow’s detected source format before generating PNG thumbnails. CopyComparison limits recommendations to visible group members. A preferred format ranks matching photos by pixel count without new file reads or changes to keeper authority.
+
+VideoTimeline coalesces changes for 200 ms and runs a single cancellable reader for the visible copies. Keyframe sampling uses the existing 8 MiB pipe. Timeline requests use a verified seekable descriptor with the same FFmpeg concurrency cap and timeout. Keyframe ordinals do not imply matching timestamps. Changing the requested position or membership clears prior frames and cancels the reader. WorkerDialog joins it before dismissal.
+
+The archive comparison worker hashes sorted normalized ZIP member paths, sizes and decompressed bytes with SHA-256 under the existing verified descriptor. It accepts stored and deflated regular files only. Per archive it limits reads to 32 MiB, the central directory read to 2 MiB, entries to 10,000 and expanded bytes to 256 MiB. The search stops after 10,000 archives. All groups stay in the heuristic result path without duplicate proofs.
+
+The folder overlap worker indexes direct file names case-sensitively. It caps indexed memberships at 500,000, candidate lookups at two million and displayed pairs at 1,000, reporting partial coverage. Folder rows retain the two scanned nodes. LiveCompareDialog can compare their recorded trees without rescanning and only hashes selected pairs. Pruning the scan invalidates this dialog. Read-only name overlap supplies no file groups or savings.
+
+Burst searches read original EXIF time, fractional seconds, offset and camera information in the guarded photo decoder. Groups separate models, offsets and recorded body serial digests. Consecutive shots must be within two seconds and within the visual hash threshold of the first shot. File timestamps are never substituted. Results are review-only and the initial three-column view follows capture order.
+
+FFmpeg receives the verified open file through standard input when the user requests a timeline frame. The fd demux input permits seeking without passing a local path. A rejected seek retries sequentially after rewinding the underlying OS handle, sharing the eight-second deadline. The slider increases its tick size for durations beyond the signed 32-bit millisecond range while typed times retain millisecond precision.
+
+SearchWorker retains the matches already collected for ranking plus one inclusion byte per match. SearchExport writes that membership in traversal order on a separate worker and checks the row count and disjoint size before publication. New edits and source changes invalidate the export. CSV publication checks cancellation after closing the temporary file and before replacement.
+
+`core/search_logic.py` parses typed predicates with NOT, AND, OR precedence and a budget of 32 terms, 128 tokens and 12 nesting levels. Missing observations remain unknown under negation. `core/search_terms.py` binds predicates to the scan and local calendar dates. The preset menu and `gui/search_builder.py` group top-level alternatives before narrowing a query. The builder validates drafts before replacing the search box, which uses UTF-16 length limits.
+
+`NamespaceDialog` and its `CopyDialog` subclass display one plan in two resizable views sharing the same proxy and selection model. Fixed row heights and linked vertical scrolling align paths. Selection is for comparison and copying. Confirmation still covers all eligible entries in the original plan. Outcomes are keyed by node identity, independent of display order, and shown beside preview reasons.
+
+`BatchQueue` extends `TaskControl` for a single approved plan. `queued_items` parks the worker before acquiring the next pair’s directory handles, preserving hard-link receipts and verified proofs across pauses. Cancellation wakes a parked worker. A stopped job still waiting for source readers publishes an empty canceled result synchronously and its dispatch guard prevents a later start.
+
+`VolumesWorker` adds the live reading to each in-memory series even when disk writes are throttled. `core/forecast.py` counts one observation per timestamp and restricts comparisons to the current volume size series. Signed 1/7/30-day changes use the closest measured baseline within three hours, without interpolation. The rate fit retains its strict 30-day cutoff. Size changes beyond tolerance bypass the save interval and clock rollback prunes future observations even when the new reading is throttled.
+
+`storage_growth.growth_by_app` groups signed direct-folder changes under their nearest current owner. A per-report ancestor cache avoids repeated walks. Conflicting ownership and shared disk-image parents are excluded from app totals. The ranking and drilldown share rows from one inventory, and only current candidates can enter review. Conflicting observations at the latest timestamp suppress surge alerts while identical repeats count once.
+
+`PhysicalDisk.endurance_remaining` derives a percentage only for an SSD with a reported [Windows wear indicator](https://learn.microsoft.com/en-us/windows-hardware/drivers/storage/msft-storagereliabilitycounter) in 0–100. Device health remains independent. `HealthHistory` keeps the six-field opt-in sample format and derives a seventh display column from adjacent OS write counters. A drop in the OS write counter, power-on hours or wear suppresses the difference. Missing writes never bridge a gap. A clock rollback discards later samples on the next recording.
+
+The volume overview, home dashboard and background worker derive the same SHA-256 key from mount path, OS device and filesystem. A per-volume 1–50% available-space threshold overrides the global threshold without enabling monitoring. The overview rounds required bytes up. `SpaceWarnings` uses integer comparisons and latches by root and volume key. Unknown readings preserve the latch and an absent or changed device releases it.
+
+`gui/schedule_transfer.py` reuses the strict versioned monitor document (64 KiB maximum). Imports neutralize the global monitoring and notice-history flags and display all roots and conditions as plain text. Only an accepted preview changes the draft in `BackgroundDialog`. Its existing outer acceptance path owns persistence. Export uses `QSaveFile` without direct-write fallback. Per-drive reserves, growth thresholds, login preferences, attempts and reports stay local.
+
+The capacity worker snapshots ready mount points separately from writable capacity. With local mount notifications enabled, only successful polls advance the baseline. A known device change at the same path counts as an arrival. A simultaneous low-space warning takes tray precedence while both events remain in activity history.
+
+A non-default priority selects schedule JSON v4. Versions 1 through 3 default to normal. The dispatcher checks eligible plans from high to low and rotates peers independently after successful claims. Priority is excluded from the schedule fingerprint so changing the order preserves receipts.
+
+Schedule presets edit the interval, priority and report template in the dialog draft. A non-default template selects schedule JSON v5. Both export formats project the same summary fields and preserve incomplete coverage and unknown values. Local history retains the full summary independently.
+
+The optional tools.measure_workspace_soak harness runs the application workspace offscreen with private settings. Each cycle checks the published scan totals and candidate paths against a controlled mutation and records process samples with psutil. Successful shutdown emits the final completion record.
+
+Windows journal polling still validates the watched directory and journal cursor every cycle. Empty ranges skip the payload read. A monotonic two-second deadline bounds idle mount checks, with immediate validation before resolving hard links or publishing relevant changes.
+
+Draft generation uses the native reader checker’s runtime paths and validates ZIP payload CRCs before writing any package metadata. This complements the native module build check and does not install an MSI.
+
+The Windows MSI builder decompiles its newly generated package into private scratch with WiX 6.0.2, maps cabinet identifiers to the FileTree installation tree, and compares file paths and SHA-256 digests to the original standalone inventory before replacement.
+
+Media jobs capture one immutable cache key from the original name and snapshot. The same key drives memory lookup, SQLite lookup and publication. Workers recheck the node after descriptor validation and the coordinator checks again before accepting results. Version 3 invalidates earlier media hints. Identical serialized headers share decoding only within one lookup batch. Source verification remains per file.
+
+Source verification compares packed snapshot metadata before decoding the current record. The Windows descriptor comparison alone can tolerate the path versus handle ctime difference. No-follow path checks, before/after handle comparisons, file identity, attributes and link counts are preserved.
+
+Gallery scrolling restarts a 120 ms single-shot timer, removes offscreen indexes and requests cancellation of a departed active tile. The dispatcher rechecks visibility before starting each thumbnail. Shutdown hides the view before cancellation so later paints cannot queue new reads.
+
+The scale probe records the OS process high-water mark at scan completion and after optional phases. Run each trial in a fresh process because Windows PeakWorkingSetSize and POSIX ru_maxrss include earlier allocations. The cancellation budget still uses progress samples.
+
+Windows folder and one-file builds load tools/filetree.nuitka-package.config.yml to supply python3.dll from sys.base_prefix at the distribution root. The reader imports this stable ABI DLL. The independent compiled-reader gate still rejects a missing DLL or extension.
+
+CleanupPanel records expansion changes by rule key. GroupedListModel.initially_expanded controls both immediate and deferred expansion. CleanupRefresh restores focus to the heading of a collapsed group so Qt cannot scroll the child into view and reopen it. Check restoration still verifies the rule and file identity independently.
+
+ResultNavigation lists the result pages followed by `layout_profiles.LAUNCHERS` (duplicates). The task center (`TaskCenter(embedded=True)`, hosted by `ResultsView.host_tasks`), scan history (`HistoryDialog` made a widget on `ResultsView.history_page`, rebuilt for the selected folder, cleared on a new scan and joined by `wait_for_lists`) and media (`MediaDialog` made a widget on `ResultsView.media_page`, `MEDIA_TAB`) are pages. The media page stays in `MainWindow._path_dialogs` while open, so it holds the scan exactly as the modal window did (new scans and file operations wait); its `finished` signal runs `DialogActions._media_closed`, which releases the scan before the requested refresh, search hand-off or Recycle Bin review. `MediaDialog.owner` keeps the window for the review queue and `pending_source_workers` after reparenting, and its file table claims Delete through `ShortcutOverride` ahead of the window's own Delete action. The review queue is the `REVIEW_TAB` page (`gui/review_page.ReviewPage`, hosted by `ResultsView.host_review`): it lists `ReviewQueue.entries()` and reloads on `ReviewController.changed`; it can only remove entries from the list or clear it, and its review button triggers `ReviewController.open`, so moving still goes through `move_to_trash(staged=...)` with the modal review, protected-folder question and confirmation. `tools/verify_workspace_matrix.py` checks navigation, overview cards and the task page in 5 languages at 1280×720–3840×2160 and 100–200% scale. Launcher keys share the NavigationProfile with pages, so they can be pinned, moved and hidden; choosing one emits `launch_requested`, ResultsView.open_target switches to the duplicate sub-page or emits `tool_requested`, and MainWindow._open_tool triggers the existing action with its guards. `gui/page_history.PageHistory` (Qt-free) records visited pages for Back/Forward (buttons and Alt+Shift+Left/Right). ScanDashboard shows `InsightCards`: `gui/overview_insights.insights` turns copied results (InsightSources) into eight cards, each with a target page or launcher; unknown values stay "not known" rather than zero.
+
+Clean-up 3.0 adds the manual rule `chat_caches` (Telegram Desktop tdata/user_data cache and media_cache, only when `_chat_cache_evidence` finds the binlog and nothing but extensionless entries) and OBS logs under updater_and_logs. Resolve CacheClip, Adobe Media Cache and Dropbox .dropbox.cache are informational app_storage rows only. `CleanupPolicy.filters` (`SuggestionFilter`: ignored extensions, size floor, newest entries kept per rule) runs at the end of `find_cleanup` for every rule and incremental update and can only remove suggestions; a suggested folder holding an ignored extension at any depth is dropped whole. It is saved as policy version 4 only when used.
+
+`core/media_flags.py` derives 4K/8K (long side), orientation, long video, whole-file bit rate and unusually large picture flags from values the media survey already measured, and `export_media` writes every surveyed file (state, reason, retryable, size, pixels, length, codec, bit rate, flags) atomically as CSV. The media dialog shows bit rate and flag columns, filters by `flag:<name>` and exports through ExportWorker, which WorkerDialog joins before closing.
+
+`core/heatmaps.py` (Qt-free) builds the modification-day grid (iterative walk, give_way per folder; older, future and undated bytes kept apart) and the growth grid from `HistoryTrend.series` (each direct child's size per scan, kept up to 200,000 cells). `gui/insight_charts.py` provides HeatmapWidget and RingChart with hover share, keyboard selection and PNG/SVG export; `gui/chart_panels.ModifiedPanel` computes its grid on a worker the first time the File ages page is shown and is joined by `ResultsView.wait_for_lists`. The File types ring filters the type list; the Scan history dialog adds a growth tab.
+
+`core/similar_documents.py` groups text-like files (text, code, CSV, JSON, XML/HTML, YAML, DOCX/ODT main part; first 2 MiB, read through `archives.opened`; damaged or unsupported archives are skipped) by 64-range one-permutation signatures: word shingles in the text mode, key/tag/column sequences in the structure mode. Candidates come from 16 LSH bands of 4 ranges, bucketed one band at a time; each bucket compares members with at most 64 representatives, and exceeding that sets `limited`. It returns SimilarPhotoResult so the duplicates panel shows the groups for review only. `duplicates_compare.recommend_chain` applies keep rules in order as tie-breakers and returns a keeper only when one member remains. `gui/image_overlay` composes the two compared previews as a difference or a slider blend.
+
+`core/rename_template.RenameTemplate` validates rename patterns with padded numbers, date/time, parent and media tokens plus a bounded regex find with literal replacement; `prepare_namespace` accepts it as `pattern`, and the rename dialog builds one only for patterns beyond the four basic tokens. `je_file_tree/rename_facts.media_facts` reads pixels, camera, capture date, artist and title from at most 1 MiB of headers through `archives.opened` on the preview worker. `core/type_groups` maps files to six type folders (`group_by="type"`). `core/organize_rules` holds ordered OrganizeRule conditions (types, extensions, minimum size, minimum age) and turns each rule's files into one prepare_namespace preview, combined into a single NamespacePlan executed by the existing reviewed move path.
+
+`core/capacity_events.py` (Qt-free) computes daily increments from root observations, fast-growing folders (watched folders at any growth) with a name-based `Cause` and its evidence, temporary-folder anomalies and space regrown within seven days after a clean-up. The Scan history dialog shows the largest daily increase and the fastest-growing subfolders (`history.capacity_text`). `ScanHistory(max_days=...)` also expires scans older than the chosen age after each save, keeping every root's newest entry, through the same anchored, identity-checked removal as the byte cap.
+
+`gui/organize_dialog.OrganizeDialog` subclasses NamespaceDialog: a RuleEditor table builds an OrganizeTemplate, the preview worker runs `prepare_organize`, and confirmation, pause, stop, results, journal and export are the move dialog's own. Selected folders contribute their direct files (at most 1,000). Templates are kept in the settings key `organize_templates` as a validated JSON list (TemplateStore) and can be imported and exported as JSON. `media_info.MediaInfo.album` (MP4 ©alb, Vorbis/FLAC album, ID3 TALB) feeds the `{album}` rename token.
+
+After a scheduled scan saves history, `ScheduledWorker._findings` combines `capacity_events.findings` (temporary folders over 2 GiB or 5% of the scan, and regrowth after journal clean-up batches from `cleanup_batches`) on the worker; a read problem only skips them. `BackgroundMonitor._announce` notifies each finding once per session (`capacity_temp_notice`, `capacity_surge_notice`, kept in the activity log). Foreground `analyse` stores temp anomalies on `ScanOutcome.temp`, counted on the overview's Problems card.
+
+`Node` has twelve slots (128 bytes, one CPython 16-byte size class below 144): `owner`, `accounting` and `is_link` are properties over one `_extra` slot holding the owner itself, or a private record only on links and counted nodes. Constructor arguments, `dataclasses.replace`, copying, pickling and `repr` behave as with separate fields; reading `is_link` costs a property call in whole-tree passes (U-20261217-98).
+
+Directory workers and the NTFS table walk keep equal immutable values as one object (`scanner._SharedValues`): basenames, non-zero `modified` floats within a folder, and `size`/`allocated` ints above the small-int cache. Each pool belongs to one worker and one scan; names are capped at the smaller of 16,384 and the worker's share of 65,536 keys (amounts at twice that) and start over before the next folder once full, and the time pool starts over every folder. Native and table rows are released as they are taken (`_drain`), names and times are shared before each node is built, and the Python reader shares after the folder is read. Interrupted and oversized listings bypass sharing. A value is only replaced by an equal object of the same type; no path normalization, snapshot sharing or change to any identity check is involved.
+
+The workspace cycle probe requires an actual canceled scan signal, a completed replacement scan, and closing the media page of the workspace while it reads: the page must leave `_path_dialogs` (releasing the scan), return to the previous page, and both the page and its reader must be deleted before each cycle counts. Its offscreen process uses private temporary settings and fixtures. Stop-call latency and observed thread completion are reported separately.
+
+Core search checks cancellation during both traversal and top-k ranking. Only wide cancelable inputs take the batched iterator path. Post-stage checks discard partial matches and CSV contribution flags together.
+
+Duplicate hashing feeds ordered results from a bounded deque into regrouping for both prefix and full-content rounds. The reader computes byte totals from equal-size buckets and closes its pending iterator on early exit. The worker pool joins all running reads before returning.
+
+The pytest session checks QThread.wait before scheduling a top-level widget for deletion. A timeout reports the owning widget and pending thread instead of proceeding with destruction. Shared QObject diagnostics use the original stderr descriptor for Python tracebacks under tee capture.

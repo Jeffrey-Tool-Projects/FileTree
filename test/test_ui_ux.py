@@ -14,13 +14,14 @@ from je_file_tree.core.scanner import ScanProgress, scan
 from je_file_tree.gui.bin_labels import bin_key
 from je_file_tree.gui import i18n
 from je_file_tree.gui.app import create_window
+from je_file_tree.gui.cards import DETAILS
 from je_file_tree.gui.colours import contrast
 from je_file_tree.gui.delegates import PathTailDelegate, bar_colour
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.fluent_style import tokens_for
 from je_file_tree.gui.window_settings import RESULTS_PAGE
 from je_file_tree.gui.results_view import (
-    CHANGES_TAB, CHART_TAB, CONTENTS_TAB, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB,
+    CHANGES_TAB, CHART_TAB, CLEANUP_TAB, CONTENTS_TAB, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB,
 )
 from je_file_tree.gui.result_overview import ResultOverview
 from je_file_tree.gui.scan_bar import ScanBar
@@ -80,6 +81,7 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
     assert results.tabs.tabBar().isHidden()
     assert navigation.list.item(CHANGES_TAB).isHidden()
     assert navigation.combo.findData(CHANGES_TAB) == -1
+    results.tabs.setCurrentIndex(CONTENTS_TAB)
     active_size = results.tabs.minimumSizeHint()
     search = results.tabs.widget(SEARCH_TAB)
     original_minimum = search.minimumWidth()
@@ -91,7 +93,7 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
     finally:
         search.setMinimumWidth(original_minimum)
     assert results.splitter.sizes()[0] >= results.tree.columnWidth(0) + results.tree.columnWidth(SIZE)
-    assert results.tabs.currentIndex() == CONTENTS_TAB  # the open folder's list comes first
+    assert results.tabs.currentIndex() == CONTENTS_TAB
     QTest.keyClick(navigation.list, Qt.Key.Key_Down)
     assert results.tabs.currentIndex() == CHART_TAB
     QTest.keyClick(navigation.list, Qt.Key.Key_Down)
@@ -174,7 +176,8 @@ def test_home_scrolls_many_cached_drives_and_preserves_literal_recent_paths(wind
     assert requested == page._recent
 
 
-def test_first_result_display_preserves_the_saved_tree_analysis_split(window, qapp, sample_tree):
+@pytest.mark.parametrize("narrower", [0, 540])  # the same window, or one on a smaller screen
+def test_first_result_display_preserves_the_saved_tree_analysis_split(window, qapp, sample_tree, narrower):
     outcome = analyse(scan(sample_tree))
     window.resize(1840, 900)
     window.results.show_outcome(outcome)
@@ -186,10 +189,11 @@ def test_first_result_display_preserves_the_saved_tree_analysis_split(window, qa
     before = window.results.splitter.sizes()
     window.results.splitter.setChildrenCollapsible(True)  # old saved layouts allowed collapsing either pane
     window.settings.setValue("geometry", window.saveGeometry())
-    window.settings.setValue("splitter", window.results.splitter.saveState())
+    window.settings.setValue("splitter", window.results.splitter_state())  # as the window saves it on close
     restored = create_window(window.settings)
     try:
-        restored.resize(window.size())  # geometry restoration may clamp to the platform's virtual screen
+        # Geometry restoration may clamp to the platform's virtual screen: the size is set explicitly.
+        restored.resize(window.width() - narrower, window.height())
         restored.results.show_outcome(outcome)
         restored.pages.setCurrentIndex(RESULTS_PAGE)
         restored.show()
@@ -371,3 +375,50 @@ def test_scan_state_chip_takes_a_tone_per_state(window, qapp, sample_tree):
     for state, tone in (("complete", "success"), ("partial", "caution"), ("live", "accent"), ("empty", "")):
         overview.show_totals(None, state)
         assert overview.state.property("tone") == tone, state
+
+def test_independent_navigation_panes_keep_the_active_page(window, sample_tree, qapp):
+    window.resize(1320, 780)
+    window.pages.setCurrentIndex(RESULTS_PAGE)
+    results = window.results
+    results.show_outcome(analyse(scan(sample_tree)))
+    window.show()
+    nav = results.navigation
+    _wait(qapp, lambda: not nav.compact)
+    results.tabs.setCurrentIndex(LARGEST_TAB)
+    width = nav.width()
+    nav.fold.click()
+    _wait(qapp, lambda: nav.width() == nav._motion.endValue())
+    assert nav.width() < width and window.settings.value("navigation_folded", type=bool)
+    assert nav.list.item(LARGEST_TAB).data(Qt.ItemDataRole.AccessibleTextRole)
+    for button, pane in ((nav.tree, results.tree), (nav.details, results.info_pane)):
+        button.click()
+        assert not pane.isVisibleTo(results)
+        button.click()
+        assert pane.isVisibleTo(results)
+    window.resize(830, 700)
+    _wait(qapp, lambda: nav.compact)
+    assert not nav.combo.isHidden()
+    window.resize(1320, 780)
+    _wait(qapp, lambda: not nav.compact)
+    assert nav.fold.isChecked() and nav.list.currentRow() == LARGEST_TAB
+    window.settings.setValue("navigation_motion", False)
+    nav.fold.click()
+    assert nav.width() == width
+    assert nav.list.item(LARGEST_TAB).text() == results.tabs.tabText(LARGEST_TAB)
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_cleanup_toolbar_never_targets_the_folder_tree(window, sample_tree, qapp, index, monkeypatch):
+    window.pages.setCurrentIndex(RESULTS_PAGE)
+    results = window.results
+    results.show_outcome(analyse(scan(sample_tree)))
+    results.tabs.setCurrentIndex(CLEANUP_TAB)
+    results.cleanup_pages.setCurrentIndex(index)
+    window.show()
+    button = results.cleanup_pages.currentWidget().actions.buttons[DETAILS]
+    button.setFocus(Qt.FocusReason.TabFocusReason)
+    _wait(qapp, button.hasFocus)
+    button.click()
+    monkeypatch.setattr(results.tree_filter, "selected_nodes", lambda: [object()])
+    assert not results.focused_selection()
+    assert results.in_suggestions()

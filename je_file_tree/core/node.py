@@ -8,8 +8,46 @@ from dataclasses import dataclass, field
 
 from je_file_tree.core.snapshot import snapshot_times
 
+# ``Node.error`` of a folder the exclusions skipped (re-exported by ``core/scanner.py``).
+# The scanner leaves such a folder out of its parents' ``dir_count``, so removing or
+# replacing it must not subtract a folder it never added.
+EXCLUDED = "excluded: skipped by the exclusions"
 
-@dataclass(slots=True, eq=False)
+
+def _own_folder(node: Node) -> int:
+    """1 when ``node`` itself is counted in its parents' ``dir_count``, else 0."""
+    return int(node.is_dir and not node.is_link and node.error != EXCLUDED)
+
+
+class _Unset:
+    """No value given (``owner`` and ``accounting`` may also be set to None on purpose)."""
+
+    __slots__ = ()
+
+
+_UNSET = _Unset()
+
+
+class _Rare:
+    """``Node.owner`` with the rarely set ``accounting`` and ``is_link``: only links and counted nodes have one."""
+
+    __slots__ = ("accounting", "is_link", "owner")
+
+    def __init__(self, owner: int | bytes | None, accounting: tuple[int, int] | None, is_link: bool) -> None:
+        self.owner, self.accounting, self.is_link = owner, accounting, is_link
+
+
+def _pack_extra(owner: int | bytes | None, accounting: tuple[int, int] | None, is_link: bool) -> object:
+    return owner if accounting is None and not is_link else _Rare(owner, accounting, is_link)
+
+
+def _unpack_extra(extra: object) -> tuple[int | bytes | None, tuple[int, int] | None, bool]:
+    if type(extra) is _Rare:
+        return extra.owner, extra.accounting, extra.is_link  # type: ignore[attr-defined]
+    return extra, None, False  # type: ignore[return-value]
+
+
+@dataclass(slots=True, eq=False, init=False, repr=False)
 class Node:
     """One entry of a scanned tree.
 
@@ -26,9 +64,14 @@ class Node:
     An empty root name is reserved for a virtual multi-scan root: its path is None, and its
     immediate children retain absolute source names. It never represents a filesystem entry.
     ``owner`` is a recorded regular-file POSIX uid or optional Windows SID bytes; None is unknown.
-    Shared immutable owner keys add one pointer slot, measured at 8 bytes per node (2026-10-07).
     ``accounting`` optionally holds counted logical/allocation bytes; named totals never change.
     An accounted root always has this tuple, including when no hard-link alias was observed.
+    ``owner``, ``accounting`` and ``is_link`` are ordinary attributes and constructor arguments (in the
+    same positions as before) kept in one slot, ``_extra``: the owner itself, or a small record on the
+    rare links and counted nodes. Twelve slots make a node 128 bytes instead of 144 (CPython allocates in
+    16-byte steps), about 15 MiB on a million entries (U-20261217-98). ``dataclasses.replace``, ``copy``
+    and pickling carry ``_extra`` with the other fields; ``owner=``, ``accounting=`` or ``is_link=``
+    given to ``replace`` or the constructor take precedence. ``repr`` reads as it always did.
     """
 
     name: str
@@ -37,14 +80,71 @@ class Node:
     file_count: int = 0
     dir_count: int = 0
     modified: float = 0.0
-    is_link: bool = False
     error: str | None = None
     allocated: int = 0
     children: list[Node] | tuple[()] = field(default=())
     parent: Node | None = field(default=None, repr=False)
     snapshot: bytes | None = field(default=None, repr=False)
-    owner: int | bytes | None = field(default=None, repr=False)
-    accounting: tuple[int, int] | None = field(default=None, repr=False)
+    _extra: object = field(default=None, repr=False)  # owner, or a _Rare record (see the properties)
+
+    def __init__(self, name: str, is_dir: bool, size: int = 0, file_count: int = 0,  # noqa: PLR0913, PLR0917
+                 dir_count: int = 0, modified: float = 0.0, is_link: bool | _Unset = _UNSET,
+                 error: str | None = None,
+                 allocated: int = 0, children: list[Node] | tuple[()] = (), parent: Node | None = None,
+                 snapshot: bytes | None = None, owner: int | bytes | None | _Unset = _UNSET,
+                 accounting: tuple[int, int] | None | _Unset = _UNSET, _extra: object = None) -> None:
+        """The same arguments, in the same order and with the same defaults, as the generated one had."""
+        self.name, self.is_dir, self.size, self.file_count, self.dir_count = name, is_dir, size, file_count, dir_count
+        self.modified, self.error, self.allocated = modified, error, allocated
+        self.children, self.parent, self.snapshot = children, parent, snapshot
+        if owner is _UNSET and accounting is _UNSET and (
+                is_link is _UNSET or (is_link is False and type(_extra) is not _Rare)):
+            self._extra = _extra  # the common case: a plain entry, or a copy's own value from ``replace``
+            return
+        kept_owner, kept_accounting, kept_link = _unpack_extra(_extra)
+        self._extra = _pack_extra(kept_owner if owner is _UNSET else owner,  # type: ignore[arg-type]
+                                  kept_accounting if accounting is _UNSET else accounting,  # type: ignore[arg-type]
+                                  kept_link if is_link is _UNSET else bool(is_link))
+
+    def __repr__(self) -> str:
+        """The text the generated ``repr`` gave before ``is_link`` moved into ``_extra``."""
+        return (f"Node(name={self.name!r}, is_dir={self.is_dir!r}, size={self.size!r}, "
+                f"file_count={self.file_count!r}, dir_count={self.dir_count!r}, modified={self.modified!r}, "
+                f"is_link={self.is_link!r}, error={self.error!r}, allocated={self.allocated!r}, "
+                f"children={self.children!r})")
+
+    @property
+    def owner(self) -> int | bytes | None:
+        """Recorded owner: a POSIX uid, Windows SID bytes, or None when unknown."""
+        extra = self._extra
+        return extra.owner if type(extra) is _Rare else extra  # type: ignore[return-value]
+
+    @owner.setter
+    def owner(self, value: int | bytes | None) -> None:
+        _owner, accounting, is_link = _unpack_extra(self._extra)
+        self._extra = _pack_extra(value, accounting, is_link)
+
+    @property
+    def accounting(self) -> tuple[int, int] | None:
+        """Counted logical and allocated bytes once per recorded identity, or None."""
+        extra = self._extra
+        return extra.accounting if type(extra) is _Rare else None  # type: ignore[attr-defined]
+
+    @accounting.setter
+    def accounting(self, value: tuple[int, int] | None) -> None:
+        owner, _accounting, is_link = _unpack_extra(self._extra)
+        self._extra = _pack_extra(owner, value, is_link)
+
+    @property
+    def is_link(self) -> bool:
+        """A symlink or junction, recorded as an entry and never followed."""
+        extra = self._extra
+        return type(extra) is _Rare and extra.is_link  # type: ignore[attr-defined]
+
+    @is_link.setter
+    def is_link(self, value: bool) -> None:
+        owner, accounting, _is_link = _unpack_extra(self._extra)
+        self._extra = _pack_extra(owner, accounting, bool(value))
 
     @property
     def accounted_size(self) -> int:
@@ -127,7 +227,7 @@ class Node:
             return
         parent.children.remove(self)
         self.parent = None
-        folders = self.dir_count + (1 if self.is_dir and not self.is_link else 0)
+        folders = self.dir_count + _own_folder(self)
         _subtract_totals(parent, self.size, self.allocated, self.file_count, folders)
 
     def replace_with(self, new: Node) -> None:
@@ -147,7 +247,7 @@ class Node:
         size = new.size - self.size
         allocated = new.allocated - self.allocated
         files = new.file_count - self.file_count
-        folders = new.dir_count - self.dir_count
+        folders = new.dir_count + _own_folder(new) - self.dir_count - _own_folder(self)
         node: Node | None = parent
         while node is not None:
             node.size += size
@@ -156,6 +256,14 @@ class Node:
             node.dir_count += folders
             node.modified = max(node.modified, new.modified)
             node = node.parent
+
+
+class Outermost(list):
+    """A list its maker already reduced with ``outermost`` (or a subset of one): ``outermost`` returns it as is.
+
+    Building a review of 500,000 selected siblings repeated that pass three times; each one touches every
+    node (about 70 ms on Windows). Only wrap lists whose entries cannot contain each other or repeat.
+    """
 
 
 PACE_EVERY = 256  # entries between two calls of a ``pace`` step: a fraction of a millisecond of work
@@ -168,19 +276,30 @@ def outermost(nodes: Iterable[Node], *, pace: Callable[[], object] | None = None
     several entries were picked. A worker passes ``pace`` (``pacing.give_way``): called every
     ``PACE_EVERY`` entries, so a long list never holds up the window (U-20261119-06).
     """
+    if isinstance(nodes, Outermost):
+        return list(nodes)
+    if pace is None and isinstance(nodes, (list, tuple)) and nodes:
+        parent = nodes[0].parent
+        # Siblings cannot contain each other. Plain Node uses identity equality and hashing.
+        if all(type(node) is Node and node.parent is parent for node in nodes):
+            return list(dict.fromkeys(nodes))
     chosen: dict[int, Node] = {}
     for count, node in enumerate(nodes):
         if pace is not None and count % PACE_EVERY == 0:
             pace()
         chosen.setdefault(id(node), node)
     kept: list[Node] = []
+    previous = None
+    include = True
     for count, node in enumerate(chosen.values()):
         if pace is not None and count % PACE_EVERY == 0:
             pace()
-        above = node.parent
-        while above is not None and id(above) not in chosen:
-            above = above.parent
-        if above is None:
+        if pace is not None or node.parent is not previous:
+            previous = above = node.parent
+            while above is not None and id(above) not in chosen:
+                above = above.parent
+            include = above is None
+        if include:
             kept.append(node)
     return kept
 
@@ -238,7 +357,7 @@ def detach_many(nodes: Iterable[Node]) -> None:
             child.parent = None
         _subtract_totals(parent, sum(child.size for child in removed), sum(child.allocated for child in removed),
                          sum(child.file_count for child in removed),
-                         sum(child.dir_count + (child.is_dir and not child.is_link) for child in removed))
+                         sum(child.dir_count + _own_folder(child) for child in removed))
 
 
 def _subtract_totals(parent: Node, size: int, allocated: int, files: int, folders: int) -> None:

@@ -1,4 +1,4 @@
-"""The rule editor refuses unusable rules, and what own rules find is named and never selected in bulk."""
+"""The rule editor refuses unusable rules, and user-defined rules require explicit review."""
 
 import pytest
 from PySide6.QtWidgets import QDialog
@@ -8,6 +8,7 @@ from je_file_tree.core.cleanup_policy import CleanupPolicy, load_policy
 from je_file_tree.core.custom_rules import CustomRule
 from je_file_tree.gui import cleanup_policy_dialog, i18n
 from je_file_tree.gui.cleanup_policy_dialog import CleanupPolicyDialog
+from je_file_tree.gui.cleanup_review import CleanupReview
 from je_file_tree.gui.cleanup_text import explanation, title
 from je_file_tree.gui.custom_rules_dialog import CustomRulesDialog
 from je_file_tree.gui.recent_actions import _cleanup_title
@@ -75,7 +76,7 @@ def test_names_and_reasons_in_every_language(qapp):
         i18n.set_language("en")
 
 
-def test_the_panel_lists_own_finds_without_selecting_them_in_bulk(window, qapp, tmp_path):
+def test_the_panel_lists_own_finds_without_prechecking_them(window, qapp, tmp_path, monkeypatch):
     import os
     source = tmp_path / "source"
     source.mkdir()
@@ -91,4 +92,12 @@ def test_the_panel_lists_own_finds_without_selecting_them_in_bulk(window, qapp, 
     _wait(qapp, lambda: panel.proposal_summary is not None)
     titles = [panel.model.data(panel.model.index(row, 0)) for row in range(panel.model.rowCount())]
     assert len(titles) == 1 and "Mine" in titles[0]
-    assert not panel.select_all.isEnabled()
+    reviews = []
+
+    def inspect(dialog):
+        reviews.append((dialog.model.rowCount(), dialog.selected_nodes()))
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(CleanupReview, "exec", inspect)
+    panel.select_all.click()
+    assert reviews == [(1, [])]

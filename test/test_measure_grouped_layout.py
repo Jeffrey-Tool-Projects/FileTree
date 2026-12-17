@@ -117,3 +117,9 @@ def test_probe_failure_detaches_its_view_and_restores_the_language(qapp, monkeyp
         measure(qapp, "language", 1, 2)
     assert captures[0].view.model() is None and not captures[0].view.isVisible()
     assert i18n.current_language() == original_language
+
+
+@pytest.mark.parametrize("operation", ["keeper", "unit"])
+def test_probe_excludes_the_kept_copy_even_in_singleton_groups(qapp, operation):
+    result = measure(qapp, operation, 1, 1)
+    assert result["verified"] and result["verification"]["keeper_matches"]

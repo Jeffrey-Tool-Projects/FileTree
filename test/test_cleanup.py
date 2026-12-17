@@ -11,6 +11,7 @@ import pytest
 from conftest import make_tree
 from je_file_tree.core.cleanup import EMPTY_FOLDERS, Rule, RuleDetails, _Matcher, empty_folders, find_cleanup
 from je_file_tree.core.coverage import coverage_of
+from je_file_tree.core.multi_scan import scan_roots
 from je_file_tree.core import scanner
 from je_file_tree.core.scanner import EXCLUDED, ScanCancelledError, ScanOptions, scan
 
@@ -110,6 +111,23 @@ def test_folders_not_known_to_be_empty(tmp_path: Path) -> None:
     assert skipped.error == EXCLUDED
     assert [node.name for node in empty_folders(root)] == ["plain"], "a skipped folder was never read"
     assert empty_folders(scan(tmp_path / "plain").root) == [], "the scanned folder itself is not suggested"
+
+
+@pytest.mark.parametrize("path", [
+    "Apple/MobileSync/Backup", "Library/Application Support/MobileSync/Backup",
+    "AppData/Roaming/Apple Computer/MobileSync/Backup", "Library/Containers/com.apple.mail/Data/Library/Mail Downloads",
+])
+def test_empty_personal_storage_protects_parents_and_descendants(tmp_path, path):
+    protected = tmp_path / path
+    (protected / "device" / "leaf").mkdir(parents=True)
+    (protected.parent / "safe").mkdir()
+    (tmp_path / "other" / "empty").mkdir(parents=True)
+    age_tree(tmp_path)
+    assert _groups(tmp_path) == {EMPTY_FOLDERS: ["other", "safe"]}
+    assert not _groups(protected)
+    assert not _groups(protected / "device")
+    multi = scan_roots([protected, tmp_path / "other"]).root
+    assert [n.name for group in find_cleanup(multi) for n in group.nodes] == ["empty"]
 
 
 def test_a_matching_folder_with_an_excluded_branch_is_not_suggested(tmp_path: Path) -> None:
@@ -256,7 +274,7 @@ def test_application_generated_data_is_found_but_never_a_bare_cache_name(tmp_pat
     epic = scan(root).root
     for name in ("AppData", "Local", "EpicGamesLauncher", "Saved", "webcache_4147"):
         epic = next(child for child in epic.children if child.name == name)
-    assert RebuildableMatcher().matches(epic), "a pattern in the last name is recognised too"
+    assert RebuildableMatcher().matches(epic), "the inventory recognizes the same Epic cache as cleanup"
 
 
 def test_stale_git_worktrees_are_found_while_active_worktrees_submodules_and_repos_stay_out(
@@ -394,3 +412,37 @@ def test_new_rules_default_to_three_days_and_accept_shorter_or_longer_ages(tmp_p
     longer = CleanupPolicy((RuleSetting(STALE_WORKTREES, True, 10),))
     long_groups = {g.key: [n.name for n in g.nodes] for g in find_cleanup(scanned, now=now, policy=longer) or ()}
     assert STALE_WORKTREES not in long_groups
+
+
+def test_extended_caches_respect_recency_and_keep_profile_data(tmp_path):
+    paths = {
+        "browser_cache": [".cache/microsoft-edge/Profile 3/GPUCache", "Library/Caches/Chromium/Default/Code Cache"],
+        "package_caches": [".gradle/caches/build-cache-1", "Library/Caches/Homebrew/downloads"],
+        "app_caches": ["AppData/Local/Vendor/App/EBWebView/Default/Cache/Cache_Data"],
+        "shader_caches": ["AppData/Local/AMD/Dx9Cache"],
+        "dev_caches": ["AppData/Local/JetBrains/Idea/index"],
+        "updater_and_logs": [".npm/_logs"],
+    }
+    recent = ".cache/microsoft-edge/Default/Code Cache"
+    protected = [".gradle/caches/build-cache-notes", "Library/Caches/Homebrew/custom", "notes/GPUCache",
+                 "AppData/Local/Vendor/App/EBWebView/Default/Local Storage", recent]
+    for rel in [item for items in paths.values() for item in items] + protected:
+        folder = tmp_path / rel
+        folder.mkdir(parents=True)
+        (folder / "data").write_bytes(b"test")
+    age_tree(tmp_path)
+    os.utime(tmp_path / recent / "data", None)
+    groups = find_cleanup(scan(tmp_path).root)
+    assert {group.key: {Path(node.path).relative_to(tmp_path).as_posix() for node in group.nodes}
+            for group in groups} == {key: set(items) for key, items in paths.items()}
+
+
+def test_more_generated_folders_require_project_manifest_and_manual_review(tmp_path):
+    builds = {"Package.swift": ".build", "build.zig": ".zig-cache", "mix.exs": "_build", "package.json": ".vite"}
+    for marker, folder in builds.items():
+        make_tree(tmp_path, {marker + "-project": {marker: b"", folder: {"cache": b"x"}},
+                             marker + "-other": {folder: {"notes": b"keep"}}})
+    age_tree(tmp_path)
+    group, = find_cleanup(scan(tmp_path).root)
+    assert group.key == "build_output" and group.details.risk == "manual"
+    assert group.size == len(builds) and {n.name for n in group.nodes} == set(builds.values())

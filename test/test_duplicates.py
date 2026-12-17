@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -16,8 +17,53 @@ from je_file_tree.core.duplicates import (
     find_duplicates,
 )
 from je_file_tree.core.scanner import scan
+from je_file_tree.core.node import Node
 
 LONG = bytes(range(256)) * 400  # 102,400 bytes: more than the head that is compared first
+
+
+def test_duplicate_reads_bound_uncollected_futures(tmp_path, monkeypatch):
+    make_tree(tmp_path, {f"{i}.bin": b"copy" for i in range(80)})
+    root = scan(tmp_path).root
+    submit = ThreadPoolExecutor.submit
+    waiting = peak = 0
+
+    def track(pool, fn, *args, **kwargs):
+        nonlocal waiting, peak
+        future = submit(pool, fn, *args, **kwargs)
+        waiting += 1
+        peak = max(peak, waiting)
+        result = future.result
+
+        def collect():
+            nonlocal waiting
+            waiting -= 1
+            return result()
+
+        future.result = collect
+        return future
+
+    monkeypatch.setattr(ThreadPoolExecutor, "submit", track)
+    result = find_duplicates(root, workers=2, min_size=1)
+    assert waiting == 0 and 2 <= peak <= 8
+    assert len(result.groups) == 1 and result.groups[0].files == root.children
+
+
+def test_stop_during_submission_does_not_queue_the_rest(monkeypatch):
+    root = Node("root", True, children=[Node(str(i), False, size=1) for i in range(1000)])
+    cancel = threading.Event()
+    submitted = []
+    submit = ThreadPoolExecutor.submit
+
+    def stop_after_first(pool, fn, *args, **kwargs):
+        submitted.append(args[0])
+        cancel.set()
+        return submit(pool, fn, *args, **kwargs)
+
+    monkeypatch.setattr(ThreadPoolExecutor, "submit", stop_after_first)
+    with pytest.raises(DuplicateSearchCancelledError):
+        find_duplicates(root, workers=1, min_size=1, cancel=cancel)
+    assert len(submitted) == 1
 
 
 @pytest.fixture
@@ -105,3 +151,26 @@ def test_a_file_changing_during_hashing_is_skipped(tmp_path, monkeypatch) -> Non
     monkeypatch.setattr(_Reader, "_read_into", mutate_after_read)
     result = find_duplicates(root, min_size=1)
     assert result.groups == [] and result.skipped == 1
+
+
+def test_snapshot_match_ignores_only_optional_times_and_windows_handle_ctime():
+    from types import SimpleNamespace
+    from je_file_tree.core.snapshot import pack_snapshot, same_file_metadata
+
+    fields = dict(st_dev=1, st_ino=2**96 + 3, st_size=33, st_mtime_ns=123, st_ctime_ns=456,
+                  st_mode=0o100644, st_file_attributes=32, st_nlink=2, st_atime=10.0, st_ctime=20.0)
+
+    def packed(**updates):
+        return pack_snapshot(SimpleNamespace(**(fields | updates)), file_times=True)
+
+    before = packed()
+    assert same_file_metadata(before, packed(st_atime=21.0))
+    assert same_file_metadata(before, pack_snapshot(SimpleNamespace(**fields)))
+    for name, value in fields.items():
+        if name in ("st_atime", "st_ctime"):
+            continue
+        changed = packed(**{name: 0o040755 if name == "st_mode" else value + 1})
+        assert not same_file_metadata(before, changed)
+        assert same_file_metadata(before, changed, windows_handle=True) == (name == "st_ctime_ns")
+    with pytest.raises(ValueError):
+        same_file_metadata(before, before[:-1], windows_handle=True)

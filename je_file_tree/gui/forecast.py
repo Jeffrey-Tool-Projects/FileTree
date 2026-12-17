@@ -5,14 +5,16 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
+from je_file_tree.gui import portable
 from PySide6.QtCore import QPointF, QSettings, QStandardPaths, Qt
 from PySide6.QtGui import QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 from je_file_tree.core.forecast import (
-    HORIZON_DAYS, MAX_SAMPLES, MIN_INTERVAL, MIN_SAMPLES, MIN_SPAN_DAYS, WINDOW_DAYS, Forecast, ForecastState,
+    BASELINE_TOLERANCE, HORIZON_DAYS, MAX_SAMPLES, MIN_INTERVAL, MIN_SAMPLES, MIN_SPAN_DAYS, WINDOW_DAYS,
+    Forecast, ForecastState,
 )
-from je_file_tree.core.formatting import format_count, format_size
+from je_file_tree.core.formatting import AUTO_UNIT, format_change, format_count, format_size
 from je_file_tree.gui.i18n import tr
 
 SETTING = "forecast_enabled"
@@ -25,7 +27,7 @@ _YEAR_DAYS = 365
 
 def forecast_file() -> Path | None:
     """The observation file in FileTree's local application data, or None when the OS reports no location."""
-    location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
+    location = portable.location(QStandardPaths.StandardLocation.AppLocalDataLocation)
     return Path(location) / "forecast" / "volumes.json" if location else None
 
 
@@ -53,20 +55,35 @@ def forecast_text(result: Forecast | None, unit: str, *, recording: bool) -> str
     return tr("forecast_growing", rate=rate, date=_date(result.full_at))
 
 
-def forecast_tooltip(result: Forecast | None, *, recording: bool) -> str:
+def forecast_tooltip(result: Forecast | None, *, recording: bool, unit: str = AUTO_UNIT) -> str:
     """Explain what the estimate is based on."""
     if result is None:
         return tr("forecast_off_tip") if not recording else tr("forecast_unknown_tip")
+    changes = [
+        tr("trend_no_baseline", days=change.days, hours=f"{BASELINE_TOLERANCE / 3600:g}")
+        if change.delta is None else
+        tr("trend_observed_change", days=change.days, hours=f"{change.elapsed_hours:.1f}",
+           change=format_change(change.delta, unit))
+        for change in result.changes
+    ]
     days = f"{result.span_days:.1f}"
     if result.state is ForecastState.NOT_ENOUGH_DATA:
-        return tr("forecast_not_enough_tip", count=format_count(result.samples), days=days,
-                  needed=format_count(MIN_SAMPLES), needed_days=f"{MIN_SPAN_DAYS:g}")
-    return tr("forecast_estimate_tip", count=format_count(result.samples), days=days, window=f"{WINDOW_DAYS:g}")
+        reason = tr("forecast_not_enough_tip", count=format_count(result.samples), days=days,
+                    needed=format_count(MIN_SAMPLES), needed_days=f"{MIN_SPAN_DAYS:g}")
+        return "\n".join([reason, *changes])
+    lines = [tr("forecast_estimate_tip", count=format_count(result.samples), days=days, window=f"{WINDOW_DAYS:g}"),
+             tr("trend_consistent" if result.consistent else "trend_limited")]
+    if result.remaining_days is not None:
+        lines.append(tr("trend_days", days=f"{result.remaining_days:.1f}"))
+    if result.surge:
+        lines.append(tr("trend_surge"))
+    return "\n".join([*lines, *changes])
 
 
 def record_tip() -> str:
     """What the recording setting stores, with the store's actual bounds."""
-    return tr("forecast_record_tip", hours=f"{MIN_INTERVAL / 3600:g}", count=format_count(MAX_SAMPLES))
+    limits = tr("forecast_record_tip", hours=f"{MIN_INTERVAL / 3600:g}", count=format_count(MAX_SAMPLES))
+    return limits + "\n" + tr("trend_resize")
 
 
 def sort_value(result: Forecast | None) -> float:

@@ -16,14 +16,15 @@ import time
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QObject, QThread, Qt, QTimer
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtCore import QObject, QThread, QTimer
+from PySide6.QtWidgets import QApplication
 
 from je_file_tree.core.change_watch import (
     ChangeBatch, Position, WatchScope, captured_scope, changed, merged, watch_scope,
 )
 from je_file_tree.core.node import Node, folder_holding
 from je_file_tree.core.scanner import EXCLUDED
+from je_file_tree.gui.elided_label import StatusLabel
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker
@@ -33,6 +34,8 @@ if TYPE_CHECKING:
 
 ENABLED_KEY = "follow_changes"
 RETRY_SECONDS = 30.0  # before a refresh that was stopped or failed is made again
+REVIEW_SECONDS = 5.0  # Keep completed results usable even when writes continue during analysis.
+MODES = ("live", "balanced", "economy", "manual", "paused")
 COALESCE_SECONDS = 0.5  # changes this close together are read in one go; analysing after each also spaces them
 TICK_MS = 250
 
@@ -145,11 +148,16 @@ class FollowChanges(QObject):
         self._operating = False  # a source operation runs (``quiesce``): a lost feed counts as its gap
         self._stale = False  # the scope was not captured again since an operation: capture it when idle
         self._handoff: Position | None = None  # where the next journal feed reads on from
+        self._gap_feed: ChangeWorker | None = None  # armed after a time nothing watched: read its folders again
         self._since = 0.0
+        self._review_until = 0.0
+        saved = window.settings.value("follow_mode", "balanced")
+        self.mode = saved if saved in MODES and saved != "paused" else "balanced"
+        self._apply_requested = False
+        window.results.cleanup.live_refresh_finished.connect(self._allow_review)
         self._status, self._detail = "follow_waiting", ""
         self._retiring: set[QThread] = set()
-        self.label = QLabel(window)
-        self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.label = StatusLabel(window)
         self.label.setMaximumWidth(300)
         self.label.hide()
         window.statusBar().addPermanentWidget(self.label)
@@ -177,6 +185,29 @@ class FollowChanges(QObject):
                 self._set_status("follow_waiting")
         else:
             self.timer.stop()
+
+    def set_mode(self, mode: str) -> None:
+        """Keep pending paths across mode changes. Pause lasts only for this session."""
+        if mode not in MODES:
+            raise ValueError(mode)
+        self.mode = mode
+        self._apply_requested = False
+        if mode != "paused":
+            self.window.settings.setValue("follow_mode", mode)
+        self.retranslate()
+
+    @property
+    def pending_count(self) -> int:
+        """Number of queued scopes, counting a complete root refresh once."""
+        if self._pending.full or self._operation_gap:
+            return 1
+        return len(self._pending.folders) + len(self._pending.trees)
+
+    def apply_pending(self) -> None:
+        """Drain one batch once the active scan, review and any undo period have ended."""
+        if self.enabled and self.pending_count and self.mode != "paused":
+            self._apply_requested = True
+            self._flush()
 
     def adopt(self, root: Node) -> None:
         """Follow ``root``: capture its scope again; a feed already following it reports on meanwhile."""
@@ -278,6 +309,8 @@ class FollowChanges(QObject):
         if clear:
             self.root = None
             self._pending, self._since = ChangeBatch(), 0.0
+            self._review_until = 0.0
+            self._apply_requested = False
             self._operation_gap = self._operating = self._stale = False
             self._handoff = None
         retiring = tuple(self._retiring)
@@ -370,6 +403,9 @@ class FollowChanges(QObject):
             elif worker.backend:
                 if self._previous is not None:
                     self._handed_over(self._previous, worker)
+                if worker is self._gap_feed:
+                    self._gap_feed = None
+                    self._merge(changed({folder.path for folder in worker.scope.folders}))
                 self._set_status("follow_active", worker.backend)
         if (self._stale and self.root is not None and not self.window.operation_busy
                 and self.window._worker is None):
@@ -378,6 +414,8 @@ class FollowChanges(QObject):
         if self.window._trash_rescans:
             self.window._rescan_after_trash()  # folders left on offer before following was turned on
         self._flush()
+        if self.mode in ("manual", "paused") and self._status == "follow_active":
+            self.retranslate()
 
     def _handed_over(self, previous: ChangeWorker, worker: ChangeWorker) -> None:
         """``worker`` is armed: retire ``previous``.
@@ -395,23 +433,38 @@ class FollowChanges(QObject):
     def _arm_alone(self, failed: ChangeWorker) -> None:
         """The new feed could not run beside the old one (an inotify watch limit): stop that one first."""
         previous, root = self._previous, self.root
+        if previous is None:
+            self._previous = self.worker = None
+            self._retire(failed)
+            return
+        self.hold()  # before the feeds are let go: the position is read from them
         self._previous = self.worker = None
         self._retire(failed)
-        if previous is None:
-            return
-        self.hold()
 
         def rearm() -> None:
             if self.enabled and not self._closing and self.root is root and self.worker is None:
+                # Nothing watched between the old feed's stop and the new one's start. A journal feed reads
+                # on from the held position; a feed without one (inotify) reads its folders again once armed.
+                self._handoff = self._handoff or previous.position  # its last read, now it has joined
+                gap = self._handoff is None
                 self._arm(failed.scope)
+                self._gap_feed = self.worker if gap else None
 
         self._retire(previous, rearm)
 
+    def _allow_review(self) -> None:
+        """Space automatic refreshes from publication, even after a long cleanup analysis."""
+        if self.enabled:
+            self._review_until = time.monotonic() + REVIEW_SECONDS
+
     def _flush(self) -> None:
         window = self.window
+        now = time.monotonic()
+        if not self.pending_count or not self._due(now):
+            return
         if (window._worker is not None or window.operation_busy or window._analysers
-                or window._undo.available or window._trash_rescans or QApplication.activeModalWidget() is not None
-                or time.monotonic() - self._since < COALESCE_SECONDS):
+                or window.results.cleanup.busy or QApplication.activePopupWidget() is not None
+                or window._undo.available or window._trash_rescans or QApplication.activeModalWidget() is not None):
             return
         outcome = window.results.outcome
         if (self.root is None or self.root.path is None or outcome is None
@@ -420,6 +473,7 @@ class FollowChanges(QObject):
         batch = self._pending
         self._operating = False  # whatever operation ran is over: a feed lost during it reads the whole root
         if batch.full or self._operation_gap:
+            self._apply_requested = False
             self._pending, self._operation_gap = ChangeBatch(), False
             window.rescan_folder(self.root)
             return
@@ -427,10 +481,21 @@ class FollowChanges(QObject):
         if not batch.folders and not batch.trees or worker is None or not worker.backend or worker.error:
             return
         self._pending = ChangeBatch()
+        self._apply_requested = False
         chosen = targets(self.root, batch)
         if chosen:
             self.hold()
             window.refresh_folders(chosen)
+
+    def _due(self, now: float) -> bool:
+        if self.mode == "paused":
+            return False
+        if self._apply_requested:
+            return True
+        if self.mode == "manual" or now < self._review_until:
+            return False
+        delay = {"live": 0.1, "economy": 30.0}.get(self.mode, COALESCE_SECONDS)
+        return now - self._since >= delay
 
     def _set_status(self, key: str, detail: str = "") -> None:
         if (key, detail) == (self._status, self._detail) and self.label.text():
@@ -441,5 +506,8 @@ class FollowChanges(QObject):
     def retranslate(self) -> None:
         """Show plain-text feed status/errors in the current interface language."""
         detail = tr("follow_backend_" + self._detail) if self._status == "follow_active" else self._detail
-        self.label.setText(tr(self._status, detail=detail))
+        text = tr(self._status, detail=detail)
+        if self._status == "follow_active" and self.mode in ("manual", "paused"):
+            text = tr("watch_mode_" + self.mode) + " · " + tr("watch_queued", count=self.pending_count)
+        self.label.setText(text)
         self.label.setToolTip(self.label.text())

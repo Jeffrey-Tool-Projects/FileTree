@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -52,6 +53,50 @@ def _inventory(folder: Path) -> dict[str, tuple]:
     return result
 
 
+# WiX's XML namespace name: an identifier that must match the .wxs exactly, never fetched.
+_NS = {"w": "http://wixtoolset.org/schemas/v4/wxs"}  # NOSONAR
+
+
+def _installed_paths(document: Path) -> dict[str, str]:
+    """Map extracted cabinet identifiers to destinations in the generated WiX layout."""
+    try:
+        root = ET.parse(document).getroot()  # noqa: S314 - only the local compiler's generated XML
+    except ET.ParseError as error:
+        raise ValueError("Invalid MSI payload layout") from error
+    layout = ("w:Package/w:StandardDirectory[@Id='ProgramFiles64Folder']"
+              "/w:Directory[@Id='INSTALLFOLDER'][@Name='FileTree']")
+    locations = root.findall(layout, _NS)
+    if len(locations) != 1:
+        raise ValueError("Missing or ambiguous MSI payload location")
+    paths: dict[str, str] = {}
+    pending = [(locations[0], "")]
+    while pending:
+        folder, prefix = pending.pop()
+        for child in folder.findall("w:Directory", _NS):
+            pending.append((child, prefix + child.get("Name", "") + "/"))
+        for file in folder.findall("w:Component/w:File", _NS):
+            identifier = file.get("Id", "")
+            if not identifier or identifier in paths:
+                raise ValueError("Missing or ambiguous MSI payload identifier")
+            paths[identifier] = prefix + file.get("Name", "")
+    if len(paths) != len(root.findall(".//w:File", _NS)) or len(set(paths.values())) != len(paths):
+        raise ValueError("Unexpected or duplicate MSI payload destination")
+    return paths
+
+
+def _verify_payload(wix: str, compiled: Path, before: dict[str, tuple]) -> None:
+    """Read the embedded cabinet without invoking Windows Installer or running the product."""
+    scratch = compiled.parent
+    document, extracted = scratch / "payload.wxs", scratch / "unpacked"
+    command = [wix, "msi", "decompile", str(compiled), "-out", str(document), "-x", str(extracted)]
+    subprocess.run(command, check=True, timeout=180)  # noqa: S603
+    paths = _installed_paths(document)
+    files = {key: item[3] for key, item in _inventory(extracted / "File").items() if item[3] is not None}
+    expected = {key: item[3] for key, item in before.items() if item[3] is not None}
+    if files.keys() != paths.keys() or {paths[key]: digest for key, digest in files.items()} != expected:
+        raise ValueError("Compiled MSI payload differs from the standalone build")
+
+
 def build_msi(source: Path, version: str, output: Path) -> Path:
     """Validate and hash a single complete build, then atomically publish only a successful WiX MSI.
 
@@ -85,6 +130,7 @@ def build_msi(source: Path, version: str, output: Path) -> Path:
             raise OSError("WiX did not produce a complete MSI")
         if _inventory(folder) != before:
             raise OSError("Standalone payload changed during MSI compilation")
+        _verify_payload(wix, compiled, before)
         compiled.replace(target)
     return target
 
