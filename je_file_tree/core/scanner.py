@@ -24,7 +24,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TypeVar, cast
 
 from je_file_tree.core import mft_scan, native_scan
@@ -172,6 +172,99 @@ class ScanFocus:
         return pending.popitem()
 
 
+def _drain(rows: Iterable[_Entry]) -> Iterator[_Entry]:
+    """Yield the rows of one listing, releasing each as soon as it is taken (a list ends empty).
+
+    A wide folder's raw rows (a tuple and a name per entry) otherwise all stay alive until its last
+    entry is built; four readers of 10,000-entry folders held several MiB of them at once. Only a list
+    the reader made for this call is emptied; anything else is read as it is.
+    """
+    if not isinstance(rows, list):
+        yield from rows
+        return
+    rows.reverse()
+    take = rows.pop
+    while rows:
+        yield take()
+
+
+_SMALL_INT = 256  # CPython keeps one object for each int up to this; nothing to share below it
+
+
+class _SharedValues:
+    """Equal immutable values of one reader's entries kept as one object; bounded, for one scan only.
+
+    Every file keeps its own ``modified`` float, and its own ``size`` and ``allocated`` int above the
+    small-int cache, even when another entry already holds an equal one. Basenames repeat across project
+    layouts, and modification times repeat whenever files are written in bulk (20,000 files written in a
+    row on Windows here: 7,811 distinct times). Times are shared within each folder; a names or amounts
+    pool that has reached ``limit`` keys (amounts: twice that, a size and an allocation per entry) starts
+    over before the next folder, so none holds more than twice its limit. A
+    value is only replaced by an equal object of the same type (``0.0`` and ``-0.0`` compare equal, so a
+    zero time is left as it is); nothing about an entry changes, and its snapshot is never touched.
+    Measurements are in ``docs/updates`` U-20261217-97.
+    """
+
+    __slots__ = ("_amounts", "_names", "_times", "limit")
+
+    def __init__(self, limit: int) -> None:
+        self.limit = max(1, limit)
+        self._names: dict[str, str] = {}
+        self._times: dict[float, float] = {}
+        self._amounts: dict[int, int] = {}
+
+    def start(self) -> None:
+        """Before a folder: start a full pool over (one folder of at most ``limit`` entries can then add at
+        most ``limit`` names and times and ``2 * limit`` amounts); times are shared within a folder only,
+        since they repeat within a folder written at once and rarely across folders."""
+        if len(self._names) >= self.limit:
+            self._names.clear()
+        if len(self._amounts) >= 2 * self.limit:
+            self._amounts.clear()
+        self._times.clear()
+
+    def rows(self, rows: list[native_scan.Row]) -> Iterator[native_scan.Row]:
+        """``_drain`` for a native listing, sharing each row's name and time as it is taken.
+
+        The reader makes a new name and time per row; sharing them here, before the next row, frees a
+        duplicate at once instead of keeping a folder's worth alive until the folder is done. A listing
+        wider than ``limit`` is drained without sharing, so the pools stay bounded.
+        """
+        if len(rows) > self.limit:
+            yield from _drain(rows)
+            return
+        self.start()
+        name_of, time_of = self._names.setdefault, self._times.setdefault
+        rows.reverse()
+        take = rows.pop
+        while rows:
+            name, kind, length, modified, snapshot, attributes = take()
+            if type(modified) is float and modified:
+                modified = time_of(modified, modified)
+            yield name_of(name, name), kind, length, modified, snapshot, attributes
+
+    def share(self, children: list[Node] | tuple[()], *, names_and_times: bool = True) -> None:
+        """Point equal amounts (and, unless ``rows`` already did, names and times) of ``children``, at most
+        ``limit`` entries, at one object each."""
+        if not children:
+            return
+        if names_and_times:
+            self.start()
+        name_of, time_of, amount_of = self._names.setdefault, self._times.setdefault, self._amounts.setdefault
+        for child in children:
+            if names_and_times:
+                child.name = name_of(child.name, child.name)
+                modified = child.modified
+                if type(modified) is float and modified:
+                    child.modified = time_of(modified, modified)
+            size = child.size
+            if type(size) is int and size > _SMALL_INT:
+                child.size = amount_of(size, size)
+            allocated = child.allocated
+            if type(allocated) is int and allocated > _SMALL_INT:
+                child.allocated = amount_of(allocated, allocated)
+
+
 @dataclass(slots=True)
 class _FolderRead:
     """What reading one folder found."""
@@ -183,6 +276,8 @@ class _FolderRead:
     errors: list[tuple[str, str]] = field(default_factory=list)
     cancel: threading.Event | None = None
     interrupted: bool = False
+    shared: _SharedValues | None = None  # the reading worker's pool, when it has one
+    pooled: bool = False  # names and times were shared while the rows were read
 
     def entries(self, source: Iterable[_Entry]) -> Iterator[_Entry]:
         """Keep small in-flight folders intact and stop larger reads at a batch boundary."""
@@ -410,23 +505,21 @@ class _Crawler:
             self._stop()
 
     def _read_all(self) -> None:
-        names: dict[str, str] = {}
         limit = min(_NAMES_PER_WORKER, _NAME_BUDGET // self._threads)
+        shared = _SharedValues(limit)
+        # This worker's own pool travels with its copy of the native reader (the reader is shared).
+        native = None if self._native is None else replace(self._native, shared=shared)
         while (task := self._take()) is not None:
             try:
                 give_way()
-                extra = {} if self._native is None and self._cancel is None else {
-                    "native": self._native, "cancel": self._cancel}
+                extra = {} if native is None and self._cancel is None else {"native": native, "cancel": self._cancel}
                 read = _read_folder(task[0], task[1], self._options, self._allocation, self._excluded, self._mounts,
                                     **extra)
-                # Repeated project layouts share only the immutable basename. A wide listing
-                # has distinct names and should not delay cancellation or flush the pool.
+                # Equal immutable values (basenames, times, amounts) share one object. A wider listing
+                # than the pool should not delay cancellation or flush it.
                 children = task[0].children
                 if len(children) <= limit and not read.interrupted:
-                    for child in children:
-                        if len(names) == limit:
-                            names.clear()
-                        child.name = names.setdefault(child.name, child.name)
+                    shared.share(children, names_and_times=not read.pooled)
                 self._finish(task[0], task[1], read)
                 del read  # drop a wide folder's work list before blocking on the next directory
             except BaseException as error:  # noqa: BLE001 - handed to the calling thread, which re-raises it
@@ -497,7 +590,7 @@ def _read_folder(folder: Node, path: str, options: ScanOptions, allocation: Allo
                  boundaries: frozenset[str] | MountSurvey = frozenset(),
                  *, native: _NativeRead | None = None, cancel: threading.Event | None = None) -> _FolderRead:
     """Add ``folder``'s entries as its children and report what was found."""
-    read = _FolderRead(cancel=cancel)
+    read = _FolderRead(cancel=cancel, shared=None if native is None else native.shared)
     try:
         if native is not None:
             _read_native(folder, path, native, _Reading(options, allocation, excluded, boundaries, read))
@@ -568,6 +661,7 @@ class _NativeRead:
 
     read: native_scan.Reader
     ordinary: OrdinaryAllocation
+    shared: _SharedValues | None = None  # the reading worker's pool of equal values
 
 
 @dataclass(frozen=True, slots=True)
@@ -656,6 +750,7 @@ class _TableWalk:
         self._crawler, self._table, self._ordinary = crawler, source.table, source.ordinary
         root, root_path = crawler.unread()[0]
         self._stack = {root: (root_path, source.table.root)}
+        self._shared = _SharedValues(_NAMES_PER_WORKER)  # one walk on one thread: one worker's pool
 
     def unread(self) -> list[tuple[Node, str]]:
         """The folders not read yet."""
@@ -678,7 +773,7 @@ class _TableWalk:
                 report = time.monotonic() + interval
 
     def _read(self, folder: Node, path: str, reference: int, cancel: threading.Event | None) -> None:
-        crawler, read = self._crawler, _FolderRead(cancel=cancel)
+        crawler, read = self._crawler, _FolderRead(cancel=cancel, shared=self._shared)
         try:
             rows = self._table.rows(reference, crawler.options.file_times)
         except OSError as error:
@@ -686,6 +781,9 @@ class _TableWalk:
             crawler.errors.append((path, folder.error))
             return
         found = self._rows(folder, path if path.endswith(os.sep) else path + os.sep, rows, read)
+        del rows  # emptied while read; the list itself goes before the folder's values are shared
+        if not read.interrupted and len(folder.children) <= _NAMES_PER_WORKER:
+            self._shared.share(folder.children, names_and_times=not read.pooled)
         if read.interrupted:
             folder.error = PARTIAL_FOLDER
         elif read.errors:
@@ -706,7 +804,10 @@ class _TableWalk:
         found: list[tuple[Node, str, int]] = []
         files = size = allocated = 0
         # This loop runs once per entry of the volume; names are bound outside it for that reason.
-        for name, kind, length, modified, snapshot, attributes in read.entries(rows):
+        pool = read.shared
+        read.pooled = pool is not None and len(rows) <= pool.limit
+        listing = pool.rows(rows) if pool is not None and read.pooled else _drain(rows)
+        for name, kind, length, modified, snapshot, attributes in read.entries(listing):
             plain = (kind == a_file and not attributes & unusual) or kind == a_folder
             if not plain:
                 self._asked(folder, _NamedEntry(name, prefix + name, attributes), read, found)
@@ -765,7 +866,11 @@ def _read_native(folder: Node, path: str, native: _NativeRead, reading: _Reading
     hidden = 0 if options.include_hidden else _FILE_ATTRIBUTE_HIDDEN
     children = cast(list[Node], folder.children)  # folders are always created with a list
     files = size = allocated = 0
-    for name, kind, length, modified, snapshot, attributes in read.entries(native.read(path, options.file_times)):
+    listing = native.read(path, options.file_times)
+    shared = read.shared
+    read.pooled = shared is not None and isinstance(listing, list) and len(listing) <= shared.limit
+    rows = shared.rows(listing) if read.pooled else _drain(listing)
+    for name, kind, length, modified, snapshot, attributes in read.entries(rows):
         if kind == native_scan.KIND_FILE and not attributes & unusual:
             if not options.include_hidden and (attributes & hidden or name.startswith(".")):
                 read.errors.append((os.path.join(path, name), HIDDEN_OMITTED))
