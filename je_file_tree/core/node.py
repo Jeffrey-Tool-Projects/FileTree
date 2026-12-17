@@ -87,7 +87,7 @@ class Node:
     snapshot: bytes | None = field(default=None, repr=False)
     _extra: object = field(default=None, repr=False)  # owner, or a _Rare record (see the properties)
 
-    def __init__(self, name: str, is_dir: bool, size: int = 0, file_count: int = 0,  # noqa: PLR0913
+    def __init__(self, name: str, is_dir: bool, size: int = 0, file_count: int = 0,  # noqa: PLR0913, PLR0917
                  dir_count: int = 0, modified: float = 0.0, is_link: bool | _Unset = _UNSET,
                  error: str | None = None,
                  allocated: int = 0, children: list[Node] | tuple[()] = (), parent: Node | None = None,
