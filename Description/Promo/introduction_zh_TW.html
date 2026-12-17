@@ -1,0 +1,50 @@
+<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>【自製工具】今晚要開團，遊戲更新還差 24 GB！用 FileTree 找出兩個舊安裝包</title><style>
+*{box-sizing:border-box}body{background:#eef4f5;color:#192c3f;margin:0;font:18px/1.9 "Microsoft JhengHei",sans-serif;overflow-wrap:anywhere}article{max-width:960px;margin:auto;background:white;padding:30px clamp(15px,5vw,64px) 55px}h1,h1+h3,h1+h3+p,h1+h3+p+p,article>p:last-child{text-align:center}h1{font:800 54px/1.2 "Segoe UI",sans-serif;margin:16px 0}h3{margin:14px 0}h2{margin:2em 0 .8em;border-left:6px solid #039879;padding-left:15px;font-size:1.4rem;line-height:1.5}strong,a{color:#07695f}figure,section{margin:32px auto;text-align:center}img,video{display:block;width:100%;height:auto;border-radius:10px;border:1px solid #cedbdd}figcaption{font-size:16px;color:#455967;line-height:1.65;margin:12px 0}pre,section{color:#60eacc;background:#102137;padding:14px;border-radius:12px}section a{color:white}pre{text-align:center;font:600 clamp(15px,3vw,24px) Consolas,monospace;white-space:pre-wrap}@media(max-width:620px){body{font-size:16px}h2{font-size:20px}section{padding:8px}}
+</style></head><body><article><h1>FileTree</h1>
+<h3>今晚要開團，遊戲更新還差 24 GB！</h3>
+<p>免費開源　／　繁體中文介面　／　Windows 圖文教學</p>
+<p><a href="https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest">下載 FileTree</a>　｜　<a href="https://jeffrey-tool-projects.github.io/FileTree/zh-TW/">繁體中文官網</a>　｜　<a href="https://github.com/Jeffrey-Tool-Projects/FileTree">GitHub 原始碼</a></p>
+<p>「人都到了，你還要多久？」</p>
+<p>「等我一下，我還在找東西刪。」</p>
+<p>晚上八點，隊友已經在語音裡等了。啟動器說這次更新需要 <strong>70 GB</strong>，偏偏 D 槽只剩 <strong>46 GB</strong>。我第一個想到的是上週錄的打王影片，但整個 Clips 資料夾加起來也才 6 GB。</p>
+<p>大家好，我是 FileTree 的作者。這次想用一個開團前可能遇到的狀況，分享我會怎麼找出這 <strong>24 GB</strong>，又不用先拆掉裝了一晚上的模組。</p>
+<p>下面是新版繁中介面的實際畫面。遊戲名稱、路徑和容量使用示範資料，最後只做試算，沒有移動或刪除任何檔案。</p>
+<section><h3>先看 42 秒短版</h3><video controls preload="metadata" poster="images/01-overview.png" src="../Video/FileTree_zh-TW.mp4"></video><p><a href="../Video/FileTree_Full_zh-TW.mp4">看 80 秒完整操作</a>　·　<a href="../Video/FileTree_Full_zh-TW.srt">下載繁中字幕</a></p></section>
+<h2>01　掃完先看總覽，找出值得翻的資料夾</h2>
+<p>第一次用的話，到 <a href="https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest">下載頁</a> 的 Assets 找檔名尾端是 <strong>windows-standalone.zip</strong> 的版本。整包解壓縮後執行 <strong>FileTree.exe</strong>，同一層的檔案要留著，不用另外安裝 Python。</p>
+<p>按 <strong>Ctrl+O</strong>，選擇遊戲放置的位置。我把遊戲、模組、下載檔和存檔都放在 <strong>D:\Games</strong>，這次只掃這裡。若你的瀏覽器把安裝包存在 C 槽，清掉那些檔案也補不了 D 槽的缺口，記得先看磁碟代號。</p>
+<figure><a href="images/01-overview.png"><img src="images/01-overview.png" alt="掃描總覽顯示 D 槽還有 46 GB 可用。這次選的 Games 資料夾共占 142 GB。"></a><figcaption>圖 1　掃描總覽顯示 D 槽還有 46 GB 可用。這次選的 Games 資料夾共占 142 GB。</figcaption></figure>
+<p>新版在每個新分頁第一次掃描完成時會開啟<strong>掃描總覽</strong>。右側列出最大的資料夾，點名稱就能進去看。若掃描途中已經切換檢視，或你把總覽隱藏了，程式會保留你的選擇。</p>
+<p>NightRaid 占了 96 GB，正是等等要玩的遊戲。我往下看了一列，發現 <strong>Downloads 居然有 31 GB</strong>。明明遊戲已經裝好了，裡面還放了什麼？</p>
+<figure><a href="images/02-downloads.png"><img src="images/02-downloads.png" alt="點開 Downloads，看到 Client-v1.zip、HD-v1.7z 和 Maps.zip。"></a><figcaption>圖 2　點開 Downloads，看到 Client-v1.zip、HD-v1.7z 和 Maps.zip。</figcaption></figure>
+<h2>02　三個壓縮檔，哪一個要留下？</h2>
+<p>我記得 Maps.zip 是隊友做的自訂地圖，週末還約好要測。剩下兩個看起來眼熟，像是當初分開下載的主程式和高畫質素材。</p>
+<p>如果資料夾裡有幾百個檔案，可以先切到 <strong>圖表 → 方塊圖</strong>，把層數設為 2、顏色選「依檔案類型」。方塊面積代表檔案大小，一眼就能看到空間集中在哪裡。</p>
+<figure><a href="images/03-chart.png"><img src="images/03-chart.png" alt="右上方的橘色區塊是三個壓縮檔。左邊兩個大方塊是遊戲執行時要讀取的資料。"></a><figcaption>圖 3　右上方的橘色區塊是三個壓縮檔。左邊兩個大方塊是遊戲執行時要讀取的資料。</figcaption></figure>
+<p>再點<strong>最大的檔案</strong>，用右上角的清單按鈕切換成表格。排在最前面的 World.pak 和 Textures.pak 加起來剛好 96 GB。移走其中一個，遊戲可能得重新下載資料。</p>
+<figure><a href="images/04-largest.png"><img src="images/04-largest.png" alt="前兩列是遊戲資料。第三、四列才是這次要核對的兩個舊安裝包。"></a><figcaption>圖 4　前兩列是遊戲資料。第三、四列才是這次要核對的兩個舊安裝包。</figcaption></figure>
+<p>「自行決定」這一欄值得多看一眼。副檔名相同，對我來說用途可以差很多。那份 4 GB 的地圖包，我就打算留著。</p>
+<h2>03　用一行搜尋，找出大於 5 GB 的壓縮檔</h2>
+<p>按 <strong>Ctrl+F</strong>，把下面這行貼到搜尋欄，按 Enter。</p>
+<pre>size:&gt;5GB ext:zip,7z</pre>
+<p>前半段設定大小門檻，後半段限定 ZIP 或 7z。兩個條件之間留一格空白，副檔名之間用半形逗號。想找大型錄影，可以把後半段換成 <strong>ext:mp4,mkv</strong>。</p>
+<figure><a href="images/05-search.png"><img src="images/05-search.png" alt="整個 Games 只找到兩個符合條件的檔案。Client-v1.zip 占 18 GB，HD-v1.7z 占 9 GB。"></a><figcaption>圖 5　整個 Games 只找到兩個符合條件的檔案。Client-v1.zip 占 18 GB，HD-v1.7z 占 9 GB。</figcaption></figure>
+<p>我回頭對照啟動器的版本和下載紀錄，確認這兩份都是舊版安裝包，也能重新取得。要是檔名相似卻不確定內容，就先保留，尤其是自己修改過的模組。</p>
+<h2>04　上次明明還夠用，這 27 GB 是哪時候多的？</h2>
+<p>手邊有之前匯出的掃描紀錄，就能多查一步。在「掃描總覽」點<strong>與先前儲存的掃描比較</strong>，選擇上次掃描同一個資料夾時留下的 JSON。</p>
+<figure><a href="images/06-compare.png"><img src="images/06-compare.png" alt="上次 Downloads 只有 4 GB，這次變成 31 GB。Games 也從 115 GB 增加到 142 GB。"></a><figcaption>圖 6　上次 Downloads 只有 4 GB，這次變成 31 GB。Games 也從 115 GB 增加到 142 GB。</figcaption></figure>
+<p>兩列都寫 +27 GB，要加起來算嗎？這兩個安裝包放在 Downloads 裡，上層 Games 的總計已經包含它們，所以整體只增加了 <strong>27 GB</strong>。</p>
+<figure><a href="images/07-growth.png"><img src="images/07-growth.png" alt="切回總覽，下方會列出與上次相比用量增加的資料夾。"></a><figcaption>圖 7　切回總覽，下方會列出與上次相比用量增加的資料夾。</figcaption></figure>
+<p>第一次用，沒有舊紀錄也可以直接往下試算。想替下次留個基準，選 <strong>檔案 → 匯出 → 資料夾樹（JSON）</strong>，存到掃描範圍外。這份紀錄用於比較容量，重要存檔仍要另外備份。</p>
+<h2>05　只差 24 GB，試算到這裡就夠了</h2>
+<p>按上方的<strong>釋放空間</strong>，選「自訂大小」。啟動器要求 70 GB，磁碟還有 46 GB，所以這裡填的是差額 <strong>24 GB</strong>。</p>
+<figure><a href="images/08-target.png"><img src="images/08-target.png" alt="設定目標後，先看完整路徑。畫面裡的項目要由你自己決定是否勾選。"></a><figcaption>圖 8　設定目標後，先看完整路徑。畫面裡的項目要由你自己決定是否勾選。</figcaption></figure>
+<p>只勾選 <strong>D:\Games\Downloads</strong> 下的 Client-v1.zip 和 HD-v1.7z。確認 Maps.zip、Mods 和 Saves 都沒有勾選，再看下方的試算。</p>
+<figure><a href="images/09-plan.png"><img src="images/09-plan.png" alt="已選取 27 GB，目標 24 GB。只要兩個安裝包，估計就比目標多 3 GB。"></a><figcaption>圖 9　已選取 27 GB，目標 24 GB。只要兩個安裝包，估計就比目標多 3 GB。</figcaption></figure>
+<p>這次我按<strong>關閉</strong>。兩份安裝包還在，磁碟可用空間仍是 46 GB。</p>
+<p>真的要清理時，先在審查畫面核對檔名、位置和內容。移到同一磁碟的資源回收筒後，檔案仍會占空間。確認不需要還原，再從回收筒移除對應項目，最後查看實際可用容量。</p>
+<h2>下次開團前，提早發現空間快滿了</h2>
+<p>我會把 Downloads 的<strong>資料夾容量預算</strong>設成 20 GB。下次掃描看到 31 GB，就能知道超出 11 GB。預算只負責提醒，下載不會被中斷。</p>
+<p>常下載更新檔的人，可以用<strong>背景掃描排程</strong>定期檢查。想順便整理快取就從結果頁打開<strong>智慧清理</strong>，先看命中路徑和風險等級，再決定哪些項目要送審。排程本身不會刪檔。</p>
+<p>如果你也試了那行搜尋，我很好奇，排第一的是遊戲安裝包、模組整合包，還是已經忘記錄過的整晚團戰？</p>
+<p><a href="https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest">下載 FileTree</a>　｜　<a href="https://jeffrey-tool-projects.github.io/FileTree/zh-TW/">繁體中文官網</a>　｜　<a href="https://github.com/Jeffrey-Tool-Projects/FileTree">GitHub 原始碼</a></p></article></body></html>
