@@ -1,5 +1,6 @@
 """The persistent cache is advisory and must not revive old file-operation permissions."""
 
+import os
 import threading
 
 from test_gui import _wait, window as window  # noqa: PLC0414
@@ -181,7 +182,8 @@ def test_index_rejects_junction_for_writes_and_reset(window, tmp_path, monkeypat
     assert warnings and path.read_bytes() == before
 
 
-def test_bulk_header_hints_still_require_verified_open(tmp_path, monkeypatch):
+def test_bulk_header_hints_still_require_a_verified_check(tmp_path, monkeypatch):
+    """A cache hit is shown only after its no-follow identity check (U-20261217-81 replaced the open)."""
     from je_file_tree.core import media_distribution as media
 
     folder = tmp_path / "photos"
@@ -203,14 +205,14 @@ def test_bulk_header_hints_still_require_verified_open(tmp_path, monkeypatch):
     assert len(queries) <= 3
     queries.clear()
     (folder / "1.png").write_bytes(b"changed")
-    original = media.verified_descriptor
+    original = media.stat_snapshot
 
-    def deny_one(node):
-        if node.name == "2.png":
+    def deny_one(path):
+        if os.path.basename(path) == "2.png":
             raise PermissionError
-        return original(node)
+        return original(path)
 
-    monkeypatch.setattr(media, "verified_descriptor", deny_one)
+    monkeypatch.setattr(media, "stat_snapshot", deny_one)
     result = measure()
     assert result.cached == 278
     assert len(queries) <= 3
@@ -238,21 +240,21 @@ def test_cached_batch_preserves_aliases_and_cancel(tmp_path, monkeypatch):
     second = media_distribution(root, readers, stop)
     assert first.links == second.links == 1 and second.cached == 49
     assert first.entries == second.entries
-    original = media.verified_descriptor
+    original = media.stat_snapshot
     starts = []
 
-    def cancel_on_open(node):
-        starts.append(node)
+    def cancel_on_check(path):
+        starts.append(path)
         stop.set()
-        return original(node)
+        return original(path)
 
-    monkeypatch.setattr(media, "verified_descriptor", cancel_on_open)
+    monkeypatch.setattr(media, "stat_snapshot", cancel_on_check)
     assert media_distribution(root, readers, stop) is None
-    assert len(starts) <= readers.workers
+    assert len(starts) <= readers.workers, "a stop ends the cached checks at once"
 
 
 def test_cached_batch_refuses_change_during_validation(tmp_path, monkeypatch):
-    from je_file_tree.core import archives
+    from je_file_tree.core import media_distribution as media
     from je_file_tree.core.media_distribution import Issue
 
     path = tmp_path / "item.png"
@@ -262,16 +264,12 @@ def test_cached_batch_refuses_change_during_validation(tmp_path, monkeypatch):
     stop = threading.Event()
     readers = MediaReaders(lambda *_: (3, 4), None, cache)
     assert media_distribution(root, readers, stop).read == 1
-    original = archives.stat_snapshot
-    calls = []
+    original = media.stat_snapshot
 
-    def change_after_open(name):
-        if calls:
-            return b"\0" * len(original(name))
-        calls.append(name)
-        return original(name)
+    def changed_since_scan(name):
+        return b"\0" * len(original(name))
 
-    monkeypatch.setattr(archives, "stat_snapshot", change_after_open)
+    monkeypatch.setattr(media, "stat_snapshot", changed_since_scan)
     result = media_distribution(root, readers, stop)
     assert result.entries[0].issue == Issue.CHANGED and not result.cached
 

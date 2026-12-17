@@ -336,7 +336,7 @@ def _probe(stream: BinaryIO, node: Node, readers: MediaReaders, cancel: threadin
         return MediaFile(node, issue=_PROBE_ERRORS.get(type(exc), fallback), error=error_text(exc))
 
 
-def _measure(job: _Job, readers: MediaReaders, cancel: threading.Event) -> MediaFile:
+def _measure(job: _Job, readers: MediaReaders, cancel: threading.Event, started_ns: int = 0) -> MediaFile:
     node, stored = job.node, job.hint
     if stopped(cancel):
         raise ArchiveCancelledError
@@ -349,7 +349,8 @@ def _measure(job: _Job, readers: MediaReaders, cancel: threading.Event) -> Media
             # (recorded identity, regular file, not kept online) proves it unchanged without opening it.
             _check_snapshot(node, stat_snapshot(node.path))
             entry = MediaFile(node, stored.resolution, stored.issue, stored.canvas, duration=stored.duration,
-                              codec=stored.codec, cached=True, animated=stored.animated)
+                              codec=stored.codec, cached=True, animated=stored.animated,
+                              elapsed_ns=max(1, time.perf_counter_ns() - started_ns) if started_ns else 0)
         else:
             with verified_descriptor(node) as descriptor, os.fdopen(descriptor, "rb", closefd=False) as stream:
                 entry = _probe(stream, node, readers, cancel)
@@ -463,7 +464,8 @@ def _queued(root: Node, readers: MediaReaders, cancel: threading.Event,
     return candidates
 
 
-_CACHED_RUN = 8
+_CACHED_RUN = 32  # cache hits checked per submission (was 8; 256 warm files 9.1 -> 7.9 ms, U-20261217-94)
+_INLINE_HIT_SECONDS = 0.0002  # a slower average check sends later hits back to the reader pool
 
 
 @dataclass(slots=True)
@@ -526,6 +528,7 @@ class _Survey:
         self.counts = Counter()
         self.workers = max(1, min(MAX_READERS, readers.workers))
         self.governor = ReaderGovernor(self.workers) if readers.on_limit else None
+        self.inline_hits = True
 
     def record(self, index: int, entry: MediaFile) -> None:
         self.entries[index] = entry
@@ -550,8 +553,10 @@ class _Survey:
         results = []
         for job in batch:
             start = time.perf_counter_ns()
-            entry = _measure(job, self.readers, self.cancel)
-            results.append(replace(entry, elapsed_ns=time.perf_counter_ns() - start))
+            entry = _measure(job, self.readers, self.cancel, start)
+            # A cache hit carries its time already; copying every frozen entry again cost about 2 ms per
+            # 256 cached files (U-20261217-94).
+            results.append(entry if entry.elapsed_ns else replace(entry, elapsed_ns=time.perf_counter_ns() - start))
         return results
 
     def submit(self, pool: ThreadPoolExecutor, batch: list[_Job]) -> None:
@@ -570,7 +575,18 @@ class _Survey:
                 work.append(job)
         if work:
             started = time.monotonic()
-            self.pending.append((work, pool.submit(self._read, work), started))
+            if self.inline_hits and all(job.hint is not None for job in work):
+                # Verified cache hits are a no-follow path check each, bound by the interpreter lock on a
+                # local drive: handing them to the pool cost more than the checks (U-20261217-94). Run them
+                # here, in order, with the same checks. Where a check is slow (a network drive) the pool's
+                # parallel checks win, so later hits go back to it.
+                begun = time.perf_counter()
+                done: Future[list[MediaFile]] = Future()
+                done.set_result(self._read(work))
+                self.inline_hits = (time.perf_counter() - begun) / len(work) < _INLINE_HIT_SECONDS
+                self.pending.append((work, done, started))
+            else:
+                self.pending.append((work, pool.submit(self._read, work), started))
 
 
 def media_distribution(root: Node, readers: MediaReaders, cancel: threading.Event, progress: Progress | None = None,

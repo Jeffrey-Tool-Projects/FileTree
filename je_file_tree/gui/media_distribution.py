@@ -836,7 +836,6 @@ class MediaDialog(WorkerDialog):
         self.pause.setText(tr("scan_pause"))
         self.pause.setEnabled(True)
         self.pause.show()
-        self.progress_bar.show()
         self.changed.hide()
         self.retry.hide()
         self.retry.setEnabled(False)
@@ -847,6 +846,9 @@ class MediaDialog(WorkerDialog):
         worker.extended = retry and self.extended.isChecked()
         worker.workers = self.readers.currentData()
         self._progress(Counter())
+        # Shown after its first value: QProgressBar.setValue repaints a visible bar at once (about 1.6 ms
+        # each time offscreen); the hidden bar takes the value and is painted with the next update.
+        self.progress_bar.show()
         worker.progress.connect(self._progress)
         worker.finished.connect(lambda: after_threads((worker,), lambda: self._finish(worker), self))
         track_for(self.owner, worker, tr("action_media_distribution").rstrip("….").rstrip("…"),
@@ -863,9 +865,14 @@ class MediaDialog(WorkerDialog):
                       unknown=format_count(counts[Category.UNKNOWN]))
             elapsed = self.worker.control.elapsed
             count = sum(counts.values())
-            self.progress_bar.setRange(0, self.worker.total)
-            self.progress_bar.setValue(count)
-            self.progress_bar.setTextVisible(bool(self.worker.total))
+            bar = self.progress_bar
+            bar.setUpdatesEnabled(False)  # one scheduled repaint instead of a synchronous one per call
+            try:
+                bar.setRange(0, self.worker.total)
+                bar.setValue(count)
+                bar.setTextVisible(bool(self.worker.total))
+            finally:
+                bar.setUpdatesEnabled(True)
             speed = tr("media_survey_speed", files=format_count(count), time=format_duration(elapsed),
                        rate=format_count(round(count / max(elapsed, .1))))
             text = f"{text} · {speed}"
