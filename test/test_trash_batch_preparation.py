@@ -26,6 +26,10 @@ class _CountedNode(Node):
         return self is other
 
 
+class _FakeWorker(SimpleNamespace):
+    """A captured worker: a subclass, so the task list can hold a weak reference to it."""
+
+
 def _prepare(window, tmp_path, monkeypatch, count=96, *, folders=False):
     root = Node(str(tmp_path / "captured"), True, children=[])
     nodes = [_CountedNode(str(i), folders, size=10, parent=root) for i in range(count)]
@@ -35,7 +39,7 @@ def _prepare(window, tmp_path, monkeypatch, count=96, *, folders=False):
     window.results.duplicates._groups = [DuplicateGroup(10, nodes, kept=nodes[0])]
     workers, queued = [], []
     def capture_worker(_root, chosen, _places, _approvals, _parent, *, decisions, audit):
-        worker = SimpleNamespace(nodes=list(chosen), decisions=decisions, audit=audit,
+        worker = _FakeWorker(nodes=list(chosen), decisions=decisions, audit=audit,
                                  done=SimpleNamespace(connect=lambda _callback: None),
                                  progressed=SimpleNamespace(connect=lambda _callback: None),
                                  _cancel=threading.Event())
