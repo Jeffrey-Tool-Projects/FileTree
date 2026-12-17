@@ -1,115 +1,105 @@
-[div align=center][size=7][b]FileTree[/b][/size]
+[div align=center][size=7][b]FileTree[/b][/size][/div]
 
-[size=5]遊戲更新還差 30 GB，先別急著刪遊戲。[/size]
+[div align=center][size=5][b]今晚要開團，遊戲更新還差 24 GB！[/b][/size][/div]
 
-[size=4]先看看這禮拜，哪個資料夾偷偷胖了幾十 GB。[/size]
+[div align=center][size=4]免費開源　／　繁體中文介面　／　Windows 圖文教學[/size][/div]
 
-[size=4][b]免費開源｜繁體中文介面[/b][/size]
+[div align=center][size=4][url=https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest]下載 FileTree[/url]　｜　[url=https://jeffrey-tool-projects.github.io/FileTree/zh-TW/]繁體中文官網[/url]　｜　[url=https://github.com/Jeffrey-Tool-Projects/FileTree]GitHub 原始碼[/url][/size][/div]
 
-[size=4][url=https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest]下載 FileTree[/url]　｜　[url=https://jeffrey-tool-projects.github.io/FileTree/zh-TW/]繁體中文官網[/url][/size][/div]
+[size=4]「人都到了，你還要多久？」[/size]
 
-[hr]
+[size=4]「等我一下，我還在找東西刪。」[/size]
 
-[size=6][b]硬碟裡最大的是遊戲，最近變大的也是它嗎？[/b][/size]
+[size=4]晚上八點，隊友已經在語音裡等了。啟動器說這次更新需要 [b]70 GB[/b]，偏偏 D 槽只剩 [b]46 GB[/b]。我第一個想到的是上週錄的打王影片，但整個 Clips 資料夾加起來也才 6 GB。[/size]
 
-[size=4]大家好，跟各位分享我做的磁碟空間分析工具 FileTree。[/size]
+[size=4]大家好，我是 FileTree 的作者。這次想用一個開團前可能遇到的狀況，分享我會怎麼找出這 [b]24 GB[/b]，又不用先拆掉裝了一晚上的模組。[/size]
 
-[size=4]假設你掃完 D 槽，排第一名的是一款 120 GB 的遊戲。可是去年裝好的時候，它就已經這麼大了。[/size]
-
-[size=4]再往下看，錄影資料夾居然有 38 GB。[b]上禮拜明明才 3 GB！[/b][/size]
-
-[size=4]原來那天打完副本忘了關錄影，連後面掛網的幾個小時都錄進去了。[/size]
-
-[size=4]這就是我在 FileTree 裡做[b]掃描比較[/b]的原因。[/size]
-
-[size=4]第一次掃描，看得出誰占的空間最多。下次再掃同一個地方，就能對照兩次結果，找出那 35 GB 跑去哪了。[/size]
-
-[div align=center][img]https://jeffrey-tool-projects.github.io/FileTree/assets/main_window_zh-TW.png[/img]
-
-[size=3][url=https://jeffrey-tool-projects.github.io/FileTree/assets/main_window_zh-TW.png]開啟繁體中文介面大圖[/url][/size]
-
-[size=3]最左邊切換頁面，中間展開資料夾看每一項占多少空間，右邊的總覽卡片按一下就能查看可清理項目、重複檔案或大型檔案。[/size][/div]
+[size=4]下面是新版繁中介面的實際畫面。遊戲名稱、路徑和容量使用示範資料，最後只做試算，沒有移動或刪除任何檔案。[/size]
 
 [hr]
 
-[size=6][b]第一次用，沒有上次的紀錄怎麼辦？[/b][/size]
+[size=6][b]01　掃完先看總覽，找出值得翻的資料夾[/b][/size]
 
-[size=4]假設遊戲裝在 D 槽，還差 30 GB 才能更新。先掃一次 D 槽，接著可以這樣找。[/size]
+[size=4]第一次用的話，到 [url=https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest]下載頁[/url] 的 Assets 找檔名尾端是 [b]windows-standalone.zip[/b] 的版本。整包解壓縮後執行 [b]FileTree.exe[/b]，同一層的檔案要留著，不用另外安裝 Python。[/size]
 
-[size=5][b]① 先看「最大的檔案」[/b][/size]
+[size=4]按 [b]Ctrl+O[/b]，選擇遊戲放置的位置。我把遊戲、模組、下載檔和存檔都放在 [b]D:\Games[/b]，這次只掃這裡。若你的瀏覽器把安裝包存在 C 槽，清掉那些檔案也補不了 D 槽的缺口，記得先看磁碟代號。[/size]
 
-[size=4]如果找到剛才那段掛網影片，光這一個檔案就可能夠了。[/size]
+[div align=center][size=3][b]圖 1[/b]　掃描總覽顯示 D 槽還有 46 GB 可用。這次選的 Games 資料夾共占 142 GB。[/size][/div]
 
-[size=4]要是整排檔名都看不懂，切到彩色方塊圖，看看大方塊都集中在哪個資料夾。[/size]
+[size=4]新版在每個新分頁第一次掃描完成時會開啟[b]掃描總覽[/b]。右側列出最大的資料夾，點名稱就能進去看。若掃描途中已經切換檢視，或你把總覽隱藏了，程式會保留你的選擇。[/size]
 
-[size=5][b]② 開啟「檔案 → 釋放空間…」[/b][/size]
+[size=4]NightRaid 占了 96 GB，正是等等要玩的遊戲。我往下看了一列，發現 [b]Downloads 居然有 31 GB[/b]。明明遊戲已經裝好了，裡面還放了什麼？[/size]
 
-[size=4]填入想騰出的 30 GB，FileTree 會把這次掃到的清理項目按風險從低到高排列。[/size]
-
-[size=4]像是 Discord 快取、顯示卡著色器快取、更新留下的暫存檔，都可以逐項查看。[/size]
-
-[size=5][b]③ 真的得移除遊戲，再看「應用程式」[/b][/size]
-
-[size=4]在 Windows 上，你可以把 Steam 和 Epic 的遊戲放在一起看，只列出裝在 D 槽的遊戲。[/size]
-
-[size=4]才不會好不容易刪了 50 GB，結果空出來的是 C 槽。[/size]
+[div align=center][size=3][b]圖 2[/b]　點開 Downloads，看到 Client-v1.zip、HD-v1.7z 和 Maps.zip。[/size][/div]
 
 [hr]
 
-[size=6][b]會不會把我的檔案一起清掉？[/b][/size]
+[size=6][b]02　三個壓縮檔，哪一個要留下？[/b][/size]
 
-[size=4][b]「釋放空間」一開始不會幫你勾選任何項目。[/b][/size]
+[size=4]我記得 Maps.zip 是隊友做的自訂地圖，週末還約好要測。剩下兩個看起來眼熟，像是當初分開下載的主程式和高畫質素材。[/size]
 
-[size=4]先看「可否刪除」欄的建議，遇到不熟的檔案就先留著。勾好之後，移到資源回收筒前還會再讓你確認。[/size]
+[size=4]如果資料夾裡有幾百個檔案，可以先切到 [b]圖表 → 方塊圖[/b]，把層數設為 2、顏色選「依檔案類型」。方塊面積代表檔案大小，一眼就能看到空間集中在哪裡。[/size]
 
-[size=4]最後記得檢查資源回收筒，確定裡面的東西都不要了再清空，遊戲更新才能用到騰出來的空間。[/size]
+[div align=center][size=3][b]圖 3[/b]　右上方的橘色區塊是三個壓縮檔。左邊兩個大方塊是遊戲執行時要讀取的資料。[/size][/div]
 
-[hr]
+[size=4]再點[b]最大的檔案[/b]，用右上角的清單按鈕切換成表格。排在最前面的 World.pak 和 Textures.pak 加起來剛好 96 GB。移走其中一個，遊戲可能得重新下載資料。[/size]
 
-[size=6][b]跟其他磁碟分析工具比，怎麼選？[/b][/size]
+[div align=center][size=3][b]圖 4[/b]　前兩列是遊戲資料。第三、四列才是這次要核對的兩個舊安裝包。[/size][/div]
 
-[size=4]這幾套都能找出占空間的大檔，也都有彩色方塊圖。我會看這次想查什麼來選。[/size]
-
-[size=5][b]WizTree｜快速找出大檔案[/b][/size]
-
-[size=4]想掃完整顆 Windows 硬碟，看看哪些檔案特別大，我會先想到 WizTree。它可以直接讀取 NTFS 的主檔案表（MFT）。[/size]
-
-[size=4]FileTree 在 Windows 上以系統管理員身分執行，也支援這種掃描方式。[/size]
-
-[size=5][b]TreeSize Free｜逐層查看資料夾、匯出報告[/b][/size]
-
-[size=4]習慣用檔案總管一層一層往下找的人，很容易上手。免費版就能把用量整理成 PDF 報告。[/size]
-
-[size=4]想比較不同時間的用量，TreeSize 從 Personal 版開始提供。FileTree 則免費內建。[/size]
-
-[size=5][b]WinDirStat｜用不同圖表看空間分布[/b][/size]
-
-[size=4]這套免費開源工具除了方塊圖，還能看旭日圖和火焰圖。懷疑同一段影片存了好幾份，也能比對檔案內容找出重複檔。[/size]
-
-[size=5][b]FileTree｜查出最近的變化，規劃要清多少[/b][/size]
-
-[size=4]想知道這禮拜哪個資料夾變大了，就比較兩次掃描結果。[/size]
-
-[size=4]如果是為了裝遊戲，還能在同一個視窗查 Steam 和 Epic 的遊戲裝在哪一槽，再按想騰出的容量查看清理建議。[/size]
+[size=4]「自行決定」這一欄值得多看一眼。副檔名相同，對我來說用途可以差很多。那份 4 GB 的地圖包，我就打算留著。[/size]
 
 [hr]
 
-[size=6][b]Windows 版下載後怎麼開？[/b][/size]
+[size=6][b]03　用一行搜尋，找出大於 5 GB 的壓縮檔[/b][/size]
 
-[size=4]1. 到下載頁的 Assets，找檔名結尾是 [b]windows-standalone.zip[/b] 的壓縮檔。[/size]
+[size=4]按 [b]Ctrl+F[/b]，把下面這行貼到搜尋欄，按 Enter。[/size]
 
-[size=4]2. 把整包解壓縮，旁邊的檔案都要一起留著。[/size]
+[div align=center][size=5][b]size:>5GB ext:zip,7z[/b][/size][/div]
 
-[size=4]3. 執行資料夾裡的 [b]FileTree.exe[/b]，不用另外裝 Python。[/size]
+[size=4]前半段設定大小門檻，後半段限定 ZIP 或 7z。兩個條件之間留一格空白，副檔名之間用半形逗號。想找大型錄影，可以把後半段換成 [b]ext:mp4,mkv[/b]。[/size]
 
-[size=4]習慣用安裝程式的話，也有 [b].msi[/b] 可以選。[/size]
+[div align=center][size=3][b]圖 5[/b]　整個 Games 只找到兩個符合條件的檔案。Client-v1.zip 占 18 GB，HD-v1.7z 占 9 GB。[/size][/div]
+
+[size=4]我回頭對照啟動器的版本和下載紀錄，確認這兩份都是舊版安裝包，也能重新取得。要是檔名相似卻不確定內容，就先保留，尤其是自己修改過的模組。[/size]
 
 [hr]
 
-[size=4]大家有掃出過什麼意想不到的東西嗎？[/size]
+[size=6][b]04　上次明明還夠用，這 27 GB 是哪時候多的？[/b][/size]
 
-[size=4]歡迎在底下分享，你遇過最誇張的是哪個資料夾？它吃掉了幾 GB？[/size]
+[size=4]手邊有之前匯出的掃描紀錄，就能多查一步。在「掃描總覽」點[b]與先前儲存的掃描比較[/b]，選擇上次掃描同一個資料夾時留下的 JSON。[/size]
 
-[div align=center][size=5][b][url=https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest]下載 FileTree[/url][/b][/size]
+[div align=center][size=3][b]圖 6[/b]　上次 Downloads 只有 4 GB，這次變成 31 GB。Games 也從 115 GB 增加到 142 GB。[/size][/div]
 
-[size=4][url=https://jeffrey-tool-projects.github.io/FileTree/zh-TW/]繁體中文官網[/url]　｜　[url=https://github.com/Jeffrey-Tool-Projects/FileTree]GitHub 原始碼（MIT 授權）[/url][/size][/div]
+[size=4]兩列都寫 +27 GB，要加起來算嗎？這兩個安裝包放在 Downloads 裡，上層 Games 的總計已經包含它們，所以整體只增加了 [b]27 GB[/b]。[/size]
+
+[div align=center][size=3][b]圖 7[/b]　切回總覽，下方會列出與上次相比用量增加的資料夾。[/size][/div]
+
+[size=4]第一次用，沒有舊紀錄也可以直接往下試算。想替下次留個基準，選 [b]檔案 → 匯出 → 資料夾樹（JSON）[/b]，存到掃描範圍外。這份紀錄用於比較容量，重要存檔仍要另外備份。[/size]
+
+[hr]
+
+[size=6][b]05　只差 24 GB，試算到這裡就夠了[/b][/size]
+
+[size=4]按上方的[b]釋放空間[/b]，選「自訂大小」。啟動器要求 70 GB，磁碟還有 46 GB，所以這裡填的是差額 [b]24 GB[/b]。[/size]
+
+[div align=center][size=3][b]圖 8[/b]　設定目標後，先看完整路徑。畫面裡的項目要由你自己決定是否勾選。[/size][/div]
+
+[size=4]只勾選 [b]D:\Games\Downloads[/b] 下的 Client-v1.zip 和 HD-v1.7z。確認 Maps.zip、Mods 和 Saves 都沒有勾選，再看下方的試算。[/size]
+
+[div align=center][size=3][b]圖 9[/b]　已選取 27 GB，目標 24 GB。只要兩個安裝包，估計就比目標多 3 GB。[/size][/div]
+
+[size=4]這次我按[b]關閉[/b]。兩份安裝包還在，磁碟可用空間仍是 46 GB。[/size]
+
+[size=4]真的要清理時，先在審查畫面核對檔名、位置和內容。移到同一磁碟的資源回收筒後，檔案仍會占空間。確認不需要還原，再從回收筒移除對應項目，最後查看實際可用容量。[/size]
+
+[hr]
+
+[size=6][b]下次開團前，提早發現空間快滿了[/b][/size]
+
+[size=4]我會把 Downloads 的[b]資料夾容量預算[/b]設成 20 GB。下次掃描看到 31 GB，就能知道超出 11 GB。預算只負責提醒，下載不會被中斷。[/size]
+
+[size=4]常下載更新檔的人，可以用[b]背景掃描排程[/b]定期檢查。想順便整理快取就從結果頁打開[b]智慧清理[/b]，先看命中路徑和風險等級，再決定哪些項目要送審。排程本身不會刪檔。[/size]
+
+[size=4]如果你也試了那行搜尋，我很好奇，排第一的是遊戲安裝包、模組整合包，還是已經忘記錄過的整晚團戰？[/size]
+
+[div align=center][size=4][url=https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest]下載 FileTree[/url]　｜　[url=https://jeffrey-tool-projects.github.io/FileTree/zh-TW/]繁體中文官網[/url]　｜　[url=https://github.com/Jeffrey-Tool-Projects/FileTree]GitHub 原始碼[/url][/size][/div]
