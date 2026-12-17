@@ -2573,7 +2573,7 @@ After a scheduled scan saves history, `ScheduledWorker._findings` combines `capa
 
 Directory workers pool exact basename strings after enumeration and before publishing children. Each pool belongs to one worker and one scan, capped at the smaller of 16,384 and its share of 65,536 keys. Interrupted and oversized listings bypass pooling. No path normalization, snapshot sharing or changes to file-table scans are involved.
 
-The workspace cycle probe requires an actual canceled scan signal, a completed replacement scan, and destruction of the modal media dialog and its reader before each cycle counts. Its offscreen process uses private temporary settings and fixtures. Stop-call latency and observed thread completion are reported separately.
+The workspace cycle probe requires an actual canceled scan signal, a completed replacement scan, and closing the media page of the workspace while it reads: the page must leave `_path_dialogs` (releasing the scan), return to the previous page, and both the page and its reader must be deleted before each cycle counts. Its offscreen process uses private temporary settings and fixtures. Stop-call latency and observed thread completion are reported separately.
 
 Core search checks cancellation during both traversal and top-k ranking. Only wide cancelable inputs take the batched iterator path. Post-stage checks discard partial matches and CSV contribution flags together.
 

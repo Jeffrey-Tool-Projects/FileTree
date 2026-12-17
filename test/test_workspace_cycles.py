@@ -1,4 +1,4 @@
-"""The offscreen stress probe must drive real modal dialogs and replacement scans."""
+"""The offscreen stress probe must drive the real media page and replacement scans."""
 
 import json
 from pathlib import Path

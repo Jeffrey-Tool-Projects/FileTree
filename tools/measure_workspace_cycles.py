@@ -1,4 +1,4 @@
-"""Exercise canceled scans, immediate restarts and media-dialog teardown on private files."""
+"""Exercise canceled scans, immediate restarts and media-page teardown on private files."""
 
 import argparse
 import json
@@ -11,7 +11,7 @@ import time
 
 from PIL import Image
 import psutil
-from PySide6.QtCore import QEvent, QSettings, QTimer
+from PySide6.QtCore import QEvent, QSettings
 from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
@@ -67,23 +67,26 @@ def _check(window, target, expected):
 
 
 def _dialog(window):
-    opened = {}
+    """Open the media page of the workspace, start a read, close the page while it reads.
 
-    def start_read():
-        dialog = QApplication.activeModalWidget()
-        if isinstance(dialog, MediaDialog):
-            opened["dialog"] = dialog
-            dialog.read.click()
-            if dialog.worker is not None:
-                opened["reader"] = dialog.worker
-        if dialog is not None:
-            dialog.reject()
-
-    QTimer.singleShot(0, start_read)
+    The page holds the scan while open (it sits in ``_path_dialogs``); closing it must cancel and join its
+    reader, release the scan, return to the previous page and delete both the page and the reader.
+    """
+    results = window.results
     window.show_media_distribution()
-    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
-    if opened.keys() != {"dialog", "reader"} or any(isValid(item) for item in opened.values()) or window._path_dialogs:
-        raise RuntimeError("Media dialog or reader did not start and release cleanly")
+    page = results.media_view()
+    if (not isinstance(page, MediaDialog) or results.tabs.currentWidget() is not results.media_page
+            or page not in window._path_dialogs or not window.operation_busy):
+        raise RuntimeError("Media page did not open in the workspace holding the scan")
+    page.read.click()
+    reader = page.worker
+    if reader is None:
+        raise RuntimeError("Media page did not start its reader")
+    page.reject()
+    _until(lambda: page not in window._path_dialogs and results.media_view() is None, "media page close")
+    _until(lambda: not isValid(page) and not isValid(reader), "media page and reader deletion")
+    if window._path_dialogs or window.operation_busy or results.tabs.currentWidget() is results.media_page:
+        raise RuntimeError("Media page did not release the scan and return to the previous page")
 
 
 def _report(process, stops, joins, complete=False):
