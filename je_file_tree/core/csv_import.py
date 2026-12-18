@@ -91,7 +91,9 @@ class _Tree:
         current = path
         while current not in self.folders:
             parent, _, name = current.rpartition("\\")
-            top = not parent or _UNC_ROOT.match(current) is not None
+            # Below a listed POSIX root ``/`` (kept under ""): ``\\home`` is its child, not a top of its own.
+            below_root = not parent and current.startswith("\\") and "" in self.folders
+            top = not parent and not below_root or _UNC_ROOT.match(current) is not None
             missing.append((current, current if top else name))
             if top:
                 break
@@ -167,20 +169,28 @@ def _time(text: str, line: int) -> float:
     return known
 
 
+def _local_seconds(moment: datetime) -> float:
+    """Seconds since 1970 for a local time WizTree wrote; also before 1970, where Windows' own call fails."""
+    try:
+        return moment.timestamp()
+    except (OSError, OverflowError):  # Errno 22 on Windows before 1970: use today's offset instead
+        return moment.replace(tzinfo=datetime.now().astimezone().tzinfo).timestamp()
+
+
 def _parse_time(text: str, line: int) -> float:
     if len(text) == _PLAIN_DATE and text[4] in "/-" and text[7] == text[4] and text[10] in " T":
         try:  # "yyyy/mm/dd HH:mm:ss" without strptime, which took most of a large import's time
-            return datetime(int(text[0:4]), int(text[5:7]), int(text[8:10]), int(text[11:13]),  # noqa: DTZ001
-                            int(text[14:16]), int(text[17:19])).timestamp()
+            return _local_seconds(datetime(int(text[0:4]), int(text[5:7]), int(text[8:10]),  # noqa: DTZ001
+                                           int(text[11:13]), int(text[14:16]), int(text[17:19])))
         except ValueError:
             pass  # not those digits after all: the general forms below decide
     for form in _DATE_FORMATS:
         try:
-            return datetime.strptime(text, form).timestamp()  # noqa: DTZ007 - WizTree writes local time
+            return _local_seconds(datetime.strptime(text, form))  # noqa: DTZ007 - WizTree writes local time
         except ValueError:
             continue
     try:
-        return datetime.fromisoformat(text).timestamp()
+        return _local_seconds(datetime.fromisoformat(text))
     except ValueError as error:
         raise ValueError(f"line {line}: unreadable date {text[:40]!r}") from error
 
@@ -215,7 +225,9 @@ def _add(tree: _Tree, line: int, row: list[str], columns: _Columns) -> None:
     folder = columns.all_folders or raw.endswith(("\\", "/"))
     path = _backslashes(raw).rstrip("\\") if not raw.startswith("\\\\") else (
         "\\\\" + _backslashes(raw[2:]).rstrip("\\"))
-    if not path or path == "\\\\":
+    if len(raw) == 1 and raw in "/\\":
+        path, folder = "", True  # the root of a POSIX scan, ``/``: the top folder ""
+    elif not path or path == "\\\\":
         raise ValueError(f"line {line}: empty path")
     size = _number(row[columns.size], line, "size")
     allocated = _number(row[columns.allocated], line, "allocated") if _has(row, columns.allocated) else size
@@ -229,9 +241,9 @@ def _add(tree: _Tree, line: int, row: list[str], columns: _Columns) -> None:
                                         if _has(row, columns.folders) else 0)
         return
     parent_path, _, name = path.rpartition("\\")
-    if not parent_path:
+    if not parent_path and not (path.startswith("\\") and not raw.startswith(("\\\\", "//"))):
         raise ValueError(f"line {line}: a file needs a folder above it: {raw[:80]!r}")
-    parent = tree.folder(parent_path)
+    parent = tree.folder(parent_path)  # "" for a file right under a POSIX root
     child = Node(name, False, size=size, allocated=allocated, modified=modified, parent=parent)
     parent.children.append(child)
 

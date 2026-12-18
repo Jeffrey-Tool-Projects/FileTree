@@ -175,3 +175,23 @@ def test_a_list_finished_during_a_scan_is_dropped_with_a_note(window, qapp, tmp_
     window.csv_opener._done(worker, object())
     assert not shown and "list.csv" in window.statusBar().currentMessage()
     worker.deleteLater()
+
+
+def test_dates_before_1970_are_read_on_every_system(tmp_path):
+    text = WIZTREE.replace("2026/11/30 08:15:00", "1969/12/31 23:00:00").replace(
+        "2026/12/18 08:00:00", "1601/01/01 00:00:00")
+    nodes = _by_path(import_csv(_write(tmp_path, text)).root)
+    movie = next(node for path, node in nodes.items() if path.endswith("movie.mp4"))
+    page = next(node for path, node in nodes.items() if path.endswith("pagefile.sys"))
+    local = datetime.now().astimezone().tzinfo  # Windows cannot convert a naive time before 1970 itself
+    assert movie.modified == pytest.approx(datetime(1969, 12, 31, 23, tzinfo=local).timestamp(), abs=3600)
+    assert page.modified < 0
+
+
+def test_a_list_of_a_posix_root_opens_with_slash_as_its_top(tmp_path):
+    folders = 'path,size_bytes\n"/",30\n"/home/",20\n"/home/me/notes.txt",20\n"/swapfile",10\n'
+    top, = import_csv(_write(tmp_path, folders)).root.children
+    assert top.name == "\\" and top.size == 30
+    assert sorted(node.name for node in top.children) == ["home", "swapfile"]
+    home = next(node for node in top.children if node.name == "home")
+    assert [node.name for node in home.children] == ["me"]
