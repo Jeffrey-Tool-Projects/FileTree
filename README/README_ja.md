@@ -174,7 +174,7 @@ Windows では `python` の代わりに `py -3` を使えます。
 
 ## コマンドライン
 
-パッケージには、ウィンドウを開かずにスキャンできる `je-file-tree-cli` も入っています。`scan` コマンド（フォルダー、最大のファイル、JSON ツリーの書き出しと、以前の JSON との比較）と、`search`、`duplicates`、`cleanup`、`budget` の各レポートがあります。どのコマンドも、スキャンするフォルダーと、`--workers`、`--limit`、`--exclude`、`--also`、`--no-hidden`、`--count-hard-links` などのオプションを受け取ります。エクスポートのファイル名には `%d` (日付) と `%t` (時刻) を使えます (例: `folders_%d_%t.csv`)。
+パッケージには、ウィンドウを開かずにスキャンできる `je-file-tree-cli` も入っています。`scan` コマンド（フォルダー、最大のファイル、JSON ツリーの書き出しと、以前の JSON との比較）と、`search`、`duplicates`、`cleanup`、`budget` の各レポートがあります。どのコマンドも、スキャンするフォルダーと、`--workers`、`--limit`、`--exclude`、`--also`、`--no-hidden`、`--count-hard-links` などのオプションを受け取ります。エクスポートのファイル名には `%d` (日付) と `%t` (時刻) を使えます (例: `folders_%d_%t.csv`)。`scan` では、ツリーマップの PNG 保存 (`--treemap map.png`)、ファイルの種類ごとの容量 (`--file-types types.csv`)、フォルダーの階層の制限 (`--max-depth 2`)、並び順の指定 (`--sort size|allocated|modified|name`) もできます。
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json

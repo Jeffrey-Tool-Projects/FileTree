@@ -33,7 +33,6 @@
 對照 WizTree 官方更新紀錄與說明（diskanalyzer.com 的 whats-new 與 guide 頁面），以下功能 FileTree 尚未具備。
 
 - **#301**（第二優先）匯入 CSV：開啟 WizTree 或 FileTree 匯出的檔案清單 CSV，不需掃描即可檢視資料夾樹、矩形圖與檔案類型（WizTree 的 Shift+F3）。須處理資料夾列以 `\` 結尾、日期格式、屬性欄、UTF-8／UTF-16 編碼與匯入錯誤的行號；匯入結果不可用於刪除或移動。
-- **#304**（第三優先）命令列輸出：矩形圖 PNG（`/treemapimagefile`）、檔案類型 CSV（`/exportfiletypes`）、匯出深度上限與排序（`/exportmaxdepth`、`/sortby`）。命令列目前不載入 Qt，PNG 輸出須先決定繪製方式。
 
 ### 原生環境驗證
 

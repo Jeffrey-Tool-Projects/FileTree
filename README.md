@@ -174,7 +174,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 
 ## Command line
 
-The package also installs `je-file-tree-cli` for scans without the window. It has a `scan` command (export folders, largest files or a JSON tree, and compare with an earlier JSON) and the reports `search`, `duplicates`, `cleanup` and `budget`. Each takes the folder to scan and options such as `--workers`, `--limit`, `--exclude`, `--also`, `--no-hidden` and `--count-hard-links`. Export filenames may contain `%d` (date) and `%t` (time), such as `folders_%d_%t.csv`.
+The package also installs `je-file-tree-cli` for scans without the window. It has a `scan` command (export folders, largest files or a JSON tree, and compare with an earlier JSON) and the reports `search`, `duplicates`, `cleanup` and `budget`. Each takes the folder to scan and options such as `--workers`, `--limit`, `--exclude`, `--also`, `--no-hidden` and `--count-hard-links`. Export filenames may contain `%d` (date) and `%t` (time), such as `folders_%d_%t.csv`. `scan` can also save the treemap as a PNG (`--treemap map.png`), the space per file type (`--file-types types.csv`), limit folder depth (`--max-depth 2`) and order rows (`--sort size|allocated|modified|name`).
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json

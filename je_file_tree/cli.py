@@ -22,9 +22,11 @@ from je_file_tree.core.capacity import capacity_ledger
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.scanner import MAX_SCAN_WORKERS, ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.multi_scan import MAX_ROOTS, scan_roots
+from je_file_tree.core.treemap_png import DEFAULT_SIZE, MAX_SIDE, render_png
 
 OK, INCOMPLETE, INVALID_ARGUMENTS, IO_ERROR, INTERRUPTED = 0, 1, 2, 3, 130
 _PLACEHOLDER = re.compile(r"%([%dt])")
+_EXPORTS = ("folders", "largest", "json", "treemap", "file_types")
 
 
 def _positive(value: str) -> int:
@@ -41,11 +43,42 @@ def _parser() -> argparse.ArgumentParser:
     _add_scan_options(scanning)
     for kind in ("folders", "largest", "json", "compare"):
         scanning.add_argument(f"--{kind}")
+    _add_export_options(scanning)
     for name, (text, add, _report) in REPORTS.items():
         reporting = commands.add_parser(name, help=text)
         _add_scan_options(reporting)
         add(reporting)
     return parser
+
+
+def _depth(value: str) -> int:
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError(value)
+    return number
+
+
+def _image_size(value: str) -> tuple[int, int]:
+    width, _, height = value.lower().partition("x")
+    try:
+        size = int(width), int(height)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(value) from error
+    if not all(1 <= side <= MAX_SIDE for side in size):
+        raise argparse.ArgumentTypeError(value)
+    return size
+
+
+def _add_export_options(parser: argparse.ArgumentParser) -> None:
+    """The WizTree-style export options: treemap image, file types, depth and order."""
+    parser.add_argument("--treemap", metavar="PNG", help="save the treemap as a PNG image")
+    parser.add_argument("--treemap-size", type=_image_size, default=DEFAULT_SIZE, metavar="WxH",
+                        help="treemap image size in pixels (default 1920x1080)")
+    parser.add_argument("--file-types", metavar="CSV", help="save the space per file extension")
+    parser.add_argument("--types-sort", choices=("size", "files", "name"), default="size")
+    parser.add_argument("--max-depth", type=_depth, metavar="N",
+                        help="folder levels below the scanned folder in --folders and --json (0: only it)")
+    parser.add_argument("--sort", choices=tuple(export.SORTS), help="order of the --folders and --largest rows")
 
 
 def _add_scan_options(parser: argparse.ArgumentParser) -> None:
@@ -70,14 +103,14 @@ def expand_name(target: str, when: datetime) -> str:
 
 
 def _expand_exports(args: argparse.Namespace, when: datetime) -> None:
-    for name in ("folders", "largest", "json"):
+    for name in _EXPORTS:
         if getattr(args, name, None):
             setattr(args, name, expand_name(getattr(args, name), when))
 
 
 def _check_exports(args: argparse.Namespace) -> None:
     destinations = set()
-    for target in (args.folders, args.largest, args.json):
+    for target in (getattr(args, name) for name in _EXPORTS):
         if target is None:
             continue
         folder, name = os.path.split(target)
@@ -136,12 +169,18 @@ def _run_scan(args: argparse.Namespace, cancel: threading.Event) -> tuple[ScanRe
 
 def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | None) -> None:
     if args.folders:
-        export.export_folders_csv(result.root, args.folders)
-    if args.largest:
+        export.export_folders_csv(result.root, args.folders, args.max_depth, args.sort)
+    if args.largest or args.file_types:
         summary = summarise(result.root, args.limit)
-        export.export_files_csv(summary.largest, args.largest)
+        if args.largest:
+            largest = sorted(summary.largest, key=export.SORTS[args.sort]) if args.sort else summary.largest
+            export.export_files_csv(largest, args.largest)
+        if args.file_types:
+            export.export_types_csv(summary.extensions, args.file_types, args.types_sort)
     if args.json:
-        export.export_json(result.root, args.json)
+        export.export_json(result.root, args.json, args.max_depth)
+    if args.treemap:
+        export.write_bytes(args.treemap, render_png(result.root, *args.treemap_size))
     if saved is not None:
         changes = sorted(compare(result.root, saved), key=lambda change: -abs(change.change))[:args.limit]
         _emit(sys.stdout, {"kind": "changes", "saved": saved.saved,

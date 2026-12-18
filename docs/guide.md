@@ -841,12 +841,19 @@ je-file-tree-cli scan D:\ --compare old.json --limit 20
 python -m je_file_tree.cli scan D:\ --exclude node_modules --workers 2
 python -m je_file_tree.cli scan D:\ --count-hard-links
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv
+je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
 python -m je_file_tree.cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
+
+`scan` also takes WizTree-style exports, all without Qt: `--treemap FILE.png` draws the treemap
+(`--treemap-size 1920x1080` by default, up to 16384 a side) in the window's standard file-type colours;
+`--file-types FILE.csv` writes `extension, category, size_bytes, files` (`--types-sort size|files|name`);
+`--max-depth N` limits `--folders` and `--json` to N levels below the scanned folder (0: only it); and
+`--sort size|allocated|modified|name` orders the `--folders` and `--largest` rows instead of tree order.
 
 Choose a different file for each export. Use 1 to 32 threads with `--workers` and up to 256 scan roots. Sizes must resolve to whole bytes. The minimum size or depth cannot exceed its maximum.
 

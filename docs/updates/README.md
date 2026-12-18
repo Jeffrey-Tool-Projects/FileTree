@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261218-08 | 2026-12-18 | 命令列輸出矩形圖 PNG、檔案類型 CSV、深度上限與排序（對照 WizTree） | #done #cli | [2026-12-b](2026-12-b.md) |
 | U-20261218-07 | 2026-12-18 | 資料夾樹新增「內容最後變更」欄（對照 WizTree 最大修改日期） | #done #gui #tree | [2026-12-b](2026-12-b.md) |
 | U-20261218-06 | 2026-12-18 | 大小可改以 1,000 為進位顯示（對照 WizTree 4.34） | #done #gui #units | [2026-12-b](2026-12-b.md) |
 | U-20261218-05 | 2026-12-18 | 資料夾樹全部展開與全部收合（對照 WizTree Shift+F4／F4） | #done #gui #tree | [2026-12-b](2026-12-b.md) |

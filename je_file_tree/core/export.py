@@ -27,19 +27,31 @@ FOLDER_COLUMNS = ("path", "size_bytes", "allocated_bytes", "share_of_parent", "f
                   "error", "accounted_size_bytes", "accounted_allocated_bytes", "hard_link_accounting")
 FILE_COLUMNS = ("path", "size_bytes", "allocated_bytes", "modified", "accessed", "created",
                 "accounted_size_bytes", "accounted_allocated_bytes", "hard_link_accounting")
+TYPE_COLUMNS = ("extension", "category", "size_bytes", "files")
 JSON_FORMAT = "file-tree/1"  # also what a saved scan must say to be compared (core/compare.py)
+# Export orders, as WizTree's /sortby: the largest, the most allocated or the newest first, or by path.
+SORTS: dict[str, Any] = {
+    "size": lambda node: (-node.size, node.path or ""),
+    "allocated": lambda node: (-node.allocated, node.path or ""),
+    "modified": lambda node: (-node.modified, node.path or ""),
+    "name": lambda node: (node.path or "").casefold(),
+}
 
 
 def export_folders_csv(root: Node, target: str | os.PathLike[str],
-                       max_depth: int | None = None) -> int:
+                       max_depth: int | None = None, sort: str | None = None) -> int:
     """Write folder rows with named/countable bytes and a 0/1 accounting flag; return the row count.
 
-    Include ``root`` and descend to ``max_depth`` levels when supplied.
+    Include ``root`` and descend to ``max_depth`` levels when supplied. Rows follow the tree (parents
+    before children) unless ``sort`` names one of ``SORTS``.
     """
+    folders: Iterable[Node] = _folders(root, max_depth)
+    if sort is not None:
+        folders = sorted(folders, key=SORTS[sort])
     rows = ([node.path, node.size, node.allocated, round(node.share_of_parent(), 6), node.file_count,
              node.dir_count, _iso_time(node.modified), node.error or "", node.accounted_size, node.accounted_allocated,
              int(_has_accounting(node))]
-            for node in _folders(root, max_depth))
+            for node in folders)
     return _write_csv(target, FOLDER_COLUMNS, rows)
 
 
@@ -49,6 +61,32 @@ def export_files_csv(files: Iterable[Node], target: str | os.PathLike[str]) -> i
              _iso_time(node.created or 0.0), node.accounted_size, node.accounted_allocated,
              int(_has_accounting(node))] for node in files)
     return _write_csv(target, FILE_COLUMNS, rows)
+
+
+def export_types_csv(stats: Iterable[Any], target: str | os.PathLike[str], sort: str = "size") -> int:
+    """Write the space per file extension (``analysis.ExtensionStat`` rows), largest first; return the row count.
+
+    ``sort`` is ``"size"`` (default), ``"files"`` or ``"name"``, as WizTree's /sortbyfiletypes.
+    """
+    keys = {"size": lambda stat: (-stat.size, stat.extension), "files": lambda stat: (-stat.count, stat.extension),
+            "name": lambda stat: stat.extension}
+    rows = ([spreadsheet_text(stat.extension), stat.category, stat.size, stat.count]
+            for stat in sorted(stats, key=keys[sort]))
+    return _write_csv(target, TYPE_COLUMNS, rows)
+
+
+def write_bytes(target: str | os.PathLike[str], data: bytes) -> None:
+    """Atomically write ``data`` (an image, say) through a temporary sibling, like every other export."""
+    target = os.fspath(target)
+    folder = os.path.dirname(os.path.abspath(target))
+    handle, temporary = tempfile.mkstemp(prefix=".file-tree-", suffix=".tmp", dir=folder)
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(data)
+        os.replace(temporary, target)
+    except BaseException:
+        os.unlink(temporary)
+        raise
 
 
 def export_table_csv(header: Sequence[str], rows: Iterable[Sequence[str]],

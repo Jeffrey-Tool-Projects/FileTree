@@ -615,12 +615,15 @@ je-file-tree-cli scan D:\ --compare old.json --limit 20
 python -m je_file_tree.cli scan D:\ --exclude node_modules --workers 2
 python -m je_file_tree.cli scan D:\ --count-hard-links
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv
+je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
 python -m je_file_tree.cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
+
+`scan` 也提供 WizTree 式的匯出，都不需要 Qt：`--treemap FILE.png` 以視窗的標準檔案類型配色繪製矩形圖（預設 `--treemap-size 1920x1080`，每邊最多 16384）；`--file-types FILE.csv` 寫出 `extension, category, size_bytes, files`（`--types-sort size|files|name`）；`--max-depth N` 讓 `--folders` 與 `--json` 只包含掃描資料夾以下 N 層（0 表示只有它本身）；`--sort size|allocated|modified|name` 讓 `--folders` 與 `--largest` 依指定順序排列，而不是樹狀順序。
 
 每份報表請指定不同的輸出檔案。`--workers` 可設為 1 到 32，最多可指定 256 個掃描根目錄。大小換算後必須為整數個位元組。大小和深度的下限不能超過各自的上限。
 

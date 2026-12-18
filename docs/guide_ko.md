@@ -608,12 +608,15 @@ je-file-tree-cli scan D:\ --compare old.json --limit 20
 python -m je_file_tree.cli scan D:\ --exclude node_modules --workers 2
 python -m je_file_tree.cli scan D:\ --count-hard-links
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv
+je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
 python -m je_file_tree.cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
+
+`scan`은 WizTree식 내보내기도 지원하며 모두 Qt를 쓰지 않습니다. `--treemap FILE.png`는 창의 표준 파일 형식 색으로 트리맵을 그립니다(기본 `--treemap-size 1920x1080`, 각 변 최대 16384). `--file-types FILE.csv`는 `extension, category, size_bytes, files`를 기록합니다(`--types-sort size|files|name`). `--max-depth N`은 `--folders`와 `--json`을 스캔한 폴더 아래 N단계까지로 제한하고(0은 그 폴더만), `--sort size|allocated|modified|name`은 `--folders`와 `--largest` 행을 트리 순서 대신 지정한 순서로 정렬합니다.
 
 내보낼 때 각 결과에 다른 파일을 지정하세요. `--workers`는 1~32로 설정할 수 있으며 스캔 대상은 최대 256개입니다. 크기는 바이트로 환산했을 때 정수여야 합니다. 크기와 깊이의 최솟값은 각각의 최댓값을 넘을 수 없습니다.
 
