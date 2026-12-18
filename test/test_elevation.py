@@ -162,6 +162,9 @@ def test_a_relaunched_copy_never_asks_again(monkeypatch: pytest.MonkeyPatch, qap
     """Windows can start the copy without real rights (a restricted token): it must not restart forever."""
     monkeypatch.setattr(app, "wants_admin_prompt", lambda _settings: True)
     monkeypatch.setattr(elevation, "relaunch_elevated", lambda _arguments: pytest.fail("asked again"))
+    # main() goes on to pace the workers for the rest of the process: keep that out of the test session,
+    # or later tests' background workers wait at the window's gate (CI of PR #69, U-20261218-19).
+    monkeypatch.setattr(app, "pace_workers", lambda: None)
     opened = []
     monkeypatch.setattr(app, "create_workspace", lambda *_args: opened.append(1) or pytest.skip("window opened"))
     with pytest.raises(pytest.skip.Exception):
