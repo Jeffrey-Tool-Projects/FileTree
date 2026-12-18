@@ -231,3 +231,28 @@ def test_move_boundary_rechecks_after_the_potentially_long_validation_walk(tmp_p
     result = move_batch(root, [node], lambda path: moved.append(path) or True)
     assert result.skipped == [(node, "identity")]
     assert moved == [] and file.read_bytes() == b"new"
+
+
+def test_a_windows_folders_stale_index_size_never_counts_as_a_change(monkeypatch, tmp_path):
+    """A folder listing reports NTFS's stale index size (0 where os.lstat says 2.5 MiB, measured on D:)."""
+    import struct as _struct
+    from types import SimpleNamespace as _Namespace
+    from je_file_tree.core import operations as _operations, snapshot as _snapshot
+    from je_file_tree.core.snapshot import pack_snapshot, stable_snapshot, unpack_snapshot
+
+    def packed(size, mode, modified=1):
+        return pack_snapshot(_Namespace(st_dev=7, st_ino=9, st_size=size, st_mtime_ns=modified, st_ctime_ns=1,
+                                        st_mode=mode, st_file_attributes=0x10, st_nlink=1))
+
+    folder_listed, folder_now = packed(0, 0o040000), packed(2621440, 0o040000)
+    file_before, file_now = packed(0, 0o100000), packed(5, 0o100000)
+    monkeypatch.setattr(_snapshot, "sys", _Namespace(platform="win32"))
+    assert stable_snapshot(folder_listed) == stable_snapshot(folder_now)
+    assert stable_snapshot(file_before) != stable_snapshot(file_now)
+    assert stable_snapshot(packed(0, 0o040000, modified=2)) != stable_snapshot(folder_now), "a new entry changes times"
+    node = Node("folder", True, snapshot=folder_listed)
+    assert _operations._changed(node, unpack_snapshot(folder_listed), unpack_snapshot(folder_now), False) is None
+    monkeypatch.setattr(_snapshot, "sys", _Namespace(platform="linux"))
+    assert stable_snapshot(folder_listed) != stable_snapshot(folder_now)
+    assert _operations._changed(node, unpack_snapshot(folder_listed), unpack_snapshot(folder_now), False) == "changed"
+    assert _struct.calcsize("<Q16sq16s16sIII") == len(folder_now)

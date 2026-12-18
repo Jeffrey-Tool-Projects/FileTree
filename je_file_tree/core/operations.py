@@ -11,7 +11,7 @@ from je_file_tree.core.node import Node, outermost
 from je_file_tree.core.lock_holders import LockReport
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.protected import Protection, protection_of
-from je_file_tree.core.snapshot import Snapshot, stat_snapshot, unpack_snapshot
+from je_file_tree.core.snapshot import Snapshot, folder_size_counts, stat_snapshot, unpack_snapshot
 from je_file_tree.core.system_files import system_file
 
 _SUMMARY_BATCH = 128
@@ -193,9 +193,11 @@ def _changed(node: Node, before: Snapshot, current: Snapshot, identity_only: boo
         return "identity"
     if not before.inode:
         return "unverified"
+    sized = folder_size_counts(current)  # not a Windows folder's stale index size (snapshot.py)
     if not identity_only and (
-            current.size, current.modified_ns, current.changed_ns, current.attributes, current.links) != (
-                before.size, before.modified_ns, before.changed_ns, before.attributes, before.links):
+            current.size if sized else 0, current.modified_ns, current.changed_ns, current.attributes,
+            current.links) != (before.size if sized else 0, before.modified_ns, before.changed_ns,
+                               before.attributes, before.links):
         return "changed"
     return None
 
