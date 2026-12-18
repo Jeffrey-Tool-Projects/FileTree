@@ -174,7 +174,7 @@ Windows에서는 `python` 대신 `py -3`를 사용할 수 있습니다.
 
 ## 명령줄
 
-패키지는 창 없이 검사할 수 있는 `je-file-tree-cli`도 설치합니다. `scan` 명령(폴더, 가장 큰 파일 또는 JSON 트리를 내보내고 이전 JSON과 비교)과 `search`, `duplicates`, `cleanup`, `budget` 보고서가 있습니다. 각 명령은 검사할 폴더와 `--workers`, `--limit`, `--exclude`, `--also`, `--no-hidden`, `--count-hard-links` 같은 옵션을 받습니다. 내보내기 파일 이름에는 `%d`(날짜)와 `%t`(시각)를 쓸 수 있습니다(예: `folders_%d_%t.csv`).
+패키지는 창 없이 검사할 수 있는 `je-file-tree-cli`도 설치합니다. `scan` 명령(폴더, 가장 큰 파일 또는 JSON 트리를 내보내고 이전 JSON과 비교)과 `search`, `duplicates`, `cleanup`, `budget` 보고서가 있습니다. 각 명령은 검사할 폴더와 `--workers`, `--limit`, `--exclude`, `--also`, `--no-hidden`, `--count-hard-links` 같은 옵션을 받습니다. 내보내기 파일 이름에는 `%d`(날짜)와 `%t`(시각)를 쓸 수 있습니다(예: `folders_%d_%t.csv`). `scan`은 트리맵 PNG 저장(`--treemap map.png`), 파일 형식별 공간(`--file-types types.csv`), 폴더 깊이 제한(`--max-depth 2`), 행 순서 지정(`--sort size|allocated|modified|name`)도 지원합니다.
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json

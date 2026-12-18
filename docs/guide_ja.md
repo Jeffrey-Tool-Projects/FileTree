@@ -608,12 +608,15 @@ je-file-tree-cli scan D:\ --compare old.json --limit 20
 python -m je_file_tree.cli scan D:\ --exclude node_modules --workers 2
 python -m je_file_tree.cli scan D:\ --count-hard-links
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv
+je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
 python -m je_file_tree.cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
+
+`scan` には WizTree と同様のエクスポートもあり、どれも Qt を使いません。`--treemap FILE.png` はウィンドウの標準のファイル種類の色でツリーマップを描きます (既定は `--treemap-size 1920x1080`、各辺最大 16384)。`--file-types FILE.csv` は `extension, category, size_bytes, files` を書き出します (`--types-sort size|files|name`)。`--max-depth N` は `--folders` と `--json` をスキャンしたフォルダーから N 階層まで (0 はそのフォルダーのみ) に制限し、`--sort size|allocated|modified|name` は `--folders` と `--largest` の行をツリー順ではなく指定の順に並べます。
 
 出力ごとに別のファイルを指定してください。`--workers` は 1～32、スキャン対象は最大 256 か所です。サイズはバイト換算で整数になる値を指定してください。サイズと深さの最小値は、それぞれの最大値以下にしてください。
 
