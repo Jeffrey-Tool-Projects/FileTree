@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261218-16 | 2026-12-18 | 在拋棄式 Windows 執行機驗證編譯版 MSI 安裝、升級、啟動、關閉與移除 | #done #release #verification | [2026-12-b](2026-12-b.md) |
 | U-20261218-15 | 2026-12-18 | Ctrl+滾輪改用單一應用程式事件篩選器，修正 macOS CI 計時器停滯 | #incident #ci #gui | [2026-12-b](2026-12-b.md) |
 | U-20261218-14 | 2026-12-18 | 確認 CI 的 Windows 工作實際讀取檔案表，未略過實機測試 | #snapshot #ci #verification | [2026-12-b](2026-12-b.md) |
 | U-20261218-13 | 2026-12-18 | 確認已發行的 0.2.22 wheel 與 Windows 獨立版含檔案表讀取模組 | #snapshot #release #verification | [2026-12-b](2026-12-b.md) |
