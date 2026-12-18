@@ -333,3 +333,16 @@ def test_native_linux_owned_private_bin_uses_normal_gui_capture_undo_and_parent_
     notice.button.click()
     _wait(qapp, lambda: window._worker is None and bool(window.results.tree_model.root.children))
     assert window.results.tree_model.root.children[0].path == str(source)
+
+
+def test_report_skips_a_retained_receipt_after_restore_but_names_a_refused_entry(window, monkeypatch):
+    from je_file_tree.gui.i18n import tr
+    shown = []
+    monkeypatch.setattr(QMessageBox, "exec", lambda box: shown.append(box.text()))
+    retained = RestoreResult(True, "C:\\kept", "C:\\$Recycle.Bin\\S-1\\$Rkept", windows_restore.RECEIPT_RETAINED, True)
+    window._undo.report(undo_worker.UndoBatch([retained]))
+    assert not shown
+    refused = RestoreResult(False, "C:\\busy", "C:\\$Recycle.Bin\\S-1\\$Rbusy", "original path is occupied")
+    window._undo.report(undo_worker.UndoBatch([retained, refused]))
+    assert len(shown) == 1 and "C:\\busy" in shown[0] and "C:\\kept" not in shown[0]
+    assert tr("undo_status_failed") in shown[0] and tr("journal_status_failed") not in shown[0]
