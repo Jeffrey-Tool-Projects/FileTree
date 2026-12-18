@@ -1086,6 +1086,24 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         show_busy(self, action, scanning=scanning)
         return True
 
+    def rescan_selected(self) -> None:
+        """Rescan the selected folder, or the folder of the selected file (WizTree's Ctrl+F5)."""
+        node = self.results.selected_node() if self.pages.currentIndex() == RESULTS_PAGE else None
+        folder = node if node is not None and node.is_dir and not node.is_link else (
+            node.parent if node is not None else None)
+        if folder is not None and not self._explain_busy(tr("menu_rescan_here")):
+            self.rescan_folder(folder)
+
+    def rename_selected(self) -> None:
+        """Open the reviewed rename for the selected entries (F2), as the right-click *Rename…* does."""
+        if self.pages.currentIndex() != RESULTS_PAGE or self.results.outcome is None:
+            return
+        picked = self.results.focused_selection() or self.results.selected_nodes()  # no list focused: the tree's
+        virtual = self.results.outcome.result.root.path is None
+        movable = [] if virtual else [entry for entry in _movable(picked) if system_file(entry.path) is None]
+        if movable and self._worker is None and not self.operation_busy:
+            self.show_namespace(picked, rename=True)
+
     def _trash_selected(self) -> None:
         if self.pages.currentIndex() == RESULTS_PAGE:
             self.move_to_trash(self.results.focused_selection())
@@ -1329,8 +1347,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
     # --- drag and drop ----------------------------------------------------
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
-        """Qt: accept a folder reference as Copy so the source must keep its files."""
-        if event.possibleActions() & Qt.DropAction.CopyAction and _drop_paths(event.mimeData().urls()):
+        """Qt: accept a folder reference as Copy so the source must keep its files.
+
+        A drag that starts in FileTree itself (``drag_out``) is not a request to scan: it is ignored here.
+        """
+        if (event.source() is None and event.possibleActions() & Qt.DropAction.CopyAction
+                and _drop_paths(event.mimeData().urls())):
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
         else:
@@ -1338,7 +1360,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
     def dropEvent(self, event: QDropEvent) -> None:
         """Qt: scan a copied folder reference, never acknowledge a source-removing Move."""
-        paths = _drop_paths(event.mimeData().urls())
+        paths = _drop_paths(event.mimeData().urls()) if event.source() is None else []
         if paths and event.possibleActions() & Qt.DropAction.CopyAction:
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()

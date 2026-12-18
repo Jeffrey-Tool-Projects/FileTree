@@ -17,9 +17,11 @@ import time
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime, UTC
+from pathlib import PurePath
 from typing import Any, TextIO
 
 from je_file_tree.core import native_tree
+from je_file_tree.core.analysis import extension_of
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 
@@ -28,6 +30,7 @@ FOLDER_COLUMNS = ("path", "size_bytes", "allocated_bytes", "share_of_parent", "f
 FILE_COLUMNS = ("path", "size_bytes", "allocated_bytes", "modified", "accessed", "created",
                 "accounted_size_bytes", "accounted_allocated_bytes", "hard_link_accounting")
 TYPE_COLUMNS = ("extension", "category", "size_bytes", "files")
+SPLIT_COLUMNS = ("root", "folder", "name", "extension")  # added by ``split``, as WizTree's /exportsplitfilename
 JSON_FORMAT = "file-tree/1"  # also what a saved scan must say to be compared (core/compare.py)
 # Export orders, as WizTree's /sortby: the largest, the most allocated or the newest first, or by path.
 SORTS: dict[str, Any] = {
@@ -38,29 +41,40 @@ SORTS: dict[str, Any] = {
 }
 
 
-def export_folders_csv(root: Node, target: str | os.PathLike[str],
-                       max_depth: int | None = None, sort: str | None = None) -> int:
+def export_folders_csv(root: Node, target: str | os.PathLike[str],  # noqa: PLR0913
+                       max_depth: int | None = None, sort: str | None = None, *, split: bool = False) -> int:
     """Write folder rows with named/countable bytes and a 0/1 accounting flag; return the row count.
 
     Include ``root`` and descend to ``max_depth`` levels when supplied. Rows follow the tree (parents
-    before children) unless ``sort`` names one of ``SORTS``.
+    before children) unless ``sort`` names one of ``SORTS``. ``split`` adds ``SPLIT_COLUMNS``.
     """
     folders: Iterable[Node] = _folders(root, max_depth)
     if sort is not None:
         folders = sorted(folders, key=SORTS[sort])
     rows = ([node.path, node.size, node.allocated, round(node.share_of_parent(), 6), node.file_count,
              node.dir_count, _iso_time(node.modified), node.error or "", node.accounted_size, node.accounted_allocated,
-             int(_has_accounting(node))]
+             int(_has_accounting(node)), *(split_path(node) if split else ())]
             for node in folders)
-    return _write_csv(target, FOLDER_COLUMNS, rows)
+    return _write_csv(target, FOLDER_COLUMNS + (SPLIT_COLUMNS if split else ()), rows)
 
 
-def export_files_csv(files: Iterable[Node], target: str | os.PathLike[str]) -> int:
-    """Write files in given order with named/counted bytes and a 0/1 mode flag; return the row count."""
+def export_files_csv(files: Iterable[Node], target: str | os.PathLike[str], *, split: bool = False) -> int:
+    """Write files in given order with named/counted bytes and a 0/1 mode flag; return the row count.
+
+    ``split`` adds ``SPLIT_COLUMNS``.
+    """
     rows = ([node.path, node.size, node.allocated, _iso_time(node.modified), _iso_time(node.accessed or 0.0),
              _iso_time(node.created or 0.0), node.accounted_size, node.accounted_allocated,
-             int(_has_accounting(node))] for node in files)
-    return _write_csv(target, FILE_COLUMNS, rows)
+             int(_has_accounting(node)), *(split_path(node) if split else ())] for node in files)
+    return _write_csv(target, FILE_COLUMNS + (SPLIT_COLUMNS if split else ()), rows)
+
+
+def split_path(node: Node) -> tuple[str, str, str, str]:
+    """An entry's drive or root, the folder holding it, its own name and its extension ("" for folders)."""
+    path = node.path or ""
+    pure = PurePath(path)
+    folder = str(pure.parent) if pure.parent != pure else ""
+    return pure.anchor, folder, pure.name or path, "" if node.is_dir else extension_of(node.name)
 
 
 def export_types_csv(stats: Iterable[Any], target: str | os.PathLike[str], sort: str = "size") -> int:

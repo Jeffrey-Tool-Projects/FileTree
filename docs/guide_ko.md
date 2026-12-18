@@ -537,6 +537,8 @@ TypeScript 또는 Qt 번역 텍스트로 인식한 .ts 파일은 동영상 합�
 | Ctrl+O | 폴더 선택 |
 | Shift+F3 | CSV 파일 목록 열기 |
 | F5 | 다시 스캔 |
+| Ctrl+F5 | 선택한 폴더 다시 검사 |
+| F2 | 선택한 항목 이름 바꾸기 |
 | Shift+F4 / F4 | 폴더 트리의 모든 폴더 펼치기 / 접기 |
 | Esc | 스캔 중지 |
 | Ctrl+F | 이름으로 검색 |
@@ -551,6 +553,8 @@ TypeScript 또는 Qt 번역 텍스트로 인식한 .ts 파일은 동영상 합�
 | Ctrl+Q | 종료 |
 
 **보기 → 모든 폴더 펼치기**(Shift+F4 또는 폴더 오른쪽 클릭 메뉴의 **아래 모두 펼치기**)는 선택한 폴더 아래의 폴더를, 폴더를 선택하지 않았으면 트리 전체를 트리 순서대로 한 단계씩 펼치므로 큰 폴더부터 열립니다. 폴더 2,000개를 펼치면 멈추고 상태 표시줄에 알려 줍니다. 링크, 압축 파일, "더 보기" 항목은 펼치지 않습니다. **모든 폴더 접기**(F4)로 모두 접습니다.
+
+**선택한 폴더 다시 검사**(Ctrl+F5)는 선택한 폴더 또는 선택한 파일의 폴더를 다시 읽습니다. **이름 바꾸기…**(F2)는 오른쪽 클릭 메뉴와 같이 미리 보기가 있는 이름 바꾸기를 엽니다. 폴더 트리, 폴더 내용, 큰 파일, 검색 결과에서 선택된 행을 누른 채 탐색기, Finder 또는 파일 관리자로 끌면 복사됩니다. 복사만 제공하므로 다른 프로그램이 항목을 이동하거나 제거할 수 없으며, 압축 파일 안의 항목과 CSV에서 연 파일 목록은 끌어지지 않습니다. 목록이나 트리 위에서 Ctrl을 누른 채 마우스 휠을 돌리면 한 칸마다 글자 크기가 한 단계 바뀝니다. 이름 검색은 라틴 악센트를 구분하지 않습니다("melee"로 "mêlée"를 찾음, 일본어 탁점은 구분함, 이름 30만 개에 0.22초). Windows에서는 작업 표시줄 단추에 검사 진행률이 표시됩니다. 드라이브 전체를 검사하면 사용 공간 대비 읽은 비율을, 그 밖에는 움직이는 막대를, 일시 중지 중에는 노란색을 표시합니다(셸의 `ITaskbarList3` 사용, 아무것도 실행하지 않음).
 
 macOS에서는 Ctrl 대신 ⌘를 사용합니다(⌘R 재검색).
 
@@ -619,7 +623,7 @@ je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
 
-`scan`은 WizTree식 내보내기도 지원하며 모두 Qt를 쓰지 않습니다. `--treemap FILE.png`는 창의 표준 파일 형식 색으로 트리맵을 그립니다(기본 `--treemap-size 1920x1080`, 각 변 최대 16384). `--file-types FILE.csv`는 `extension, category, size_bytes, files`를 기록합니다(`--types-sort size|files|name`). `--max-depth N`은 `--folders`와 `--json`을 스캔한 폴더 아래 N단계까지로 제한하고(0은 그 폴더만), `--sort size|allocated|modified|name`은 `--folders`와 `--largest` 행을 트리 순서 대신 지정한 순서로 정렬합니다.
+`scan`은 WizTree식 내보내기도 지원하며 모두 Qt를 쓰지 않습니다. `--treemap FILE.png`는 창의 표준 파일 형식 색으로 트리맵을 그립니다(기본 `--treemap-size 1920x1080`, 각 변 최대 16384). `--file-types FILE.csv`는 `extension, category, size_bytes, files`를 기록합니다(`--types-sort size|files|name`). `--max-depth N`은 `--folders`와 `--json`을 스캔한 폴더 아래 N단계까지로 제한하고(0은 그 폴더만), `--sort size|allocated|modified|name`은 `--folders`와 `--largest` 행을 트리 순서 대신 지정한 순서로 정렬합니다. `--split-names`는 둘 다에 `root, folder, name, extension` 열을 추가합니다.
 
 내보낼 때 각 결과에 다른 파일을 지정하세요. `--workers`는 1~32로 설정할 수 있으며 스캔 대상은 최대 256개입니다. 크기는 바이트로 환산했을 때 정수여야 합니다. 크기와 깊이의 최솟값은 각각의 최댓값을 넘을 수 없습니다.
 

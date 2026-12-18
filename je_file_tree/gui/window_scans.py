@@ -13,12 +13,13 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox
 from je_file_tree.core.analysis import Summary
 from je_file_tree.core.csv_import import IMPORTED_READER
 from je_file_tree.gui.csv_open import CsvOpener
+from je_file_tree.gui.taskbar_progress import PAUSED, TaskbarProgress, drive_used
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.gui.index_options import configured_index
 from je_file_tree.core.hard_links import HardLinkPlan
 from je_file_tree.core.low_memory import icon_budget, inventory_slots, limit_scan
 from je_file_tree.core.node import Node, outermost
-from je_file_tree.core.scanner import DEFAULT_WORKERS, ScanOptions
+from je_file_tree.core.scanner import DEFAULT_WORKERS, ScanOptions, ScanProgress
 from je_file_tree.gui import folder_refresh
 from je_file_tree.gui import portable
 from je_file_tree.gui.elevation_dialog import ElevationDialog
@@ -176,6 +177,7 @@ class ScanControls:
         worker.started.connect(lambda root: self._is_current(worker) and self.results.show_live_root(root))
         worker.progressed.connect(
             lambda progress: self._is_current(worker) and self.results.show_progress(progress))
+        self._show_taskbar(worker, path)
         worker.succeeded.connect(lambda outcome: self._is_current(worker) and self._scan_succeeded(outcome))
         worker.failed.connect(lambda reason: self._is_current(worker) and self._scan_failed(reason))
         worker.cancelled.connect(lambda outcome: self._is_current(worker) and self._scan_cancelled(outcome))
@@ -254,6 +256,30 @@ class ScanControls:
         """Pause or resume the current folder scan while live refreshes keep running."""
         if self._worker is not None and not self._worker.set_paused(paused):
             self.results.scan_bar.analysing()
+        if self._worker is not None:
+            if paused:
+                self.taskbar.paused()
+            else:
+                self.taskbar.moving()
+
+    @cached_property
+    def taskbar(self) -> TaskbarProgress:
+        """This window's taskbar button progress (Windows only; elsewhere it does nothing)."""
+        return TaskbarProgress(self)
+
+    def _show_taskbar(self, worker: ScanWorker, path: str | tuple[str, ...]) -> None:
+        """Mirror the scan's progress on the taskbar: a percentage of a whole drive's used space, else moving."""
+        used = drive_used(path) if isinstance(path, str) else None
+        self.taskbar.moving()
+
+        def progressed(progress: ScanProgress) -> None:
+            if self._is_current(worker) and self.taskbar.state != PAUSED:
+                if used is None:
+                    self.taskbar.moving()
+                else:
+                    self.taskbar.show(progress.size, used)
+
+        worker.progressed.connect(progressed)
 
     @cached_property
     def csv_opener(self) -> CsvOpener:
@@ -337,6 +363,7 @@ class ScanControls:
                 problem_text(reason) for reason in outcome.result.warnings)))
 
     def _scan_ended(self) -> None:
+        self.taskbar.clear()
         self._clear_home_target()
         self._worker = None
         self.scan_activity_changed.emit()

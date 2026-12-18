@@ -79,6 +79,8 @@ def _add_export_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--max-depth", type=_depth, metavar="N",
                         help="folder levels below the scanned folder in --folders and --json (0: only it)")
     parser.add_argument("--sort", choices=tuple(export.SORTS), help="order of the --folders and --largest rows")
+    parser.add_argument("--split-names", action="store_true",
+                        help="add root, folder, name and extension columns to --folders and --largest")
 
 
 def _add_scan_options(parser: argparse.ArgumentParser) -> None:
@@ -169,12 +171,12 @@ def _run_scan(args: argparse.Namespace, cancel: threading.Event) -> tuple[ScanRe
 
 def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | None) -> None:
     if args.folders:
-        export.export_folders_csv(result.root, args.folders, args.max_depth, args.sort)
+        export.export_folders_csv(result.root, args.folders, args.max_depth, args.sort, split=args.split_names)
     if args.largest or args.file_types:
         summary = summarise(result.root, args.limit)
         if args.largest:
             largest = sorted(summary.largest, key=export.SORTS[args.sort]) if args.sort else summary.largest
-            export.export_files_csv(largest, args.largest)
+            export.export_files_csv(largest, args.largest, split=args.split_names)
         if args.file_types:
             export.export_types_csv(summary.extensions, args.file_types, args.types_sort)
     if args.json:

@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
-from PySide6.QtWidgets import QApplication, QHeaderView, QMenu, QTableView, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QHeaderView, QMenu, QTableView, QWidget
 
 from je_file_tree.gui.i18n import current_language, tr
 from je_file_tree.gui.locale_font import apply_language_font
@@ -117,6 +117,9 @@ def text_size_controller() -> TextSizeController:
     return controller
 
 
+_NOTCH = 120  # angleDelta of one mouse-wheel notch
+
+
 class WindowTextSize(QTimer):
     """Coalesce resize bursts. Embedded tabs and transient dialogs never resize the application."""
 
@@ -161,6 +164,26 @@ class TextSizeMenu(QMenu):
         self.controller.changed.connect(self._mark)
         self._mark(text_percent())
         self.retranslate()
+        self._wheel = 0  # wheel turn not yet used, in eighths of a degree (120 per notch)
+        application = QCoreApplication.instance()
+        if application is not None:
+            application.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt's name
+        """Ctrl + mouse wheel over a list or the tree of this window changes the text size, as in WizTree."""
+        if event.type() != QEvent.Type.Wheel or not event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            return False
+        view = watched.parent() if isinstance(watched, QWidget) else None
+        if not isinstance(view, QAbstractItemView) or view.viewport() is not watched:
+            return False
+        if view.window() is not self._owner.window():
+            return False
+        self._wheel += event.angleDelta().y()
+        notches = int(self._wheel / _NOTCH)
+        if notches:
+            self._wheel -= notches * _NOTCH
+            self.step(1 if notches > 0 else -1)
+        return True
 
     def _command(self, shortcuts: list[QKeySequence], run: Callable[[], None]) -> QAction:
         action = self.addAction("")

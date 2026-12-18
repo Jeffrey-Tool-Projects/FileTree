@@ -69,6 +69,8 @@ class WindowMenus:
             ("multi_scan", None, self.choose_roots),
             ("open_csv", "Shift+F3", self.open_csv_list),
             ("rescan", QKeySequence.StandardKey.Refresh, self.rescan),
+            ("rescan_selected", "Ctrl+F5", self.rescan_selected),
+            ("rename", "F2", self.rename_selected),
             ("stop", "Esc", self.stop_scan),
             ("export_folders", None, lambda: self.export_results("folders")),
             ("export_largest", None, lambda: self.export_results("largest")),
@@ -247,7 +249,7 @@ class WindowMenus:
     def _build_menus(self) -> None:
         bar = self.menuBar()
         file_menu = bar.addMenu("")
-        for key in ("open", "multi_scan", "open_csv", "rescan", "stop", "find"):
+        for key in ("open", "multi_scan", "open_csv", "rescan", "rescan_selected", "stop", "find"):
             file_menu.addAction(self._actions[key])
         export_menu = file_menu.addMenu("")
         for key in ("export_folders", "export_largest", "export_json", "export_chart_png", "export_chart_svg"):
@@ -266,6 +268,7 @@ class WindowMenus:
         file_menu.addAction(self._reclaim_action)
         file_menu.addAction(self.review_queue.open)
         file_menu.addAction(self.review_queue.clear)
+        file_menu.addAction(self._actions["rename"])
         file_menu.addAction(self._actions["trash"])
         file_menu.addAction(self._actions["permanent_delete"])
         file_menu.addAction(self._actions["elevate"])
@@ -385,8 +388,8 @@ class WindowMenus:
         """Enable the actions on the results on screen (``shown``); a running scan makes them explain instead."""
         for key in ("export_folders", "export_largest", "export_json", "export_chart_png", "find", "compare",
                     "print_view", "export_view_pdf", "special_files", "problem_files", "projects", "programs",
-                    "leftovers", "expand_all", "collapse_all", "dev_tools", "virtual_disks", "file_times",
-                    "media_distribution"):
+                    "leftovers", "expand_all", "collapse_all", "rescan_selected", "rename", "dev_tools",
+                    "virtual_disks", "file_times", "media_distribution"):
             self._actions[key].setEnabled(shown)
         self._actions["export_chart_svg"].setEnabled(shown and self.results.charts.mode in SVG_MODES)
         for key in ("export_report_html", "export_report_xlsx"):

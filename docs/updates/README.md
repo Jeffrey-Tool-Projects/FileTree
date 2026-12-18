@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261218-10 | 2026-12-18 | 補上 WizTree 的拖出複製、Ctrl+滾輪、重音搜尋、工作列進度與快速鍵 | #snapshot #gui #search #cli | [2026-12-b](2026-12-b.md) |
 | U-20261218-09 | 2026-12-18 | 開啟 WizTree／FileTree 的 CSV 檔案清單為唯讀結果（對照 WizTree Shift+F3） | #done #import #gui | [2026-12-b](2026-12-b.md) |
 | U-20261218-08 | 2026-12-18 | 命令列輸出矩形圖 PNG、檔案類型 CSV、深度上限與排序（對照 WizTree） | #done #cli | [2026-12-b](2026-12-b.md) |
 | U-20261218-07 | 2026-12-18 | 資料夾樹新增「內容最後變更」欄（對照 WizTree 最大修改日期） | #done #gui #tree | [2026-12-b](2026-12-b.md) |

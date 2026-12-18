@@ -540,6 +540,8 @@ python start_file_tree.py
 | Ctrl+O | 選擇資料夾 |
 | Shift+F3 | 開啟 CSV 檔案清單 |
 | F5 | 重新掃描 |
+| Ctrl+F5 | 重新掃描選取的資料夾 |
+| F2 | 重新命名選取的項目 |
 | Shift+F4 / F4 | 展開／收合資料夾樹中的所有資料夾 |
 | Esc | 停止掃描 |
 | Ctrl+F | 依名稱搜尋 |
@@ -554,6 +556,8 @@ python start_file_tree.py
 | Ctrl+Q | 結束 |
 
 「**檢視 → 展開所有資料夾**」（Shift+F4，或資料夾右鍵選單的「**展開底下所有資料夾**」）會依樹狀清單的順序逐層展開選取資料夾底下的所有資料夾，沒有選取資料夾時展開整個樹狀清單，因此最大的資料夾會先展開。展開 2,000 個資料夾後即停止，並在狀態列說明；連結、壓縮檔與「更多列」項目不會展開。「**收合所有資料夾**」（F4）會全部收合。
+
+「**重新掃描選取的資料夾**」（Ctrl+F5）會重新讀取選取的資料夾，或選取檔案所在的資料夾；「**重新命名…**」（F2）與右鍵選單相同，開啟可預覽的重新命名。在資料夾樹、資料夾內容、最大檔案或搜尋結果中按住已選取的列並拖到檔案總管、Finder 或檔案管理員即可複製；只提供複製，另一個程式無法移動或移除任何項目，壓縮檔內的項目與從 CSV 開啟的檔案清單不會被拖出。在任何清單或樹狀清單上按住 Ctrl 轉動滑鼠滾輪，每格調整一級文字大小。名稱搜尋不區分拉丁重音符號（「melee」可找到「mêlée」；日文濁音符號仍會區分；300,000 個名稱 0.22 秒）。在 Windows 上，工作列按鈕會顯示掃描進度：掃描整個磁碟時顯示已讀取佔已用空間的百分比，其他情況顯示移動中的進度列，暫停時為黃色（透過系統的 `ITaskbarList3`，不會啟動任何程式）。
 
 在 macOS 上請用 ⌘ 取代 Ctrl（⌘R 是重新掃描）。
 
@@ -626,7 +630,7 @@ je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
 
-`scan` 也提供 WizTree 式的匯出，都不需要 Qt：`--treemap FILE.png` 以視窗的標準檔案類型配色繪製矩形圖（預設 `--treemap-size 1920x1080`，每邊最多 16384）；`--file-types FILE.csv` 寫出 `extension, category, size_bytes, files`（`--types-sort size|files|name`）；`--max-depth N` 讓 `--folders` 與 `--json` 只包含掃描資料夾以下 N 層（0 表示只有它本身）；`--sort size|allocated|modified|name` 讓 `--folders` 與 `--largest` 依指定順序排列，而不是樹狀順序。
+`scan` 也提供 WizTree 式的匯出，都不需要 Qt：`--treemap FILE.png` 以視窗的標準檔案類型配色繪製矩形圖（預設 `--treemap-size 1920x1080`，每邊最多 16384）；`--file-types FILE.csv` 寫出 `extension, category, size_bytes, files`（`--types-sort size|files|name`）；`--max-depth N` 讓 `--folders` 與 `--json` 只包含掃描資料夾以下 N 層（0 表示只有它本身）；`--sort size|allocated|modified|name` 讓 `--folders` 與 `--largest` 依指定順序排列，而不是樹狀順序。`--split-names` 會在兩者加入 `root, folder, name, extension` 欄。
 
 每份報表請指定不同的輸出檔案。`--workers` 可設為 1 到 32，最多可指定 256 個掃描根目錄。大小換算後必須為整數個位元組。大小和深度的下限不能超過各自的上限。
 

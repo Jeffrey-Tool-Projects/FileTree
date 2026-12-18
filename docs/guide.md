@@ -704,6 +704,8 @@ scan can also be compared with a copy of the same tree elsewhere, such as a back
 | Ctrl+O | Choose a folder |
 | Shift+F3 | Open a CSV file list |
 | F5 | Rescan |
+| Ctrl+F5 | Rescan the selected folder |
+| F2 | Rename the selected entries |
 | Shift+F4 / F4 | Expand / collapse all folders in the folder tree |
 | Esc | Stop the scan |
 | Ctrl+F | Search by name |
@@ -718,6 +720,8 @@ scan can also be compared with a copy of the same tree elsewhere, such as a back
 | Ctrl+Q | Quit |
 
 **View → Expand all folders** (Shift+F4, or **Expand all below** in a folder's right-click menu) opens every folder below the selected folder, or the whole tree when no folder is selected, breadth first in the tree's order, so the largest open first. It stops after 2,000 folders and says so in the status bar; links, archives and "more rows" entries stay closed. **Collapse all folders** (F4) closes them again.
+
+**Rescan selected folder** (Ctrl+F5) reads the selected folder, or the selected file's folder, again; **Rename…** (F2) opens the reviewed rename for the selection, as the right-click menu does. Press a selected row in the folder tree, folder contents, Largest files or Search and drag it to Explorer, Finder or a file manager to copy it; only Copy is offered, so the other program cannot move or remove anything, and archive members and file lists opened from CSV are not dragged. Ctrl + mouse wheel over any list or the tree changes the text size one step per notch. Name search ignores Latin accents ("melee" finds "mêlée"; Japanese voiced marks still count; 300,000 names in 0.22 s). On Windows, the taskbar button shows a scan's progress: a percentage of the drive's used space when a whole drive is scanned, a moving bar otherwise, yellow while paused (through the shell's `ITaskbarList3`; nothing is started).
 
 On macOS use ⌘ instead of Ctrl (⌘R rescans).
 
@@ -856,7 +860,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 (`--treemap-size 1920x1080` by default, up to 16384 a side) in the window's standard file-type colours;
 `--file-types FILE.csv` writes `extension, category, size_bytes, files` (`--types-sort size|files|name`);
 `--max-depth N` limits `--folders` and `--json` to N levels below the scanned folder (0: only it); and
-`--sort size|allocated|modified|name` orders the `--folders` and `--largest` rows instead of tree order.
+`--sort size|allocated|modified|name` orders the `--folders` and `--largest` rows instead of tree order. `--split-names` adds `root, folder, name, extension` columns to both.
 
 Choose a different file for each export. Use 1 to 32 threads with `--workers` and up to 256 scan roots. Sizes must resolve to whole bytes. The minimum size or depth cannot exceed its maximum.
 

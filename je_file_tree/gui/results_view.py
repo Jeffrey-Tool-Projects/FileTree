@@ -136,6 +136,7 @@ from je_file_tree.gui.treemap_widget import BY_AGE, BY_CHANGE, BY_FOLDER, BY_SIZ
 from je_file_tree.gui.tree_diagram import ORIENTATIONS
 from je_file_tree.gui.tree_columns import TreeColumns
 from je_file_tree.gui.newest_column import NewestColumn
+from je_file_tree.gui.drag_out import DragOut
 from je_file_tree.gui.type_locations import TypeLocationsModel, TypeLocationsWorker
 from je_file_tree.gui.ai_panel import AiPanel
 from je_file_tree.gui.git_panel import GitPanel
@@ -850,6 +851,7 @@ class ResultsView(QWidget):
         tree.selectionModel().selectionChanged.connect(lambda *_: self.selection_changed.emit(self.selected_node()))
         self.tree_filter = TreeFilter(tree, self.tree_model, self)
         self.tree_filter.selection_model_changed.connect(self._connect_tree_selection)
+        DragOut(tree)
         return tree
 
     def _build_contents(self, settings: QSettings | None) -> FolderContents:
@@ -858,6 +860,7 @@ class ResultsView(QWidget):
         view = contents.view
         _shape_columns(view)
         self.tree_columns.add_view(view)
+        DragOut(view)
         self.newest = NewestColumn(self.tree_model, self.tree_columns.views, self)
         self.tree_columns.listeners.append(self.newest.schedule)
         header = view.header()
@@ -977,6 +980,7 @@ class ResultsView(QWidget):
         table.setItemDelegateForColumn(_LARGEST_FOLDER_COLUMN, PathTailDelegate(table))  # the nearest folders
         table.setItemDelegateForColumn(_LARGEST_SIZE_COLUMN, ShareBarDelegate(table))  # beside the biggest row
         table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        DragOut(table)
         return table, proxy
 
     def _build_table(self, model: LargestFilesModel | ProblemsModel | ChangesModel,
