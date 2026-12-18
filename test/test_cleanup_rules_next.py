@@ -188,3 +188,23 @@ def test_incremental_update_drops_a_cache_once_a_protected_file_appears_inside(t
     suggested = _relative(tmp_path, (node for group in after.groups for node in group.nodes))
     assert not any(path == chrome or path.startswith(chrome + "/") or chrome.startswith(path + "/")
                    for path in suggested)
+
+
+def test_line_media_and_old_version_stay_inventory_and_its_webview_caches_are_suggested(tmp_path):
+    from je_file_tree.core.app_storage import app_storage
+
+    _fill(tmp_path, "AppData/Local/LINE/Cache/ed93/1309", b"chat photo", "m")
+    _fill(tmp_path, "AppData/Local/LINE/bin/old", b"previous", "LINE.exe")
+    _fill(tmp_path, "AppData/Local/LINE/bin/current", b"running", "LINE.exe")
+    _fill(tmp_path, "AppData/Roaming/LINE/WebView2/EBWebView/Default/Code Cache/js", b"compiled", "index")
+    age_tree(tmp_path)
+    root = scan(tmp_path).root
+    found = find_cleanup(root)
+    suggested = _relative(tmp_path, (node for group in found for node in group.nodes))
+    assert "AppData/Roaming/LINE/WebView2/EBWebView/Default/Code Cache" in suggested
+    assert not any(path.startswith("AppData/Local/LINE") for path in suggested)
+    rows = {Path(row.node.path).relative_to(tmp_path).as_posix(): row
+            for row in app_storage(root, found, CleanupPolicy(), threading.Event())}
+    assert (rows["AppData/Local/LINE/Cache"].app, rows["AppData/Local/LINE/Cache"].rule) == ("LINE", "chat_media")
+    assert rows["AppData/Local/LINE/bin/old"].rule == "old_version" and rows["AppData/Local/LINE/bin/old"].informational
+    assert "AppData/Local/LINE/bin/current" not in rows
