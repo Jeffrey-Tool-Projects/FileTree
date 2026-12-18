@@ -228,3 +228,16 @@ def test_retained_receipt_after_confirmed_restore_waits_only_a_short_grace(tmp_p
     assert result.restored and result.receipt_retained and calls == ["restore"]
     assert now[0] <= undo._RECEIPT_GRACE_SECONDS + 0.1 < undo._OBSERVE_SECONDS
     assert original.is_dir() and not payload.exists() and receipt.exists()
+
+
+@pytest.mark.parametrize("stable_origin", [True, False])  # current origins, and journals written before
+def test_a_big_folder_matches_its_bin_item_whatever_its_own_index_size(monkeypatch, stable_origin):
+    from dataclasses import replace
+    from je_file_tree.core import snapshot, trash_restore
+    monkeypatch.setattr(snapshot.sys, "platform", "win32")
+    folder = snapshot.Snapshot(7, 11, 1_572_864, 5, 6, 0o040777, 0x10, 1)  # NTFS: 3,000 entries' index
+    origin = replace(folder, size=0) if stable_origin else folder
+    assert trash_restore._unchanged(origin, replace(folder, size=1_638_400, changed_ns=9))
+    assert not trash_restore._unchanged(origin, replace(folder, inode=12))
+    file = snapshot.Snapshot(7, 13, 10, 5, 6, 0o100666, 0x20, 1)
+    assert not trash_restore._unchanged(file, replace(file, size=11))
