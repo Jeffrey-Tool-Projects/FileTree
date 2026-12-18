@@ -19,6 +19,13 @@ import je_file_tree
 from je_file_tree.gui.native_shell import launch_elevated
 
 
+# Added to the command line of the copy started by ``relaunch_elevated``. Windows can start that copy without
+# real administrator rights and without a prompt (seen 2026-12-18 from a restricted "basic user" token made by
+# ``runas /trustlevel``): that copy then asked again, and the copies restarted each other until stopped. A copy
+# that carries this flag never asks at start-up; the menu's Restart as administrator still works.
+RELAUNCHED = "--elevation-relaunch"
+
+
 def supported() -> bool:
     """Whether this platform has a prompt to ask for administrator rights (Windows only)."""
     return sys.platform == "win32"
@@ -66,8 +73,9 @@ def relaunch_elevated(arguments: list[str]) -> bool:
     """Start FileTree again as administrator (Windows shows its prompt); True when the new copy started."""
     if not can_elevate():
         return False
+    marked = [*arguments, RELAUNCHED] if RELAUNCHED not in arguments else list(arguments)
     program, parameters, folder = relaunch_command(
-        arguments, is_compiled=compiled(), executable=sys.executable, program_path=sys.argv[0])
+        marked, is_compiled=compiled(), executable=sys.executable, program_path=sys.argv[0])
     return run_as_admin(program, parameters, folder)
 
 
