@@ -26,6 +26,7 @@ from je_file_tree.gui.results_view import (
 from je_file_tree.gui.result_overview import ResultOverview
 from je_file_tree.gui.scan_bar import ScanBar
 from je_file_tree.gui.scan_worker import analyse
+from je_file_tree.gui.text_scale import text_percent
 from je_file_tree.gui.themes import theme_controller
 from je_file_tree.gui.tree_model import SIZE
 from je_file_tree.gui.welcome import DriveSnapshot
@@ -385,7 +386,7 @@ def test_independent_navigation_panes_keep_the_active_page(window, sample_tree, 
     nav = results.navigation
     _wait(qapp, lambda: not nav.compact)
     results.tabs.setCurrentIndex(LARGEST_TAB)
-    width = nav.width()
+    width, percent = nav.width(), text_percent()
     nav.fold.click()
     _wait(qapp, lambda: nav.width() == nav._motion.endValue())
     assert nav.width() < width and window.settings.value("navigation_folded", type=bool)
@@ -399,7 +400,8 @@ def test_independent_navigation_panes_keep_the_active_page(window, sample_tree, 
     _wait(qapp, lambda: nav.compact)
     assert not nav.combo.isHidden()
     window.resize(1320, 780)
-    _wait(qapp, lambda: not nav.compact)
+    # The text size follows the window width a moment later; the expanded width is measured in that text.
+    _wait(qapp, lambda: not nav.compact and text_percent() == percent)
     assert nav.fold.isChecked() and nav.list.currentRow() == LARGEST_TAB
     window.settings.setValue("navigation_motion", False)
     nav.fold.click()
