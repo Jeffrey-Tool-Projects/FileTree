@@ -91,6 +91,7 @@ Starting a new scan cancels pending folder-list calculations and discards their 
 - **Explorer folder menu (Windows)**: add Scan with FileTree from Options. Settings stay responsive; an active Save finishes before closing.
 - **Sizes as macOS counts them**: **View → Size unit → 1 KB = 1,000 bytes** shows every size with 1,000 bytes per KB instead of Windows' 1,024.
 - **When a folder last changed inside**: right-click the folder-tree header and show **Newest change inside** to see the latest change anywhere below each folder. **View → Expand all folders** (Shift+F4) opens up to 2,000 folders at once.
+- **Open a file list instead of scanning**: **File → Open CSV file list…** (Shift+F3) shows a CSV exported by WizTree or FileTree, from this or another computer, as read-only results; nothing in it can be moved or deleted.
 
 Applied search conditions stay above the results. Remove one condition or clear them all, and choose dates from a calendar.
 
@@ -201,6 +202,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 | Key | Action |
 |---|---|
 | Ctrl+O | Choose a folder |
+| Shift+F3 | Open a CSV file list |
 | F5 | Rescan |
 | Shift+F4 / F4 | Expand / collapse all folders in the folder tree |
 | Esc | Stop the scan |

@@ -1306,6 +1306,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.cleanup.stop(wait=wait)
         self.results.users.stop(wait=wait)
         self.results.programs.stop(wait=wait)
+        self.csv_opener.stop(wait=wait)
         self.results.ai.stop(wait=wait)
         self.results.git.stop(wait=wait)
         self.results.changes.stop(wait=wait)

@@ -67,6 +67,7 @@ class WindowMenus:
         definitions: list[tuple[str, QKeySequence | str | None, Callable[[], object]]] = [
             ("open", QKeySequence.StandardKey.Open, self.choose_folder),
             ("multi_scan", None, self.choose_roots),
+            ("open_csv", "Shift+F3", self.open_csv_list),
             ("rescan", QKeySequence.StandardKey.Refresh, self.rescan),
             ("stop", "Esc", self.stop_scan),
             ("export_folders", None, lambda: self.export_results("folders")),
@@ -246,7 +247,7 @@ class WindowMenus:
     def _build_menus(self) -> None:
         bar = self.menuBar()
         file_menu = bar.addMenu("")
-        for key in ("open", "multi_scan", "rescan", "stop", "find"):
+        for key in ("open", "multi_scan", "open_csv", "rescan", "stop", "find"):
             file_menu.addAction(self._actions[key])
         export_menu = file_menu.addMenu("")
         for key in ("export_folders", "export_largest", "export_json", "export_chart_png", "export_chart_svg"):
