@@ -97,7 +97,7 @@ one with it. The <b>{tab_changes}</b> tab lists every folder that grew or shrank
 <h2>Good to know</h2>
 <ul>
 <li>Sizes use binary units (1 KB = 1,024 bytes), like Windows Explorer. Choose a fixed unit under
-<i>{menu_view} → {menu_unit}</i>.</li>
+<i>{menu_view} → {menu_unit}</i>; there <i>{action_decimal_units}</i> counts 1,000 bytes per KB, as macOS does.</li>
 <li>Text too small or too large? <i>{menu_view} → {menu_text_size}</i>. Light or dark: <i>{menu_view} →
 {menu_theme}</i>.</li>
 <li>Shortcuts and links are listed but never followed, so nothing is counted twice.</li>

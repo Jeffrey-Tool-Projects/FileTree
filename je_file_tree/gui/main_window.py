@@ -17,7 +17,8 @@ from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting, load_po
 from je_file_tree.core.copy_approval import CopyApproval
 from je_file_tree.core.review_queue import ReviewPlan, Source
 from je_file_tree.core.duplicates import DuplicateGroup
-from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
+from je_file_tree.core.formatting import (AUTO_UNIT, BINARY, DECIMAL, format_count, format_share, format_size,
+                                         set_size_base)
 from je_file_tree.core.hard_links import HardLinkPlan
 from je_file_tree.core.node import Node, Outermost, folder_holding, outermost
 from je_file_tree.core.operation_journal import JournalApproval, OperationJournal
@@ -98,6 +99,7 @@ from je_file_tree.gui.window_menus import WindowMenus
 from je_file_tree.gui.window_scans import ScanControls
 
 _MAX_RECENT = 10
+DECIMAL_UNITS_KEY = "decimal_units"  # count 1,000 bytes per KB, as macOS and WizTree's option do
 _LISTED_NAMES = 8  # entries named in a Recycle Bin question; the rest are counted
 _MAX_REFUSAL_NOTICE = 1024
 # Actions that read or change the scanned entries wait for a running scan or source operation. They stay
@@ -107,7 +109,7 @@ _WAIT_FOR_SCAN = frozenset({
     "export_chart_svg", "print_view", "export_view_pdf", "export_report_html", "export_report_xlsx", "trash",
     "permanent_delete", "find", "compare", "special_files", "problem_files", "dev_tools", "live_compare",
     "git_history", "history",
-    "recurring", "scan_presets", "projects", "programs", "virtual_disks", "file_times", "volumes", "disks",
+    "recurring", "scan_presets", "projects", "programs", "leftovers", "virtual_disks", "file_times", "volumes", "disks",
     "bins", "cleanup_policy", "media_distribution",
 })
 # These start a scan or a restart themselves, so only a running source operation makes them wait.
@@ -385,6 +387,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             entries.append(("archive_stop", lambda: self.results.archives.stop(node)))
         if node.is_dir and not node.is_link:
             entries.append(("menu_show_chart", lambda: self._show_in_chart(node)))
+            if self.results.menu_source is self.results.tree and node.children:
+                entries.append(("menu_expand_below", lambda: self.expand_folder(node)))
             entries.append(("menu_rescan_here", lambda: self._explain_busy(tr("menu_rescan_here"))
                             or self.rescan_folder(node)))
             entries.append(("menu_scan_here", lambda: self.start_scan(path)))
@@ -1082,6 +1086,24 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         show_busy(self, action, scanning=scanning)
         return True
 
+    def rescan_selected(self) -> None:
+        """Rescan the selected folder, or the folder of the selected file (WizTree's Ctrl+F5)."""
+        node = self.results.selected_node() if self.pages.currentIndex() == RESULTS_PAGE else None
+        folder = node if node is not None and node.is_dir and not node.is_link else (
+            node.parent if node is not None else None)
+        if folder is not None and not self._explain_busy(tr("menu_rescan_here")):
+            self.rescan_folder(folder)
+
+    def rename_selected(self) -> None:
+        """Open the reviewed rename for the selected entries (F2), as the right-click *Rename…* does."""
+        if self.pages.currentIndex() != RESULTS_PAGE or self.results.outcome is None:
+            return
+        picked = self.results.focused_selection() or self.results.selected_nodes()  # no list focused: the tree's
+        virtual = self.results.outcome.result.root.path is None
+        movable = [] if virtual else [entry for entry in _movable(picked) if system_file(entry.path) is None]
+        if movable and self._worker is None and not self.operation_busy:
+            self.show_namespace(picked, rename=True)
+
     def _trash_selected(self) -> None:
         if self.pages.currentIndex() == RESULTS_PAGE:
             self.move_to_trash(self.results.focused_selection())
@@ -1121,6 +1143,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
     def size_unit(self) -> str:
         """The unit sizes are shown in."""
         return self._unit
+
+    def set_decimal_units(self, decimal: bool) -> None:
+        """Count 1,000 bytes per KB (as macOS) or 1,024 (as Windows) everywhere, remember it and redraw."""
+        set_size_base(DECIMAL if decimal else BINARY)
+        self.settings.setValue(DECIMAL_UNITS_KEY, decimal)
+        self.set_unit(self._unit)
 
     def set_unit(self, unit: str) -> None:
         """Show sizes in ``unit`` and remember it."""
@@ -1213,6 +1241,10 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._actions["exact_allocation"].setChecked(read_flag(self.settings, "exact_allocation", False))
         self._actions["count_hard_links"].setChecked(read_flag(self.settings, "count_hard_links", False))
         self._actions["follow_changes"].setChecked(read_flag(self.settings, "follow_changes", False))
+        decimal = read_flag(self.settings, DECIMAL_UNITS_KEY, False)
+        with QSignalBlocker(self._actions["decimal_units"]):
+            self._actions["decimal_units"].setChecked(decimal)
+        set_size_base(DECIMAL if decimal else BINARY)
         self._unit_actions[self._unit].setChecked(True)
         self.results.set_unit(self._unit)
         self.welcome.set_unit(self._unit)
@@ -1292,6 +1324,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.cleanup.stop(wait=wait)
         self.results.users.stop(wait=wait)
         self.results.programs.stop(wait=wait)
+        self.csv_opener.stop(wait=wait)
         self.results.ai.stop(wait=wait)
         self.results.git.stop(wait=wait)
         self.results.changes.stop(wait=wait)
@@ -1314,8 +1347,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
     # --- drag and drop ----------------------------------------------------
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
-        """Qt: accept a folder reference as Copy so the source must keep its files."""
-        if event.possibleActions() & Qt.DropAction.CopyAction and _drop_paths(event.mimeData().urls()):
+        """Qt: accept a folder reference as Copy so the source must keep its files.
+
+        A drag that starts in FileTree itself (``drag_out``) is not a request to scan: it is ignored here.
+        """
+        if (event.source() is None and event.possibleActions() & Qt.DropAction.CopyAction
+                and _drop_paths(event.mimeData().urls())):
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
         else:
@@ -1323,7 +1360,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
     def dropEvent(self, event: QDropEvent) -> None:
         """Qt: scan a copied folder reference, never acknowledge a source-removing Move."""
-        paths = _drop_paths(event.mimeData().urls())
+        paths = _drop_paths(event.mimeData().urls()) if event.source() is None else []
         if paths and event.possibleActions() & Qt.DropAction.CopyAction:
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
@@ -1343,6 +1380,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.tabs.currentChanged.connect(self._clear_home_target)
         self.results.details.history_requested.connect(self.show_history)
         self.results.programs.history_requested.connect(self._program_history)
+        self.results.programs.review_requested.connect(self.move_to_trash)
         self.results.details.budget_requested.connect(self._show_context_budget)
         self.results.completion.records_requested.connect(self.show_recent_actions)
         self.results.completion.undo_requested.connect(self._undo.undo)

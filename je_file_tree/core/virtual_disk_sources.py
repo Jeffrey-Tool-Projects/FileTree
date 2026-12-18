@@ -108,7 +108,8 @@ def registered_disks(*, cancel: threading.Event | None = None) -> DiskRegistrati
     rows, issues = list(result.rows), result.issues
     local = os.environ.get("LOCALAPPDATA", "")
     if local and os.path.isabs(local):
-        for relative in ("data/ext4.vhdx", "disk/docker_data.vhdx", "data/docker_data.vhdx"):
+        # main/ext4.vhdx: Docker Desktop's current layout, found on this machine's install (2026-12-18).
+        for relative in ("main/ext4.vhdx", "data/ext4.vhdx", "disk/docker_data.vhdx", "data/docker_data.vhdx"):
             path = os.path.normpath(os.path.join(local, "Docker", "wsl", relative))
             try:
                 os.lstat(path)

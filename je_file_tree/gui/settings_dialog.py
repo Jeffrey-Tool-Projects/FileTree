@@ -55,7 +55,7 @@ _FLAGS = {"include_hidden": "hidden", "gentle_scan": "gentle", "low_memory": "lo
           "capture_file_times": "capture_file_times", "capture_owners": "capture_owners",
           "exact_allocation": "exact_allocation", "count_hard_links": "count_hard_links",
           "follow_changes": "follow_changes", "check_updates": "check_updates", "ask_admin_at_start": "ask_admin",
-          "close_with_last_tab": "close_with_last_tab"}
+          "close_with_last_tab": "close_with_last_tab", "decimal_units": "decimal_units"}
 _ICONS = {"settings_all": "tiles", "settings_appearance": "image", "settings_scanning": "search",
           "settings_recording": "details", "settings_following": "changes", "settings_cleaning": "cleanup",
           "settings_system": "drive", "settings_window": "desktop"}
@@ -364,6 +364,8 @@ def apply_settings(window: MainWindow, values: dict[str, settings_file.Value]) -
         window.set_workers(int(values["scan_workers"]))
     if "exclusions" in values:
         window.set_exclusions(list(values["exclusions"]))
+    if "decimal_units" in values:
+        window.set_decimal_units(bool(values["decimal_units"]))
     if "unit" in values:
         window.set_unit(str(values["unit"]))
     if "theme" in values:

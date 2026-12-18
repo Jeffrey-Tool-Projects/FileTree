@@ -51,7 +51,7 @@ _LABELS = {
     "inline_long": ("Long paths", "過長路徑", "过长路径", "長いパス", "긴 경로"),
     "inline_examples": (
         "size:>1GB ext:mp4,mkv modified:30d\nwidth:>=3840 duration:>60m\n"
-        "duplicate:true cleanup:low cache:true\nempty:true longpath:true",
+        "duplicate:true cleanup:low cache:true\nempty:true longpath:true\nalloc:>1GB namelen:>100 pathlen:>=240",
     )
     * 5,
     "inline_invalid": (

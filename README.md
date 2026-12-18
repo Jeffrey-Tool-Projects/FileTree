@@ -57,6 +57,7 @@ Starting a new scan cancels pending folder-list calculations and discards their 
 - **Plan how to free space**: File → **Free up space…** asks how much you need and lists what the scan found as ranked steps, safest first. Nothing is ticked for you, and what you tick still goes through the Recycle Bin review and questions.
 - **See when a drive will fill up**: Drive overview shows a free-space forecast per drive, such as about 2 GB per day and the estimated date it is full, from used-space samples FileTree records when the overview opens. Recording can be turned off there.
 - **See installed programs and their size**: the **Programs** tab lists the programs and Steam/Epic games installed on Windows with their drive, per-drive filter, and the space each takes, from the scan when it holds the folder, otherwise measured in the background or as the installer reported it. Uninstalling stays with Windows.
+- **Find what removed programs left behind**: the **Possible leftovers** page of the **Programs** tab (**File → Leftovers of removed programs**) lists folders in AppData, ProgramData and Program Files that no installed program, Steam/Epic game or Microsoft Store app matches and that nothing changed for 30 days, marking saved games and program files. Check each folder; removal asks first and uses the Recycle Bin.
 - **Inspect AI and Git space usage**: dedicated **AI** and **Git** tabs in the left sidebar list AI tool temp/caches, model stores and AI worktrees as well as Git repositories, stale/active linked worktrees and submodules, with direct links to review stale items, inspect Git history and adjust clean-up days.
 - **Delete permanently, only when you say so**: Shift+Del deletes the selected entries without the Recycle Bin. If the confirmation shows a shorter list or path, expand the details to review every selected path and size. FileTree asks every time, deletes only what you approved, and leaves anything that changed since the scan; read-only entries go only if you tick that box in the question. A progress bar with a Stop button at the bottom of the window shows how far a deletion or a Recycle Bin move has got, and the window keeps responding meanwhile; you can start another removal of other entries while one runs.
 - **See what's in the Recycle Bin**: **Recycle Bins…** → **Show contents…** lists each drive's deleted items with their original folder, size and deletion time; **Open the Recycle Bin** opens the system window to restore them. When a move skips entries that changed after the scan, FileTree says so and offers **Rescan and try again**.
@@ -88,6 +89,10 @@ Starting a new scan cancels pending folder-list calculations and discards their 
 - **Write your own clean-up rules**: name folders or files to look for; what they find is always yours to review.
 - **Find every setting in one place**: Options → Settings… (Ctrl+,) has a search box, and exports and imports your choices. Export uses the active tab’s scan settings.
 - **Explorer folder menu (Windows)**: add Scan with FileTree from Options. Settings stay responsive; an active Save finishes before closing.
+- **Sizes as macOS counts them**: **View → Size unit → 1 KB = 1,000 bytes** shows every size with 1,000 bytes per KB instead of Windows' 1,024.
+- **When a folder last changed inside**: right-click the folder-tree header and show **Newest change inside** to see the latest change anywhere below each folder. **View → Expand all folders** (Shift+F4) opens up to 2,000 folders at once.
+- **Open a file list instead of scanning**: **File → Open CSV file list…** (Shift+F3) shows a CSV exported by WizTree or FileTree, from this or another computer, as read-only results; nothing in it can be moved or deleted.
+- **Small conveniences**: drag entries to Explorer to copy them; Ctrl + mouse wheel over a list changes the text size; name search ignores accents ("cafe" finds "café"); on Windows the taskbar button shows scan progress.
 
 Applied search conditions stay above the results. Remove one condition or clear them all, and choose dates from a calendar.
 
@@ -119,7 +124,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 - View → Interface mode offers Simple, Standard and Advanced layouts with separate navigation preferences. Smart cleanup remembers unchanged checks across filters. Hidden and protected rows stay out of review. Pause active analyses from Background tasks or the media dialog. The scan dashboard shows eight cards (space used, can be cleaned, duplicate copies, pictures and videos, large files, changed this month, problems, waiting for review); each opens its page or tool in one click. Previous/next page buttons and Alt+Shift+Left/Right step through visited pages, and the navigation also lists duplicates, pictures and videos, the review queue, scan history and background tasks. Background tasks, scan history, pictures and videos and the review queue open as pages of the workspace. While the pictures and videos page is open it holds the scan, so new scans and file operations wait until you close it. The review queue page lists what is waiting, removes entries from the list or clears it, and **Review and move to the Recycle Bin…** opens the usual review and confirmation.
 - In Physical disks, optionally keep 90 health readings per device profile. Drive overview flags sudden growth. Hover over a forecast to see remaining days and trend consistency.
 - Compare identical bytes across extensions, rotated or centre-cropped photos, audio fingerprints and folder layouts. Similarity and sharpness are review hints only.
-- Combine `size:>1GB ext:mp4,mkv modified:30d` in Search. Media, duplicate and cleanup filters need completed analyses. Copy files or move by year, month or extension after preview, then export results as CSV.
+- Combine `size:>1GB ext:mp4,mkv modified:30d` in Search, or `alloc:>1GB namelen:>100 pathlen:>=240` for space on disk and name or path length. Media, duplicate and cleanup filters need completed analyses. Copy files or move by year, month or extension after preview, then export results as CSV.
 - Use View → Layouts and quick actions to save up to 12 layouts. Launch with `--portable` to keep settings and history in FileTreeData beside the executable (source builds use the package folder). Up to eight opt-in scan schedules can export HTML and CSV reports. They never delete files.
 - Type a new name to save a layout, or choose an existing one to load or remove it. Confirm with OK.
 - Protected paths are excluded from scheduled and CLI cleanup suggestions. Large galleries refresh individual thumbnails, and an expired scan window releases the queue.
@@ -171,7 +176,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 
 ## Command line
 
-The package also installs `je-file-tree-cli` for scans without the window. It has a `scan` command (export folders, largest files or a JSON tree, and compare with an earlier JSON) and the reports `search`, `duplicates`, `cleanup` and `budget`. Each takes the folder to scan and options such as `--workers`, `--limit`, `--exclude`, `--also`, `--no-hidden` and `--count-hard-links`.
+The package also installs `je-file-tree-cli` for scans without the window. It has a `scan` command (export folders, largest files or a JSON tree, and compare with an earlier JSON) and the reports `search`, `duplicates`, `cleanup` and `budget`. Each takes the folder to scan and options such as `--workers`, `--limit`, `--exclude`, `--also`, `--no-hidden` and `--count-hard-links`. Export filenames may contain `%d` (date) and `%t` (time), such as `folders_%d_%t.csv`. `scan` can also save the treemap as a PNG (`--treemap map.png`), the space per file type (`--file-types types.csv`), limit folder depth (`--max-depth 2`) and order rows (`--sort size|allocated|modified|name`).
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
@@ -198,7 +203,11 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 | Key | Action |
 |---|---|
 | Ctrl+O | Choose a folder |
+| Shift+F3 | Open a CSV file list |
 | F5 | Rescan |
+| Ctrl+F5 | Rescan the selected folder |
+| F2 | Rename the selected entries |
+| Shift+F4 / F4 | Expand / collapse all folders in the folder tree |
 | Esc | Stop the scan |
 | Ctrl+F | Search |
 | Backspace | Open the folder above |

@@ -169,3 +169,85 @@ def test_programs_tab_shows_drive_column_and_filters_by_drive(qapp, sample_tree,
     assert panel.proxy.rowCount() == 4
     panel.stop(wait=True)
     panel.deleteLater()
+
+
+def _leftover_result(root):
+    from je_file_tree.core.leftovers import Leftover, Leftovers
+    folders = [child for child in root.children if child.is_dir]
+    rows = [Leftover(folders[0], "roaming", 1_700_000_000.0, False, True),
+            Leftover(folders[1], "program_files", 0.0, True, False)]
+    return Programs([], 0, 0, Leftovers(rows, 2, True))
+
+
+def test_leftovers_page_lists_folders_shows_them_and_hands_removal_to_the_window(qapp, tmp_path, monkeypatch):
+    make_tree(tmp_path, {"OldGame": {"save.dat": b"s" * 50}, "Gone": {"app.exe": b"e" * 10}})
+    root = scan(tmp_path).root
+    monkeypatch.setattr(programs, "installed_programs",
+                        lambda *_args, **kwargs: kwargs["leftovers"] and _leftover_result(root))
+    panel = ProgramsPanel()
+    _shown(panel, root, qapp)
+    page = panel.leftovers
+    assert page.model.rowCount() == 2 and "2" in page.status.text()
+    cells = [page.model.index(row, column).data() for row in range(2) for column in (0, 2, 4)]
+    assert "AppData\\Roaming" in cells and "Program Files" in cells
+    assert any("Saved games" in str(cell) for cell in cells) and any("Program files" in str(cell) for cell in cells)
+    panel.show_leftovers()
+    assert panel.pages.currentWidget() is page and not panel.drive_filter.isVisibleTo(panel)
+    assert not page.trash_button.isEnabled()
+    page.view.selectAll()
+    requested, selected = [], []
+    panel.review_requested.connect(requested.append)
+    panel.selected.connect(selected.append)
+    page.trash_button.click()
+    assert sorted(node.name for node in requested[0]) == ["Gone", "OldGame"]
+    page._activate(page.proxy.index(0, 0))
+    assert selected and selected[0] in requested[0]
+    panel.filter.setText("gone")
+    assert page.proxy.rowCount() == 1
+    panel.stop(wait=True)
+    panel.deleteLater()
+
+
+def test_leftovers_page_explains_when_it_cannot_look(qapp, sample_tree, monkeypatch):
+    from je_file_tree.core.leftovers import Leftovers
+    from je_file_tree.gui.i18n import tr
+    root = scan(sample_tree).root
+    result = Programs([], 0, 0, Leftovers([], 0, False))
+    monkeypatch.setattr(programs, "installed_programs", lambda *_args, **_kwargs: result)
+    panel = ProgramsPanel()
+    _shown(panel, root, qapp)
+    assert panel.leftovers.status.text() == tr("leftover_unavailable")
+    panel.leftovers.show_result(Leftovers([], 0, True), root)
+    assert panel.leftovers.status.text() == tr("leftover_none")
+    panel.deleteLater()
+
+
+def test_the_leftovers_menu_action_opens_the_page(window, qapp, sample_tree, monkeypatch):
+    monkeypatch.setattr(programs, "installed_programs", lambda *_args, **_kwargs: Programs([], 0, 0))
+    window.results.show_outcome(analyse(scan(sample_tree)))
+    window._update_actions()
+    assert window._actions["leftovers"].isEnabled() == (sys.platform == "win32")
+    window.show_leftovers()
+    assert window.results.tabs.currentIndex() == PROGRAMS_TAB
+    assert window.results.programs.pages.currentWidget() is window.results.programs.leftovers
+    _wait(qapp, lambda: not window.results.programs.busy)
+
+
+def test_an_opened_file_list_is_never_checked_for_leftovers(window, qapp, tmp_path, monkeypatch):
+    from je_file_tree.core.csv_import import import_csv
+    from je_file_tree.gui.i18n import tr
+    listing = tmp_path / "other.csv"
+    listing.write_text('path,size_bytes\n"C:\\\\Program Files\\\\Gone\\\\app.exe",10\n', encoding="utf-8")
+    asked = []
+
+    def installed(root, *, partial=False, cancel=None, leftovers=False):
+        asked.append(leftovers)
+        return Programs([], 0, 0, None)
+
+    monkeypatch.setattr(programs, "installed_programs", installed)
+    window.results.show_outcome(analyse(import_csv(listing)))
+    window.results.tabs.setCurrentIndex(PROGRAMS_TAB)
+    _wait(qapp, lambda: asked and not window.results.programs.busy)
+    assert asked == [False]
+    page = window.results.programs.leftovers
+    assert page.status.text() == tr("leftover_imported")

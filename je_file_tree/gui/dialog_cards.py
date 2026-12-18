@@ -84,6 +84,12 @@ class DialogRow(QWidget):
             width = sum(size.width() for size in sizes) + self._row.spacing() * max(0, len(sizes) - 1)
             direction = QBoxLayout.Direction
             self._row.setDirection(direction.TopToBottom if width > self.width() else direction.LeftToRight)
+            # A wrapping check box squeezed beside other controls takes a second line; the row's fixed
+            # height kept only the first (media page at 125-250 %, U-20261219-02).
+            wanted = self._row.heightForWidth(self.width()) if self._row.hasHeightForWidth() else -1
+            minimum = wanted if wanted > self._row.sizeHint().height() else 0
+            if minimum != self.minimumHeight():
+                self.setMinimumHeight(minimum)
         return super().event(event)
 
 

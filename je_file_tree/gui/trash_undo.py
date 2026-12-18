@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, Qt, QTimer
 from PySide6.QtWidgets import QMessageBox, QPushButton
 
 from je_file_tree.core.node import Node
+from je_file_tree.core.windows_restore import RECEIPT_RETAINED
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker
@@ -136,9 +137,12 @@ class TrashUndo(QObject):
         """Keep native/partial/receipt/audit failures visible with exact actual paths, including on close."""
         if result is None:
             return
+        # A restored entry whose only note is the $I receipt Windows keeps (U-20261219-01) stays in the
+        # journal; a warning for it after every undo would hide the entries that really failed.
         lines = [tr("undo_result", source=item.source, trashed=item.trashed,
-                    status=tr("journal_status_restored" if item.restored else "journal_status_failed"),
-                    reason=item.error) for item in result.results if item.error]
+                    status=tr("journal_status_restored" if item.restored else "undo_status_failed"),
+                    reason=item.error) for item in result.results
+                 if item.error and not (item.restored and item.error == RECEIPT_RETAINED)]
         lines.extend(tr("journal_write_failed", reason=reason) for reason in result.journal_errors)
         if lines:
             message = QMessageBox(QMessageBox.Icon.Warning, tr("undo_title"), "\n\n".join(lines),

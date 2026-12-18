@@ -86,7 +86,8 @@ Backspace 回到上一層，Alt+Left 與 Alt+Right 上一頁／下一頁。掃�
 <h2>小知識</h2>
 <ul>
 <li>大小以二進位單位計算（1 KB = 1,024 位元組），和 Windows 檔案總管相同；
-可以在<i>{menu_view} → {menu_unit}</i>改用固定的單位。</li>
+可以在<i>{menu_view} → {menu_unit}</i>改用固定的單位，
+勾選<i>{action_decimal_units}</i>則和 macOS 一樣以 1,000 位元組為 1 KB。</li>
 <li>文字太小或太大？用<i>{menu_view} → {menu_text_size}</i>調整；淺色或深色
 用<i>{menu_view} → {menu_theme}</i>切換。</li>
 <li>捷徑與連結會列出來，但不會跟進去計算，所以不會重複計算。</li>

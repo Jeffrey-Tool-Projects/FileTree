@@ -16,8 +16,9 @@ import sys
 import threading
 from pathlib import PurePath
 
-from je_file_tree.core.coverage import coverage_of
+from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.duplicates import _check_snapshot
+from je_file_tree.core.leftovers import Leftovers, find_leftovers
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.snapshot import pack_snapshot, stat_snapshot
@@ -26,6 +27,10 @@ if sys.platform == "win32":
     import winreg
 
 _UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+_STEAM_KEY = r"Software\Valve\Steam"
+_STORE_PACKAGES = (r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel"
+                   r"\Repository\Packages")
+_LIBRARY_LIMIT = 64
 _REGISTRY_LIMIT = 20000
 _MANIFEST_LIMIT = 10000
 _TEXT_LIMIT = 1024 * 1024
@@ -64,6 +69,7 @@ class Programs:
     rows: list[Program]
     count: int
     issues: int
+    leftovers: Leftovers | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -376,6 +382,99 @@ def _external_epic(cancel: threading.Event | None) -> tuple[list[Program], int] 
     return rows, issues
 
 
+def _manifest_node(path: str, parent: Node | None = None) -> Node:
+    """A file read now, as a parentless entry named by its full path or as a named child of ``parent``."""
+    info = os.lstat(path)
+    return Node(os.path.basename(path) if parent is not None else path, stat.S_ISDIR(info.st_mode),
+                size=info.st_size, is_link=stat.S_ISLNK(info.st_mode), snapshot=pack_snapshot(info), parent=parent)
+
+
+def _steam_libraries() -> list[str]:
+    """Steam library folders from Steam's own registry value and ``libraryfolders.vdf``, read-only."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _STEAM_KEY, 0, winreg.KEY_READ) as key:
+            home = _location(_field(key, "SteamPath"))
+    except FileNotFoundError:
+        return []  # Steam is not installed for this user
+    if not home:
+        return []
+    libraries = [home]
+    vdf = os.path.join(home, "steamapps", "libraryfolders.vdf")
+    try:
+        folders = _key_values(_manifest_text(_manifest_node(vdf))).get("libraryfolders")
+    except FileNotFoundError:
+        return libraries
+    if isinstance(folders, dict):
+        for entry in folders.values():
+            path = _location(entry.get("path")) if isinstance(entry, dict) else ""
+            if path and os.path.normcase(path) not in map(os.path.normcase, libraries):
+                libraries.append(path)
+    return libraries[:_LIBRARY_LIMIT]
+
+
+def _external_steam(cancel: threading.Event | None) -> tuple[list[Program], int] | None:
+    """Read the manifests of every Steam library, so games on unscanned drives are still known."""
+    if sys.platform != "win32":
+        return [], 0
+    rows, issues, examined = [], 0, 0
+    try:
+        libraries = _steam_libraries()
+    except (OSError, ValueError, UnicodeError, RecursionError):
+        return [], 1
+    for library in libraries:
+        apps = os.path.join(library, "steamapps")
+        try:
+            with os.scandir(apps) as entries:
+                names = [entry.name for entry in entries if _STEAM.fullmatch(entry.name)]
+        except FileNotFoundError:
+            continue
+        except OSError:
+            issues += 1
+            continue
+        for name in names:
+            if _stopped(cancel):
+                return None
+            examined += 1
+            if examined > _MANIFEST_LIMIT:
+                return rows, issues + 1
+            give_way()
+            try:
+                rows.append(_steam(_manifest_node(os.path.join(apps, name), Node(apps, True))))
+            except (OSError, ValueError, UnicodeError, RecursionError):
+                issues += 1
+    return rows, issues
+
+
+def store_packages(*, cancel: threading.Event | None = None) -> list[str] | None:
+    """Names of the Microsoft Store (MSIX) packages registered for this user, read-only; None when cancelled.
+
+    These apps have no uninstall registration, so the leftover rules need their names to leave their
+    folders alone. Only key names are read (``Publisher.App_version_arch__id`` gives ``Publisher.App``).
+    """
+    if sys.platform != "win32":
+        return []
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, _STORE_PACKAGES, 0, winreg.KEY_READ)
+    except OSError:
+        return []  # no packaged apps, or the repository cannot be read: leftovers then lean on registrations
+    names: set[str] = set()
+    with key:
+        try:
+            count = min(winreg.QueryInfoKey(key)[0], _REGISTRY_LIMIT)
+        except OSError:
+            return []
+        for position in range(count):
+            if _stopped(cancel):
+                return None
+            try:
+                name = _text(winreg.EnumKey(key, position)).split("_", 1)[0]
+            except OSError:
+                continue
+            if name:
+                names.add(name)
+    return sorted(names)
+
+
 def _scanned_games(root: Node, cancel: threading.Event | None) -> tuple[list[Program], int] | None:
     rows, issues, manifests = [], 0, 0
     for node in root.iter_nodes():
@@ -397,20 +496,24 @@ def _scanned_games(root: Node, cancel: threading.Event | None) -> tuple[list[Pro
     return rows, issues
 
 
-def installed_programs(root: Node, *, partial: bool = False,
-                       cancel: threading.Event | None = None) -> Programs | None:
+def installed_programs(root: Node, *, partial: bool = False, cancel: threading.Event | None = None,
+                       leftovers: bool = False) -> Programs | None:
     """Match reports only to exact recorded folders; no extra install-folder scan or recursive registry walk.
 
     Read at most 1 MiB per recognized scanned game manifest, with snapshot/cloud/link guards, plus the
     fixed Windows Epic metadata location. Stop discards the result. Shared/nested installation folders
     can overlap; row totals must not be summed. Registrations omit some packaged/portable apps and
     reported sizes are estimates, never a promise of recoverable data.
+
+    With ``leftovers``, also apply the leftover rules (``core.leftovers``) to the scan, judged against
+    the uninstall registrations and recognised game manifests; they need at least one registration and a
+    scan that was not interrupted.
     """
     registered = registered_programs(cancel=cancel)
     if registered is None:
         return None
     rows, issues = list(registered.rows), registered.issues
-    for found in (_external_epic(cancel), _scanned_games(root, cancel)):
+    for found in (_external_epic(cancel), _external_steam(cancel), _scanned_games(root, cancel)):
         if found is None:
             return None
         rows.extend(found[0])
@@ -439,4 +542,22 @@ def installed_programs(root: Node, *, partial: bool = False,
         node = folders.get(os.path.normcase(row.location))
         matched.append(replace(row, node=node, complete=not partial and node is not None and coverage.can_clean(node)))
     matched.sort(key=lambda row: (-(row.node.size if row.node is not None else row.reported or 0), row.name.casefold()))
-    return Programs(matched[:_ROW_LIMIT], len(matched), issues)
+    found = None
+    if leftovers:
+        # An interrupted scan may lack recent files, which would make a folder in use look untouched.
+        found = _leftovers(root, rows if registered.rows and not partial else [], coverage, cancel)
+        if found is None:
+            return None
+    return Programs(matched[:_ROW_LIMIT], len(matched), issues, found)
+
+
+def _leftovers(root: Node, rows: list[Program], coverage: Coverage,
+               cancel: threading.Event | None) -> Leftovers | None:
+    """The leftover rules against the installed programs plus the Store packages; None when cancelled."""
+    if not rows:
+        return Leftovers([], 0, False)
+    packages = store_packages(cancel=cancel)
+    if packages is None:
+        return None
+    owners = [*rows, *(Program(name, "", "", "store", "", None) for name in packages)]
+    return find_leftovers(root, owners, cancel=cancel, complete=coverage.can_clean)

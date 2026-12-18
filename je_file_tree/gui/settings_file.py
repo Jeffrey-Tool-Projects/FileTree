@@ -87,6 +87,7 @@ SETTINGS: dict[str, Setting] = {
     "chart_palette": _choice(tuple(PALETTES), STANDARD),
     "text_size": _choice(TEXT_CHOICES, AUTO_TEXT_SIZE),
     "unit": _choice(UNITS, AUTO_UNIT),
+    "decimal_units": _flag(False),
     "include_hidden": _flag(True),
     "gentle_scan": _flag(False),
     "low_memory": _flag(False),

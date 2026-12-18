@@ -37,6 +37,7 @@ from je_file_tree.gui.scan_presets import ScanPresetsDialog
 from je_file_tree.gui.settings_dialog import SettingsDialog
 from je_file_tree.gui.shell_dialog import ShellIntegrationDialog
 from je_file_tree.gui.special_files import SpecialFilesDialog
+from je_file_tree.gui.tree_expand import collapse_all, expand_below
 from je_file_tree.gui.virtual_disks import VirtualDisksDialog
 from je_file_tree.gui.volumes import VolumesDialog
 from je_file_tree.gui.window_settings import CLEANUP_POLICY_KEY, RESULTS_PAGE, STATUS_TIMEOUT_MS
@@ -75,6 +76,33 @@ class DialogActions:
         """Open the Programs tab: installed programs and games with their sizes, read on a worker."""
         if self.results.outcome is not None:
             self.results.show_programs()
+
+    def expand_tree(self) -> None:
+        """Open every folder below the selected folder, or the whole tree, up to ``EXPAND_LIMIT`` folders."""
+        if self.results.outcome is None:
+            return
+        node = self.results.selected_node()
+        self.expand_folder(node if node is not None and node.is_dir else None)
+
+    def expand_folder(self, node: Node | None) -> None:
+        """Open every folder below ``node`` (the whole tree when None) in the folder tree, bounded."""
+        tree = self.results.tree
+        index = self.results.tree_filter.index_for(node) if node is not None else None
+        if index is not None and not index.isValid():
+            return  # no longer in the shown scan, or hidden by the tree's filter
+        opened, whole = expand_below(tree, index)
+        if not whole:
+            self.statusBar().showMessage(tr("tree_expand_limited", count=format_count(opened)))
+
+    def collapse_tree(self) -> None:
+        """Close every folder of the folder tree."""
+        collapse_all(self.results.tree)
+
+    def show_leftovers(self) -> None:
+        """Open the Programs tab on its page of possible leftovers of uninstalled programs."""
+        if self.results.outcome is not None:
+            self.results.show_programs()
+            self.results.programs.show_leftovers()
 
     def configure_history(self) -> None:
         """Persist enable/cap changes only after OK; the running scan retains its captured configuration."""

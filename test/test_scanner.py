@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import sys
 import threading
@@ -276,3 +277,37 @@ def test_a_deep_tree_does_not_hit_the_recursion_limit(tmp_path: Path) -> None:
     (folder / "leaf.txt").write_bytes(b"x" * 7)
     root = scan(tmp_path / "d").root
     assert (root.size, root.dir_count) == (7, 39)
+
+
+@pytest.mark.parametrize(("error", "reason"), [
+    (TimeoutError(errno.ETIMEDOUT, "The semaphore timeout period has expired"), "semaphore timeout"),  # SMB timeout
+    (OSError(errno.ENODEV, "The specified network name is no longer available"), "no longer available"),  # unplugged
+])
+def test_a_share_that_times_out_or_a_drive_removed_mid_scan_keeps_the_rest_and_names_the_folder(
+        tmp_path, monkeypatch, error, reason):
+    """Stage 20 (#171): a listing that fails partway records that folder and finishes the scan."""
+    for name in ("lost", "kept"):
+        (tmp_path / name).mkdir()
+        for index in range(3):
+            (tmp_path / name / f"{index}.bin").write_bytes(b"x" * 10)
+    listing = scanner.MountSurvey.listing
+
+    def failing(source):
+        yield next(source)
+        raise error
+
+    @contextmanager
+    def watched(survey, path, snapshot):
+        with listing(survey, path, snapshot) as source:
+            yield failing(source) if os.path.basename(path) == "lost" else source
+
+    monkeypatch.setattr(scanner, "_native_reader", lambda *_: (None, ("", "")))
+    monkeypatch.setattr(scanner, "_table_for", lambda *_: None)
+    monkeypatch.setattr(scanner.MountSurvey, "listing", watched)
+    started = time.monotonic()
+    result = scan(tmp_path, options=ScanOptions(workers=2))
+    assert time.monotonic() - started < 10
+    lost, kept = _child(result.root, "lost"), _child(result.root, "kept")
+    assert reason in lost.error.lower() and not lost.children and lost.size == 0
+    assert kept.file_count == 3 and kept.size == 30 and not kept.error
+    assert [path for path, _why in result.errors] == [str(tmp_path / "lost")]

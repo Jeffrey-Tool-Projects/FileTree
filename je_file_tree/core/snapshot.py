@@ -27,6 +27,14 @@ RECALL_ON_OPEN = 0x40000
 INDEX_FLAGS = 0x10000000 | 0x20000000
 _NORMAL = 0x80
 _ARCHIVE = 0x20
+# A Windows folder's own "size" is the size of NTFS's name index. A folder listing reports the copy kept in the
+# parent's index, which NTFS leaves stale: measured 2026-12-18 on D: (1,613,612 entries), 29 folders listed as
+# 0 bytes while os.lstat and the file table said 64 KiB to 2.5 MiB, and an operation then refused them as
+# changed (progress.md #142). It never describes the folder's contents (an added or removed entry changes its
+# times), so it is left out of every comparison on Windows.
+_SIZE_FIELD = slice(struct.calcsize("<Q16s"), struct.calcsize("<Q16sq"))
+_MODE_FIELD = slice(struct.calcsize("<Q16sq16s16s"), struct.calcsize("<Q16sq16s16sI"))
+_NO_SIZE = bytes(_SIZE_FIELD.stop - _SIZE_FIELD.start)
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,10 +138,21 @@ def snapshot_times(data: bytes | None) -> tuple[float | None, float | None]:
 
 
 def stable_snapshot(data: bytes) -> bytes:
-    """Identity/size/change metadata only: optional access dates cannot invalidate a content read."""
+    """Identity/size/change metadata only: optional access dates cannot invalidate a content read.
+
+    On Windows a folder's own index size is left out (zero), whichever reader recorded it.
+    """
     if len(data) not in (_FORMAT.size, _FORMAT.size + _TIMES.size):
         raise ValueError("Invalid filesystem snapshot length")
-    return data[:_FORMAT.size]
+    stable = data[:_FORMAT.size]
+    if sys.platform == "win32" and stat.S_ISDIR(int.from_bytes(stable[_MODE_FIELD], "little") & ~_LINK_FLAG):
+        return stable[:_SIZE_FIELD.start] + _NO_SIZE + stable[_SIZE_FIELD.stop:]
+    return stable
+
+
+def folder_size_counts(snapshot: Snapshot) -> bool:
+    """Whether a snapshot's own size means anything to compare: not for a Windows folder (its index size)."""
+    return not (sys.platform == "win32" and snapshot.is_dir and not snapshot.is_link)
 
 
 def same_file_metadata(recorded: bytes, current: bytes, *, windows_handle: bool = False) -> bool:
