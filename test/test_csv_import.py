@@ -139,3 +139,39 @@ def test_the_window_opens_a_file_list_read_only(window, qapp, tmp_path, monkeypa
     window.csv_opener.open(str(_write(tmp_path, '"File Name","Size"\n"C:\\\\a",x\n', name="bad.csv")))
     _wait(qapp, lambda: not window.csv_opener.busy)
     assert warnings and "line 2" in warnings[0]
+
+
+def test_a_list_still_being_read_never_replaces_a_scan_started_meanwhile(window, qapp, tmp_path, monkeypatch):
+    from test_gui import _wait
+    from je_file_tree.gui import csv_open
+    release = threading.Event()
+    original = csv_open.import_csv
+
+    def slow(path, *args, **kwargs):
+        release.wait(10)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(csv_open, "import_csv", slow)
+    window.csv_opener.open(str(_write(tmp_path, WIZTREE)))
+    folder = tmp_path / "scanned"
+    folder.mkdir()
+    (folder / "a.bin").write_bytes(b"a")
+    window.start_scan(str(folder))
+    assert not window.csv_opener.busy  # the scan stopped the reading
+    release.set()
+    _wait(qapp, lambda: window.results.outcome is not None and not window.scan_running)
+    _wait(qapp, lambda: not window.csv_opener._running)
+    assert window.results.outcome.result.reader != IMPORTED_READER
+    assert window.results.outcome.result.root.path == str(folder)
+
+
+def test_a_list_finished_during_a_scan_is_dropped_with_a_note(window, qapp, tmp_path, monkeypatch):
+    from je_file_tree.gui.csv_open import CsvWorker
+    shown = []
+    monkeypatch.setattr(window, "show_imported", shown.append)
+    worker = CsvWorker(str(tmp_path / "list.csv"), window.csv_opener)
+    window.csv_opener.worker = worker
+    monkeypatch.setattr(type(window), "scan_running", property(lambda _self: True))
+    window.csv_opener._done(worker, object())
+    assert not shown and "list.csv" in window.statusBar().currentMessage()
+    worker.deleteLater()

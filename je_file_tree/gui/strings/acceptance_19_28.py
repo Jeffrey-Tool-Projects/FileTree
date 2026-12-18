@@ -41,6 +41,13 @@ _LABELS = {
     "follow_full_unknown": (
         "the change feed gave no reason", "變更來源未提供原因", "变化来源未提供原因",
         "変更の取得元は理由を示しませんでした", "변경 정보 출처가 이유를 알려 주지 않았습니다"),
+    "csv_dropped": (
+        "{file} was not shown: a scan or file operation started while it was read.",
+        "未顯示 {file}：讀取期間已開始掃描或檔案操作。",
+        "未显示 {file}：读取期间已开始扫描或文件操作。",
+        "{file} は表示しませんでした: 読み込み中にスキャンまたはファイル操作が始まりました。",
+        "{file}을(를) 표시하지 않았습니다: 읽는 동안 검사나 파일 작업이 시작되었습니다.",
+    ),
     "undo_status_failed": ("Not restored", "未復原", "未恢复", "復元されませんでした", "복원되지 않음"),
 }
 
