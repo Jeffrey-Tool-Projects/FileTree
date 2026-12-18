@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261218-14 | 2026-12-18 | 確認 CI 的 Windows 工作實際讀取檔案表，未略過實機測試 | #snapshot #ci #verification | [2026-12-b](2026-12-b.md) |
 | U-20261218-13 | 2026-12-18 | 確認已發行的 0.2.22 wheel 與 Windows 獨立版含檔案表讀取模組 | #snapshot #release #verification | [2026-12-b](2026-12-b.md) |
 | U-20261218-12 | 2026-12-18 | 資料磁碟 D 上比對檔案表掃描，找出並修正資料夾被誤判為已變更的原因 | #snapshot #scanner #verification #fix | [2026-12-b](2026-12-b.md) |
 | U-20261218-11 | 2026-12-18 | 在本機核對 LINE、WSL 與 Podman 路徑，LINE 媒體與舊版只列入盤點 | #snapshot #cleanup #verification | [2026-12-b](2026-12-b.md) |
