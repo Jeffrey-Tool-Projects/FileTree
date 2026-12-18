@@ -50,11 +50,11 @@ from je_file_tree.gui.list_transfer import PLACEHOLDER_ROLE
 from je_file_tree.gui.reasons import problem_text
 
 NAME, SIZE, ALLOCATED, SHARE, DRIVE_SHARE, FILES, FOLDERS, MODIFIED, ACCESSED, CREATED = range(10)
-ACCOUNTED_SIZE, ACCOUNTED_ALLOCATED, ADVICE = 10, 11, 12
+ACCOUNTED_SIZE, ACCOUNTED_ALLOCATED, ADVICE, NEWEST = 10, 11, 12, 13
 COLUMN_KEYS = ("column_name", "column_size", "column_allocated", "column_share", "column_drive_share",
                "column_files", "column_folders",
                "column_modified", "column_accessed", "column_created", "column_accounted_size",
-               "column_accounted_allocated", "column_advice")
+               "column_accounted_allocated", "column_advice", "column_newest")
 NODE_ROLE = Qt.ItemDataRole.UserRole + 1
 SHARE_ROLE = Qt.ItemDataRole.UserRole + 2
 
@@ -94,6 +94,7 @@ def sort_key(column: int) -> Callable[[Node], Any]:
         CREATED: lambda node: node.created or -1,
         ACCOUNTED_SIZE: lambda node: node.accounted_size,
         ACCOUNTED_ALLOCATED: lambda node: node.accounted_allocated,
+        NEWEST: lambda node: node.modified,  # the model sorts folders by what is inside once that is known
     }
     return keys[column]
 
@@ -128,6 +129,7 @@ class FolderTreeModel(QAbstractItemModel):
         self._archive_done: set[Node] = set()
         self._archive_errors: dict[Node, str] = {}
         self._archive_totals: dict[Node, tuple[int, int, int]] = {}
+        self._newest: dict[Node, float] = {}  # newest change inside each folder (``core.newest``), when shown
         self._texts: dict[int, Callable[[Node], str]] = {
             NAME: node_name,
             SIZE: lambda node: format_size(node.size, self._unit),
@@ -141,6 +143,7 @@ class FolderTreeModel(QAbstractItemModel):
             ACCESSED: lambda node: format_time(node.accessed) if node.accessed is not None else tr("size_unknown"),
             CREATED: lambda node: format_time(node.created) if node.created is not None else tr("size_unknown"),
             ADVICE: self._advice_display,
+            NEWEST: self._newest_display,
         }
         self._node_role = lambda node, _column: node
         self._roles: dict[int, Callable[[Node, int], Any]] = {
@@ -180,7 +183,30 @@ class FolderTreeModel(QAbstractItemModel):
             return advice_text.tree_icon(self._adviser.advice(node))
         return None
 
+    def _newest_display(self, node: Node) -> str:
+        if not node.is_dir or node.is_link:
+            return format_time(node.modified)
+        newest = self._newest.get(node)
+        return format_time(newest) if newest is not None else ""
+
+    def newest_of(self, node: Node) -> float | None:
+        """The newest change recorded inside ``node`` (its own time for a file); None until it is known."""
+        return self._newest.get(node) if node.is_dir and not node.is_link else node.modified
+
+    def set_newest(self, newest: dict[Node, float]) -> None:
+        """Show the newest change inside each folder (an empty mapping clears the column)."""
+        self._newest = newest
+        if self._sort_column == NEWEST:
+            self.sort(NEWEST, self._sort_order)
+        root = self._root
+        if root is not None:
+            self.dataChanged.emit(self.index(0, NEWEST), self.index(0, NEWEST))
+            self.headerDataChanged.emit(Qt.Orientation.Horizontal, NEWEST, NEWEST)
+
     def _sort_key(self, column: int) -> Callable[[Node], Any]:
+        if column == NEWEST:
+            newest = self._newest
+            return lambda node: newest.get(node, node.modified)
         if column != ADVICE:
             return sort_key(column)
         adviser = self._adviser

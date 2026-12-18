@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 
 from PySide6.QtCore import QPoint, QSettings, Qt
 from PySide6.QtWidgets import QMenu, QTreeView
@@ -11,12 +12,12 @@ from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.navigation_profile import MODE_KEY, MODES
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.tree_model import (
-    ACCESSED, ACCOUNTED_ALLOCATED, ACCOUNTED_SIZE, ADVICE, COLUMN_KEYS, CREATED, DRIVE_SHARE, NAME, SHARE, SIZE,
+    ACCESSED, ACCOUNTED_ALLOCATED, ACCOUNTED_SIZE, ADVICE, COLUMN_KEYS, CREATED, DRIVE_SHARE, NAME, NEWEST, SHARE, SIZE,
 )
 
 _SETTING = "tree_visible_columns"
 _DEFAULT = [key for column, key in enumerate(COLUMN_KEYS)
-            if column not in (DRIVE_SHARE, ACCESSED, CREATED, ACCOUNTED_SIZE, ACCOUNTED_ALLOCATED)]
+            if column not in (DRIVE_SHARE, ACCESSED, CREATED, ACCOUNTED_SIZE, ACCOUNTED_ALLOCATED, NEWEST)]
 
 
 _PRESETS = {
@@ -32,6 +33,7 @@ class TreeColumns:
     def __init__(self, tree: QTreeView, settings: QSettings | None = None) -> None:
         self.tree, self.settings = tree, settings
         self.views: list[QTreeView] = [tree]  # every view of the tree's model that shows these columns
+        self.listeners: list[Callable[[], object]] = []  # told after the visible columns change
         self._mode = "standard"
         self.apply_mode(settings.value(MODE_KEY, "standard") if settings is not None else "standard")
         self._offer_menu(tree)
@@ -90,6 +92,7 @@ class TreeColumns:
             for view in self.views:
                 view.setColumnHidden(column, not visible)
             self._save()
+            self._changed()
 
     def reset(self) -> None:
         """Restore the default columns and a readable name width."""
@@ -106,6 +109,11 @@ class TreeColumns:
         for column, key in enumerate(COLUMN_KEYS):
             for view in self.views:
                 view.setColumnHidden(column, column != NAME and key not in visible)
+        self._changed()
+
+    def _changed(self) -> None:
+        for listener in getattr(self, "listeners", ()):
+            listener()
 
     def _save(self) -> None:
         if self.settings is not None:

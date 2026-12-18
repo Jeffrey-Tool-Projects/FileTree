@@ -1,6 +1,7 @@
 """Features found missing in a comparison with WizTree: tree expansion, decimal units, CSV import."""
 
 _LABELS = {
+    "column_newest": ("Newest change inside", "內容最後變更", "内容最后更改", "中身の最終変更", "내부 최근 변경"),
     "action_decimal_units": ("1 KB = 1,000 bytes (decimal, as macOS)", "1 KB = 1,000 位元組（十進位，同 macOS）",
                              "1 KB = 1,000 字节（十进制，同 macOS）", "1 KB = 1,000 バイト (10 進、macOS と同じ)",
                              "1 KB = 1,000바이트(10진수, macOS와 같음)"),
