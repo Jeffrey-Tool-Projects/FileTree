@@ -86,7 +86,8 @@ Backspace 返回上一级，Alt+Left 与 Alt+Right 后退／前进。扫描总�
 <h2>小知识</h2>
 <ul>
 <li>大小按二进制单位计算（1 KB = 1,024 字节），和 Windows 资源管理器相同；
-可以在<i>{menu_view} → {menu_unit}</i>改用固定的单位。</li>
+可以在<i>{menu_view} → {menu_unit}</i>改用固定的单位，
+勾选<i>{action_decimal_units}</i>则和 macOS 一样以 1,000 字节为 1 KB。</li>
 <li>文字太小或太大？用<i>{menu_view} → {menu_text_size}</i>调整；浅色或深色
 用<i>{menu_view} → {menu_theme}</i>切换。</li>
 <li>快捷方式与链接会列出来，但不会进入计算，所以不会重复计算。</li>

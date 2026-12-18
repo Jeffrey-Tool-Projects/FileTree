@@ -82,6 +82,7 @@ class WindowMenus:
             ("trash", QKeySequence.StandardKey.Delete, self._trash_selected),
             ("permanent_delete", "Shift+Del", self._delete_selected),
             ("find", QKeySequence.StandardKey.Find, self._find),
+            ("decimal_units", None, lambda: self.set_decimal_units(self._actions["decimal_units"].isChecked())),
             ("expand_all", "Shift+F4", self.expand_tree),
             ("collapse_all", "F4", self.collapse_tree),
             ("compare", None, self.choose_saved_scan),
@@ -210,6 +211,7 @@ class WindowMenus:
         self._actions["close_with_last_tab"].setCheckable(True)
         self._actions["gentle"].setCheckable(True)
         self._actions["low_memory"].setCheckable(True)
+        self._actions["decimal_units"].setCheckable(True)
         self._actions["auto_cpu"].setCheckable(True)
         self._actions["mft_scan"].setCheckable(True)
         self._actions["mft_scan"].setVisible(elevation.supported())
@@ -306,6 +308,8 @@ class WindowMenus:
             units.addAction(action)
             action.triggered.connect(lambda _checked=False, chosen=unit: self.set_unit(chosen))
             self._unit_actions[unit] = action
+        unit_menu.addSeparator()
+        unit_menu.addAction(self._actions["decimal_units"])
         return unit_menu
 
     def _language_menu(self, view_menu: QMenu) -> QMenu:
