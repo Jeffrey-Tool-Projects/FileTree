@@ -18,6 +18,8 @@ _DEPTH = 128
 _RECEIPT_BYTES = 64 * 1024
 _UNAVAILABLE = 0x400 | 0x1000 | 0x40000 | 0x400000
 _OBSERVE_SECONDS = 15
+_RECEIPT_GRACE_SECONDS = 1
+RECEIPT_RETAINED = "Shell retained the Recycle Bin receipt"
 _POLL_SECONDS = 0.02
 
 
@@ -124,7 +126,7 @@ def _observed(plan: WindowsRestorePlan) -> RestoreResult | None:
     except (OSError, ValueError) as exc:
         error = f"Restored identity observed, but payload verification failed: {exc}"
     if retained:
-        error += ("; " if error else "") + "Shell retained the Recycle Bin receipt"
+        error += ("; " if error else "") + RECEIPT_RETAINED
     return RestoreResult(True, plan.origin.path, plan.trashed, error, retained)
 
 
@@ -135,6 +137,10 @@ def _completion(plan: WindowsRestorePlan) -> RestoreResult:
             observed = _observed(plan)
             if observed is not None and not observed.receipt_retained:
                 return observed
+            if observed is not None:
+                # Windows 11 (build 26300, U-20261219-01) restores the payload and keeps its $I receipt
+                # for good: waiting the full window cost 15 s per item, so wait only a short grace.
+                deadline = min(deadline, time.monotonic() + _RECEIPT_GRACE_SECONDS)
         time.sleep(_POLL_SECONDS)
     final = _observed(plan)
     if final is not None:

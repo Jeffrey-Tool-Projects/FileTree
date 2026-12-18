@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261219-01 | 2026-12-19 | 混合來源批次在真實資源回收筒移入與復原，復原不再每筆等 15 秒 | #done #trash #undo #verification | [2026-12-b](2026-12-b.md) |
 | U-20261218-19 | 2026-12-18 | 提權測試不再讓 pace_workers 留在整個測試程序中 | #incident #ci #test | [2026-12-b](2026-12-b.md) |
 | U-20261218-18 | 2026-12-18 | 修正 PR #69 的測試逾時、文字大小外洩與 SonarCloud 安全性評等 | #incident #ci #sonar | [2026-12-b](2026-12-b.md) |
 | U-20261218-17 | 2026-12-18 | 使用者實機驗證 UAC 同意與取消，並修正提權未生效時的無限重啟 | #snapshot #elevation #fix #verification | [2026-12-b](2026-12-b.md) |

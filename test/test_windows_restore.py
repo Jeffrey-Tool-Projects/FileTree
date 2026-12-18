@@ -209,10 +209,22 @@ def test_delayed_shell_receipt_cleanup_waits_for_completed_native_restore(tmp_pa
 def test_observation_timeout_preserves_confirmed_restore_and_retained_receipt(tmp_path, monkeypatch):
     plan, original, payload, receipt, calls = _fixture(
         tmp_path, monkeypatch, lambda original, payload, _: os.rename(payload, original))
-    clock = iter([0, 0, 2])
+    clock = iter([0, 0, 0, 2, 2])
     monkeypatch.setattr(undo, "_OBSERVE_SECONDS", 1)
     monkeypatch.setattr(undo.time, "monotonic", lambda: next(clock))
     monkeypatch.setattr(undo.time, "sleep", lambda _: None)
     result = undo.restore_windows(plan)
     assert result.restored and result.receipt_retained and "receipt" in result.error and calls == ["restore"]
+    assert original.is_dir() and not payload.exists() and receipt.exists()
+
+
+def test_retained_receipt_after_confirmed_restore_waits_only_a_short_grace(tmp_path, monkeypatch):
+    plan, original, payload, receipt, calls = _fixture(
+        tmp_path, monkeypatch, lambda original, payload, _: os.rename(payload, original))
+    now = [0.0]
+    monkeypatch.setattr(undo.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(undo.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
+    result = undo.restore_windows(plan)
+    assert result.restored and result.receipt_retained and calls == ["restore"]
+    assert now[0] <= undo._RECEIPT_GRACE_SECONDS + 0.1 < undo._OBSERVE_SECONDS
     assert original.is_dir() and not payload.exists() and receipt.exists()
