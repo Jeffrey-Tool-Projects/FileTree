@@ -162,6 +162,9 @@ def test_a_feed_lost_during_an_operation_that_does_not_withdraw_it_reads_the_roo
     controller._since -= 2
     controller.tick()
     assert rescans == [root]
+    assert controller.last_full_reason == "source_operation"
+    assert window.statusBar().currentMessage() == following.tr(
+        "follow_full_read", reason=following.tr("follow_full_source_operation"))
     dialog.deleteLater()
 
 
@@ -537,3 +540,21 @@ def test_continuous_changes_leave_time_to_review_then_flush_once(window, qapp, t
     controller.tick()
     assert len(calls) == 1 and {node.name for node, _ in calls[0]} == {"資料", "另一個"}
     assert not controller._pending.folders
+
+
+@pytest.mark.parametrize("reason", [*following.FULL_READ_REASONS, "", "something_new"])
+def test_a_whole_root_read_says_why_in_the_status_bar(window, qapp, tmp_path, monkeypatch, reason):
+    _source(window, tmp_path)
+    root = window.results.outcome.result.root
+    controller = _enable(window, qapp, monkeypatch)
+    rescans = []
+    monkeypatch.setattr(window, "rescan_folder", rescans.append)
+    controller.worker.record(ChangeBatch(full=True, reason=reason))
+    controller.tick()
+    controller._since -= 2
+    controller.tick()
+    reason = reason or "overflow"  # ``changed`` names a full batch without a reason an overflow
+    assert rescans == [root] and controller.last_full_reason == reason
+    known = reason if reason in following.FULL_READ_REASONS else "unknown"
+    assert window.statusBar().currentMessage() == following.tr(
+        "follow_full_read", reason=following.tr("follow_full_" + known))

@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261219-03 | 2026-12-19 | 跟隨變更說明整個重讀的原因，補 SMB 逾時與拔除模擬 | #done #scan #follow #verification | [2026-12-b](2026-12-b.md) |
 | U-20261219-02 | 2026-12-19 | 首頁與結果頁文字裁切、視窗還原檢查，修正換行勾選框被切掉 | #done #gui #layout #verification | [2026-12-b](2026-12-b.md) |
 | U-20261219-01 | 2026-12-19 | 混合來源批次在真實資源回收筒移入與復原，復原不再每筆等 15 秒 | #done #trash #undo #verification | [2026-12-b](2026-12-b.md) |
 | U-20261218-19 | 2026-12-18 | 提權測試不再讓 pace_workers 留在整個測試程序中 | #incident #ci #test | [2026-12-b](2026-12-b.md) |
