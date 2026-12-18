@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261218-04 | 2026-12-18 | 命令列匯出檔名支援 %d 日期與 %t 時間（對照 WizTree） | #snapshot #cli | [2026-12-b](2026-12-b.md) |
 | U-20261218-03 | 2026-12-18 | 搜尋新增 alloc、namelen、pathlen 條件（對照 WizTree） | #snapshot #search | [2026-12-b](2026-12-b.md) |
 | U-20261218-02 | 2026-12-18 | 應用程式分頁新增殘留資料規則，找出已移除程式留下的資料夾 | #snapshot #programs #cleanup | [2026-12-b](2026-12-b.md) |
 | U-20261218-01 | 2026-12-18 | 修正單獨重新啟動變更來源測試的時序競爭 | #incident #ci #test | [2026-12-b](2026-12-b.md) |

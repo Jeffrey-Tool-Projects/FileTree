@@ -827,12 +827,15 @@ as the window; comparison prints the largest absolute changes, up to `--limit` (
 Console output is newline-delimited JSON with fixed keys (`file-tree-cli/1`), including scan coverage;
 comparison adds a `changes` record. Errors are JSON on stderr. Two scan workers are the default;
 `--workers`, repeated `--exclude` patterns and `--no-hidden` control the scan.
+Export filenames may contain `%d` (date, YYYYMMDD) and `%t` (time, HHMMSS), as in WizTree's `/export`;
+`%%` is a literal `%`. A scheduled export can keep one file per run.
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 python -m je_file_tree.cli scan D:\ --exclude node_modules --workers 2
 python -m je_file_tree.cli scan D:\ --count-hard-links
+je-file-tree-cli scan D:\ --folders folders_%d_%t.csv
 python -m je_file_tree.cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M

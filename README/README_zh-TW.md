@@ -172,7 +172,7 @@ Windows 可以用 `py -3` 代替 `python`。
 
 ## 命令列
 
-套件也會安裝 `je-file-tree-cli`，不開視窗也能掃描。它有 `scan` 命令（匯出資料夾、最大檔案或 JSON 樹狀結構，並可與先前的 JSON 比較），以及 `search`、`duplicates`、`cleanup` 與 `budget` 報告。每個命令都接受要掃描的資料夾，以及 `--workers`、`--limit`、`--exclude`、`--also`、`--no-hidden`、`--count-hard-links` 等選項。
+套件也會安裝 `je-file-tree-cli`，不開視窗也能掃描。它有 `scan` 命令（匯出資料夾、最大檔案或 JSON 樹狀結構，並可與先前的 JSON 比較），以及 `search`、`duplicates`、`cleanup` 與 `budget` 報告。每個命令都接受要掃描的資料夾，以及 `--workers`、`--limit`、`--exclude`、`--also`、`--no-hidden`、`--count-hard-links` 等選項。匯出檔名可使用 `%d`（日期）與 `%t`（時間），例如 `folders_%d_%t.csv`。
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json

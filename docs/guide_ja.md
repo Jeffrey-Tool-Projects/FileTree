@@ -597,13 +597,14 @@ macOS では、Ctrl の代わりに ⌘ を使用します (⌘R 再スキャン
 
 ## ウィンドウのないコマンド ライン
 
-コンソール エントリはコアのみを使用し、Qt をインポートしません。ウィンドウと同じアトミック CSV/JSON エクスポートを書き込みます。比較では、最大 `--limit` (デフォルトでは 1,000) までの最大の絶対的な変更が出力されます。コンソール出力は、スキャン カバレッジを含む固定キー (`file-tree-cli/1`) を備えた改行区切りの JSON です。比較により `changes` レコードが追加されます。エラーは標準エラー出力の JSON です。デフォルトでは 2 人のスキャン ワーカーが使用されます。 `--workers`、繰り返される `--exclude` パターン、および `--no-hidden` がスキャンを制御します。
+コンソール エントリはコアのみを使用し、Qt をインポートしません。ウィンドウと同じアトミック CSV/JSON エクスポートを書き込みます。比較では、最大 `--limit` (デフォルトでは 1,000) までの最大の絶対的な変更が出力されます。コンソール出力は、スキャン カバレッジを含む固定キー (`file-tree-cli/1`) を備えた改行区切りの JSON です。比較により `changes` レコードが追加されます。エラーは標準エラー出力の JSON です。デフォルトでは 2 人のスキャン ワーカーが使用されます。 `--workers`、繰り返される `--exclude` パターン、および `--no-hidden` がスキャンを制御します。エクスポートのファイル名には WizTree の `/export` と同じく `%d` (日付、YYYYMMDD) と `%t` (時刻、HHMMSS) を使え、`%%` は `%` そのものです。定期的なエクスポートで実行ごとに別のファイルを残せます。
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 python -m je_file_tree.cli scan D:\ --exclude node_modules --workers 2
 python -m je_file_tree.cli scan D:\ --count-hard-links
+je-file-tree-cli scan D:\ --folders folders_%d_%t.csv
 python -m je_file_tree.cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M

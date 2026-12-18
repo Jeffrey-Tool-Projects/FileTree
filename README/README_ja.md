@@ -172,7 +172,7 @@ Windows では `python` の代わりに `py -3` を使えます。
 
 ## コマンドライン
 
-パッケージには、ウィンドウを開かずにスキャンできる `je-file-tree-cli` も入っています。`scan` コマンド（フォルダー、最大のファイル、JSON ツリーの書き出しと、以前の JSON との比較）と、`search`、`duplicates`、`cleanup`、`budget` の各レポートがあります。どのコマンドも、スキャンするフォルダーと、`--workers`、`--limit`、`--exclude`、`--also`、`--no-hidden`、`--count-hard-links` などのオプションを受け取ります。
+パッケージには、ウィンドウを開かずにスキャンできる `je-file-tree-cli` も入っています。`scan` コマンド（フォルダー、最大のファイル、JSON ツリーの書き出しと、以前の JSON との比較）と、`search`、`duplicates`、`cleanup`、`budget` の各レポートがあります。どのコマンドも、スキャンするフォルダーと、`--workers`、`--limit`、`--exclude`、`--also`、`--no-hidden`、`--count-hard-links` などのオプションを受け取ります。エクスポートのファイル名には `%d` (日付) と `%t` (時刻) を使えます (例: `folders_%d_%t.csv`)。
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
