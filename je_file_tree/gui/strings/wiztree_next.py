@@ -1,6 +1,23 @@
 """Features found missing in a comparison with WizTree: tree expansion, decimal units, CSV import."""
 
 _LABELS = {
+    "action_rescan_selected": ("Rescan selected folder", "重新掃描選取的資料夾", "重新扫描选中的文件夹",
+                               "選択したフォルダーを再スキャン", "선택한 폴더 다시 검사"),
+    "action_rescan_selected_tip": (
+        "Read the selected folder (or the selected file's folder) again and update the totals",
+        "重新讀取選取的資料夾（或選取檔案所在的資料夾）並更新總量",
+        "重新读取选中的文件夹（或选中文件所在的文件夹）并更新总量",
+        "選択したフォルダー (または選択したファイルのフォルダー) を読み直して合計を更新します",
+        "선택한 폴더(또는 선택한 파일의 폴더)를 다시 읽고 합계를 갱신합니다",
+    ),
+    "action_rename": ("Rename…", "重新命名…", "重命名…", "名前の変更…", "이름 바꾸기…"),
+    "action_rename_tip": (
+        "Rename the selected entries after previewing every new name",
+        "預覽所有新名稱後，重新命名選取的項目",
+        "预览所有新名称后，重命名选中的项目",
+        "新しい名前をすべて確認してから、選択した項目の名前を変更します",
+        "새 이름을 모두 미리 본 뒤 선택한 항목의 이름을 바꿉니다",
+    ),
     "action_open_csv": ("Open CSV file list…", "開啟 CSV 檔案清單…", "打开 CSV 文件列表…", "CSV ファイル一覧を開く…",
                         "CSV 파일 목록 열기…"),
     "action_open_csv_tip": (
