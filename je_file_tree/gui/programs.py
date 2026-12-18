@@ -156,9 +156,10 @@ class ProgramsWorker(QThread):
     ready = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, root: Node, parent: QWidget, *, partial: bool = False) -> None:
+    def __init__(self, root: Node, parent: QWidget, *, partial: bool = False, leftovers: bool = True) -> None:
         super().__init__(parent)
         self.root, self.partial, self.cancel = root, partial, threading.Event()
+        self.leftovers = leftovers
 
     def run(self) -> None:
         """Discard canceled inventories and report unexpected OS/metadata failures visibly."""
@@ -166,7 +167,8 @@ class ProgramsWorker(QThread):
             with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
                 if not admitted:
                     return
-                result = installed_programs(self.root, partial=self.partial, cancel=self.cancel, leftovers=True)
+                result = installed_programs(self.root, partial=self.partial, cancel=self.cancel,
+                                            leftovers=self.leftovers)
         except (OSError, ValueError) as error:
             if not self.cancel.is_set():
                 self.failed.emit(str(error))
@@ -249,6 +251,7 @@ class ProgramsPanel(QWidget):
         layout.addWidget(self.pages, 1)
         self._root: Node | None = None
         self._partial = self._active = self._stale = False
+        self.imported = False  # the shown results are an opened file list (``csv_import.IMPORTED_READER``)
         self._result: Programs | None = None
         self._failure = ""
         self._reader: ProgramsWorker | None = None
@@ -426,7 +429,7 @@ class ProgramsPanel(QWidget):
             self.leftovers.show_result(None, None)
             self.retranslate()
             return
-        worker = ProgramsWorker(self._root, self, partial=self._partial)
+        worker = ProgramsWorker(self._root, self, partial=self._partial, leftovers=not self.imported)
         self._reader = worker
         self._running.add(worker)
         worker.ready.connect(lambda result: self._show(worker, result))
@@ -446,7 +449,7 @@ class ProgramsPanel(QWidget):
         self._reader = None
         self._result = result
         self.model.set_rows(result.rows)
-        self.leftovers.show_result(result.leftovers, self._root)
+        self.leftovers.show_result(result.leftovers, self._root, imported=self.imported)
         self._measure(result.rows)
         self.retranslate()
 

@@ -231,3 +231,23 @@ def test_the_leftovers_menu_action_opens_the_page(window, qapp, sample_tree, mon
     assert window.results.tabs.currentIndex() == PROGRAMS_TAB
     assert window.results.programs.pages.currentWidget() is window.results.programs.leftovers
     _wait(qapp, lambda: not window.results.programs.busy)
+
+
+def test_an_opened_file_list_is_never_checked_for_leftovers(window, qapp, tmp_path, monkeypatch):
+    from je_file_tree.core.csv_import import import_csv
+    from je_file_tree.gui.i18n import tr
+    listing = tmp_path / "other.csv"
+    listing.write_text('path,size_bytes\n"C:\\\\Program Files\\\\Gone\\\\app.exe",10\n', encoding="utf-8")
+    asked = []
+
+    def installed(root, *, partial=False, cancel=None, leftovers=False):
+        asked.append(leftovers)
+        return Programs([], 0, 0, None)
+
+    monkeypatch.setattr(programs, "installed_programs", installed)
+    window.results.show_outcome(analyse(import_csv(listing)))
+    window.results.tabs.setCurrentIndex(PROGRAMS_TAB)
+    _wait(qapp, lambda: asked and not window.results.programs.busy)
+    assert asked == [False]
+    page = window.results.programs.leftovers
+    assert page.status.text() == tr("leftover_imported")
