@@ -200,6 +200,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 |---|---|
 | Ctrl+O | 選擇資料夾 |
 | F5 | 重新掃描 |
+| Shift+F4 / F4 | 展開／收合資料夾樹中的所有資料夾 |
 | Esc | 停止掃描 |
 | Ctrl+F | 搜尋 |
 | Backspace | 開啟上一層資料夾 |

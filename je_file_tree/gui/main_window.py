@@ -385,6 +385,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             entries.append(("archive_stop", lambda: self.results.archives.stop(node)))
         if node.is_dir and not node.is_link:
             entries.append(("menu_show_chart", lambda: self._show_in_chart(node)))
+            if self.results.menu_source is self.results.tree and node.children:
+                entries.append(("menu_expand_below", lambda: self.expand_folder(node)))
             entries.append(("menu_rescan_here", lambda: self._explain_busy(tr("menu_rescan_here"))
                             or self.rescan_folder(node)))
             entries.append(("menu_scan_here", lambda: self.start_scan(path)))

@@ -200,6 +200,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 |---|---|
 | Ctrl+O | Choose a folder |
 | F5 | Rescan |
+| Shift+F4 / F4 | Expand / collapse all folders in the folder tree |
 | Esc | Stop the scan |
 | Ctrl+F | Search |
 | Backspace | Open the folder above |

@@ -703,6 +703,7 @@ scan can also be compared with a copy of the same tree elsewhere, such as a back
 |---|---|
 | Ctrl+O | Choose a folder |
 | F5 | Rescan |
+| Shift+F4 / F4 | Expand / collapse all folders in the folder tree |
 | Esc | Stop the scan |
 | Ctrl+F | Search by name |
 | Backspace | Open the folder above (Folder contents) |
@@ -714,6 +715,8 @@ scan can also be compared with a copy of the same tree elsewhere, such as a back
 | Ctrl+K | Find a command |
 | F1 | How to use |
 | Ctrl+Q | Quit |
+
+**View → Expand all folders** (Shift+F4, or **Expand all below** in a folder's right-click menu) opens every folder below the selected folder, or the whole tree when no folder is selected, breadth first in the tree's order, so the largest open first. It stops after 2,000 folders and says so in the status bar; links, archives and "more rows" entries stay closed. **Collapse all folders** (F4) closes them again.
 
 On macOS use ⌘ instead of Ctrl (⌘R rescans).
 
