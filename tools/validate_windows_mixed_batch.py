@@ -44,6 +44,7 @@ from je_file_tree.gui.cleanup_review import CleanupReview  # noqa: E402
 from je_file_tree.gui.tree_model import NODE_ROLE  # noqa: E402
 
 _TIMEOUT = 600
+_MANY = 3000  # entries that give ``logs`` a real NTFS index size (1.5 MiB here), as a large folder has
 _OLD = time.time() - 400 * 86400
 _PAYLOADS = {"video.bin": b"v" * 300_000, "memory.dmp": b"d" * 200_000,
              "copy-a.jpg": b"j" * 150_000, "copy-b.jpg": b"j" * 150_000,
@@ -88,6 +89,9 @@ def make_fixtures(root: Path) -> dict[str, str]:
         with path.open("xb") as stream:
             stream.write(data)
         os.utime(path, (_OLD, _OLD))
+    for index in range(_MANY):
+        (root / "logs" / f"entry-with-a-long-name-{index:05d}.log").touch()
+    os.utime(root / "logs", (_OLD, _OLD))
     return {name: hashlib.sha256(data).hexdigest() for name, data in _PAYLOADS.items()}
 
 
@@ -263,7 +267,9 @@ class _Probe:
             self.move(window)
             entries = self.undo_with_conflict(window)
             self.restore_refused(entries["video.bin"])
-            self.evidence["digests_match"] = digests(self.fixtures) == expected
+            self.evidence["logs_index_size"] = os.lstat(self.fixtures / "logs").st_size
+            self.evidence["digests_match"] = (digests(self.fixtures) == expected
+                                              and len(os.listdir(self.fixtures / "logs")) == _MANY + 2)
         finally:
             window.close()
             _wait(self.app, lambda: window._close_ready, "the window to close")
