@@ -54,10 +54,27 @@ def test_inline_combo():
 
 
 @pytest.mark.parametrize("term", ["width:0.1", "duration:>m", "modified:3x", "size:>1XY", "ext:a,",
-                                  "cache:false", "duplicate:", "cleanup:unknown", "empty:true " * 33])
+                                  "cache:false", "duplicate:", "cleanup:unknown", "empty:true " * 33,
+                                  "namelen:1.5", "pathlen:>10kb", "alloc:>1XY", "namelen:"])
 def test_bad_syntax(term):
     with pytest.raises(TermError):
         search(Node("root", True), term)
+
+
+def test_allocated_size_and_name_and_path_lengths():
+    compressed = Node("packed.bin", False, size=10 * 2**20, allocated=2**20)
+    long_name = Node("x" * 120 + ".txt", False, size=10, allocated=4096)
+    folder = Node("folder", True, children=[compressed, long_name])
+    for child in folder.children:
+        child.parent = folder
+    root = Node("root", True, children=[folder])
+    folder.parent = root
+    assert search(root, "alloc:<=1MB size:>=10MB").matches == [compressed]
+    assert search(root, "namelen:>100").matches == [long_name]
+    assert search(root, "namelen:6").matches == [folder]
+    deepest = len(long_name.path)
+    assert search(root, f"pathlen:>={deepest}").matches == [long_name]
+    assert search(root, "(namelen:>100 OR alloc:=1MB) AND NOT name:folder").matches == [compressed, long_name]
 
 
 def test_inspection():

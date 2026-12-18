@@ -280,7 +280,7 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 
 - Compare identical bytes across extensions, rotated or centre-cropped photos, audio fingerprints and folder layouts. Similarity and sharpness are review hints only.
 
-- Combine `size:>1GB ext:mp4,mkv modified:30d` in Search. Media, duplicate and cleanup filters need completed analyses. Copy files or move by year, month or extension after preview, then export results as CSV.
+- Combine `size:>1GB ext:mp4,mkv modified:30d` in Search, or `alloc:>1GB namelen:>100 pathlen:>=240` for space on disk and name or path length. Media, duplicate and cleanup filters need completed analyses. Copy files or move by year, month or extension after preview, then export results as CSV.
 
 - Use View → Layouts and quick actions to save up to 12 layouts. Launch with `--portable` to keep settings and history in FileTreeData beside the executable (source builds use the package folder). Up to eight opt-in scan schedules can export HTML and CSV reports. They never delete files.
 
