@@ -26,7 +26,8 @@ if TYPE_CHECKING:
     from je_file_tree.core.media_distribution import MediaFile
 
 # Remove the separator after each predicate, keeping literal spaces between ordinary words.
-_TERM = re.compile(r"(?<!\S)(size|ext|modified|width|duration|duplicate|cleanup|cache|empty|longpath):(\S*)\s*", re.I)
+_TERM = re.compile(r"(?<!\S)(size|alloc|ext|modified|width|duration|duplicate|cleanup|cache|empty|longpath"
+                   r"|namelen|pathlen):(\S*)\s*", re.I)
 _NUMBER = re.compile(r"(>=|<=|>|<|=)?([0-9]{1,18}(?:\.[0-9]{1,9})?)([a-z]*)")
 _SIZE = {suffix: 1024 ** power for power, prefix in enumerate(("", "k", "m", "g", "t", "p"))
          for suffix in (prefix + "b", prefix + "ib") if suffix != "ib"}
@@ -136,12 +137,16 @@ def _numeric(field: str, value: str, now: float, index: _Indexes) -> Test:
         raise TermError(field)
     op, number, unit = match.groups()
     compare = _COMPARE[op or ("<=" if field == "modified" else "=")]
-    if field == "size":
+    if field in ("size", "alloc"):
         try:
             bound = parse_bytes(number, _SIZE[unit or "b"])
         except (ValueError, KeyError) as exc:
             raise TermError(field) from exc
+        if field == "alloc":  # space on disk, as WizTree's a>= filters: compressed, sparse, cloud-only files differ
+            return lambda node: compare(node.allocated, bound)
         return lambda node: compare(node.size, bound)
+    if field in ("namelen", "pathlen"):
+        return _length(field, op, number, unit)
     if field == "width":
         if unit not in ("px", "") or "." in number:
             raise TermError(field)
@@ -155,6 +160,16 @@ def _numeric(field: str, value: str, now: float, index: _Indexes) -> Test:
         return lambda node: (compare(row.duration, seconds)
                              if (row := index.media.get(node)) and 0 < row.duration < math.inf else None)
     return lambda node: compare(now - node.modified, seconds) if 0 < node.modified <= now else None
+
+
+def _length(field: str, op: str | None, number: str, unit: str) -> Test:
+    """``namelen:``/``pathlen:``: characters in the name or the full path, as WizTree's namelen and pathlen."""
+    if unit or "." in number:
+        raise TermError(field)
+    compare, length = _COMPARE[op or "="], int(number)
+    if field == "namelen":
+        return lambda node: compare(len(node.name), length)
+    return lambda node: compare(len(node.path or ""), length)
 
 
 def _predicate(field: str, value: str, now: float, index: _Indexes) -> Test:
@@ -172,7 +187,7 @@ def _predicate(field: str, value: str, now: float, index: _Indexes) -> Test:
         if "." in extensions or any(char in value for char in "*/\\:;"):
             raise TermError(field)
         return lambda node: not node.is_dir and extension_of(node.name) in extensions
-    if field in ("size", "width", "duration", "modified"):
+    if field in ("size", "alloc", "width", "duration", "modified", "namelen", "pathlen"):
         return _numeric(field, value, now, index)
     if field == "cleanup":
         if value not in ("low", "manual", "review", "protected", "all"):
