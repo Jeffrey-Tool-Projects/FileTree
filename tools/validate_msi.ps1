@@ -121,6 +121,32 @@ function Confirm-OwnedPayload {
         Confirm-Inventory $compiledRoot $originalInventory
     }
 }
+function Test-InstalledLaunch {
+    # The installed program, not the compiler output: start it, wait for its main window, send that window
+    # WM_CLOSE (CloseMainWindow) and require a clean exit, as the 162d0a5 portable checks did by hand.
+    $exe = Join-Path $installRoot 'FileTree.exe'
+    $process = Start-Process -FilePath $exe -PassThru
+    $deadline = (Get-Date).AddSeconds(180)
+    while (-not $process.HasExited -and $process.MainWindowHandle -eq 0 -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+        $process.Refresh()
+    }
+    if ($process.HasExited) { throw "Installed FileTree ended before showing a window: $($process.ExitCode)" }
+    if ($process.MainWindowHandle -eq 0) {
+        $process.Kill()
+        throw 'Installed FileTree showed no window within 180 seconds.'
+    }
+    $evidence.app_window_title = $process.MainWindowTitle
+    Start-Sleep -Seconds 5  # let start-up work (settings, update check) settle before closing
+    [void]$process.CloseMainWindow()
+    if (-not $process.WaitForExit(90000)) {
+        $process.Kill()
+        throw 'Installed FileTree did not close within 90 seconds of WM_CLOSE.'
+    }
+    if ($process.ExitCode -ne 0) { throw "Installed FileTree closed with exit code $($process.ExitCode)" }
+    $evidence.app_launched = $true
+    $evidence.app_exit_code = $process.ExitCode
+}
 $attempted = $false
 try {
     Save-Proof
@@ -158,6 +184,11 @@ try {
         throw 'Owned major upgrade did not leave exactly the expected new product.'
     }
     $evidence.upgrade_verified = $true
+    if ($CompiledPayload) {
+        $evidence.phase = 'launching'
+        Save-Proof
+        Test-InstalledLaunch
+    }
     $evidence.installed_files = @($payloadInventory.Values | Where-Object { $_ -ne '<directory>' }).Count
     $evidence.shortcut_verified = $true
     $evidence.source_preserved = $true
