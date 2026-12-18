@@ -55,3 +55,19 @@ def test_the_column_fills_in_only_while_shown(window, qapp, sample_tree):
     text = model.data(model.index(0, NEWEST))
     assert text and text[:4].isdigit()
     window.results.tree_columns.set_visible(NEWEST, False)
+
+
+def test_a_rescanned_folder_is_filled_in_even_when_the_root_totals_stay_the_same(window, qapp, sample_tree):
+    window.results.show_outcome(analyse(scan(sample_tree)))
+    model = window.results.tree_model
+    root = model.root
+    window.results.tree_columns.set_visible(NEWEST, True)
+    _wait(qapp, lambda: model.newest_of(root) is not None)
+    folder = next(node for node in root.children if node.is_dir and node.children)
+    window.rescan_folder(folder)
+    _wait(qapp, lambda: not window.scan_running)
+    fresh = next(node for node in root.children if node.name == folder.name)
+    assert fresh is not folder  # new nodes, the same totals at the root
+    _wait(qapp, lambda: model.newest_of(fresh) is not None)
+    assert model.newest_of(fresh) == max(node.modified for node in fresh.iter_nodes())
+    window.results.tree_columns.set_visible(NEWEST, False)

@@ -57,6 +57,7 @@ class NewestColumn(QObject):
         self._timer.timeout.connect(self._start)
         for signal in (model.modelReset, model.layoutChanged, model.rowsRemoved):
             signal.connect(self.schedule)
+        model.branch_refreshed.connect(self._branch_refreshed)
 
     @property
     def busy(self) -> bool:
@@ -71,6 +72,11 @@ class NewestColumn(QObject):
         """Something may have changed: compute again shortly if the column is shown and the tree changed."""
         if self.visible():
             self._timer.start()
+
+    def _branch_refreshed(self, _folder: Node) -> None:
+        # A rescanned folder brings new nodes, keyed nowhere yet, even when the root's totals stay the same.
+        self._done = None
+        self.schedule()
 
     def stop(self, *, wait: bool = False) -> None:
         """Cancel the running pass; with ``wait``, until its thread has ended."""
