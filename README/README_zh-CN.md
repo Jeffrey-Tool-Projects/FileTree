@@ -172,7 +172,7 @@ Windows 可以用 `py -3` 代替 `python`。
 
 ## 命令行
 
-软件包还会安装 `je-file-tree-cli`，不打开窗口也能扫描。它提供 `scan` 命令（导出文件夹、最大文件或 JSON 树，并可与之前的 JSON 比较），以及 `search`、`duplicates`、`cleanup` 和 `budget` 报告。每个命令都接受要扫描的文件夹，以及 `--workers`、`--limit`、`--exclude`、`--also`、`--no-hidden`、`--count-hard-links` 等选项。
+软件包还会安装 `je-file-tree-cli`，不打开窗口也能扫描。它提供 `scan` 命令（导出文件夹、最大文件或 JSON 树，并可与之前的 JSON 比较），以及 `search`、`duplicates`、`cleanup` 和 `budget` 报告。每个命令都接受要扫描的文件夹，以及 `--workers`、`--limit`、`--exclude`、`--also`、`--no-hidden`、`--count-hard-links` 等选项。导出文件名可使用 `%d`（日期）与 `%t`（时间），例如 `folders_%d_%t.csv`。
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json

@@ -604,13 +604,14 @@ python start_file_tree.py
 
 ## 不开窗口的命令行
 
-命令行入口只使用核心，不会加载 Qt。CSV／JSON 导出与窗口相同，以原子方式写入；比较会列出绝对变化最大的项目，最多 `--limit` 项（默认 1,000）。标准输出是逐行 JSON，使用固定字段（`file-tree-cli/1`）并包含扫描覆盖范围；比较会增加 `changes` 记录。错误以 JSON 写到 stderr。默认两个工作线程，可用 `--workers`、可重复的 `--exclude` 模式及 `--no-hidden` 控制扫描。
+命令行入口只使用核心，不会加载 Qt。CSV／JSON 导出与窗口相同，以原子方式写入；比较会列出绝对变化最大的项目，最多 `--limit` 项（默认 1,000）。标准输出是逐行 JSON，使用固定字段（`file-tree-cli/1`）并包含扫描覆盖范围；比较会增加 `changes` 记录。错误以 JSON 写到 stderr。默认两个工作线程，可用 `--workers`、可重复的 `--exclude` 模式及 `--no-hidden` 控制扫描。导出文件名可使用与 WizTree `/export` 相同的 `%d`（日期，YYYYMMDD）与 `%t`（时间，HHMMSS），`%%` 表示 `%` 本身；定期导出时每次运行都能保留一个文件。
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 python -m je_file_tree.cli scan D:\ --exclude node_modules --workers 2
 python -m je_file_tree.cli scan D:\ --count-hard-links
+je-file-tree-cli scan D:\ --folders folders_%d_%t.csv
 python -m je_file_tree.cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M

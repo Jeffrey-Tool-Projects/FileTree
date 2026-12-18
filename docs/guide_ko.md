@@ -597,13 +597,14 @@ macOS에서는 Ctrl 대신 ⌘를 사용합니다(⌘R 재검색).
 
 ## 창이 없는 명령줄
 
-콘솔 항목은 코어만 사용하며 Qt을 가져오지 않습니다. 동일한 원자적 CSV/JSON 내보내기를 창으로 작성합니다. 비교는 최대 `--limit`(기본적으로 1,000)까지 가장 큰 절대 변경 사항을 인쇄합니다. 콘솔 출력은 스캔 범위를 포함하여 고정 키(`file-tree-cli/1`)가 있는 개행으로 구분된 JSON입니다. 비교는 `changes` 레코드를 추가합니다. 오류는 stderr에서 JSON입니다. 두 개의 스캔 작업자가 기본값입니다. `--workers`, 반복되는 `--exclude` 패턴 및 `--no-hidden`이 스캔을 제어합니다.
+콘솔 항목은 코어만 사용하며 Qt을 가져오지 않습니다. 동일한 원자적 CSV/JSON 내보내기를 창으로 작성합니다. 비교는 최대 `--limit`(기본적으로 1,000)까지 가장 큰 절대 변경 사항을 인쇄합니다. 콘솔 출력은 스캔 범위를 포함하여 고정 키(`file-tree-cli/1`)가 있는 개행으로 구분된 JSON입니다. 비교는 `changes` 레코드를 추가합니다. 오류는 stderr에서 JSON입니다. 두 개의 스캔 작업자가 기본값입니다. `--workers`, 반복되는 `--exclude` 패턴 및 `--no-hidden`이 스캔을 제어합니다. 내보내기 파일 이름에는 WizTree의 `/export`처럼 `%d`(날짜, YYYYMMDD)와 `%t`(시각, HHMMSS)를 쓸 수 있으며 `%%`는 `%` 문자 그대로입니다. 예약 내보내기에서 실행마다 파일을 따로 남길 수 있습니다.
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 python -m je_file_tree.cli scan D:\ --exclude node_modules --workers 2
 python -m je_file_tree.cli scan D:\ --count-hard-links
+je-file-tree-cli scan D:\ --folders folders_%d_%t.csv
 python -m je_file_tree.cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M

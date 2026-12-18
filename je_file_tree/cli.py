@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+from datetime import datetime
 import json
 import os
+import re
 import signal
 import sys
 import threading
@@ -22,6 +24,7 @@ from je_file_tree.core.scanner import MAX_SCAN_WORKERS, ScanCancelledError, Scan
 from je_file_tree.core.multi_scan import MAX_ROOTS, scan_roots
 
 OK, INCOMPLETE, INVALID_ARGUMENTS, IO_ERROR, INTERRUPTED = 0, 1, 2, 3, 130
+_PLACEHOLDER = re.compile(r"%([%dt])")
 
 
 def _positive(value: str) -> int:
@@ -56,6 +59,22 @@ def _add_scan_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--count-hard-links", action="store_true")
 
 
+def expand_name(target: str, when: datetime) -> str:
+    """An export filename with ``%d`` as the date (YYYYMMDD), ``%t`` as the time (HHMMSS) and ``%%`` as ``%``.
+
+    The same placeholders as WizTree's ``/export``, so a scheduled export can keep one file per run.
+    Any other ``%`` sequence stays as typed.
+    """
+    parts = {"%": "%", "d": when.strftime("%Y%m%d"), "t": when.strftime("%H%M%S")}
+    return _PLACEHOLDER.sub(lambda match: parts[match[1]], target)
+
+
+def _expand_exports(args: argparse.Namespace, when: datetime) -> None:
+    for name in ("folders", "largest", "json"):
+        if getattr(args, name, None):
+            setattr(args, name, expand_name(getattr(args, name), when))
+
+
 def _check_exports(args: argparse.Namespace) -> None:
     destinations = set()
     for target in (args.folders, args.largest, args.json):
@@ -78,6 +97,7 @@ def _usable(args: argparse.Namespace) -> bool:
         if args.workers > MAX_SCAN_WORKERS:
             raise ValueError(f"--workers cannot exceed {MAX_SCAN_WORKERS}")
         if args.command == "scan":
+            _expand_exports(args, datetime.now())  # noqa: DTZ005 - local time names the user's files
             _check_exports(args)
             if args.compare == "":
                 raise ValueError("expected a saved scan filename")
