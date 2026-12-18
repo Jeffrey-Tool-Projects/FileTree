@@ -141,6 +141,8 @@ class ScanControls:
     def _begin_scan(self, path: str | tuple[str, ...], *, exact_allocation: bool = False) -> None:
         self._clear_home_target()
         self._folder_drops.cancel()
+        if (opener := self.__dict__.get("csv_opener")) is not None:
+            opener.stop()  # a file list still being read must not replace this scan when it is done
         background = self._background_pause(wait=False) if self._background_pause is not None else ()
         following = self._follow.stop(clear=True, wait=False)
         self._undo.expire()

@@ -99,6 +99,10 @@ class CsvOpener(QObject):
         if worker is not self.worker:
             return
         self.worker = None
+        if self.window.scan_running or self.window.operation_busy or self.window._closing:
+            # Started while the list was read: that work owns the results now (code review, U-20261219-06).
+            self.window.statusBar().showMessage(tr("csv_dropped", file=os.path.basename(worker.file)))
+            return
         root = self.window.show_imported(outcome)
         self.window.statusBar().showMessage(tr("csv_opened", file=os.path.basename(worker.file),
                                                count=format_count(root.file_count)))
