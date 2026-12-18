@@ -129,3 +129,16 @@ def test_saved_games_are_flagged():
         _folder("Plain", [_file("config.ini")])])))
     flags = {row.node.name: row.holds_saves for row in find_leftovers(root, [_program("Other")], now=NOW).rows}
     assert flags == {"OldGame": True, "Souls": True, "Plain": False}
+
+
+def test_windows_features_and_shared_installer_data_are_never_leftovers():
+    """A default Windows layout with no matching registration yields no rows (code review, #179)."""
+    shipped = [_folder(name, [_file("data.bin")]) for name in (
+        "Hyper-V", "WSL", "InstallShield Installation Information", "Windows NT", "Common Files",
+        "Windows Defender", "VulkanRT", "MSECache", "Online Services", "XboxService")]
+    shared = [_folder(name, [_file("data.bin")]) for name in (
+        "Whesvc", "USOShared", "boost_interprocess", "Package Cache", "Microsoft", "regid.1991-06.com.microsoft")]
+    root = _drive(_folder("Program Files", shipped[:6]), _folder("Program Files (x86)", shipped[6:]),
+                  _folder("ProgramData", shared))
+    result = find_leftovers(root, [_program("Something Else")], now=NOW)
+    assert result.available and _paths(result) == []

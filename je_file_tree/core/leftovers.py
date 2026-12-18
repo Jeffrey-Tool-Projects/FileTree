@@ -83,6 +83,11 @@ _KEEP = frozenset({
     "bun", "composer", "gem", "pub cache", "vcpkg", "chocolatey", "scoop", "winget", "chocolateyhttpcache",
     "matplotlib", "jedi", "pip-tools", "pypa", "pylint", "mypy", "black", "ruff", "pre-commit", "huggingface",
     "torch", "electron", "electron-builder", "ms-playwright", "cypress", "puppeteer", "node", "nvm",
+    # Windows features and shared installer data with no uninstall entry of their own (code review,
+    # U-20261219-06): removing them breaks Hyper-V, WSL or the repair of every InstallShield product.
+    "hyper-v", "wsl", "installshield installation information", "installshield", "installer", "msecache",
+    "online services", "whesvc", "vulkanrt", "boost_interprocess", "gamingservices",
+    "xboxservice", "windowsholographicdevices",
 })
 _KEEP_PREFIXES = ("microsoft", "windows")  # Windows' own components: WindowsOobeAppHost, Microsoft.Edge...
 _SAVE_SUFFIXES = (".sav", ".save", ".sl2", ".savegame", ".ess", ".sv")
