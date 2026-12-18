@@ -123,3 +123,19 @@ def test_taskbar_progress_states(monkeypatch, qapp):
     assert states == [INDETERMINATE, NORMAL, PAUSED, NO_PROGRESS]
     assert (taskbar_progress._SET_PROGRESS_VALUE, (2500, 10000)) in calls
     assert drive_used(str(Path.cwd() / "not-a-drive-root")) is None
+
+
+def test_every_window_shares_one_application_wheel_filter(qapp, tmp_path):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QMenu, QWidget
+    from je_file_tree.gui import text_size
+
+    settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+    owners = [QWidget() for _ in range(5)]
+    menus = [text_size.TextSizeMenu(QMenu(owner), settings, owner) for owner in owners]
+    sizer = text_size._wheel_sizer()
+    assert all(text_size._wheel_sizer() is sizer for _ in range(3))
+    registered = {id(reference()) for reference in sizer.menus if reference() is not None}
+    assert {id(menu) for menu in menus} <= registered
+    for owner in owners:
+        owner.deleteLater()
