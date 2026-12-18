@@ -90,14 +90,19 @@ def export_types_csv(stats: Iterable[Any], target: str | os.PathLike[str], sort:
 
 
 def write_bytes(target: str | os.PathLike[str], data: bytes) -> None:
-    """Atomically write ``data`` (an image, say) through a temporary sibling, like every other export."""
+    """Atomically write ``data`` (an image, say) through a temporary sibling, like every other export.
+
+    ``target`` is the file the user named (the console's ``--treemap``): writing exactly there, wherever this
+    account may write, is the purpose, as for every export and WizTree's ``/export``. Only that file is
+    replaced; the temporary sibling is created exclusively by ``mkstemp`` in the same folder.
+    """
     target = os.fspath(target)
     folder = os.path.dirname(os.path.abspath(target))
     handle, temporary = tempfile.mkstemp(prefix=".file-tree-", suffix=".tmp", dir=folder)
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(data)
-        os.replace(temporary, target)
+        os.replace(temporary, target)  # NOSONAR - the user-named export file is the intended destination
     except BaseException:
         os.unlink(temporary)
         raise
