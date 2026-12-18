@@ -1,6 +1,18 @@
 """Features found missing in a comparison with WizTree: tree expansion, decimal units, CSV import."""
 
 _LABELS = {
+    "action_decimal_units": ("1 KB = 1,000 bytes (decimal, as macOS)", "1 KB = 1,000 位元組（十進位，同 macOS）",
+                             "1 KB = 1,000 字节（十进制，同 macOS）", "1 KB = 1,000 バイト (10 進、macOS と同じ)",
+                             "1 KB = 1,000바이트(10진수, macOS와 같음)"),
+    "action_decimal_units_tip": (
+        "Show sizes counting 1,000 bytes per KB, as macOS and drive makers do; off counts 1,024, as Windows does",
+        "以每 KB 1,000 位元組顯示大小，與 macOS 及硬碟廠商相同；關閉時以 1,024 計算，與 Windows 相同",
+        "以每 KB 1,000 字节显示大小，与 macOS 及硬盘厂商相同；关闭时按 1,024 计算，与 Windows 相同",
+        "macOS やドライブ メーカーと同じく 1 KB を 1,000 バイトとしてサイズを表示します。"
+        "オフでは Windows と同じく 1,024 です",
+        "macOS 및 드라이브 제조사처럼 1KB를 1,000바이트로 계산해 크기를 표시합니다. "
+        "끄면 Windows처럼 1,024로 계산합니다",
+    ),
     "action_expand_all": ("Expand all folders", "展開所有資料夾", "展开所有文件夹", "すべてのフォルダーを展開",
                           "모든 폴더 펼치기"),
     "action_expand_all_tip": (

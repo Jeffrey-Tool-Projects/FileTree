@@ -17,7 +17,8 @@ from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting, load_po
 from je_file_tree.core.copy_approval import CopyApproval
 from je_file_tree.core.review_queue import ReviewPlan, Source
 from je_file_tree.core.duplicates import DuplicateGroup
-from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
+from je_file_tree.core.formatting import (AUTO_UNIT, BINARY, DECIMAL, format_count, format_share, format_size,
+                                         set_size_base)
 from je_file_tree.core.hard_links import HardLinkPlan
 from je_file_tree.core.node import Node, Outermost, folder_holding, outermost
 from je_file_tree.core.operation_journal import JournalApproval, OperationJournal
@@ -98,6 +99,7 @@ from je_file_tree.gui.window_menus import WindowMenus
 from je_file_tree.gui.window_scans import ScanControls
 
 _MAX_RECENT = 10
+DECIMAL_UNITS_KEY = "decimal_units"  # count 1,000 bytes per KB, as macOS and WizTree's option do
 _LISTED_NAMES = 8  # entries named in a Recycle Bin question; the rest are counted
 _MAX_REFUSAL_NOTICE = 1024
 # Actions that read or change the scanned entries wait for a running scan or source operation. They stay
@@ -1124,6 +1126,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         """The unit sizes are shown in."""
         return self._unit
 
+    def set_decimal_units(self, decimal: bool) -> None:
+        """Count 1,000 bytes per KB (as macOS) or 1,024 (as Windows) everywhere, remember it and redraw."""
+        set_size_base(DECIMAL if decimal else BINARY)
+        self.settings.setValue(DECIMAL_UNITS_KEY, decimal)
+        self.set_unit(self._unit)
+
     def set_unit(self, unit: str) -> None:
         """Show sizes in ``unit`` and remember it."""
         self._unit = unit
@@ -1215,6 +1223,10 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._actions["exact_allocation"].setChecked(read_flag(self.settings, "exact_allocation", False))
         self._actions["count_hard_links"].setChecked(read_flag(self.settings, "count_hard_links", False))
         self._actions["follow_changes"].setChecked(read_flag(self.settings, "follow_changes", False))
+        decimal = read_flag(self.settings, DECIMAL_UNITS_KEY, False)
+        with QSignalBlocker(self._actions["decimal_units"]):
+            self._actions["decimal_units"].setChecked(decimal)
+        set_size_base(DECIMAL if decimal else BINARY)
         self._unit_actions[self._unit].setChecked(True)
         self.results.set_unit(self._unit)
         self.welcome.set_unit(self._unit)

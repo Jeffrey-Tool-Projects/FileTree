@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261218-06 | 2026-12-18 | 大小可改以 1,000 為進位顯示（對照 WizTree 4.34） | #done #gui #units | [2026-12-b](2026-12-b.md) |
 | U-20261218-05 | 2026-12-18 | 資料夾樹全部展開與全部收合（對照 WizTree Shift+F4／F4） | #done #gui #tree | [2026-12-b](2026-12-b.md) |
 | U-20261218-04 | 2026-12-18 | 命令列匯出檔名支援 %d 日期與 %t 時間（對照 WizTree） | #snapshot #cli | [2026-12-b](2026-12-b.md) |
 | U-20261218-03 | 2026-12-18 | 搜尋新增 alloc、namelen、pathlen 條件（對照 WizTree） | #snapshot #search | [2026-12-b](2026-12-b.md) |

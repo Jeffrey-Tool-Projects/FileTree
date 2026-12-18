@@ -4,11 +4,29 @@ from __future__ import annotations
 
 import time
 
-# Binary units, which is what Windows Explorer, macOS before 10.6 and most
+# Binary units by default, which is what Windows Explorer, macOS before 10.6 and most
 # disk tools show. The labels say KB/MB/GB because that is what people read.
 SIZE_UNITS: tuple[str, ...] = ("B", "KB", "MB", "GB", "TB", "PB")
 AUTO_UNIT = "auto"
-_STEP = 1024
+BINARY, DECIMAL = 1024, 1000
+_step = BINARY
+
+
+def size_base() -> int:
+    """How many of one unit make the next: 1024 (binary, the default) or 1000 (decimal, as macOS shows)."""
+    return _step
+
+
+def set_size_base(base: int) -> None:
+    """Count 1024 (``BINARY``) or 1000 (``DECIMAL``) bytes per KB in every ``format_size`` from now on.
+
+    A display choice only, like WizTree's size unit option: sizes typed by the user (search, budgets)
+    keep their binary meaning, and exports carry exact bytes.
+    """
+    global _step  # noqa: PLW0603 - one display choice shared by every view, as the unit is
+    if base not in (BINARY, DECIMAL):
+        raise ValueError(f"unknown size base: {base!r}")
+    _step = base
 
 
 def format_size(size: int, unit: str = AUTO_UNIT) -> str:
@@ -16,21 +34,22 @@ def format_size(size: int, unit: str = AUTO_UNIT) -> str:
 
     ``unit`` is ``"auto"`` (the largest unit that keeps the number at 1 or
     more) or one of ``SIZE_UNITS``. Bytes are shown whole, other units with
-    one decimal.
+    one decimal. One unit is ``size_base()`` of the one below.
     """
     if unit != AUTO_UNIT and unit not in SIZE_UNITS:
         raise ValueError(f"unknown size unit: {unit!r}")
+    step = _step
     if unit == AUTO_UNIT:
         power = 0
         value = float(abs(size))
-        while value >= _STEP and power < len(SIZE_UNITS) - 1:
-            value /= _STEP
+        while value >= step and power < len(SIZE_UNITS) - 1:
+            value /= step
             power += 1
     else:
         power = SIZE_UNITS.index(unit)
     if power == 0:
         return f"{size:,} B"
-    return f"{size / _STEP ** power:,.1f} {SIZE_UNITS[power]}"
+    return f"{size / step ** power:,.1f} {SIZE_UNITS[power]}"
 
 
 def format_change(change: int, unit: str = AUTO_UNIT) -> str:
