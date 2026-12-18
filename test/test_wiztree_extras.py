@@ -150,6 +150,47 @@ def test_taskbar_progress_states(monkeypatch, qapp):
     assert drive_used(str(Path.cwd() / "not-a-drive-root")) is None
 
 
+
+def test_the_taskbar_turns_paused_only_when_the_scan_really_paused(window, monkeypatch):
+    from types import SimpleNamespace
+    seen = []
+    monkeypatch.setattr(window.taskbar, "paused", lambda: seen.append("paused"))
+    monkeypatch.setattr(window.taskbar, "moving", lambda: seen.append("moving"))
+    monkeypatch.setattr(window.results.scan_bar, "analysing", lambda: seen.append("analysing"))
+    window._worker = SimpleNamespace(set_paused=lambda _paused: False)  # already analysing: cannot pause
+    try:
+        window.pause_scan(True)
+        assert seen == ["analysing", "moving"]
+        seen.clear()
+        window._worker = SimpleNamespace(set_paused=lambda _paused: True)
+        window.pause_scan(True)
+        window.pause_scan(False)
+        assert seen == ["paused", "moving"]
+    finally:
+        window._worker = None
+
+
+def test_a_slow_drive_size_never_holds_up_the_window(window, qapp, tmp_path, monkeypatch):
+    import threading
+    import time
+    from je_file_tree.gui import window_scans
+    asked, release = [], threading.Event()
+
+    def slow(path):
+        asked.append(threading.current_thread() is threading.main_thread())
+        release.wait(5)
+        return 1000
+
+    monkeypatch.setattr(window_scans, "drive_used", slow)
+    (tmp_path / "a.bin").write_bytes(b"a")
+    started = time.monotonic()
+    window.start_scan(str(tmp_path))
+    assert time.monotonic() - started < 2
+    release.set()
+    from test_gui import _wait
+    _wait(qapp, lambda: window.results.outcome is not None and bool(asked))
+    assert asked == [False]
+
 def test_ctrl_wheel_never_filters_the_whole_application(qapp, tmp_path, monkeypatch):
     from PySide6.QtCore import QCoreApplication, QSettings
     from PySide6.QtWidgets import QMenu, QWidget

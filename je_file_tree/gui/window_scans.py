@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Sequence
 from dataclasses import replace
 from functools import cached_property
@@ -256,13 +257,16 @@ class ScanControls:
 
     def pause_scan(self, paused: bool) -> None:
         """Pause or resume the current folder scan while live refreshes keep running."""
-        if self._worker is not None and not self._worker.set_paused(paused):
-            self.results.scan_bar.analysing()
-        if self._worker is not None:
-            if paused:
-                self.taskbar.paused()
-            else:
-                self.taskbar.moving()
+        worker = self._worker
+        if worker is None:
+            return
+        if not worker.set_paused(paused):
+            self.results.scan_bar.analysing()  # past reading: nothing to pause, so the taskbar keeps moving
+            self.taskbar.moving()
+        elif paused:
+            self.taskbar.paused()
+        else:
+            self.taskbar.moving()
 
     @cached_property
     def taskbar(self) -> TaskbarProgress:
@@ -271,15 +275,24 @@ class ScanControls:
 
     def _show_taskbar(self, worker: ScanWorker, path: str | tuple[str, ...]) -> None:
         """Mirror the scan's progress on the taskbar: a percentage of a whole drive's used space, else moving."""
-        used = drive_used(path) if isinstance(path, str) else None
+        used: list[int | None] = [None]
+        if isinstance(path, str):
+            def measure() -> None:
+                used[0] = drive_used(path)
+
+            # One OS call, but on a share or mapped drive it waits out SMB timeouts of tens of seconds, which
+            # froze the window before the scan began (code review, U-20261219-06). Its answer is only read
+            # here, and a thread still waiting when the window closes touches nothing.
+            threading.Thread(target=measure, name="taskbar-drive-used", daemon=True).start()
         self.taskbar.moving()
 
         def progressed(progress: ScanProgress) -> None:
             if self._is_current(worker) and self.taskbar.state != PAUSED:
-                if used is None:
+                total = used[0]
+                if total is None:
                     self.taskbar.moving()
                 else:
-                    self.taskbar.show(progress.size, used)
+                    self.taskbar.show(progress.size, total)
 
         worker.progressed.connect(progressed)
 
