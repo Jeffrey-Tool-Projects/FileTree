@@ -804,7 +804,7 @@ filesystem snapshot.
 An owned static same-device bind mount in a private Linux namespace has passed CI; CI also probes
 live binds before and after opening a folder, and records the cost of guarded folder reads.
 
-Right-click the folder-tree header to choose visible columns; choices are remembered. The name stays visible and starts at a readable width, with horizontal scrolling for extra columns. **% of drive** is optional and divides logical bytes by OS-reported total capacity, alongside **% of parent**. It is unknown until capacity is available, after tree changes and for other-volume entries; hard-link names still count separately, so it does not measure allocated or recoverable space.
+Right-click the folder-tree header to choose visible columns; choices are remembered. The name stays visible and starts at a readable width, with horizontal scrolling for extra columns. **% of drive** is optional and divides logical bytes by OS-reported total capacity, alongside **% of parent**. It is unknown until capacity is available, after tree changes and for other-volume entries; hard-link names still count separately, so it does not measure allocated or recoverable space. The optional **Newest change inside** column shows, for a folder, the latest modification time of anything recorded below it (WizTree's max modified date); a file shows its own. It is filled in on a background thread only while the column is shown, and again after the tree changes (0.18 s for a million files).
 
 FreeBSD 12+ on 64-bit systems also uses a bounded native getfsstat table and pinned fstatfs IDs.
 Unknown ABI versions and changed boundaries refuse completion. A separate disposable FreeBSD 14.3

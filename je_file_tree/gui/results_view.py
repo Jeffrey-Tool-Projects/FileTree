@@ -124,6 +124,7 @@ from je_file_tree.gui.tree_model import (
     FILES,
     FOLDERS,
     MODIFIED,
+    NEWEST,
     NODE_ROLE,
     SHARE,
     SIZE,
@@ -134,6 +135,7 @@ from je_file_tree.gui.tree_filter import TreeFilter
 from je_file_tree.gui.treemap_widget import BY_AGE, BY_CHANGE, BY_FOLDER, BY_SIZE, COLOUR_MODES, LEVELS, SIZE_BANDS
 from je_file_tree.gui.tree_diagram import ORIENTATIONS
 from je_file_tree.gui.tree_columns import TreeColumns
+from je_file_tree.gui.newest_column import NewestColumn
 from je_file_tree.gui.type_locations import TypeLocationsModel, TypeLocationsWorker
 from je_file_tree.gui.ai_panel import AiPanel
 from je_file_tree.gui.git_panel import GitPanel
@@ -143,7 +145,7 @@ from je_file_tree.gui.users_panel import UsersPanel
 _LARGEST_SIZE_COLUMN = 1
 # Name starts at 250 px; extra columns use horizontal scrolling.
 _TREE_COLUMN_WIDTHS = {SIZE: 75, ALLOCATED: 75, SHARE: 95, DRIVE_SHARE: 95, FILES: 55, FOLDERS: 65, MODIFIED: 120,
-                       ADVICE: 155}
+                       ADVICE: 155, NEWEST: 120}
 _LARGEST_COLUMN_WIDTHS = {0: 165, 1: 80, 2: 104, 4: 112}
 _LARGEST_FOLDER_COLUMN = 3
 _HIGHLIGHT_FILES = 3
@@ -856,6 +858,8 @@ class ResultsView(QWidget):
         view = contents.view
         _shape_columns(view)
         self.tree_columns.add_view(view)
+        self.newest = NewestColumn(self.tree_model, self.tree_columns.views, self)
+        self.tree_columns.listeners.append(self.newest.schedule)
         header = view.header()
         header.setSortIndicator(SIZE, Qt.SortOrder.DescendingOrder)
         view.setSortingEnabled(True)
@@ -1599,6 +1603,7 @@ class ResultsView(QWidget):
         self._stop_scope()
         self._stop_focused()
         self.modified_map.stop(wait=wait)
+        self.newest.stop(wait=wait)
         self.clear_history(wait=wait)
         for worker in self._list_workers.copy():
             worker.stop()

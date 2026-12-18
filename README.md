@@ -90,6 +90,7 @@ Starting a new scan cancels pending folder-list calculations and discards their 
 - **Find every setting in one place**: Options → Settings… (Ctrl+,) has a search box, and exports and imports your choices. Export uses the active tab’s scan settings.
 - **Explorer folder menu (Windows)**: add Scan with FileTree from Options. Settings stay responsive; an active Save finishes before closing.
 - **Sizes as macOS counts them**: **View → Size unit → 1 KB = 1,000 bytes** shows every size with 1,000 bytes per KB instead of Windows' 1,024.
+- **When a folder last changed inside**: right-click the folder-tree header and show **Newest change inside** to see the latest change anywhere below each folder. **View → Expand all folders** (Shift+F4) opens up to 2,000 folders at once.
 
 Applied search conditions stay above the results. Remove one condition or clear them all, and choose dates from a calendar.
 
