@@ -1,6 +1,29 @@
 """Features found missing in a comparison with WizTree: tree expansion, decimal units, CSV import."""
 
 _LABELS = {
+    "action_open_csv": ("Open CSV file list…", "開啟 CSV 檔案清單…", "打开 CSV 文件列表…", "CSV ファイル一覧を開く…",
+                        "CSV 파일 목록 열기…"),
+    "action_open_csv_tip": (
+        "Show a file list exported by WizTree or FileTree as read-only results, without scanning",
+        "不掃描，直接以唯讀結果顯示 WizTree 或 FileTree 匯出的檔案清單",
+        "不扫描，直接以只读结果显示 WizTree 或 FileTree 导出的文件列表",
+        "スキャンせずに、WizTree または FileTree が書き出したファイル一覧を読み取り専用の結果として表示します",
+        "검사하지 않고 WizTree 또는 FileTree가 내보낸 파일 목록을 읽기 전용 결과로 표시합니다",
+    ),
+    "csv_list_filter": ("File lists (*.csv *.tsv *.txt)", "檔案清單 (*.csv *.tsv *.txt)",
+                        "文件列表 (*.csv *.tsv *.txt)", "ファイル一覧 (*.csv *.tsv *.txt)",
+                        "파일 목록 (*.csv *.tsv *.txt)"),
+    "csv_reading": ("Reading {file}…", "正在讀取 {file}…", "正在读取 {file}…", "{file} を読み込み中…",
+                    "{file} 읽는 중…"),
+    "csv_opened": (
+        "Opened {file}: {count} files. A file list is read-only: nothing in it can be moved or deleted here.",
+        "已開啟 {file}：{count} 個檔案。檔案清單為唯讀，無法在此移動或刪除其中的項目。",
+        "已打开 {file}：{count} 个文件。文件列表为只读，无法在此移动或删除其中的项目。",
+        "{file} を開きました（{count} ファイル）。ファイル一覧は読み取り専用で、ここから移動や削除はできません。",
+        "{file}을(를) 열었습니다(파일 {count}개). 파일 목록은 읽기 전용이므로 여기서 이동하거나 삭제할 수 없습니다.",
+    ),
+    "csv_failed": ("{file} could not be opened: {reason}", "無法開啟 {file}：{reason}", "无法打开 {file}：{reason}",
+                   "{file} を開けませんでした: {reason}", "{file}을(를) 열 수 없습니다: {reason}"),
     "column_newest": ("Newest change inside", "內容最後變更", "内容最后更改", "中身の最終変更", "내부 최근 변경"),
     "action_decimal_units": ("1 KB = 1,000 bytes (decimal, as macOS)", "1 KB = 1,000 位元組（十進位，同 macOS）",
                              "1 KB = 1,000 字节（十进制，同 macOS）", "1 KB = 1,000 バイト (10 進、macOS と同じ)",
