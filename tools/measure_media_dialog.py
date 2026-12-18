@@ -94,6 +94,7 @@ def _read(parent: QWidget, root: Node, quick: bool, *, warm: bool) -> tuple[floa
 def measure(root: Node, rounds: int, modes: tuple[bool, ...] = (False, True)) -> None:
     parent = QWidget()
     samples = {quick: [] for quick in modes}
+    formats: dict[bool, dict[str, list]] = {quick: {} for quick in modes}
     for number in range(rounds):
         for quick in (modes[::-1] if number % 2 else modes):
             gui._CACHE = MediaCache()
@@ -102,12 +103,29 @@ def measure(root: Node, rounds: int, modes: tuple[bool, ...] = (False, True)) ->
             if cold != warm:
                 raise RuntimeError("Reopening changed media entries or totals")
             samples[quick].append((first, repeat))
+            for report in cold.formats:
+                formats[quick].setdefault(report.suffix, []).append(report)
     for quick, times in samples.items():
         cold_ms, warm_ms = zip(*times, strict=True)
         rank = ceil(.95 * rounds) - 1
         print(json.dumps(dict(quick=quick, files=_FILES, workers=4, cold_ms=median(cold_ms),
                               warm_ms=median(warm_ms), reduction=1 - median(warm_ms) / median(cold_ms),
-                              cold_p95=sorted(cold_ms)[rank], warm_p95=sorted(warm_ms)[rank], samples_ms=times)))
+                              cold_p95=sorted(cold_ms)[rank], warm_p95=sorted(warm_ms)[rank], samples_ms=times,
+                              formats=_by_format(formats[quick]))))
+
+
+def _by_format(reports: dict[str, list]) -> dict[str, dict]:
+    """Per suffix over the first reads: files, attempts, successes and summed verification time.
+
+    The time adds each file's last check and overlaps across the four readers (``FormatReport``).
+    """
+    table = {}
+    for suffix, rounds in sorted(reports.items()):
+        last = rounds[-1]
+        table[suffix] = {"files": len(last.files), "attempts": last.attempts, "success": last.success,
+                         "success_rate": round(last.success / last.attempts, 4) if last.attempts else None,
+                         "summed_ms_median": round(median(r.elapsed_ns for r in rounds) / 1e6, 2)}
+    return table
 
 
 if __name__ == "__main__":
