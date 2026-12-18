@@ -200,6 +200,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 |---|---|
 | Ctrl+O | 选择文件夹 |
 | F5 | 重新扫描 |
+| Shift+F4 / F4 | 展开／折叠文件夹树中的所有文件夹 |
 | Esc | 停止扫描 |
 | Ctrl+F | 搜索 |
 | Backspace | 打开上一级文件夹 |

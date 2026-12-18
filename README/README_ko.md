@@ -200,6 +200,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 |---|---|
 | Ctrl+O | 폴더 선택 |
 | F5 | 다시 스캔 |
+| Shift+F4 / F4 | 폴더 트리의 모든 폴더 펼치기 / 접기 |
 | Esc | 스캔 중지 |
 | Ctrl+F | 검색 |
 | Backspace | 상위 폴더 열기 |

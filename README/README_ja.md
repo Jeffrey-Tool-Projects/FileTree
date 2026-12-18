@@ -200,6 +200,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 |---|---|
 | Ctrl+O | フォルダーを選ぶ |
 | F5 | 再スキャン |
+| Shift+F4 / F4 | フォルダー ツリーのフォルダーをすべて展開 / 折りたたみ |
 | Esc | スキャンを停止 |
 | Ctrl+F | 検索 |
 | Backspace | 一つ上のフォルダーを開く |

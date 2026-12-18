@@ -82,6 +82,8 @@ class WindowMenus:
             ("trash", QKeySequence.StandardKey.Delete, self._trash_selected),
             ("permanent_delete", "Shift+Del", self._delete_selected),
             ("find", QKeySequence.StandardKey.Find, self._find),
+            ("expand_all", "Shift+F4", self.expand_tree),
+            ("collapse_all", "F4", self.collapse_tree),
             ("compare", None, self.choose_saved_scan),
             ("recent_actions", None, self.show_recent_actions),
             ("special_files", None, self.show_special_files),
@@ -267,25 +269,13 @@ class WindowMenus:
         file_menu.addSeparator()
         file_menu.addAction(self._actions["quit"])
         view_menu = bar.addMenu("")
-        view_menu.addAction(self._actions["volumes"])
-        view_menu.addAction(self._actions["disks"])
-        view_menu.addAction(self._actions["bins"])
-        unit_menu = view_menu.addMenu("")
-        units = QActionGroup(self)
-        for unit in UNITS:
-            action = unit_menu.addAction(unit)
-            action.setCheckable(True)
-            units.addAction(action)
-            action.triggered.connect(lambda _checked=False, chosen=unit: self.set_unit(chosen))
-            self._unit_actions[unit] = action
-        language_menu = view_menu.addMenu("")
-        languages = QActionGroup(self)
-        for code, name in LANGUAGES.items():
-            action = language_menu.addAction(name)
-            action.setCheckable(True)
-            languages.addAction(action)
-            action.triggered.connect(lambda _checked=False, chosen=code: self.change_language(chosen))
-            self._language_actions[code] = action
+        for key in ("expand_all", "collapse_all", None, "volumes", "disks", "bins"):
+            if key is None:
+                view_menu.addSeparator()
+            else:
+                view_menu.addAction(self._actions[key])
+        unit_menu = self._unit_menu(view_menu)
+        language_menu = self._language_menu(view_menu)
         view_menu.addSeparator()
         self._appearance(view_menu)
         view_menu.addAction(self._actions["hidden"])
@@ -306,6 +296,28 @@ class WindowMenus:
         self._menus = {"menu_file": file_menu, "menu_export": export_menu, "menu_view": view_menu,
                        "menu_unit": unit_menu, "menu_language": language_menu, "menu_help": help_menu,
                        "menu_options": options_menu}
+
+    def _unit_menu(self, view_menu: QMenu) -> QMenu:
+        unit_menu = view_menu.addMenu("")
+        units = QActionGroup(self)
+        for unit in UNITS:
+            action = unit_menu.addAction(unit)
+            action.setCheckable(True)
+            units.addAction(action)
+            action.triggered.connect(lambda _checked=False, chosen=unit: self.set_unit(chosen))
+            self._unit_actions[unit] = action
+        return unit_menu
+
+    def _language_menu(self, view_menu: QMenu) -> QMenu:
+        language_menu = view_menu.addMenu("")
+        languages = QActionGroup(self)
+        for code, name in LANGUAGES.items():
+            action = language_menu.addAction(name)
+            action.setCheckable(True)
+            languages.addAction(action)
+            action.triggered.connect(lambda _checked=False, chosen=code: self.change_language(chosen))
+            self._language_actions[code] = action
+        return language_menu
 
     def _build_toolbar(self) -> None:
         self._scan_path = QPushButton()
@@ -368,7 +380,8 @@ class WindowMenus:
         """Enable the actions on the results on screen (``shown``); a running scan makes them explain instead."""
         for key in ("export_folders", "export_largest", "export_json", "export_chart_png", "find", "compare",
                     "print_view", "export_view_pdf", "special_files", "problem_files", "projects", "programs",
-                    "leftovers", "dev_tools", "virtual_disks", "file_times", "media_distribution"):
+                    "leftovers", "expand_all", "collapse_all", "dev_tools", "virtual_disks", "file_times",
+                    "media_distribution"):
             self._actions[key].setEnabled(shown)
         self._actions["export_chart_svg"].setEnabled(shown and self.results.charts.mode in SVG_MODES)
         for key in ("export_report_html", "export_report_xlsx"):
