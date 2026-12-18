@@ -74,21 +74,34 @@ def test_dragging_out_offers_scanned_entries_as_copies(window, qapp, sample_tree
 
 
 def test_ctrl_wheel_over_a_list_changes_the_text_size(window, qapp, sample_tree):
+    from je_file_tree.gui.text_size import text_size_controller
     window.results.show_outcome(analyse(scan(sample_tree)))
-    viewport = window.results.largest_table.viewport()
-    before = text_percent()
+    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    window.show()
+    qapp.processEvents()
+    menu = window.text_size_menu
+    table = window.results.largest_table
+    assert menu.list_at(table.viewport()) is table and menu.list_at(window) is None
+    handle = window.window().windowHandle()
+    assert menu._watched is handle
+    controller = text_size_controller()
+    choice, before = controller.choice, text_percent()
+    centre = table.viewport().rect().center()
+    local = QPointF(table.viewport().mapTo(window.window(), centre))
+    globe = QPointF(table.viewport().mapToGlobal(centre))
     try:
-        wheel = QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120), Qt.MouseButton.NoButton,
+        wheel = QWheelEvent(local, globe, QPoint(), QPoint(0, 120), Qt.MouseButton.NoButton,
                             Qt.KeyboardModifier.ControlModifier, Qt.ScrollPhase.NoScrollPhase, False)
-        QApplication.sendEvent(viewport, wheel)
+        if QApplication.widgetAt(globe.toPoint()) is not None:  # the offscreen platform may not place windows
+            assert menu.eventFilter(handle, wheel)
+        else:
+            menu.wheel(120)
         assert text_percent() > before
-        plain = QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120), Qt.MouseButton.NoButton,
+        plain = QWheelEvent(local, globe, QPoint(), QPoint(0, 120), Qt.MouseButton.NoButton,
                             Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
-        larger = text_percent()
-        QApplication.sendEvent(viewport, plain)
-        assert text_percent() == larger
+        assert not menu.eventFilter(handle, plain)
     finally:
-        window.text_size_menu.choose(before)
+        controller.apply(choice, window.window())  # restore the shared choice itself, automatic included
 
 
 def test_rescan_selected_and_rename_keys(window, qapp, sample_tree, monkeypatch):
@@ -125,17 +138,15 @@ def test_taskbar_progress_states(monkeypatch, qapp):
     assert drive_used(str(Path.cwd() / "not-a-drive-root")) is None
 
 
-def test_every_window_shares_one_application_wheel_filter(qapp, tmp_path):
-    from PySide6.QtCore import QSettings
+def test_ctrl_wheel_never_filters_the_whole_application(qapp, tmp_path, monkeypatch):
+    from PySide6.QtCore import QCoreApplication, QSettings
     from PySide6.QtWidgets import QMenu, QWidget
     from je_file_tree.gui import text_size
 
+    installed = []
+    monkeypatch.setattr(QCoreApplication.instance(), "installEventFilter", installed.append, raising=False)
     settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-    owners = [QWidget() for _ in range(5)]
-    menus = [text_size.TextSizeMenu(QMenu(owner), settings, owner) for owner in owners]
-    sizer = text_size._wheel_sizer()
-    assert all(text_size._wheel_sizer() is sizer for _ in range(3))
-    registered = {id(reference()) for reference in sizer.menus if reference() is not None}
-    assert {id(menu) for menu in menus} <= registered
-    for owner in owners:
-        owner.deleteLater()
+    owner = QWidget()
+    text_size.TextSizeMenu(QMenu(owner), settings, owner)
+    assert installed == [], "an application-wide filter slows every event (U-20261218-18)"
+    owner.deleteLater()
