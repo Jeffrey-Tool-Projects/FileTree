@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261219-06 | 2026-12-19 | PR #69 程式碼審查的 10 項發現全部修正 | #fix #review #release | [2026-12-b](2026-12-b.md) |
 | U-20261219-05 | 2026-12-19 | 媒體快速與完整讀取依格式列出耗時與成功率 | #done #media #performance | [2026-12-b](2026-12-b.md) |
 | U-20261219-04 | 2026-12-19 | 每條清理規則都有命中、排除與模擬執行案例 | #done #cleanup #test | [2026-12-b](2026-12-b.md) |
 | U-20261219-03 | 2026-12-19 | 跟隨變更說明整個重讀的原因，補 SMB 逾時與拔除模擬 | #done #scan #follow #verification | [2026-12-b](2026-12-b.md) |
