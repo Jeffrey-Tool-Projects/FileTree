@@ -101,7 +101,9 @@ def main(argv: Sequence[str]) -> int:
         return 2
     # Like TreeSize: ask first, so every folder can be read. Declining keeps this copy.
     background = "--background" in argv
-    if not background and wants_admin_prompt(settings) and elevation.relaunch_elevated(list(argv)):
+    # A copy that is itself a relaunch never asks again, even when Windows started it without the rights.
+    relaunched = elevation.RELAUNCHED in argv
+    if not background and not relaunched and wants_admin_prompt(settings) and elevation.relaunch_elevated(list(argv)):
         return 0
     pace_workers()  # background work waits while the window is busy
     window = create_workspace(settings, folder)
