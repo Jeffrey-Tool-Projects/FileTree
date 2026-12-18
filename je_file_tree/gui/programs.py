@@ -17,7 +17,7 @@ from typing import Any
 from PySide6.QtCore import QModelIndex, QSignalBlocker, QSortFilterProxyModel, QThread, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QSizePolicy, QTableView, QVBoxLayout, QWidget)
+                               QSizePolicy, QTableView, QTabWidget, QVBoxLayout, QWidget)
 
 from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
@@ -26,6 +26,7 @@ from je_file_tree.core.programs import (FolderMeasure, Program, Programs, drive_
                                         measurable, measure_folder)
 from je_file_tree.gui.cards import CardSwitch, Tile
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.leftovers import LeftoversPage
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.tables import SORT_ROLE, Column, _TableModel
@@ -165,7 +166,7 @@ class ProgramsWorker(QThread):
             with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
                 if not admitted:
                     return
-                result = installed_programs(self.root, partial=self.partial, cancel=self.cancel)
+                result = installed_programs(self.root, partial=self.partial, cancel=self.cancel, leftovers=True)
         except (OSError, ValueError) as error:
             if not self.cancel.is_set():
                 self.failed.emit(str(error))
@@ -193,10 +194,15 @@ class MeasureWorker(QThread):
 
 
 class ProgramsPanel(QWidget):
-    """Read when the tab is first shown; a new scan or a change to the results matches the folders again."""
+    """Read when the tab is first shown; a new scan or a change to the results matches the folders again.
+
+    Two pages: the installed programs, and the possible leftovers of uninstalled ones (``LeftoversPage``),
+    both from one reading. ``review_requested`` carries leftover folders the user chose to remove.
+    """
 
     selected = Signal(object)
     history_requested = Signal(object)
+    review_requested = Signal(object)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -211,6 +217,10 @@ class ProgramsPanel(QWidget):
         self.filter = QLineEdit()
         self.filter.setClearButtonEnabled(True)
         self.filter.textChanged.connect(self.proxy.setFilterFixedString)
+        self.leftovers = LeftoversPage()
+        self.leftovers.selected.connect(self.selected)
+        self.leftovers.review_requested.connect(self.review_requested)
+        self.filter.textChanged.connect(self.leftovers.proxy.setFilterFixedString)
         self.status, self.hint = QLabel(), QLabel()
         for label in (self.status, self.hint):
             label.setTextFormat(Qt.TextFormat.PlainText)
@@ -230,14 +240,13 @@ class ProgramsPanel(QWidget):
         layout.addLayout(bar)
         layout.addWidget(self.status)
         self.cards = CardSwitch(self.view, "programs")
-        layout.addWidget(self.cards, 1)
         self.history_button = QPushButton()
         self.history_button.setEnabled(False)
         self.history_button.clicked.connect(self._history)
         self.view.selectionModel().currentChanged.connect(self._history_state)
         self.model.modelReset.connect(self._history_state)
-        layout.addWidget(self.history_button, 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(self.hint)
+        self.pages = self._build_pages()
+        layout.addWidget(self.pages, 1)
         self._root: Node | None = None
         self._partial = self._active = self._stale = False
         self._result: Programs | None = None
@@ -247,6 +256,20 @@ class ProgramsPanel(QWidget):
         self._running: set[QThread] = set()
         self._measure_total = 0
         self.retranslate()
+
+    def _build_pages(self) -> QTabWidget:
+        installed = QWidget()
+        installed_layout = QVBoxLayout(installed)
+        installed_layout.setContentsMargins(0, 0, 0, 0)
+        installed_layout.addWidget(self.cards, 1)
+        installed_layout.addWidget(self.history_button, 0, Qt.AlignmentFlag.AlignLeft)
+        installed_layout.addWidget(self.hint)
+        pages = QTabWidget()
+        pages.setDocumentMode(True)
+        pages.addTab(installed, "")
+        pages.addTab(self.leftovers, "")
+        pages.currentChanged.connect(self._page_changed)
+        return pages
 
     def _build_view(self) -> QTableView:
         view = QTableView()
@@ -311,7 +334,12 @@ class ProgramsPanel(QWidget):
         """Show sizes in ``unit``."""
         self.model.unit = unit
         self.model.refresh()
+        self.leftovers.set_unit(unit)
         self.retranslate()
+
+    def show_leftovers(self) -> None:
+        """Turn to the possible-leftovers page."""
+        self.pages.setCurrentWidget(self.leftovers)
 
     def open_uninstall_page(self) -> None:
         """Open only the fixed Apps & Features URI; never execute a registry-provided command."""
@@ -333,6 +361,16 @@ class ProgramsPanel(QWidget):
         self.stop_button.setEnabled(self.busy)
         self.hint.setText(tr("program_hint"))
         self.status.setText(self._status_text())
+        self.pages.setTabText(0, tr("programs_page_installed"))
+        self.pages.setTabText(1, tr("programs_page_leftovers"))
+        self.leftovers.set_busy(self._reader is not None)
+        self._page_changed(self.pages.currentIndex())
+
+    def _page_changed(self, index: int) -> None:
+        # The drive chooser and the summary line describe the installed programs only.
+        installed = index == 0
+        self.drive_filter.setVisible(installed)
+        self.status.setVisible(installed)
 
     def _drive_changed(self, index: int) -> None:
         drive = self.drive_filter.itemData(index)
@@ -385,6 +423,7 @@ class ProgramsPanel(QWidget):
         if self._root is None:
             self._result = None
             self.model.set_rows([])
+            self.leftovers.show_result(None, None)
             self.retranslate()
             return
         worker = ProgramsWorker(self._root, self, partial=self._partial)
@@ -407,6 +446,7 @@ class ProgramsPanel(QWidget):
         self._reader = None
         self._result = result
         self.model.set_rows(result.rows)
+        self.leftovers.show_result(result.leftovers, self._root)
         self._measure(result.rows)
         self.retranslate()
 

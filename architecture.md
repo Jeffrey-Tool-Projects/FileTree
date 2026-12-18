@@ -133,8 +133,8 @@ shutdown. A queued finished callback is idempotent; closing readiness does not d
 
 | Layer | Path | Depends on | Holds |
 |---|---|---|---|
-| Core | `je_file_tree/core/` | standard library only | `node.py` (the tree), `scanner.py` (parallel scan), `allocation.py` (size on disk), `protected.py` (system and program folders), `advice.py` (whether an entry can go), `exclusions.py` (folders to skip), `analysis.py` (largest files, per-type and per-age totals), `search.py` (find by name), `duplicates.py` (same content), `cleanup.py` (clean-up suggestions), `ai_usage.py` (AI temp/model/worktree inventory), `git_usage.py` (Git repo/worktree/submodule inventory), `reclaim.py` (free-up-space plan), `permanent_delete.py` (confirmed permanent removal), `compare.py` (against a saved scan), `pacing.py` (background work gives way to the window), `treemap.py` (layout), `sunburst.py` (rings), `tree_layout.py` (bounded hierarchy rows), `formatting.py`, `export.py` (CSV / JSON) |
-| GUI | `je_file_tree/gui/` | PySide6, core | `app.py` (start-up), `main_window.py` + `window_*.py`, `welcome.py`, `scan_bar.py`, `results_view.py`, `charts.py` + `bar_chart.py` + `sunburst_widget.py` + `tree_diagram.py`, `search_panel.py`, `cleanup_panel.py`, `survey_panel.py`, `ai_panel.py`, `git_panel.py`, `programs.py`, `advice_text.py`, `reclaim_dialog.py`, `duplicates_panel.py`, `grouped_list.py`, `changes_panel.py`, `tree_model.py`, `tables.py`, `treemap_widget.py`, `delegates.py`, `scan_worker.py`, `file_actions.py`, `help_dialog.py`, `i18n.py` + `strings/` (one module per language), `qt_translation.py`, `elevation.py`, `icon.py` (drawn in code) |
+| Core | `je_file_tree/core/` | standard library only | `node.py` (the tree), `scanner.py` (parallel scan), `allocation.py` (size on disk), `protected.py` (system and program folders), `advice.py` (whether an entry can go), `exclusions.py` (folders to skip), `analysis.py` (largest files, per-type and per-age totals), `search.py` (find by name), `duplicates.py` (same content), `cleanup.py` (clean-up suggestions), `leftovers.py` (folders uninstalled programs left), `ai_usage.py` (AI temp/model/worktree inventory), `git_usage.py` (Git repo/worktree/submodule inventory), `reclaim.py` (free-up-space plan), `permanent_delete.py` (confirmed permanent removal), `compare.py` (against a saved scan), `pacing.py` (background work gives way to the window), `treemap.py` (layout), `sunburst.py` (rings), `tree_layout.py` (bounded hierarchy rows), `formatting.py`, `export.py` (CSV / JSON) |
+| GUI | `je_file_tree/gui/` | PySide6, core | `app.py` (start-up), `main_window.py` + `window_*.py`, `welcome.py`, `scan_bar.py`, `results_view.py`, `charts.py` + `bar_chart.py` + `sunburst_widget.py` + `tree_diagram.py`, `search_panel.py`, `cleanup_panel.py`, `survey_panel.py`, `ai_panel.py`, `git_panel.py`, `programs.py` + `leftovers.py`, `advice_text.py`, `reclaim_dialog.py`, `duplicates_panel.py`, `grouped_list.py`, `changes_panel.py`, `tree_model.py`, `tables.py`, `treemap_widget.py`, `delegates.py`, `scan_worker.py`, `file_actions.py`, `help_dialog.py`, `i18n.py` + `strings/` (one module per language), `qt_translation.py`, `elevation.py`, `icon.py` (drawn in code) |
 | Entry script | `start_file_tree.py` | GUI | Starts the window from a source copy; the file Nuitka compiles |
 | Tools | `tools/` | GUI | `make_screenshots.py` (README pictures), `build_nuitka.py` (stand-alone builds, see `nuitka.md`) |
 | Tests | `test/` | both | one file per area; Qt tests on the offscreen platform |
@@ -565,7 +565,19 @@ iterative, read-only, no links/junctions/other volumes, never drive roots or the
 partial past 2,000,000 entries; measurements are cached per folder until **Read again**. The size column
 prefers scanned, then measured, then reported bytes, naming its source; overlapping installations are
 never summed. Stop/close join both workers. Its only uninstall action opens a fixed ms-settings URI; no
-uninstall subprocess or registry writes.
+uninstall subprocess or registry writes. Besides the scanned `steamapps`, `core.programs` reads every Steam
+library from Steam's HKCU `SteamPath` and its `libraryfolders.vdf` (same bounded manifest reader).
+
+`core.leftovers.find_leftovers` applies the leftover rules to the scan: children of recognised places
+(`AppData\Roaming|Local|LocalLow|Local\Programs`, and `ProgramData`/`Program Files`/`Program Files (x86)`
+right below a volume root) that are not on the keep lists, not claimed by an installed program (location
+containment, normalised name/publisher/folder-name equality or prefix, or one shared significant word),
+quiet for 30 days and completely read (`Coverage.can_clean`). The walk to the places is iterative, depth
+bounded and skips Windows' own top-level folders. `installed_programs(..., leftovers=True)` passes all
+programs plus the user's Store package names (`store_packages`, HKCU AppModel repository key names only);
+no registrations or an interrupted scan make the result unavailable instead of listing everything.
+`gui.leftovers.LeftoversPage` is the Programs tab's second page (File → Leftovers of removed programs); its
+only removal path is `ProgramsPanel.review_requested` → `MainWindow.move_to_trash`.
 
 `core.history.ScanHistory` writes stable completed full trees on the existing ScanWorker, before
 publishing its outcome. Compatible file-tree/1 JSON has a bounded first-line owned history header and

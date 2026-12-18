@@ -107,7 +107,7 @@ _WAIT_FOR_SCAN = frozenset({
     "export_chart_svg", "print_view", "export_view_pdf", "export_report_html", "export_report_xlsx", "trash",
     "permanent_delete", "find", "compare", "special_files", "problem_files", "dev_tools", "live_compare",
     "git_history", "history",
-    "recurring", "scan_presets", "projects", "programs", "virtual_disks", "file_times", "volumes", "disks",
+    "recurring", "scan_presets", "projects", "programs", "leftovers", "virtual_disks", "file_times", "volumes", "disks",
     "bins", "cleanup_policy", "media_distribution",
 })
 # These start a scan or a restart themselves, so only a running source operation makes them wait.
@@ -1343,6 +1343,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.tabs.currentChanged.connect(self._clear_home_target)
         self.results.details.history_requested.connect(self.show_history)
         self.results.programs.history_requested.connect(self._program_history)
+        self.results.programs.review_requested.connect(self.move_to_trash)
         self.results.details.budget_requested.connect(self._show_context_budget)
         self.results.completion.records_requested.connect(self.show_recent_actions)
         self.results.completion.undo_requested.connect(self._undo.undo)
