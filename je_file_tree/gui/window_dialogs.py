@@ -76,6 +76,12 @@ class DialogActions:
         if self.results.outcome is not None:
             self.results.show_programs()
 
+    def show_leftovers(self) -> None:
+        """Open the Programs tab on its page of possible leftovers of uninstalled programs."""
+        if self.results.outcome is not None:
+            self.results.show_programs()
+            self.results.programs.show_leftovers()
+
     def configure_history(self) -> None:
         """Persist enable/cap changes only after OK; the running scan retains its captured configuration."""
         dialog = HistorySettings(self.settings, self)

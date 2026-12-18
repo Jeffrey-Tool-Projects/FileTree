@@ -18,6 +18,7 @@ from je_file_tree.core.snapshot import pack_snapshot, unpack_snapshot
 def _providers(monkeypatch, rows=()):
     monkeypatch.setattr(programs, "registered_programs", lambda **_kwargs: Programs(list(rows), len(rows), 0))
     monkeypatch.setattr(programs, "_external_epic", lambda _cancel: ([], 0))
+    monkeypatch.setattr(programs, "_external_steam", lambda _cancel: ([], 0))
 
 
 def _steam(root, *, folder="中文 Game", name='中文 "Game" {', appid="42"):
@@ -168,6 +169,7 @@ def test_external_epic_metadata_is_read_for_other_drive_scan_and_deduplicates_sc
     monkeypatch.setenv("PROGRAMDATA", str(data))
     monkeypatch.setattr(programs, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(programs, "registered_programs", lambda **_kwargs: Programs([], 0, 0))
+    monkeypatch.setattr(programs, "_external_steam", lambda _cancel: ([], 0))
     result = installed_programs(scan(installed).root)
     assert result.count == 1 and result.rows[0].node.size == 4096 and result.rows[0].reported is None
     result = installed_programs(scan(tmp_path).root)
@@ -226,3 +228,72 @@ def test_measure_folder_never_follows_a_link(tmp_path):
     (r"C:\Program Files\App" if os.name == "nt" else "/opt/app", True)])
 def test_only_a_specific_installation_folder_is_measured(location, wanted):
     assert programs.measurable(location) is wanted
+
+
+def _fake_registry(monkeypatch, values=None, subkeys=()):
+    """A read-only winreg double: one value table and one list of subkey names."""
+    keys = []
+
+    class Key:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    def open_key(_hive, path, _reserved=0, _access=0):
+        keys.append(path)
+        if values is None and not subkeys:
+            raise FileNotFoundError(path)
+        return Key()
+
+    def query(_key, name):
+        if values is None or name not in values:
+            raise FileNotFoundError(name)
+        return values[name], 1
+
+    fake = SimpleNamespace(HKEY_CURRENT_USER=2, KEY_READ=1, OpenKey=open_key, QueryValueEx=query,
+                           QueryInfoKey=lambda _key: (len(subkeys), 0, 0),
+                           EnumKey=lambda _key, position: subkeys[position])
+    monkeypatch.setattr(programs, "winreg", fake, raising=False)
+    monkeypatch.setattr(programs, "sys", SimpleNamespace(platform="win32"))
+    return keys
+
+
+def test_steam_games_are_read_from_every_steam_library_folder(tmp_path, monkeypatch):
+    home, other = tmp_path / "Steam", tmp_path / "Library2"
+    _common, _manifest = _steam(home)
+    (other / "steamapps").mkdir(parents=True)
+    (other / "steamapps" / "appmanifest_7.acf").write_text(
+        '"AppState" { "appid" "7" "name" "Other Game" "installdir" "Other" }', encoding="utf-8")
+    vdf = f'"libraryfolders" {{ "0" {{ "path" "{home}" }} "1" {{ "path" "{other}" }} }}'
+    (home / "steamapps" / "libraryfolders.vdf").write_text(vdf.replace("\\", "\\\\"), encoding="utf-8")
+    _fake_registry(monkeypatch, {"SteamPath": str(home)})
+    rows, issues = programs._external_steam(None)
+    assert issues == 0
+    assert {row.name: row.location for row in rows} == {
+        '中文 "Game" {': str(home / "steamapps" / "common" / "中文 Game"),
+        "Other Game": str(other / "steamapps" / "common" / "Other")}
+    stop = threading.Event()
+    stop.set()
+    assert programs._external_steam(stop) is None
+
+
+def test_no_steam_and_unreadable_libraries_are_reported_not_fatal(tmp_path, monkeypatch):
+    _fake_registry(monkeypatch)
+    assert programs._external_steam(None) == ([], 0)
+    _fake_registry(monkeypatch, {"SteamPath": str(tmp_path)})
+    (tmp_path / "steamapps").mkdir()
+    (tmp_path / "steamapps" / "libraryfolders.vdf").write_text('"libraryfolders" {', encoding="utf-8")
+    assert programs._external_steam(None) == ([], 1)
+
+
+def test_store_package_names_drop_version_and_publisher_id(monkeypatch):
+    subkeys = ["OpenAI.ChatGPT-Desktop_1.2025.1.0_x64__2p2nqsd0c76g0", "Microsoft.WindowsStore_22611.1401_x64__8w",
+               "Microsoft.WindowsStore_22611.1401_neutral__8w"]
+    keys = _fake_registry(monkeypatch, subkeys=subkeys)
+    assert programs.store_packages() == ["Microsoft.WindowsStore", "OpenAI.ChatGPT-Desktop"]
+    assert keys and keys[0].endswith("AppModel\\Repository\\Packages")
+    stop = threading.Event()
+    stop.set()
+    assert programs.store_packages(cancel=stop) is None

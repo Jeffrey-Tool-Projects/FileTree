@@ -97,6 +97,7 @@ class WindowMenus:
             ("scan_presets", None, self.configure_scan_presets),
             ("projects", None, self.show_projects),
             ("programs", None, self.show_programs),
+            ("leftovers", None, self.show_leftovers),
             ("virtual_disks", None, self.show_virtual_disks),
             ("file_times", None, self.show_file_times),
             ("media_distribution", None, self.show_media_distribution),
@@ -228,6 +229,7 @@ class WindowMenus:
         self._actions["ask_admin"].setVisible(elevation.supported())
         self._actions["shell_integration"].setVisible(shell_integration.supported())
         self._actions["programs"].setVisible(elevation.supported())
+        self._actions["leftovers"].setVisible(elevation.supported())
 
     def _appearance(self, view_menu):
         self.theme_menu, self.text_size_menu = (ThemeMenu(view_menu, self.settings),
@@ -252,8 +254,8 @@ class WindowMenus:
         file_menu.addAction(self._actions["print_view"])
         file_menu.addAction(self._actions["compare"])
         for key in ("recent_actions", "special_files", "problem_files", "live_compare", "git_history", "projects",
-                    "dev_tools", "scan_overview", "remote_scan", "history", "programs", "virtual_disks", "file_times",
-                    "media_distribution", "recurring", "folder_budgets"):
+                    "dev_tools", "scan_overview", "remote_scan", "history", "programs", "leftovers", "virtual_disks",
+                    "file_times", "media_distribution", "recurring", "folder_budgets"):
             file_menu.addAction(self._actions[key])
         file_menu.addSeparator()
         file_menu.addAction(self._reclaim_action)
@@ -366,7 +368,7 @@ class WindowMenus:
         """Enable the actions on the results on screen (``shown``); a running scan makes them explain instead."""
         for key in ("export_folders", "export_largest", "export_json", "export_chart_png", "find", "compare",
                     "print_view", "export_view_pdf", "special_files", "problem_files", "projects", "programs",
-                    "dev_tools", "virtual_disks", "file_times", "media_distribution"):
+                    "leftovers", "dev_tools", "virtual_disks", "file_times", "media_distribution"):
             self._actions[key].setEnabled(shown)
         self._actions["export_chart_svg"].setEnabled(shown and self.results.charts.mode in SVG_MODES)
         for key in ("export_report_html", "export_report_xlsx"):
