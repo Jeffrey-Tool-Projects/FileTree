@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.advice import Adviser
+from je_file_tree.core.csv_import import IMPORTED_READER
 from je_file_tree.core.analysis import (
     AGES,
     CATEGORIES,
@@ -414,6 +415,8 @@ class ResultsView(QWidget):
         self.search.set_root(root)
         self.duplicates.set_root(root)
         self.cleanup.set_root(root, partial=outcome.partial)
+        # An opened file list may come from another computer: never compare it with the programs here.
+        self.programs.imported = outcome.result.reader == IMPORTED_READER
         for panel in (self.users, self.programs, self.ai, self.git):
             panel.set_root(root, partial=outcome.partial)
         self.changes.set_root(root)

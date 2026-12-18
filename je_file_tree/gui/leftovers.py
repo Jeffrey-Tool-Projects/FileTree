@@ -67,6 +67,7 @@ class LeftoversPage(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._imported = False
         self.model = LeftoversModel(self)
         self.proxy = TableProxy(self)
         self.proxy.setSourceModel(self.model)
@@ -105,9 +106,9 @@ class LeftoversPage(QWidget):
         self._busy = False
         self.retranslate()
 
-    def show_result(self, result: Leftovers | None, root: Node | None) -> None:
-        """Show a finished reading (None: not read yet) for the scan ``root``."""
-        self._result, self._root = result, root
+    def show_result(self, result: Leftovers | None, root: Node | None, *, imported: bool = False) -> None:
+        """Show a finished reading (None: not read yet) for the scan ``root``; ``imported``: not checked."""
+        self._result, self._root, self._imported = result, root, imported
         self.model.set_rows(result.rows if result is not None else [])
         self.retranslate()
 
@@ -139,6 +140,8 @@ class LeftoversPage(QWidget):
     def _status_text(self) -> str:
         if self._busy:
             return tr("program_reading")
+        if self._imported:
+            return tr("leftover_imported")
         result = self._result
         if result is None:
             return tr("program_unread")
