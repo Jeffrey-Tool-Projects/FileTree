@@ -19,6 +19,11 @@ _RULE_APPS = {"teams_web": "Teams", "unity_upm": "Unity", "cuda_jit": "NVIDIA CU
 # Folders shown only as inventory: their names alone cannot prove the contents are regenerable or held
 # elsewhere (a "CacheClip" folder may be personal; .dropbox.cache can hold the only local copy).
 _INVENTORY_FOLDERS = {"cacheclip": ("DaVinci Resolve", "cache_render"), ".dropbox.cache": ("Dropbox", "sync_retained")}
+# Inventory by the folder's last path names. Checked on an installed LINE 26.7 (Windows, 2026-12-18): Cache holds
+# hashed folders of chat pictures and files (288 MB there), which LINE may no longer offer for download once they
+# expire on its servers; bin/old is the previous program version the updater kept beside bin/current (134 MB).
+_INVENTORY_PATHS = {("appdata", "local", "line", "cache"): ("LINE", "chat_media"),
+                    ("appdata", "local", "line", "bin", "old"): ("LINE", "old_version")}
 _APP_NAMES = {
     "slack": "Slack", "steam": "Steam", "epicgameslauncher": "Epic Games Launcher",
     "teams": "Teams", "spotify": "Spotify", "com.spotify.client": "Spotify",
@@ -58,11 +63,19 @@ def application_hint(node: Node, key: str) -> str:
     return ""
 
 
+def _inventory_path(node: Node) -> tuple[str, str] | None:
+    parts = tuple(part.casefold() for part in PurePath(node.path or "").parts)
+    for names, inventory in _INVENTORY_PATHS.items():
+        if parts[-len(names):] == names:
+            return inventory
+    return None
+
+
 def _special(node: Node) -> StorageRow | None:
     if node.is_dir:
         if reason := personal_storage_root(node):
             return StorageRow(node, "Apple" if reason == "cache_backup" else "Apple Mail", reason, True)
-        if inventory := _INVENTORY_FOLDERS.get(node.name.casefold()):
+        if inventory := _INVENTORY_FOLDERS.get(node.name.casefold()) or _inventory_path(node):
             return StorageRow(node, inventory[0], inventory[1], True)
     elif node.name.casefold().endswith(_ADOBE_SUFFIXES):
         parent = PurePath(node.path).parent

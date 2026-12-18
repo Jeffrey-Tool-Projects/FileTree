@@ -244,7 +244,8 @@ RULES: tuple[Rule, ...] = (
         *(f"{base}/Code - Insiders/{cache}" for base in (
             "AppData/Roaming", ".config", "Library/Application Support",
         ) for cache in ("CachedData", "CachedExtensionVSIXs")),
-        *(f"AppData/Local/{vendor}/EBWebView/{profile}/{cache}"
+        *(f"AppData/{base}/{vendor}/EBWebView/{profile}/{cache}"
+          for base in ("Local", "Roaming")  # Roaming: LINE 26.7 keeps WebView2 in LINE/WebView2 (checked 2026-12-18)
           for vendor in ("*", "*/*", "*/*/*") for profile in ("Default", "Profile *")
           for cache in ("Cache/Cache_Data", "Code Cache", "GPUCache")),
         "AppData/Roaming/Code/CachedConfigurations", "AppData/Roaming/VSCodium/CachedExtensionVSIXs",

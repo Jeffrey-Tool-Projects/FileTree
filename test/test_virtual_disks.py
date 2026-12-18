@@ -189,3 +189,13 @@ def test_docker_defaults_are_inferred_only_when_present_and_do_not_launch_guests
     result = sources.registered_disks()
     assert result.rows == (sources.DiskRegistration("Docker Desktop", str(path), "docker"),)
     assert not result.issues and stat_snapshot(path) == before
+
+
+def test_docker_desktops_current_main_disk_is_inferred(tmp_path, monkeypatch):
+    path = tmp_path / "Docker" / "wsl" / "main" / "ext4.vhdx"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"owned arbitrary backing file")
+    monkeypatch.setattr(sources, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(sources, "_wsl", lambda _cancel: sources.DiskRegistrations(()))
+    assert sources.registered_disks().rows == (sources.DiskRegistration("Docker Desktop", str(path), "docker"),)

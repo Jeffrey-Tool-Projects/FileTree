@@ -221,7 +221,7 @@ Unity 레지스트리 캐시는 기본 30일 후 수동 검토합니다. 오프�
 
 - 옵션의 백그라운드 작업에서 실행 중인 모든 작업을 한 목록으로 보고 진행률, 속도, 남은 시간(속도가 안정된 뒤 표시), 우선순위, 대기 이유를 확인합니다. 일시 정지, 중지, 다시 실행, 모두 중지와 업데이트 주기 변경이 가능합니다.
 
-- 정리 규칙 검색, 위험도, 대상 경로와 용량 비교, 정책 내보내기를 지원합니다. Teams, Battle.net, Unreal, Unity, Godot, Deno, Gradle, Android 캐시는 수동으로 검토합니다. 수동 검토 규칙에 Telegram Desktop 캐시(캐시 데이터베이스가 있을 때만)와 OBS 로그가 추가되었습니다. Resolve CacheClip과 Dropbox .dropbox.cache는 목록에만 표시됩니다. 제안 필터로 지정한 확장자(제안 폴더 안도 보호), 일정 크기 미만 항목, 규칙별 최신 항목을 제외할 수 있습니다.
+- 정리 규칙 검색, 위험도, 대상 경로와 용량 비교, 정책 내보내기를 지원합니다. Teams, Battle.net, Unreal, Unity, Godot, Deno, Gradle, Android 캐시는 수동으로 검토합니다. 수동 검토 규칙에 Telegram Desktop 캐시(캐시 데이터베이스가 있을 때만)와 OBS 로그가 추가되었습니다. Resolve CacheClip과 Dropbox .dropbox.cache는 목록에만 표시됩니다. LINE 대화 사진과 파일(`AppData\Local\LINE\Cache`, 다시 받지 못할 수 있음)과 업데이트 프로그램이 남긴 이전 버전(`LINE\bin\old`)도 목록에만 표시되며, `AppData\Roaming`에 있는 LINE의 WebView2 캐시는 다른 WebView2 캐시처럼 제안됩니다(LINE 26.7에서 확인, 2026-12-18). 제안 필터로 지정한 확장자(제안 폴더 안도 보호), 일정 크기 미만 항목, 규칙별 최신 항목을 제외할 수 있습니다.
 
 - 검증된 미디어 헤더를 실행 중 재사용하고 읽기 작업 수를 자동 조절합니다. 폴더나 드라이브 간 이름, 크기, 확장자, 영상 키프레임을 비교합니다. 영상 추출에는 FFmpeg가 필요하며 유사 결과는 검토 전용입니다.
 
