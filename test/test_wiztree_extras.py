@@ -48,6 +48,18 @@ def test_split_names_in_console_exports(tmp_path: Path, capsys):
     assert (row["name"], row["extension"], row["folder"]) == ("clip.MP4", ".mp4", str(data / "sub"))
 
 
+
+def test_split_names_never_start_a_cell_like_a_formula(tmp_path: Path, capsys):
+    data = tmp_path / "data"
+    (data / "+sub").mkdir(parents=True)
+    (data / "+sub" / "=HYPERLINK(1).txt").write_bytes(b"x")
+    target = tmp_path / "largest.csv"
+    assert cli.main(["scan", str(data), "--largest", str(target), "--split-names"]) == cli.OK
+    capsys.readouterr()
+    with target.open(encoding="utf-8-sig", newline="") as stream:
+        row = next(csv.DictReader(stream))
+    assert row["name"] == "'=HYPERLINK(1).txt" and row["folder"] == str(data / "+sub")
+
 def test_dragging_out_offers_scanned_entries_as_copies(window, qapp, sample_tree, monkeypatch):
     window.results.show_outcome(analyse(scan(sample_tree)))
     table = window.results.largest_table

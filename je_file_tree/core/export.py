@@ -70,11 +70,16 @@ def export_files_csv(files: Iterable[Node], target: str | os.PathLike[str], *, s
 
 
 def split_path(node: Node) -> tuple[str, str, str, str]:
-    """An entry's drive or root, the folder holding it, its own name and its extension ("" for folders)."""
+    """An entry's drive or root, the folder holding it, its own name and its extension ("" for folders).
+
+    A file may be named ``=cmd…``: unlike a full path, these cells can start like a formula, so they are
+    escaped as in ``export_types_csv``.
+    """
     path = node.path or ""
     pure = PurePath(path)
     folder = str(pure.parent) if pure.parent != pure else ""
-    return pure.anchor, folder, pure.name or path, "" if node.is_dir else extension_of(node.name)
+    return (pure.anchor, spreadsheet_text(folder), spreadsheet_text(pure.name or path),
+            "" if node.is_dir else spreadsheet_text(extension_of(node.name)))
 
 
 def export_types_csv(stats: Iterable[Any], target: str | os.PathLike[str], sort: str = "size") -> int:
