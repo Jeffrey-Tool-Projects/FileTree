@@ -124,3 +124,34 @@ def test_large_text_editors_keep_their_window_inside_the_viewport(window, sample
                 dialog.deleteLater()
     finally:
         menu.choose(original)
+
+
+def test_row_grows_for_a_check_box_caption_wrapped_beside_other_controls(qapp):
+    from PySide6.QtWidgets import QComboBox, QVBoxLayout, QWidget
+    page = QWidget()
+    page.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    combo = QComboBox()
+    combo.addItem("Full read of every header")
+    box = DialogCheckBox("Reuse verified headers from the local index")
+    row = DialogRow(combo, box)
+    layout = QVBoxLayout(page)
+    layout.addWidget(row)
+    layout.addStretch()
+    page.show()
+    try:
+        for width in range(200, 900, 10):  # the narrowest width that still keeps them side by side
+            page.resize(width, 300)
+            for _ in range(6):
+                qapp.processEvents()
+            if box.y() == combo.y():
+                break
+        assert box.y() == combo.y()
+        assert box.heightForWidth(box.width()) > box.sizeHint().height()
+        assert row.height() >= box.heightForWidth(box.width())
+        assert box.height() >= box.heightForWidth(box.width())
+        page.resize(1600, 300)
+        for _ in range(6):
+            qapp.processEvents()
+        assert row.minimumHeight() == 0 and box.heightForWidth(box.width()) == box.sizeHint().height()
+    finally:
+        page.close()
