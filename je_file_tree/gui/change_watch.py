@@ -29,6 +29,16 @@ from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker
 
+FULL_READ_MS = 15_000
+# Why a followed scan is read whole again; each has a ``follow_full_<reason>`` text.
+FULL_READ_REASONS = ("overflow", "notification_lost", "journal_changed", "hard_links_changed", "root_changed",
+                     "backend_changed", "scope_changed", "source_operation")
+
+
+def full_read_reason(reason: str) -> str:
+    """The translated reason a change feed gave for reading the whole scan again."""
+    return tr("follow_full_" + (reason if reason in FULL_READ_REASONS else "unknown"))
+
 if TYPE_CHECKING:
     from je_file_tree.gui.main_window import MainWindow
 
@@ -145,6 +155,7 @@ class FollowChanges(QObject):
         self.enabled, self._closing = False, False
         self._pending = ChangeBatch()
         self._operation_gap = False  # a feed was lost during a source operation: read the whole root again
+        self.last_full_reason = ""  # why the whole root was last read again (``FULL_READ_REASONS``)
         self._operating = False  # a source operation runs (``quiesce``): a lost feed counts as its gap
         self._stale = False  # the scope was not captured again since an operation: capture it when idle
         self._handoff: Position | None = None  # where the next journal feed reads on from
@@ -473,9 +484,13 @@ class FollowChanges(QObject):
         batch = self._pending
         self._operating = False  # whatever operation ran is over: a feed lost during it reads the whole root
         if batch.full or self._operation_gap:
+            reason = batch.reason if batch.full else "source_operation"
             self._apply_requested = False
             self._pending, self._operation_gap = ChangeBatch(), False
             window.rescan_folder(self.root)
+            self.last_full_reason = reason
+            # Say why the whole scan is read again instead of only the changed folders (stage 20, #171).
+            window.statusBar().showMessage(tr("follow_full_read", reason=full_read_reason(reason)), FULL_READ_MS)
             return
         worker = self.worker
         if not batch.folders and not batch.trees or worker is None or not worker.backend or worker.error:

@@ -9,7 +9,7 @@ from je_file_tree.core.node import Node
 
 Test = Callable[[Node], bool | None]
 Predicate = Callable[[str, str], Test]
-_FIELDS = "name|size|ext|modified|width|duration|duplicate|cleanup|cache|empty|longpath"
+_FIELDS = "name|size|alloc|ext|modified|width|duration|duplicate|cleanup|cache|empty|longpath|namelen|pathlen"
 _FIELD = re.compile(rf"(?:{_FIELDS}):", re.I)
 _TOKEN = re.compile(r'([a-z]+):("(?:[^"]|"")*"|[^\s()"]+)|(\(|\)|(?:NOT|AND|OR)\b)', re.I)
 _OPERATOR = re.compile(r"(?<!\S)(?:AND|OR|NOT)(?=\s|\(|$)", re.I)

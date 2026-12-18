@@ -73,6 +73,30 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261219-06 | 2026-12-19 | PR #69 程式碼審查的 10 項發現全部修正 | #fix #review #release | [2026-12-b](2026-12-b.md) |
+| U-20261219-05 | 2026-12-19 | 媒體快速與完整讀取依格式列出耗時與成功率 | #done #media #performance | [2026-12-b](2026-12-b.md) |
+| U-20261219-04 | 2026-12-19 | 每條清理規則都有命中、排除與模擬執行案例 | #done #cleanup #test | [2026-12-b](2026-12-b.md) |
+| U-20261219-03 | 2026-12-19 | 跟隨變更說明整個重讀的原因，補 SMB 逾時與拔除模擬 | #done #scan #follow #verification | [2026-12-b](2026-12-b.md) |
+| U-20261219-02 | 2026-12-19 | 首頁與結果頁文字裁切、視窗還原檢查，修正換行勾選框被切掉 | #done #gui #layout #verification | [2026-12-b](2026-12-b.md) |
+| U-20261219-01 | 2026-12-19 | 混合來源批次在真實資源回收筒移入與復原，復原不再每筆等 15 秒 | #done #trash #undo #verification | [2026-12-b](2026-12-b.md) |
+| U-20261218-19 | 2026-12-18 | 提權測試不再讓 pace_workers 留在整個測試程序中 | #incident #ci #test | [2026-12-b](2026-12-b.md) |
+| U-20261218-18 | 2026-12-18 | 修正 PR #69 的測試逾時、文字大小外洩與 SonarCloud 安全性評等 | #incident #ci #sonar | [2026-12-b](2026-12-b.md) |
+| U-20261218-17 | 2026-12-18 | 使用者實機驗證 UAC 同意與取消，並修正提權未生效時的無限重啟 | #snapshot #elevation #fix #verification | [2026-12-b](2026-12-b.md) |
+| U-20261218-16 | 2026-12-18 | 在拋棄式 Windows 執行機驗證編譯版 MSI 安裝、升級、啟動、關閉與移除 | #done #release #verification | [2026-12-b](2026-12-b.md) |
+| U-20261218-15 | 2026-12-18 | Ctrl+滾輪改用單一應用程式事件篩選器，修正 macOS CI 計時器停滯 | #incident #ci #gui | [2026-12-b](2026-12-b.md) |
+| U-20261218-14 | 2026-12-18 | 確認 CI 的 Windows 工作實際讀取檔案表，未略過實機測試 | #snapshot #ci #verification | [2026-12-b](2026-12-b.md) |
+| U-20261218-13 | 2026-12-18 | 確認已發行的 0.2.22 wheel 與 Windows 獨立版含檔案表讀取模組 | #snapshot #release #verification | [2026-12-b](2026-12-b.md) |
+| U-20261218-12 | 2026-12-18 | 資料磁碟 D 上比對檔案表掃描，找出並修正資料夾被誤判為已變更的原因 | #snapshot #scanner #verification #fix | [2026-12-b](2026-12-b.md) |
+| U-20261218-11 | 2026-12-18 | 在本機核對 LINE、WSL 與 Podman 路徑，LINE 媒體與舊版只列入盤點 | #snapshot #cleanup #verification | [2026-12-b](2026-12-b.md) |
+| U-20261218-10 | 2026-12-18 | 補上 WizTree 的拖出複製、Ctrl+滾輪、重音搜尋、工作列進度與快速鍵 | #snapshot #gui #search #cli | [2026-12-b](2026-12-b.md) |
+| U-20261218-09 | 2026-12-18 | 開啟 WizTree／FileTree 的 CSV 檔案清單為唯讀結果（對照 WizTree Shift+F3） | #done #import #gui | [2026-12-b](2026-12-b.md) |
+| U-20261218-08 | 2026-12-18 | 命令列輸出矩形圖 PNG、檔案類型 CSV、深度上限與排序（對照 WizTree） | #done #cli | [2026-12-b](2026-12-b.md) |
+| U-20261218-07 | 2026-12-18 | 資料夾樹新增「內容最後變更」欄（對照 WizTree 最大修改日期） | #done #gui #tree | [2026-12-b](2026-12-b.md) |
+| U-20261218-06 | 2026-12-18 | 大小可改以 1,000 為進位顯示（對照 WizTree 4.34） | #done #gui #units | [2026-12-b](2026-12-b.md) |
+| U-20261218-05 | 2026-12-18 | 資料夾樹全部展開與全部收合（對照 WizTree Shift+F4／F4） | #done #gui #tree | [2026-12-b](2026-12-b.md) |
+| U-20261218-04 | 2026-12-18 | 命令列匯出檔名支援 %d 日期與 %t 時間（對照 WizTree） | #snapshot #cli | [2026-12-b](2026-12-b.md) |
+| U-20261218-03 | 2026-12-18 | 搜尋新增 alloc、namelen、pathlen 條件（對照 WizTree） | #snapshot #search | [2026-12-b](2026-12-b.md) |
+| U-20261218-02 | 2026-12-18 | 應用程式分頁新增殘留資料規則，找出已移除程式留下的資料夾 | #snapshot #programs #cleanup | [2026-12-b](2026-12-b.md) |
 | U-20261218-01 | 2026-12-18 | 修正單獨重新啟動變更來源測試的時序競爭 | #incident #ci #test | [2026-12-b](2026-12-b.md) |
 | U-20261217-101 | 2026-12-17 | 修正 PR #63 在 Windows CI 失敗的六項測試 | #incident #ci #test | [2026-12-b](2026-12-b.md) |
 | U-20261217-100 | 2026-12-17 | 修正 PR #63 的 Ruff 0.17 PLR0917 與 SonarCloud 可靠性、安全性評等 | #incident #ci #sonar | [2026-12-b](2026-12-b.md) |

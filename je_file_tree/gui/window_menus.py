@@ -67,7 +67,10 @@ class WindowMenus:
         definitions: list[tuple[str, QKeySequence | str | None, Callable[[], object]]] = [
             ("open", QKeySequence.StandardKey.Open, self.choose_folder),
             ("multi_scan", None, self.choose_roots),
+            ("open_csv", "Shift+F3", self.open_csv_list),
             ("rescan", QKeySequence.StandardKey.Refresh, self.rescan),
+            ("rescan_selected", "Ctrl+F5", self.rescan_selected),
+            ("rename", "F2", self.rename_selected),
             ("stop", "Esc", self.stop_scan),
             ("export_folders", None, lambda: self.export_results("folders")),
             ("export_largest", None, lambda: self.export_results("largest")),
@@ -82,6 +85,9 @@ class WindowMenus:
             ("trash", QKeySequence.StandardKey.Delete, self._trash_selected),
             ("permanent_delete", "Shift+Del", self._delete_selected),
             ("find", QKeySequence.StandardKey.Find, self._find),
+            ("decimal_units", None, lambda: self.set_decimal_units(self._actions["decimal_units"].isChecked())),
+            ("expand_all", "Shift+F4", self.expand_tree),
+            ("collapse_all", "F4", self.collapse_tree),
             ("compare", None, self.choose_saved_scan),
             ("recent_actions", None, self.show_recent_actions),
             ("special_files", None, self.show_special_files),
@@ -97,6 +103,7 @@ class WindowMenus:
             ("scan_presets", None, self.configure_scan_presets),
             ("projects", None, self.show_projects),
             ("programs", None, self.show_programs),
+            ("leftovers", None, self.show_leftovers),
             ("virtual_disks", None, self.show_virtual_disks),
             ("file_times", None, self.show_file_times),
             ("media_distribution", None, self.show_media_distribution),
@@ -207,6 +214,7 @@ class WindowMenus:
         self._actions["close_with_last_tab"].setCheckable(True)
         self._actions["gentle"].setCheckable(True)
         self._actions["low_memory"].setCheckable(True)
+        self._actions["decimal_units"].setCheckable(True)
         self._actions["auto_cpu"].setCheckable(True)
         self._actions["mft_scan"].setCheckable(True)
         self._actions["mft_scan"].setVisible(elevation.supported())
@@ -228,6 +236,7 @@ class WindowMenus:
         self._actions["ask_admin"].setVisible(elevation.supported())
         self._actions["shell_integration"].setVisible(shell_integration.supported())
         self._actions["programs"].setVisible(elevation.supported())
+        self._actions["leftovers"].setVisible(elevation.supported())
 
     def _appearance(self, view_menu):
         self.theme_menu, self.text_size_menu = (ThemeMenu(view_menu, self.settings),
@@ -240,7 +249,7 @@ class WindowMenus:
     def _build_menus(self) -> None:
         bar = self.menuBar()
         file_menu = bar.addMenu("")
-        for key in ("open", "multi_scan", "rescan", "stop", "find"):
+        for key in ("open", "multi_scan", "open_csv", "rescan", "rescan_selected", "stop", "find"):
             file_menu.addAction(self._actions[key])
         export_menu = file_menu.addMenu("")
         for key in ("export_folders", "export_largest", "export_json", "export_chart_png", "export_chart_svg"):
@@ -252,38 +261,27 @@ class WindowMenus:
         file_menu.addAction(self._actions["print_view"])
         file_menu.addAction(self._actions["compare"])
         for key in ("recent_actions", "special_files", "problem_files", "live_compare", "git_history", "projects",
-                    "dev_tools", "scan_overview", "remote_scan", "history", "programs", "virtual_disks", "file_times",
-                    "media_distribution", "recurring", "folder_budgets"):
+                    "dev_tools", "scan_overview", "remote_scan", "history", "programs", "leftovers", "virtual_disks",
+                    "file_times", "media_distribution", "recurring", "folder_budgets"):
             file_menu.addAction(self._actions[key])
         file_menu.addSeparator()
         file_menu.addAction(self._reclaim_action)
         file_menu.addAction(self.review_queue.open)
         file_menu.addAction(self.review_queue.clear)
+        file_menu.addAction(self._actions["rename"])
         file_menu.addAction(self._actions["trash"])
         file_menu.addAction(self._actions["permanent_delete"])
         file_menu.addAction(self._actions["elevate"])
         file_menu.addSeparator()
         file_menu.addAction(self._actions["quit"])
         view_menu = bar.addMenu("")
-        view_menu.addAction(self._actions["volumes"])
-        view_menu.addAction(self._actions["disks"])
-        view_menu.addAction(self._actions["bins"])
-        unit_menu = view_menu.addMenu("")
-        units = QActionGroup(self)
-        for unit in UNITS:
-            action = unit_menu.addAction(unit)
-            action.setCheckable(True)
-            units.addAction(action)
-            action.triggered.connect(lambda _checked=False, chosen=unit: self.set_unit(chosen))
-            self._unit_actions[unit] = action
-        language_menu = view_menu.addMenu("")
-        languages = QActionGroup(self)
-        for code, name in LANGUAGES.items():
-            action = language_menu.addAction(name)
-            action.setCheckable(True)
-            languages.addAction(action)
-            action.triggered.connect(lambda _checked=False, chosen=code: self.change_language(chosen))
-            self._language_actions[code] = action
+        for key in ("expand_all", "collapse_all", None, "volumes", "disks", "bins"):
+            if key is None:
+                view_menu.addSeparator()
+            else:
+                view_menu.addAction(self._actions[key])
+        unit_menu = self._unit_menu(view_menu)
+        language_menu = self._language_menu(view_menu)
         view_menu.addSeparator()
         self._appearance(view_menu)
         view_menu.addAction(self._actions["hidden"])
@@ -304,6 +302,30 @@ class WindowMenus:
         self._menus = {"menu_file": file_menu, "menu_export": export_menu, "menu_view": view_menu,
                        "menu_unit": unit_menu, "menu_language": language_menu, "menu_help": help_menu,
                        "menu_options": options_menu}
+
+    def _unit_menu(self, view_menu: QMenu) -> QMenu:
+        unit_menu = view_menu.addMenu("")
+        units = QActionGroup(self)
+        for unit in UNITS:
+            action = unit_menu.addAction(unit)
+            action.setCheckable(True)
+            units.addAction(action)
+            action.triggered.connect(lambda _checked=False, chosen=unit: self.set_unit(chosen))
+            self._unit_actions[unit] = action
+        unit_menu.addSeparator()
+        unit_menu.addAction(self._actions["decimal_units"])
+        return unit_menu
+
+    def _language_menu(self, view_menu: QMenu) -> QMenu:
+        language_menu = view_menu.addMenu("")
+        languages = QActionGroup(self)
+        for code, name in LANGUAGES.items():
+            action = language_menu.addAction(name)
+            action.setCheckable(True)
+            languages.addAction(action)
+            action.triggered.connect(lambda _checked=False, chosen=code: self.change_language(chosen))
+            self._language_actions[code] = action
+        return language_menu
 
     def _build_toolbar(self) -> None:
         self._scan_path = QPushButton()
@@ -366,7 +388,8 @@ class WindowMenus:
         """Enable the actions on the results on screen (``shown``); a running scan makes them explain instead."""
         for key in ("export_folders", "export_largest", "export_json", "export_chart_png", "find", "compare",
                     "print_view", "export_view_pdf", "special_files", "problem_files", "projects", "programs",
-                    "dev_tools", "virtual_disks", "file_times", "media_distribution"):
+                    "leftovers", "expand_all", "collapse_all", "rescan_selected", "rename", "dev_tools",
+                    "virtual_disks", "file_times", "media_distribution"):
             self._actions[key].setEnabled(shown)
         self._actions["export_chart_svg"].setEnabled(shown and self.results.charts.mode in SVG_MODES)
         for key in ("export_report_html", "export_report_xlsx"):

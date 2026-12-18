@@ -100,7 +100,7 @@ Enter를 누르면 폴더가 열리고, Backspace는 상위 폴더로, Alt+Left�
 <ul>
 <li>크기는 Windows 탐색기와 같은 이진 단위(1 KB = 1,024바이트)입니다. <i>{menu_view} → {menu_unit}</i>에서
 단위를 고정할 수
-있습니다.</li>
+있으며, <i>{action_decimal_units}</i>를 켜면 macOS처럼 1 KB를 1,000바이트로 계산합니다.</li>
 <li>글자가 너무 작거나 크면 <i>{menu_view} → {menu_text_size}</i>, 밝은 테마와 어두운 테마는 <i>{menu_view} →
 {menu_theme}</i>에서 바꿉니다.</li>
 <li>바로 가기와 링크는 표시하지만 따라가지 않으므로 두 번 합산되지 않습니다.</li>

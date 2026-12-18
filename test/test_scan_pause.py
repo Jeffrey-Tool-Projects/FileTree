@@ -83,3 +83,13 @@ def test_pause_bar_resets_and_disables_pause_during_final_analysis(qapp) -> None
     bar.stopping()
     assert not bar._pause.isEnabled()
     bar.deleteLater()
+
+
+def test_running_paused_stopping_partial_and_cancelled_read_differently_in_every_language() -> None:
+    from je_file_tree.gui.strings import STRINGS
+    keys = ("overview_scan_running", "overview_scan_paused", "overview_scan_analysing", "overview_scan_stopping",
+            "scan_stopped_partial", "scan_cancelled")
+    for language, labels in STRINGS.items():
+        texts = [labels[key] for key in keys]
+        assert len(set(texts)) == len(texts), language
+        assert labels["scan_paused"].replace("{progress}", "") not in labels["scan_stopped_partial"], language

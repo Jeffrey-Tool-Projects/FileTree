@@ -1,6 +1,13 @@
 """Clean-up 3.0: Telegram caches, inventory-only Resolve and Dropbox folders, and suggestion filters."""
 
 _LABELS = {
+    "chat_media": ("LINE chat pictures and files (may not download again)", "LINE 聊天圖片與檔案（可能無法再次下載）",
+                   "LINE 聊天图片与文件（可能无法再次下载）",
+                   "LINE のトーク画像とファイル（再ダウンロードできない場合あり）",
+                   "LINE 대화 사진과 파일(다시 받지 못할 수 있음)"),
+    "old_version": ("Previous program version kept by the updater", "更新程式保留的舊版程式",
+                    "更新程序保留的旧版程序", "アップデーターが残した前のバージョン",
+                    "업데이트 프로그램이 남긴 이전 버전"),
     "cache_render": ("Resolve render cache (review yourself)", "Resolve 算繪快取（請自行確認）",
                      "Resolve 渲染缓存（请自行确认）", "Resolve のレンダーキャッシュ（自分で確認）",
                      "Resolve 렌더 캐시(직접 확인)"),

@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.advice import Adviser
+from je_file_tree.core.csv_import import IMPORTED_READER
 from je_file_tree.core.analysis import (
     AGES,
     CATEGORIES,
@@ -124,6 +125,7 @@ from je_file_tree.gui.tree_model import (
     FILES,
     FOLDERS,
     MODIFIED,
+    NEWEST,
     NODE_ROLE,
     SHARE,
     SIZE,
@@ -134,6 +136,8 @@ from je_file_tree.gui.tree_filter import TreeFilter
 from je_file_tree.gui.treemap_widget import BY_AGE, BY_CHANGE, BY_FOLDER, BY_SIZE, COLOUR_MODES, LEVELS, SIZE_BANDS
 from je_file_tree.gui.tree_diagram import ORIENTATIONS
 from je_file_tree.gui.tree_columns import TreeColumns
+from je_file_tree.gui.newest_column import NewestColumn
+from je_file_tree.gui.drag_out import DragOut
 from je_file_tree.gui.type_locations import TypeLocationsModel, TypeLocationsWorker
 from je_file_tree.gui.ai_panel import AiPanel
 from je_file_tree.gui.git_panel import GitPanel
@@ -143,7 +147,7 @@ from je_file_tree.gui.users_panel import UsersPanel
 _LARGEST_SIZE_COLUMN = 1
 # Name starts at 250 px; extra columns use horizontal scrolling.
 _TREE_COLUMN_WIDTHS = {SIZE: 75, ALLOCATED: 75, SHARE: 95, DRIVE_SHARE: 95, FILES: 55, FOLDERS: 65, MODIFIED: 120,
-                       ADVICE: 155}
+                       ADVICE: 155, NEWEST: 120}
 _LARGEST_COLUMN_WIDTHS = {0: 165, 1: 80, 2: 104, 4: 112}
 _LARGEST_FOLDER_COLUMN = 3
 _HIGHLIGHT_FILES = 3
@@ -411,6 +415,8 @@ class ResultsView(QWidget):
         self.search.set_root(root)
         self.duplicates.set_root(root)
         self.cleanup.set_root(root, partial=outcome.partial)
+        # An opened file list may come from another computer: never compare it with the programs here.
+        self.programs.imported = outcome.result.reader == IMPORTED_READER
         for panel in (self.users, self.programs, self.ai, self.git):
             panel.set_root(root, partial=outcome.partial)
         self.changes.set_root(root)
@@ -848,6 +854,7 @@ class ResultsView(QWidget):
         tree.selectionModel().selectionChanged.connect(lambda *_: self.selection_changed.emit(self.selected_node()))
         self.tree_filter = TreeFilter(tree, self.tree_model, self)
         self.tree_filter.selection_model_changed.connect(self._connect_tree_selection)
+        DragOut(tree)
         return tree
 
     def _build_contents(self, settings: QSettings | None) -> FolderContents:
@@ -856,6 +863,9 @@ class ResultsView(QWidget):
         view = contents.view
         _shape_columns(view)
         self.tree_columns.add_view(view)
+        DragOut(view)
+        self.newest = NewestColumn(self.tree_model, self.tree_columns.views, self)
+        self.tree_columns.listeners.append(self.newest.schedule)
         header = view.header()
         header.setSortIndicator(SIZE, Qt.SortOrder.DescendingOrder)
         view.setSortingEnabled(True)
@@ -973,6 +983,7 @@ class ResultsView(QWidget):
         table.setItemDelegateForColumn(_LARGEST_FOLDER_COLUMN, PathTailDelegate(table))  # the nearest folders
         table.setItemDelegateForColumn(_LARGEST_SIZE_COLUMN, ShareBarDelegate(table))  # beside the biggest row
         table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        DragOut(table)
         return table, proxy
 
     def _build_table(self, model: LargestFilesModel | ProblemsModel | ChangesModel,
@@ -1599,6 +1610,7 @@ class ResultsView(QWidget):
         self._stop_scope()
         self._stop_focused()
         self.modified_map.stop(wait=wait)
+        self.newest.stop(wait=wait)
         self.clear_history(wait=wait)
         for worker in self._list_workers.copy():
             worker.stop()

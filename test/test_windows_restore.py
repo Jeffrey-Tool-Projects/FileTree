@@ -209,10 +209,35 @@ def test_delayed_shell_receipt_cleanup_waits_for_completed_native_restore(tmp_pa
 def test_observation_timeout_preserves_confirmed_restore_and_retained_receipt(tmp_path, monkeypatch):
     plan, original, payload, receipt, calls = _fixture(
         tmp_path, monkeypatch, lambda original, payload, _: os.rename(payload, original))
-    clock = iter([0, 0, 2])
+    clock = iter([0, 0, 0, 2, 2])
     monkeypatch.setattr(undo, "_OBSERVE_SECONDS", 1)
     monkeypatch.setattr(undo.time, "monotonic", lambda: next(clock))
     monkeypatch.setattr(undo.time, "sleep", lambda _: None)
     result = undo.restore_windows(plan)
     assert result.restored and result.receipt_retained and "receipt" in result.error and calls == ["restore"]
     assert original.is_dir() and not payload.exists() and receipt.exists()
+
+
+def test_retained_receipt_after_confirmed_restore_waits_only_a_short_grace(tmp_path, monkeypatch):
+    plan, original, payload, receipt, calls = _fixture(
+        tmp_path, monkeypatch, lambda original, payload, _: os.rename(payload, original))
+    now = [0.0]
+    monkeypatch.setattr(undo.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(undo.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
+    result = undo.restore_windows(plan)
+    assert result.restored and result.receipt_retained and calls == ["restore"]
+    assert now[0] <= undo._RECEIPT_GRACE_SECONDS + 0.1 < undo._OBSERVE_SECONDS
+    assert original.is_dir() and not payload.exists() and receipt.exists()
+
+
+@pytest.mark.parametrize("stable_origin", [True, False])  # current origins, and journals written before
+def test_a_big_folder_matches_its_bin_item_whatever_its_own_index_size(monkeypatch, stable_origin):
+    from dataclasses import replace
+    from je_file_tree.core import snapshot, trash_restore
+    monkeypatch.setattr(snapshot.sys, "platform", "win32")
+    folder = snapshot.Snapshot(7, 11, 1_572_864, 5, 6, 0o040777, 0x10, 1)  # NTFS: 3,000 entries' index
+    origin = replace(folder, size=0) if stable_origin else folder
+    assert trash_restore._unchanged(origin, replace(folder, size=1_638_400, changed_ns=9))
+    assert not trash_restore._unchanged(origin, replace(folder, inode=12))
+    file = snapshot.Snapshot(7, 13, 10, 5, 6, 0o100666, 0x20, 1)
+    assert not trash_restore._unchanged(file, replace(file, size=11))

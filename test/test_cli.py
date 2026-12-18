@@ -135,3 +135,23 @@ def test_cancelled_scan_exports_a_partial_snapshot_and_returns_130(tmp_path: Pat
     report = json.loads(capsys.readouterr().out)
     assert report["partial"] and report["interrupted"]
     assert json.loads(target.read_text(encoding="utf-8"))["root"]["error"]
+
+
+def test_export_names_take_the_date_and_time_placeholders(tmp_path: Path, monkeypatch, capsys) -> None:
+    from datetime import datetime
+    when = datetime(2026, 12, 18, 9, 5, 7)
+    assert cli.expand_name("scan_%d_%t.csv", when) == "scan_20261218_090507.csv"
+    assert cli.expand_name("100%%_%x_%d", when) == "100%_%x_20261218"
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "file.txt").write_bytes(b"x")
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return when
+
+    monkeypatch.setattr(cli, "datetime", Clock)
+    target = tmp_path / "out_%d_%t.csv"
+    assert cli.main(["scan", str(tmp_path / "data"), "--folders", str(target)]) == 0
+    capsys.readouterr()
+    assert [path.name for path in tmp_path.glob("out_*")] == ["out_20261218_090507.csv"]

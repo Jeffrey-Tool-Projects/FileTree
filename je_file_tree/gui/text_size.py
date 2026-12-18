@@ -6,7 +6,9 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
-from PySide6.QtWidgets import QApplication, QHeaderView, QMenu, QTableView, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QHeaderView, QMenu, QTableView, QWidget
+
+from shiboken6 import isValid
 
 from je_file_tree.gui.i18n import current_language, tr
 from je_file_tree.gui.locale_font import apply_language_font
@@ -117,6 +119,9 @@ def text_size_controller() -> TextSizeController:
     return controller
 
 
+_NOTCH = 120  # angleDelta of one mouse-wheel notch
+
+
 class WindowTextSize(QTimer):
     """Coalesce resize bursts. Embedded tabs and transient dialogs never resize the application."""
 
@@ -161,6 +166,53 @@ class TextSizeMenu(QMenu):
         self.controller.changed.connect(self._mark)
         self._mark(text_percent())
         self.retranslate()
+        self._wheel = 0  # wheel turn not yet used, in eighths of a degree (120 per notch)
+        # Ctrl + wheel is watched on the top-level native window only, never on the application: a filter on
+        # the application ran Python for every event of every widget, which made the GUI tests 15-23% slower
+        # (test_gui.py 37.8 s against 32.5 s, 2026-12-18) and pushed CI past its time limit (U-20261218-18).
+        self._watched: QObject | None = None
+        owner.installEventFilter(self)  # the owner's own events only: re-attach when it is shown
+        self._attach()
+
+    def _attach(self) -> None:
+        handle = self._owner.window().windowHandle()
+        if handle is not None and handle is not self._watched:
+            if self._watched is not None and isValid(self._watched):
+                self._watched.removeEventFilter(self)
+            handle.installEventFilter(self)
+            self._watched = handle
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt's name
+        """Qt: attach to the window when the owner is shown; a Ctrl + wheel over one of its lists steps the size."""
+        kind = event.type()
+        if kind == QEvent.Type.Show and watched is self._owner:
+            self._attach()
+        elif (kind == QEvent.Type.Wheel and watched is self._watched
+              and event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            view = self.list_at(QApplication.widgetAt(event.globalPosition().toPoint()))
+            if view is not None:
+                self.wheel(event.angleDelta().y())
+                return True
+        return False
+
+    def list_at(self, widget: QWidget | None) -> QAbstractItemView | None:
+        """The list or tree of this menu's owner whose viewport holds ``widget``, or None."""
+        while widget is not None:
+            parent = widget.parentWidget()
+            if isinstance(parent, QAbstractItemView) and parent.viewport() is widget:
+                return parent if self._owner.isAncestorOf(parent) else None
+            widget = parent
+        return None
+
+    def wheel(self, delta: int) -> None:
+        """A Ctrl + wheel turn over one of this window's lists: one size step per notch."""
+        self._wheel += delta
+        notches = int(self._wheel / _NOTCH)
+        if notches:
+            self._wheel -= notches * _NOTCH
+            self.step(1 if notches > 0 else -1)
+
+
 
     def _command(self, shortcuts: list[QKeySequence], run: Callable[[], None]) -> QAction:
         action = self.addAction("")

@@ -11,7 +11,7 @@ from je_file_tree.gui.strings import (
     duplicate_expansion, group_features, history_expansion, media_expansion, navigation_features,
     rule_expansion, storage_expansion, task_features,
     task_center_next, workspace_next, cleanup_rules_next, media_next, charts_next, dupe_next_34, organize_next,
-    capacity_next, organize_editor, low_memory_30,
+    capacity_next, organize_editor, low_memory_30, leftovers_next, wiztree_next, acceptance_19_28,
 )
 from je_file_tree.gui.strings.en import EN
 from je_file_tree.gui.strings.ja import JA
@@ -29,7 +29,7 @@ for feature in (
     duplicate_expansion, group_features, history_expansion, media_expansion, navigation_features,
     rule_expansion, storage_expansion, task_features,
     task_center_next, workspace_next, cleanup_rules_next, media_next, charts_next, dupe_next_34, organize_next,
-    capacity_next, organize_editor, low_memory_30,
+    capacity_next, organize_editor, low_memory_30, leftovers_next, wiztree_next, acceptance_19_28,
 ):
     for language, labels in feature.STRINGS.items():
         if STRINGS[language].keys() & labels.keys():

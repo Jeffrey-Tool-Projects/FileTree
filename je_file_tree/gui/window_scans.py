@@ -3,19 +3,24 @@
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Sequence
 from dataclasses import replace
+from functools import cached_property
 
 from PySide6.QtCore import QSignalBlocker, QTimer
 from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox
 
 from je_file_tree.core.analysis import Summary
+from je_file_tree.core.csv_import import IMPORTED_READER
+from je_file_tree.gui.csv_open import CsvOpener
+from je_file_tree.gui.taskbar_progress import PAUSED, TaskbarProgress, drive_used
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.gui.index_options import configured_index
 from je_file_tree.core.hard_links import HardLinkPlan
 from je_file_tree.core.low_memory import icon_budget, inventory_slots, limit_scan
 from je_file_tree.core.node import Node, outermost
-from je_file_tree.core.scanner import DEFAULT_WORKERS, ScanOptions
+from je_file_tree.core.scanner import DEFAULT_WORKERS, ScanOptions, ScanProgress
 from je_file_tree.gui import folder_refresh
 from je_file_tree.gui import portable
 from je_file_tree.gui.elevation_dialog import ElevationDialog
@@ -137,6 +142,8 @@ class ScanControls:
     def _begin_scan(self, path: str | tuple[str, ...], *, exact_allocation: bool = False) -> None:
         self._clear_home_target()
         self._folder_drops.cancel()
+        if (opener := self.__dict__.get("csv_opener")) is not None:
+            opener.stop()  # a file list still being read must not replace this scan when it is done
         background = self._background_pause(wait=False) if self._background_pause is not None else ()
         following = self._follow.stop(clear=True, wait=False)
         self._undo.expire()
@@ -173,6 +180,7 @@ class ScanControls:
         worker.started.connect(lambda root: self._is_current(worker) and self.results.show_live_root(root))
         worker.progressed.connect(
             lambda progress: self._is_current(worker) and self.results.show_progress(progress))
+        self._show_taskbar(worker, path)
         worker.succeeded.connect(lambda outcome: self._is_current(worker) and self._scan_succeeded(outcome))
         worker.failed.connect(lambda reason: self._is_current(worker) and self._scan_failed(reason))
         worker.cancelled.connect(lambda outcome: self._is_current(worker) and self._scan_cancelled(outcome))
@@ -249,8 +257,67 @@ class ScanControls:
 
     def pause_scan(self, paused: bool) -> None:
         """Pause or resume the current folder scan while live refreshes keep running."""
-        if self._worker is not None and not self._worker.set_paused(paused):
-            self.results.scan_bar.analysing()
+        worker = self._worker
+        if worker is None:
+            return
+        if not worker.set_paused(paused):
+            self.results.scan_bar.analysing()  # past reading: nothing to pause, so the taskbar keeps moving
+            self.taskbar.moving()
+        elif paused:
+            self.taskbar.paused()
+        else:
+            self.taskbar.moving()
+
+    @cached_property
+    def taskbar(self) -> TaskbarProgress:
+        """This window's taskbar button progress (Windows only; elsewhere it does nothing)."""
+        return TaskbarProgress(self)
+
+    def _show_taskbar(self, worker: ScanWorker, path: str | tuple[str, ...]) -> None:
+        """Mirror the scan's progress on the taskbar: a percentage of a whole drive's used space, else moving."""
+        used: list[int | None] = [None]
+        if isinstance(path, str):
+            def measure() -> None:
+                used[0] = drive_used(path)
+
+            # One OS call, but on a share or mapped drive it waits out SMB timeouts of tens of seconds, which
+            # froze the window before the scan began (code review, U-20261219-06). Its answer is only read
+            # here, and a thread still waiting when the window closes touches nothing.
+            threading.Thread(target=measure, name="taskbar-drive-used", daemon=True).start()
+        self.taskbar.moving()
+
+        def progressed(progress: ScanProgress) -> None:
+            if self._is_current(worker) and self.taskbar.state != PAUSED:
+                total = used[0]
+                if total is None:
+                    self.taskbar.moving()
+                else:
+                    self.taskbar.show(progress.size, total)
+
+        worker.progressed.connect(progressed)
+
+    @cached_property
+    def csv_opener(self) -> CsvOpener:
+        """The reader of exported file lists (*File → Open CSV file list…*)."""
+        return CsvOpener(self)
+
+    def open_csv_list(self) -> None:
+        """Ask for an exported file list (WizTree or FileTree CSV) and show it read-only."""
+        self.csv_opener.choose()
+
+    @property
+    def scan_running(self) -> bool:
+        """Whether a scan (of the whole selection or of one folder) is running in this window."""
+        return self._worker is not None
+
+    def show_imported(self, outcome: ScanOutcome) -> Node:
+        """Show a file list read from a CSV file (``gui.csv_open``); return its root. Nothing to rescan."""
+        self._last_path, self._last_roots = "", ()
+        self.results.show_outcome(outcome)
+        self.scan_activity_changed.emit()
+        self.pages.setCurrentIndex(RESULTS_PAGE)
+        self._update_actions()
+        return outcome.result.root
 
     def rescan(self) -> None:
         """Scan the last folder again."""
@@ -311,6 +378,7 @@ class ScanControls:
                 problem_text(reason) for reason in outcome.result.warnings)))
 
     def _scan_ended(self) -> None:
+        self.taskbar.clear()
         self._clear_home_target()
         self._worker = None
         self.scan_activity_changed.emit()
@@ -328,7 +396,8 @@ class ScanControls:
     def rescan_folder(self, node: Node, *, exact_allocation: bool = False) -> None:
         """Scan one folder again and swap it into the results (the whole scan when it is the root)."""
         if (self._worker is not None or self.operation_busy or self.results.outcome is None
-                or not node.is_in(self.results.outcome.result.root)):
+                or not node.is_in(self.results.outcome.result.root)
+                or self.results.outcome.result.reader == IMPORTED_READER):  # a file list: nothing to read again
             return
         # The scan waits for the window's readers, except Follow changes: its feed reads nothing of the tree
         # and keeps reporting while the folder is read, until the feed armed after it takes over.

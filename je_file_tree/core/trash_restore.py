@@ -1,7 +1,7 @@
 """Explicit freedesktop undo with captured identities, exact receipts and exclusive restoration."""
 
 import configparser
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 import os
 from pathlib import Path
@@ -14,7 +14,9 @@ from je_file_tree.core import bin_empty
 from je_file_tree.core.bin_empty import BinEntry
 from je_file_tree.core.mounts import descriptor_mount
 from je_file_tree.core.no_replace import DirectoryStamp, anchored_directory, directory_stamps, rename_no_replace
-from je_file_tree.core.snapshot import Snapshot, pack_snapshot, renamed, stable_snapshot, stat_snapshot, unpack_snapshot
+from je_file_tree.core.snapshot import (
+    Snapshot, folder_size_counts, pack_snapshot, renamed, stable_snapshot, stat_snapshot, unpack_snapshot,
+)
 
 _ESCAPE = re.compile(r"%(?![0-9A-Fa-f]{2})")
 
@@ -92,6 +94,10 @@ def receipt_destination(contents: str, *, topdir: str | None = None) -> str:
 
 
 def _unchanged(before: Snapshot, after: Snapshot) -> bool:
+    # A Windows folder's own index size grows with its entries and is zero in a stable origin (and real in
+    # journals written before that): a big folder never matched its Recycle Bin item (U-20261219-06).
+    if not folder_size_counts(before) or not folder_size_counts(after):
+        before, after = replace(before, size=0), replace(after, size=0)
     return renamed(before, after)
 
 
