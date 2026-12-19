@@ -51,3 +51,19 @@ def test_scroll_bars_are_wide_enough_to_hit(qapp):
         assert bar.width() >= SCROLLBAR >= 16 and slider.width() >= 12
     finally:
         view.deleteLater()
+
+
+def test_icon_tiles_and_list_cards_share_one_painter(qapp, monkeypatch):
+    from je_file_tree.gui import icon_tile
+    states = []
+    monkeypatch.setattr(icon_tile, "paint_card", lambda _painter, _rect, _palette, state: states.append(state))
+    tile = icon_tile.IconTile("folder", "#b8860b", "Title", "Caption")
+    tile.resize(240, 64)
+    try:
+        tile.grab()
+        monkeypatch.setattr(tile, "hasFocus", lambda: True)  # offscreen windows never take real focus
+        tile.grab()
+    finally:
+        tile.deleteLater()
+    assert len(states) == 2
+    assert not states[0] & QStyle.StateFlag.State_HasFocus and states[1] & QStyle.StateFlag.State_HasFocus

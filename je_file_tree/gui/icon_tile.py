@@ -3,15 +3,14 @@ places and drives."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRect, QRectF, QSize, Qt
+from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPalette
-from PySide6.QtWidgets import QPushButton, QSizePolicy, QWidget
+from PySide6.QtWidgets import QPushButton, QSizePolicy, QStyle, QWidget
 
-from je_file_tree.gui.cards import paint_badge
-from je_file_tree.gui.colours import blend
+from je_file_tree.gui.cards import paint_badge, paint_card
 from je_file_tree.gui.text_scale import text_scaled
 
-_HEIGHT, _MINIMUM_WIDTH, _BADGE, _RADIUS = 64, 180, 40, 8
+_HEIGHT, _MINIMUM_WIDTH, _BADGE = 64, 180, 40
 _COMPACT_HEIGHT, _COMPACT_BADGE = 50, 32
 
 
@@ -59,16 +58,15 @@ class IconTile(QPushButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         palette = self.palette()
-        base = palette.color(QPalette.ColorRole.Base)
-        fill = base
+        # The same card as every list tile (``cards.paint_card``): one fill, edge, radius and focus ring.
+        state = QStyle.StateFlag.State_None
         if self.isDown():
-            fill = blend(palette.color(QPalette.ColorRole.Highlight), base, .28)
+            state |= QStyle.StateFlag.State_Selected
         elif self.underMouse():
-            fill = blend(palette.color(QPalette.ColorRole.Text), base, .06)
-        edge = palette.color(QPalette.ColorRole.Text) if self.hasFocus() else palette.color(QPalette.ColorRole.Mid)
-        painter.setPen(edge)
-        painter.setBrush(fill)
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), _RADIUS, _RADIUS)
+            state |= QStyle.StateFlag.State_MouseOver
+        if self.hasFocus():
+            state |= QStyle.StateFlag.State_HasFocus
+        paint_card(painter, self.rect(), palette, state)
         side = text_scaled(self._badge)
         badge = QRect(10, (self.height() - side) // 2, side, side)
         left, right = 10, self.width() - 10
