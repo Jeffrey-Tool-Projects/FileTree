@@ -251,3 +251,14 @@ def test_overview_cards_keep_both_lines_at_any_text_size(window, qapp, tmp_path)
             assert short == {}, f"two lines need their full height at {percent} %"
     finally:
         text_size_controller().apply(100)
+
+
+def test_the_overview_carries_on_the_home_pages_three_steps(window, qapp, tmp_path):
+    _source(window, tmp_path)
+    results = window.results
+    results.tabs.setCurrentIndex(DASHBOARD_TAB)
+    dashboard = results.dashboard
+    dashboard.render()
+    assert not dashboard.steps.isHidden() and dashboard.next_step.text() == tr("overview_next_step")
+    dashboard.review_step.click()
+    assert results.tabs.currentIndex() == PAGES.index("cleanup"), "step 3 is the clean-up review"
