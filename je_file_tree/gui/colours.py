@@ -1,6 +1,7 @@
 """Contrast-based chart label ink, independent of the window's background theme."""
 
-from PySide6.QtGui import QColor
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QGuiApplication
 
 MIN_TEXT_CONTRAST = 4.5
 _SRGB_LINEAR_BOUNDARY = 0.04045
@@ -30,3 +31,12 @@ def readable_ink(background: QColor) -> QColor:
     """Choose the stronger of black/white text; flat opaque fills reach at least 4.5:1."""
     black, white = QColor('#000000'), QColor('#ffffff')
     return black if contrast(black, background) >= contrast(white, background) else white
+
+
+def high_contrast() -> bool:
+    """Whether the platform asks for high contrast (Qt 6.10+; older Qt cannot tell and answers no).
+
+    Under it, colours FileTree chose itself (tile washes and tints) give way to the user's system colours.
+    """
+    accessibility = getattr(QGuiApplication.styleHints(), "accessibility", None)
+    return accessibility is not None and accessibility().contrastPreference() == Qt.ContrastPreference.HighContrast

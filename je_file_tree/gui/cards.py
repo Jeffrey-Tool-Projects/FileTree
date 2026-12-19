@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem, QToolButton, QVBoxLayout, QWidget,
 )
 
-from je_file_tree.gui.colours import blend
+from je_file_tree.gui.colours import blend, high_contrast
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.fluent_icons import icon, palette_icon
 from je_file_tree.gui.fluent_style import CARD_RADIUS, FOCUS
@@ -71,12 +71,20 @@ def tile_size() -> QSize:
 
 
 def paint_badge(painter: QPainter, rect: QRect, name: str, tint: QColor, *, enabled: bool = True) -> None:
-    """A rounded square washed in ``tint`` with the named icon drawn in it."""
+    """A rounded square washed in ``tint`` with the named icon drawn in it.
+
+    Under the platform's high contrast the wash and tint give way to the system's text colour, outlined, so
+    the user's own contrast colours apply (UI plan #311).
+    """
     wash = QColor(tint)
     wash.setAlphaF(.18 if enabled else .08)
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
+    if high_contrast():
+        tint = QApplication.palette().color(QPalette.ColorRole.WindowText)
+        wash = QColor(Qt.GlobalColor.transparent)
+        painter.setPen(tint)
     painter.setBrush(wash)
     painter.drawRoundedRect(QRectF(rect), _RADIUS, _RADIUS)
     side = min(rect.width(), rect.height()) * _GLYPH // _BADGE

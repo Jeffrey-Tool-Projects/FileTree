@@ -3,9 +3,11 @@
 import re
 
 import pytest
-from PySide6.QtGui import QStandardItem, QStandardItemModel
-from PySide6.QtWidgets import QListView, QStyle, QStyleOptionSlider
+from PySide6.QtCore import QRect
+from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QStandardItem, QStandardItemModel
+from PySide6.QtWidgets import QApplication, QListView, QStyle, QStyleOptionSlider
 
+from je_file_tree.gui import cards, icon_tile
 from je_file_tree.gui.fluent_style import FOCUS, SCROLLBAR, style_sheet, tokens_for
 
 FAMILIES = ("QPushButton:focus", "QToolButton:focus", "QLineEdit:focus", "QComboBox:focus",
@@ -54,7 +56,6 @@ def test_scroll_bars_are_wide_enough_to_hit(qapp):
 
 
 def test_icon_tiles_and_list_cards_share_one_painter(qapp, monkeypatch):
-    from je_file_tree.gui import icon_tile
     states = []
     monkeypatch.setattr(icon_tile, "paint_card", lambda _painter, _rect, _palette, state: states.append(state))
     tile = icon_tile.IconTile("folder", "#b8860b", "Title", "Caption")
@@ -67,3 +68,18 @@ def test_icon_tiles_and_list_cards_share_one_painter(qapp, monkeypatch):
         tile.deleteLater()
     assert len(states) == 2
     assert not states[0] & QStyle.StateFlag.State_HasFocus and states[1] & QStyle.StateFlag.State_HasFocus
+
+
+@pytest.mark.parametrize("contrast", [False, True])
+def test_badges_give_way_to_system_colours_under_high_contrast(qapp, monkeypatch, contrast):
+    inks = []
+    real_icon = cards.icon
+    monkeypatch.setattr(cards, "high_contrast", lambda: contrast)
+    monkeypatch.setattr(cards, "icon", lambda name, ink, muted: inks.append(QColor(ink).name()) or real_icon(
+        name, ink, muted))
+    image = QImage(64, 64, QImage.Format.Format_ARGB32)
+    painter = QPainter(image)
+    cards.paint_badge(painter, QRect(0, 0, 64, 64), "folder", QColor("#b8860b"))
+    painter.end()
+    text = QApplication.palette().color(QPalette.ColorRole.WindowText).name()
+    assert inks == [text if contrast else "#b8860b"]
