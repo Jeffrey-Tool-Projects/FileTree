@@ -165,7 +165,7 @@ def test_risk_and_full_details_preserve_all_three_initial_selection_rules(qapp) 
     model = ReviewModel(root.children, {low: "browser_cache", manual: "build_output"},
                         [Protection(manual.path, PROGRAMS)], "B")
     assert model.selected_nodes() == [ordinary, low]
-    assert model.risk_text(0) == "Review manually"
+    assert model.risk_text(0) == "Needs a closer look"
     assert "unchecked" not in model.details_text(0)
     assert model.risk_text(1) == "Lower risk"
     assert "installed programs" in model.risk_text(2)

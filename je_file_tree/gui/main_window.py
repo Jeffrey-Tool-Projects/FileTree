@@ -1057,8 +1057,23 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
     def _trash_question(self, nodes: list[Node]) -> str:
         size = format_size(sum(node.size for node in nodes), self._unit)
         if len(nodes) == 1:
-            return tr("trash_confirm", name=nodes[0].name, size=size)
-        return tr("trash_confirm_many", count=format_count(len(nodes)), size=size, names=self._name_lines(nodes))
+            question = tr("trash_confirm", name=nodes[0].name, size=size)
+        else:
+            question = tr("trash_confirm_many", count=format_count(len(nodes)), size=size,
+                          names=self._name_lines(nodes))
+        return question + self._kept_lines(nodes)
+
+    def _kept_lines(self, nodes: list[Node]) -> str:
+        """Name the copy each moved duplicate leaves behind; the question listed only what goes (UI plan #308)."""
+        chosen = set(nodes)
+        kept = [group.kept for group in self.results.duplicates.decisions_for(nodes)
+                if group.kept is not None and group.kept not in chosen]
+        if not kept:
+            return ""
+        lines = [f"• {node.path or node.name}" for node in kept[:_LISTED_NAMES]]
+        if len(kept) > _LISTED_NAMES:
+            lines.append(tr("trash_more", count=format_count(len(kept) - _LISTED_NAMES)))
+        return "\n\n" + tr("trash_keeping") + "\n" + "\n".join(lines)
 
     def _name_lines(self, nodes: list[Node]) -> str:
         """The biggest of ``nodes`` one per line with their sizes, then how many more there are."""

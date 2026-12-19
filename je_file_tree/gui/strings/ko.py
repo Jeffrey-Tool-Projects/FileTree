@@ -1507,7 +1507,7 @@ KO: dict[str, str] = {
     'review_logical_size': '논리 크기',
     'review_risk': '위험',
     'review_risk_low': '낮은 위험',
-    'review_risk_manual': '수동 검토 필요',
+    'review_risk_manual': '자세히 확인 필요',
     'review_details_label': '항목 세부 정보',
     'review_scope': '스캔 범위',
     'review_details': (
@@ -1752,7 +1752,7 @@ KO: dict[str, str] = {
     'tab_cleanup': '정리',
     'cleanup_suggestions': '제안',
     'cleanup_select_all': '모두 선택',
-    'cleanup_select_group': '이 그룹 선택',
+    'cleanup_select_group': '이 그룹 검토…',
     'cleanup_running': '청소할 물건을 찾고 있습니다…',
     'cleanup_hint': "스캔 후 보통 내용을 지워도 되는 위치가 여기에 표시됩니다.",
     'cleanup_none': '이 스캔에는 제안할 내용이 없습니다.',

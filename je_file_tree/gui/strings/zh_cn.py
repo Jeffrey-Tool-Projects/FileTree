@@ -1258,7 +1258,7 @@ ZH_CN: dict[str, str] = {
     'review_logical_size': '逻辑大小',
     'review_risk': '风险',
     'review_risk_low': '较低风险',
-    'review_risk_manual': '需手动审阅',
+    'review_risk_manual': '需要仔细确认',
     'review_details_label': '项目详细信息',
     'review_scope': '扫描范围',
     'review_details': (
@@ -1466,7 +1466,7 @@ ZH_CN: dict[str, str] = {
     "tab_cleanup": "清理",
     "cleanup_suggestions": "建议",
     "cleanup_select_all": "全部选中",
-    "cleanup_select_group": "选中这一组",
+    "cleanup_select_group": "审核这一组…",
     "cleanup_running": "正在查找可以清理的东西…",
     "cleanup_hint": "扫描完成后，这里会列出内容通常可以删掉的位置。",
     "cleanup_none": "这次扫描没有可以建议清理的东西。",

@@ -122,3 +122,21 @@ def test_literal_presenter_preserves_static_reply_default_and_modality(window, q
     # Qt's own question leaves Yes implicit (reported as no default); ours names it, with the same replies.
     assert (observations[0][0], observations[0][2]) == (observations[1][0], observations[1][2])
     assert observations[1][1] == (QMessageBox.StandardButton.No if protected else QMessageBox.StandardButton.Yes)
+
+
+def test_the_question_names_the_copy_each_duplicate_leaves_behind(window, tmp_path, monkeypatch):
+    from je_file_tree.core.duplicates import DuplicateGroup
+    from je_file_tree.core.scanner import scan
+    from je_file_tree.gui.i18n import tr
+    from je_file_tree.gui.scan_worker import analyse
+    for name in ("keep.jpg", "extra.jpg"):
+        (tmp_path / name).write_bytes(b"same")
+    window.results.show_outcome(analyse(scan(tmp_path)))
+    root = window.results.tree_model.root
+    keep, extra = (next(node for node in root.children if node.name == name) for name in ("keep.jpg", "extra.jpg"))
+    group = DuplicateGroup(4, [keep, extra], keep)
+    monkeypatch.setattr(type(window.results.duplicates), "decisions_for",
+                        lambda _self, nodes: [group] if extra in nodes else [])
+    question = window._trash_question([extra])
+    assert tr("trash_keeping") in question and keep.path in question
+    assert tr("trash_keeping") not in window._trash_question([keep, extra]), "nothing kept: nothing to name"
