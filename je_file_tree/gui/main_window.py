@@ -43,6 +43,7 @@ from je_file_tree.gui.entry_move_prompt import confirm_entry_move, name_answers
 from je_file_tree.gui.entry_report import EntryReportDialog
 from je_file_tree.gui.failed_dialog import FailedEntriesDialog
 from je_file_tree.gui.folder_validation import FolderDrops
+from je_file_tree.gui.elided_label import StatusLabel
 from je_file_tree.gui.i18n import current_language, set_language, tr
 from je_file_tree.gui.lazy_details import set_lazy_details
 from je_file_tree.gui.live_refresh import LiveRefresh
@@ -196,6 +197,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         # Several removals may run together, on entries that do not overlap (``_already_removing``).
         self._trash_workers: list[TrashWorker] = []
         self._delete_workers: list[PermanentDeleteWorker] = []
+        self.selection_status = StatusLabel(self)  # the selection, beside (not instead of) status messages
+        self.statusBar().addWidget(self.selection_status, 1)
         self._progress = OperationProgress(self)  # a running move or delete, with its Stop button
         self._progress.stop_requested.connect(self.stop_operations)
         self.statusBar().addPermanentWidget(self._progress)
@@ -1127,20 +1130,21 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if self._worker is not None and self.results.tree_model.live:
             self._worker.focus.folder = node if node is not None and node.is_dir else None
         self._update_folder_context()
+        # The selection has its own label: as a status message it replaced "Exported…" or "Scan stopped" and was
+        # sent again on every live refresh (UI plan #307). Messages still show over it while they last.
         picked = self.results.selected_nodes()
         if len(picked) > 1:
             size = format_size(sum(entry.size for entry in outermost(picked)), self._unit)
-            self.statusBar().showMessage(tr("status_selected_many", count=format_count(len(picked)), size=size))
-            return
-        if node is None:
-            self.statusBar().clearMessage()
-            return
-        size = format_size(node.size, self._unit)
-        if node.parent is None:
-            self.statusBar().showMessage(tr("status_selected_root", name=node_name(node), size=size))
-            return
-        self.statusBar().showMessage(tr("status_selected", name=node_name(node), size=size,
-                                        share=format_share(node.share_of_parent())))
+            self.selection_status.setText(tr("status_selected_many", count=format_count(len(picked)), size=size))
+        elif node is None:
+            self.selection_status.setText("")
+        elif node.parent is None:
+            self.selection_status.setText(tr("status_selected_root", name=node_name(node),
+                                             size=format_size(node.size, self._unit)))
+        else:
+            self.selection_status.setText(tr("status_selected", name=node_name(node),
+                                             size=format_size(node.size, self._unit),
+                                             share=format_share(node.share_of_parent())))
 
     # --- export -----------------------------------------------------------
 
