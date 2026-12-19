@@ -25,10 +25,13 @@ from je_file_tree.gui.glyphs import glyph_url, register_glyphs
 DEFAULT_ACCENT = "#0067c0"  # Windows' default blue, used when the platform reports no accent
 RADIUS = 6
 CARD_RADIUS = 10
-FOCUS = 2  # one keyboard-focus ring width for buttons, fields, boxes and lists (UI plan #310)
-# A scroll bar 16 px wide with a 10 px handle, measured 2026-12-20; it was 12 px with a 4 px handle (an 8 px
-# slider less 2 px margins), hard to hit. Still quiet beside the lists.
-SCROLLBAR = 16
+FOCUS = 2  # one keyboard-focus ring width for buttons, fields and check boxes (UI plan #310)
+# Lists show focus by turning their 1 px frame the text colour instead: a 2 px ring needs 1 px of room at
+# rest on each side, which widened every list by 2 px and pushed full dialogs into scrolling (CI, 2026-12-20).
+# The scroll bar keeps the 12 px it always took from a view, but its handle is 10 px instead of 4 px (an 8 px
+# slider less 2 px margins), measured 2026-12-20: easier to grab. A 16 or 20 px bar pushed near-full dialogs
+# into horizontal scrolling (test_auto_next, test_cleanup_review on CI, 2026-12-20).
+SCROLLBAR = 12
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,10 +247,10 @@ def _containers(t: Tokens) -> str:
 QToolTip {{ background: {t.card}; color: {t.text}; border: 1px solid {t.stroke_strong}; padding: 4px 8px; }}
 QTreeView, QTableView, QListView, QTextEdit, QTextBrowser {{
     background: {t.card}; border: 1px solid {t.stroke}; border-radius: {CARD_RADIUS}px;
-    alternate-background-color: {t.subtle}; padding: {FOCUS - 1}px;
+    alternate-background-color: {t.subtle};
 }}
 QTreeView:focus, QTableView:focus, QListView:focus, QTextEdit:focus, QTextBrowser:focus {{
-    border: {FOCUS}px solid {t.text}; padding: 0;
+    border-color: {t.text};
 }}
 QAbstractItemView {{ selection-background-color: {t.selection}; selection-color: {t.text}; }}
 QHeaderView {{ background: {t.card}; border: 0; }}
@@ -294,11 +297,11 @@ QMenu::separator {{ height: 1px; background: {t.stroke}; margin: 4px 8px; }}
 
 def _scrollbars(t: Tokens) -> str:
     return f"""
-QScrollBar:vertical {{ background: transparent; width: {SCROLLBAR}px; margin: 2px; }}
-QScrollBar:horizontal {{ background: transparent; height: {SCROLLBAR}px; margin: 2px; }}
+QScrollBar:vertical {{ background: transparent; width: {SCROLLBAR}px; margin: 0; }}
+QScrollBar:horizontal {{ background: transparent; height: {SCROLLBAR}px; margin: 0; }}
 QScrollBar::handle {{ background: {t.scrollbar}; border-radius: 4px; }}
-QScrollBar::handle:vertical {{ min-height: 32px; margin: 0 1px; }}
-QScrollBar::handle:horizontal {{ min-width: 32px; margin: 1px 0; }}
+QScrollBar::handle:vertical {{ min-height: 32px; margin: 2px 1px; }}
+QScrollBar::handle:horizontal {{ min-width: 32px; margin: 1px 2px; }}
 QScrollBar::handle:hover {{ background: {t.text_secondary}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: 0; background: none; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
