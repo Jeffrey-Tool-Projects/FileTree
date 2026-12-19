@@ -46,6 +46,18 @@ _LABELS = {
     "result_skipped_title": ("Skipped", "已略過", "已跳过", "スキップしました", "건너뜀"),
     "result_changed_title": ("Changed since the scan", "掃描後已變更", "扫描后已更改", "スキャン後に変更されました",
                              "검사 후 변경됨"),
+    "largest_filter_capped": ("Filter the {count} largest files by name or folder…",
+                              "篩選最大的 {count} 個檔案（名稱或資料夾）…",
+                              "筛选最大的 {count} 个文件（名称或文件夹）…",
+                              "最大の {count} 個のファイルを名前やフォルダーで絞り込む…",
+                              "가장 큰 파일 {count}개를 이름이나 폴더로 필터…"),
+    "largest_none_capped": ("No match among the {count} largest files. Search the whole scan to look further.",
+                            "最大的 {count} 個檔案中沒有符合的項目。可搜尋整個掃描來找更多。",
+                            "最大的 {count} 个文件中没有匹配项。可搜索整个扫描来找更多。",
+                            "最大の {count} 個のファイルに一致するものはありません。スキャン全体を検索してください。",
+                            "가장 큰 파일 {count}개 중 일치하는 항목이 없습니다. 전체 검사를 검색해 보세요."),
+    "largest_search_all": ("Search the whole scan", "搜尋整個掃描", "搜索整个扫描", "スキャン全体を検索",
+                           "전체 검사 검색"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 

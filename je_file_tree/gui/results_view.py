@@ -103,7 +103,7 @@ from je_file_tree.gui.result_navigation import AnalysisTabs, ResultNavigation
 from je_file_tree.gui.result_overview import ResultOverview
 from je_file_tree.gui.result_highlights import ResultHighlights
 from je_file_tree.gui.cleanup_completion import CleanupCompletion
-from je_file_tree.gui.scan_worker import AnalyseWorker, ScanOutcome, wait_for
+from je_file_tree.gui.scan_worker import LARGEST_FILES_LIMIT, AnalyseWorker, ScanOutcome, wait_for
 from je_file_tree.gui.archives import ArchiveController
 from je_file_tree.gui.scrolling_page import ScrollingPage
 from je_file_tree.gui.search_panel import SearchPanel
@@ -760,7 +760,9 @@ class ResultsView(QWidget):
         _fill_combo(self._tree_orientation_combo,
                     [(tr(f"tree_orientation_{mode}"), mode) for mode in ORIENTATIONS],
                     self.charts.tree.orientation)
-        self._largest_filter.setPlaceholderText(tr("largest_filter"))
+        self._largest_filter.setPlaceholderText(tr("largest_filter_capped", count=format_count(LARGEST_FILES_LIMIT))
+                                                if self._largest_capped() else tr("largest_filter"))
+        self._largest_search.setText(tr("largest_search_all"))
         self._advice_legend.set_items(advice_text.legend())
         self._advice_legend.setToolTip(tr("advice_legend_tip"))
         self._type_locations_label.setText(tr('type_locations_title'))
@@ -1080,7 +1082,7 @@ class ResultsView(QWidget):
         self._assemble_chart_tab()
         self._show_all.clicked.connect(self.show_all_largest)
         self._focus_bar.hide()
-        self.tabs.addTab(_column(self._focus_bar, self._largest_filter, self._advice_legend,
+        self.tabs.addTab(_column(self._focus_bar, self._largest_filter_row(), self._advice_legend,
                                  self._build_type_locations()), "")
         self.tabs.addTab(self.search, "")
         self.cleanup_pages.addTab(self.cleanup, "")
@@ -1646,6 +1648,8 @@ class ResultsView(QWidget):
         self._focus = None
         self._focus_bar.hide()
         self.largest_model.set_rows(self._largest_all)
+        self._largest_filter.setPlaceholderText(tr("largest_filter_capped", count=format_count(LARGEST_FILES_LIMIT))
+                                                if self._largest_capped() else tr("largest_filter"))
         self.types_model.set_rows(extensions)
         self.age_model.set_rows(ages)
         self._update_texts()
@@ -1909,7 +1913,33 @@ class ResultsView(QWidget):
         """Reassure only about a complete scan: a running or stopped one has not read everything."""
         return tr("problems_none") if self._outcome is not None and not self._outcome.partial else ""
 
+    def _largest_filter_row(self) -> QWidget:
+        """The filter and, while it holds text, a button that carries it to Search over the whole scan."""
+        self._largest_search = QPushButton()  # the list holds only the largest files (UI plan #309)
+        self._largest_search.hide()
+        self._largest_filter.textChanged.connect(lambda text: self._largest_search.setVisible(bool(text.strip())))
+        self._largest_search.clicked.connect(self._search_whole_scan)
+        box = QWidget()
+        layout = QHBoxLayout(box)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._largest_filter, 1)
+        layout.addWidget(self._largest_search)
+        return box
+
+    def _largest_capped(self) -> bool:
+        """Whether the list stopped at its limit, so a file missing from it may still be in the scan."""
+        return len(getattr(self, "_largest_all", ())) >= LARGEST_FILES_LIMIT
+
+    def _search_whole_scan(self) -> None:
+        """Carry the filter to Search, which reads every file of the scan (UI plan #309)."""
+        text = self._largest_filter.text().strip()
+        self.show_search()
+        self.search.box.setText(text)
+        self.search.rerun()
+
     def _largest_empty_text(self) -> str:
+        if self._largest_filter.text() and self._focus is None and self._largest_capped():
+            return tr("largest_none_capped", count=format_count(LARGEST_FILES_LIMIT))
         if self._largest_filter.text() or self._focus is not None:
             return tr("search_none")
         return tr("largest_none") if self._outcome is not None else ""
