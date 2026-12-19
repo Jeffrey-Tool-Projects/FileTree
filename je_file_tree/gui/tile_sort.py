@@ -30,8 +30,12 @@ class TileSort(QWidget):
         self.column.activated.connect(lambda _index: self._apply(self._order()))
         self.order.clicked.connect(self._flip)
         if isinstance(table, QTableView):
-            table.horizontalHeader().sortIndicatorChanged.connect(lambda _section, _order: self.refresh())
+            # A bound method, not a lambda: Qt drops it with this widget (see ``cards.CardSwitch``).
+            table.horizontalHeader().sortIndicatorChanged.connect(self._indicator_changed)
         self.retranslate()
+
+    def _indicator_changed(self, _section: int, _order: Qt.SortOrder) -> None:
+        self.refresh()
 
     def available(self) -> bool:
         """Whether the list sorts at all: a sortable table with a model."""

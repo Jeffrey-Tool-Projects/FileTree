@@ -5,7 +5,8 @@ from __future__ import annotations
 import html
 from collections.abc import Sequence
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QLabel, QLayout, QLayoutItem, QSizePolicy, QWidget
 
 
@@ -40,16 +41,6 @@ class ChartLegend(QWidget):
             label.setCursor(Qt.CursorShape.PointingHandCursor if key else Qt.CursorShape.ArrowCursor)
             label.setFocusPolicy(Qt.FocusPolicy.TabFocus if key else Qt.FocusPolicy.NoFocus)
 
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt's name
-        """Qt: a click on, or Enter/Space at, a keyed entry chooses it."""
-        key = watched.property("legend_key") if isinstance(watched, QLabel) else None
-        if key and (event.type() == QEvent.Type.MouseButtonRelease
-                    or event.type() == QEvent.Type.KeyPress
-                    and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)):
-            self.chosen.emit(str(key))
-            return True
-        return super().eventFilter(watched, event)
-
     def set_items(self, items: Sequence[tuple[str, str]]) -> None:
         """Show color/text pairs in order; unchanged entries retain their existing widgets."""
         values = tuple(items)
@@ -63,12 +54,12 @@ class ChartLegend(QWidget):
         self._items = values
         self._labels = []
         for colour, text in values:
-            label = QLabel(self)
+            label = _Entry(self)
+            label.chosen.connect(self.chosen)
             label.setTextFormat(Qt.TextFormat.RichText)
             label.setText(f'<span style="color:{html.escape(colour, quote=True)}">&#9632;</span> {html.escape(text)}')
             label.setAccessibleName(text)
             label.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-            label.installEventFilter(self)
             self._flow.addWidget(label)
             label.show()
             self._labels.append(label)
@@ -78,6 +69,33 @@ class ChartLegend(QWidget):
     def labels(self) -> tuple[QLabel, ...]:
         """The current ordered entry labels, excluding retired widgets awaiting deletion."""
         return tuple(self._labels)
+
+
+class _Entry(QLabel):
+    """One legend entry; a keyed one reports clicks and Enter/Space itself.
+
+    Its own handlers, not an event filter on the legend: a filter is still called while a closing window
+    destroys its labels, and a Python filter reached half-destroyed widgets (Windows heap corruption on CI,
+    2026-12-20).
+    """
+
+    chosen = Signal(str)
+
+    def _choose(self) -> bool:
+        key = self.property("legend_key")
+        if key:
+            self.chosen.emit(str(key))
+        return bool(key)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: a click chooses a keyed entry."""
+        if not (event.button() == Qt.MouseButton.LeftButton and self._choose()):
+            super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: Enter or Space chooses a keyed entry."""
+        if not (event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space) and self._choose()):
+            super().keyPressEvent(event)
 
 
 class _LegendLayout(QLayout):
