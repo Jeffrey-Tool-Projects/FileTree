@@ -59,7 +59,7 @@ def test_heatmap_widget_hover_click_keyboard_and_svg(qapp):
     chosen = []
     widget.cell_chosen.connect(lambda row, column: chosen.append((row, column)))
     weekday = datetime.fromtimestamp(now).weekday()
-    assert "100.0%" in widget.text(weekday, 3) and "100 B" in widget.text(weekday, 3)
+    assert "100.0 %" in widget.text(weekday, 3) and "100 B" in widget.text(weekday, 3)
     widget.setFocus()
     QTest.keyClick(widget, Qt.Key.Key_Right)
     QTest.keyClick(widget, Qt.Key.Key_Return)
@@ -79,7 +79,7 @@ def test_ring_chart_hit_tests_slices_clockwise_from_the_top(qapp):
     assert ring.slice_at(QPointF(170, 100)) == 0, "the right side is inside the first 270 degrees"
     assert ring.slice_at(QPointF(100, 170)) == 0 and ring.slice_at(QPointF(60, 50)) == 1
     assert ring.slice_at(QPointF(100, 100)) is None, "the hole has no slice"
-    assert ring.text(1).endswith("25.0% of the total")
+    assert ring.text(1).endswith("25.0 % of the total")
 
 
 def test_pages_show_the_ring_and_heat_map_and_ring_filters_the_types(window, qapp, tmp_path):
