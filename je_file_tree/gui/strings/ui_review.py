@@ -31,6 +31,16 @@ _LABELS = {
                             "지금은 사용할 수 없음"),
     "nav_back_short": ("Back", "上一頁", "上一页", "戻る", "뒤로"),
     "nav_forward_short": ("Forward", "下一頁", "下一页", "進む", "앞으로"),
+    "review_summary_plain": (
+        "{count} entries · {logical} · disk space comes back only when you empty the Recycle Bin (up to "
+        "{recoverable}). Hover for the details.",
+        "{count} 個項目 · {logical} · 清空資源回收筒後才會釋放磁碟空間（最多 {recoverable}）。滑鼠移到這裡可看細節。",
+        "{count} 个项目 · {logical} · 清空回收站后才会释放磁盘空间（最多 {recoverable}）。鼠标移到这里可看详情。",
+        "{count} 項目 · {logical} · ディスク容量はごみ箱を空にしたときに戻ります (最大 {recoverable})。"
+        "詳細はここにポインターを置いてください。",
+        "{count}개 항목 · {logical} · 디스크 공간은 휴지통을 비워야 돌아옵니다(최대 {recoverable}). "
+        "자세한 내용은 여기에 마우스를 올리세요.",
+    ),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 

@@ -1822,14 +1822,14 @@ EN: dict[str, str] = {
     "protected_profile": "a user's profile folder",
     "trash_confirm": "Move “{name}” ({size}) to the Recycle Bin?\n\nYou can restore it from there.",
     "trash_failed": "“{name}” could not be moved to the Recycle Bin. It may be in use or read-only.",
-    "trash_done": "Moved “{name}” to the Recycle Bin: {size} freed.",
+    "trash_done": "Moved “{name}” to the Recycle Bin ({size}).",
     "action_trash_many": "Move {count} items to Recycle Bin",
     "trash_confirm_many": ("Move these {count} items ({size} in total) to the Recycle Bin?\n\n{names}\n\n"
                            "You can restore them from there."),
     "trash_more": "…and {count} more",
     "trash_failed_many": ("{count} items could not be moved to the Recycle Bin. "
                           "They may be in use or read-only:\n\n{names}"),
-    "trash_done_many": "Moved {count} items to the Recycle Bin: {size} freed.",
+    "trash_done_many": "Moved {count} items to the Recycle Bin ({size}).",
     "permanent_delete": "Delete permanently",
     "permanent_delete_tip": ("Delete the selected files and folders permanently, without the Recycle Bin "
                              "(you are asked first; it cannot be undone)"),

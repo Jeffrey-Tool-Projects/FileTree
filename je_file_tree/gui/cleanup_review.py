@@ -362,7 +362,9 @@ class CleanupReview(WorkerDialog):
         count = len(self.model.checked)
         all_checked = count > 0 and count == self.model.rowCount()
         self.select_all.setText(tr("review_deselect_all" if all_checked else "cleanup_select_all"))
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
+        # The estimate is advisory: a Continue that waited for it after every tick blocked large reviews
+        # (UI plan #308). Accepted before it arrives, the move simply records no estimate.
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(count))
         self.summary.setText(tr("review_estimating", count=format_count(count)))
         self._estimate_pending = len(self._running) >= _MAX_ESTIMATES
         if not self._estimate_pending:
@@ -391,9 +393,13 @@ class CleanupReview(WorkerDialog):
         recovery = (tr("size_unknown") if value.recoverable_max is None else
                     f"0–{format_size(value.recoverable_max, self._unit)}")
         free = tr("size_unknown") if value.free_now is None else format_size(value.free_now, self._unit)
-        self.summary.setText(tr("review_summary", count=format_count(len(self.model.checked)),
-                                logical=format_size(value.logical, self._unit),
-                                allocated=format_size(value.allocated, self._unit), recoverable=recovery, free=free))
+        count = format_count(len(self.model.checked))
+        logical = format_size(value.logical, self._unit)
+        # One plain line first; the allocated, recoverable and free-space figures stay one hover away
+        # (UI plan #308): the full sentence read as four competing numbers.
+        self.summary.setText(tr("review_summary_plain", count=count, logical=logical, recoverable=recovery))
+        self.summary.setToolTip(tr("review_summary", count=count, logical=logical,
+                                   allocated=format_size(value.allocated, self._unit), recoverable=recovery, free=free))
         self._fit_summary()
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(self.model.checked))
 
