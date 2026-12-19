@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 from je_file_tree.gui.colours import blend
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.fluent_icons import icon, palette_icon
-from je_file_tree.gui.fluent_style import CARD_RADIUS
+from je_file_tree.gui.fluent_style import CARD_RADIUS, FOCUS
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
@@ -103,13 +103,14 @@ def paint_card(painter: QPainter, card: QRect, palette: QPalette, state: QStyle.
     painter.setPen(edge)
     painter.setBrush(fill)
     painter.drawRoundedRect(QRectF(card).adjusted(.5, .5, -.5, -.5), _RADIUS, _RADIUS)
-    if state & QStyle.StateFlag.State_HasFocus:
+    if state & QStyle.StateFlag.State_HasFocus:  # the stylesheet's ring width, drawn inside the edge
         pen = painter.pen()
         pen.setColor(palette.color(QPalette.ColorRole.Text))
-        pen.setWidthF(1.5)
+        pen.setWidthF(FOCUS)
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(QRectF(card).adjusted(1.5, 1.5, -1.5, -1.5), _RADIUS - 1, _RADIUS - 1)
+        inset = 1 + FOCUS / 2
+        painter.drawRoundedRect(QRectF(card).adjusted(inset, inset, -inset, -inset), _RADIUS - 1, _RADIUS - 1)
     painter.restore()
 
 
