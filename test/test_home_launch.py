@@ -94,3 +94,10 @@ def test_home_keeps_one_refresh_one_tool_menu_and_quiet_bins(window, monkeypatch
     assert texts == [page._overview.text(), page._bins.text(), page.presets.text()]
     for _key, (_root, label) in page._bin_labels.items():
         assert label.isHidden(), "an unqueried bin says nothing on its drive card"
+
+
+def test_hidden_home_buttons_belong_to_the_page(window):
+    page = window.welcome
+    for button in (page._overview, page._bins, page.presets, page.bin_refresh):
+        # A parentless widget is deleted by whichever thread's garbage collection finds it.
+        assert button.parent() is page and not button.isWindow()
