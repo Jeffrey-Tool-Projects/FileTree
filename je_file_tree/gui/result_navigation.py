@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QEasingCurve, QEvent, QSettings, QSize, QSignalBlocker, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QIcon, QKeySequence, QPalette, QShortcut
-from PySide6.QtWidgets import (QBoxLayout, QComboBox, QHBoxLayout, QListWidget, QMenu, QStyle, QTabWidget,
-                               QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtCore import (QEasingCurve, QEvent, QModelIndex, QPersistentModelIndex, QRect, QSettings, QSize,
+                            QSignalBlocker, Qt, QVariantAnimation, Signal)
+from PySide6.QtGui import QIcon, QKeySequence, QPainter, QPalette, QShortcut
+from PySide6.QtWidgets import (QBoxLayout, QComboBox, QHBoxLayout, QListWidget, QMenu, QStyle, QStyledItemDelegate,
+                               QStyleOptionViewItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import tr
-from je_file_tree.gui.navigation_profile import MODE_KEY, MODES, NavigationProfile
+from je_file_tree.gui.navigation_profile import GROUPS, MODE_KEY, MODES, NavigationProfile
 from je_file_tree.gui.page_history import PageHistory
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
@@ -23,6 +24,35 @@ _LAUNCHER_ICONS = {"duplicates": "tiles", "media": "image", "review": "details",
 _LAUNCHER_LABELS = {"duplicates": "tab_duplicates", "media": "action_media_distribution",
                     "review": "nav_review", "history": "action_history", "tasks": "action_tasks"}
 _ITEM_PADDING = 34  # the style sheet's 10 px item padding on both sides, 3 px accent bar and slack
+SECTION_ROLE = Qt.ItemDataRole.UserRole + 41  # a section caption drawn above the first page of its section
+_GROUP_OF = {key: group for group, keys in GROUPS for key in keys}
+
+
+class _SectionDelegate(QStyledItemDelegate):
+    """Draw a small section caption above the first visible page of each section (UI plan #307)."""
+
+    def _caption(self, option: QStyleOptionViewItem) -> int:
+        return option.fontMetrics.height() + 6
+
+    def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex) -> QSize:  # noqa: N802
+        size = super().sizeHint(option, index)
+        return size + QSize(0, self._caption(option)) if index.data(SECTION_ROLE) else size
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem,
+              index: QModelIndex | QPersistentModelIndex) -> None:
+        caption = index.data(SECTION_ROLE)
+        if not caption:
+            super().paint(painter, option, index)
+            return
+        height = self._caption(option)
+        top = QRect(option.rect.left() + 10, option.rect.top() + 2, option.rect.width() - 12, height - 4)
+        painter.save()
+        painter.setPen(option.palette.color(QPalette.ColorRole.PlaceholderText))
+        painter.drawText(top, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, caption)
+        painter.restore()
+        rest = QStyleOptionViewItem(option)
+        rest.rect = option.rect.adjusted(0, height, 0, 0)
+        super().paint(painter, rest, index)
 
 
 class AnalysisTabs(QTabWidget):
@@ -71,10 +101,12 @@ class ResultNavigation(QWidget):
         mode = settings.value(MODE_KEY, "standard") if settings is not None else "standard"
         self.profile = NavigationProfile.read(mode, self._icon_names, settings)
         self._pages: tuple[int, ...] = ()
+        self._open_extra: int | None = None  # a hidden page shown while it is open (``_show_open_page``)
         self.list = QListWidget()
         self.list.setIconSize(QSize(_ICON_SIZE, _ICON_SIZE))
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.setObjectName("result_navigation")
+        self.list.setItemDelegate(_SectionDelegate(self.list))
         self.combo = QComboBox()
         self.list.currentRowChanged.connect(self._choose_row)
         for widget in (self.list, self.combo):
@@ -106,6 +138,7 @@ class ResultNavigation(QWidget):
         with QSignalBlocker(self.list), QSignalBlocker(self.combo):
             self.list.clear()
             self.combo.clear()
+            self._open_extra = None
             self._pages = tuple(self._icon_names.index(key) for key in self.profile.pages())
             for row, index in enumerate(self._pages):
                 text = self._label(index)
@@ -116,11 +149,26 @@ class ResultNavigation(QWidget):
                 item.setToolTip(text)
                 if self._visible(index):
                     self.combo.addItem(self._icon(index), text, index)
+            self._sections()
             self._select(self.tabs.currentIndex())
         self.list.setAccessibleName(tr("overview_navigation"))
         self.combo.setAccessibleName(tr("overview_navigation"))
         self.set_compact(self.compact)
         self.width_changed.emit()
+
+    def _sections(self) -> None:
+        """Caption the first visible page of each section; a folded rail shows icons only."""
+        section = None
+        for row, index in enumerate(self._pages):
+            item = self.list.item(row)
+            if item is None or not self._visible(index):
+                continue
+            key = self._icon_names[index]
+            group = "pinned" if key in self.profile.pinned else _GROUP_OF.get(key, "tools")
+            first = group != section and not self.fold.isChecked()
+            item.setData(SECTION_ROLE, tr("nav_group_" + group) if first else None)
+            item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, tr("nav_group_" + group))
+            section = group
 
     def _fit_text(self, _percent: int) -> None:
         self.set_compact(self.compact)
@@ -178,6 +226,7 @@ class ResultNavigation(QWidget):
 
     def _fold(self, checked: bool) -> None:
         previous = self.width()
+        self._sections()
         if self._settings is not None:
             self._settings.setValue("navigation_folded", checked)
         self.set_compact(self.compact)
@@ -307,9 +356,28 @@ class ResultNavigation(QWidget):
         with QSignalBlocker(self.list), QSignalBlocker(self.combo):
             if index not in self._pages:
                 return
-            self.list.setCurrentRow(self._pages.index(index) if self._visible(index) else -1)
+            self._show_open_page(index)
+            row = self._pages.index(index)
+            self.list.setCurrentRow(row if not self.list.item(row).isHidden() else -1)
             self.combo.setPlaceholderText(self.tabs.tabText(index))
             self.combo.setCurrentIndex(self.combo.findData(index))
+
+    def _show_open_page(self, index: int) -> None:
+        """Show a page kept out of the sidebar (standard mode, or hidden by the user) while it is open.
+
+        Opened from a menu or Ctrl+K, it otherwise left the narrow chooser blank (UI plan #307).
+        """
+        previous, self._open_extra = self._open_extra, None
+        if previous is not None and previous != index and previous in self._pages:
+            self.list.item(self._pages.index(previous)).setHidden(True)
+            if (position := self.combo.findData(previous)) >= 0:
+                self.combo.removeItem(position)
+        shown = True if self.is_launcher(index) else self.tabs.isTabVisible(index)
+        if shown and not self._visible(index):
+            self.list.item(self._pages.index(index)).setHidden(False)
+            if self.combo.findData(index) < 0:
+                self.combo.addItem(self._icon(index), self._label(index), index)
+            self._open_extra = index
 
     def choose_mode(self, mode: str) -> None:
         """Switch profiles without changing scan settings or authorizing any operation."""

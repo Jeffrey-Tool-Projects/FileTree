@@ -78,6 +78,8 @@ def test_navigation_lists_tools_and_steps_back_and_forward_between_pages(window,
     assert nav.list.currentRow() == nav._pages.index(CLEANUP_TAB), "the list shows the open page"
     nav.list.setCurrentRow(nav._pages.index(PAGES.index("review")))
     assert results.tabs.currentWidget() is results.review_page and not requested, "the review queue is a page"
+    for key in ("history", "tasks"):  # standard keeps these tools in the page menu: show them here
+        nav.apply_profile(nav.profile.toggle_hidden(key))
     nav.list.setCurrentRow(nav._pages.index(PAGES.index("history")))
     assert requested == ["history"], "an empty history page asks the window to build it"
     nav.list.setCurrentRow(nav._pages.index(PAGES.index("tasks")))
@@ -186,3 +188,26 @@ def test_review_queue_page_lists_removes_clears_and_opens_the_guarded_review(win
         "the button opens the same guarded review as the menu action"
     page.clear.click()
     assert page.model.rowCount() == 0 and window.review_queue.queue is None
+
+
+def test_sidebar_opens_with_the_overview_first_in_captioned_sections(window, qapp, tmp_path):
+    from je_file_tree.gui.i18n import tr
+    from je_file_tree.gui.result_navigation import SECTION_ROLE
+    from je_file_tree.gui.results_view import DASHBOARD_TAB, HISTORY_TAB
+
+    _source(window, tmp_path)
+    nav = window.results.navigation
+    visible = [nav._pages[row] for row in range(nav.list.count()) if not nav.list.item(row).isHidden()]
+    assert visible[0] == DASHBOARD_TAB, "the overview a scan lands on comes first"
+    assert len(visible) <= 12, "standard mode keeps the everyday pages"
+    captions = [nav.list.item(row).data(SECTION_ROLE) for row in range(nav.list.count())
+                if not nav.list.item(row).isHidden() and nav.list.item(row).data(SECTION_ROLE)]
+    assert captions == [tr("nav_group_" + key) for key in ("browse", "analyse", "clean", "tools")]
+    nav.fold.click()
+    assert not any(nav.list.item(row).data(SECTION_ROLE) for row in range(nav.list.count())), "icons only"
+    nav.fold.click()
+    window.results.tabs.setCurrentIndex(HISTORY_TAB)  # opened from a menu while kept out of the sidebar
+    row = nav._pages.index(HISTORY_TAB)
+    assert not nav.list.item(row).isHidden() and nav.list.currentRow() == row
+    window.results.tabs.setCurrentIndex(DASHBOARD_TAB)
+    assert nav.list.item(row).isHidden()

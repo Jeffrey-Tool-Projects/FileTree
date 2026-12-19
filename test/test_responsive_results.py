@@ -119,9 +119,9 @@ def test_large_text_keeps_navigation_and_all_tab_controls_reachable(shown, qapp,
         assert nav.compact and nav.combo.currentData() == index
         assert all(nav.rect().contains(button.geometry()) for button in (nav.combo, nav.tree, nav.details))
         assert shown.pages.currentWidget().horizontalScrollBar().maximum() == 0
-        _wait(qapp, lambda: results.tabs.size().expandedTo(results.tabs.minimumSizeHint()) == results.tabs.size())
-        assert results.tabs.width() >= results.tabs.minimumSizeHint().width()
-        assert results.tabs.height() >= results.tabs.minimumSizeHint().height()
+        # The narrow chooser lists an open page the sidebar keeps hidden, so its size may settle a layout later.
+        _wait(qapp, lambda: results.tabs.width() >= results.tabs.minimumSizeHint().width()
+              and results.tabs.height() >= results.tabs.minimumSizeHint().height())
     results.tabs.setCurrentIndex(GIT_TAB)
     _settle(qapp)
     area = results._analysis
