@@ -127,6 +127,10 @@ def tokens_for(scheme: str, accent: QColor | str | None = None) -> Tokens:
                   selection=_selection(scheme, fitted, card, QColor(surfaces["text"])).name(), **surfaces)
 
 
+# The sheet's pixel sizes do not follow the text size on purpose. Re-applying it with one results window open
+# (1,334 widgets) took 1.22-1.27 s on native Windows (2026-12-20), and Automatic text size changes the size
+# as the window is resized, so a scaled sheet would stall every resize. Controls already grow with their
+# font, and tools/verify_text_fit.py finds no clipped text up to 250 %.
 def style_sheet(tokens: Tokens) -> str:
     """The application style sheet for ``tokens``."""
     register_glyphs()
