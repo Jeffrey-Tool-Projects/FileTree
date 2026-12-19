@@ -1203,7 +1203,7 @@ ZH_TW: dict[str, str] = {
     "cleanup_category_build": "專案建置輸出",
     "cleanup_category_downloads": "使用者下載",
     "cleanup_risk_low": "較低風險；移動前仍須確認",
-    "cleanup_risk_manual": "手動審查；預設不勾選",
+    "cleanup_risk_manual": "需要仔細確認；預設不勾選",
     "cleanup_rebuild_temp": "先關閉使用它的應用程式；暫存資料不一定能重建。",
     "cleanup_rebuild_browser_cache": "先關閉瀏覽器；快取網頁會重新下載。個人設定與書籤不列入。",
     "cleanup_rebuild_thumbnails": "先關閉檔案總管；需要時會重新產生預覽。",

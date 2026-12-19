@@ -643,6 +643,8 @@ excluded: an application cache is recognised by the cache folders Chromium itsel
 Temporary files, crash evidence, downloads, build output and empty folders use *Needs a closer look*, start
 unchecked even when included via *Select all*. Even a lower-risk cache requires review and confirmation. In the review window, use Select all or Deselect all to change every checkbox before continuing.
 
+The review window keeps *Continue* available while it estimates disk space: the plain line on top gives the entries, their size and that space comes back only when the Recycle Bin is emptied; hover it for the allocated, recoverable and free-space figures. When the entries are extra duplicate copies, the question names the copy each one leaves behind. Results open in windows titled *Not moved*, *Skipped* or *Changed since the scan*, and the clean-up page shows its coverage line only when part of the scan was skipped, denied or still pending.
+
 **Options → Clean-up policy** enables/disables each rule, sets its minimum age and excludes absolute
 paths or name patterns (one per line). Excluded descendants also prevent suggesting their ancestors
 as a whole. Settings are independent of **Skip while scanning**: excluded clean-up data still counts

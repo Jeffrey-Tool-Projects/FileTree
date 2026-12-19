@@ -328,3 +328,16 @@ def test_only_visible_third_member_can_be_kept(group_panel):
     dialog.three.click()
     dialog.middle.keep.click()
     assert dialog.choice.data(NODE_ROLE) is files[2]
+
+
+def test_the_clean_up_row_keeps_three_actions_and_leads_with_review(qapp):
+    panel = CleanupPanel()
+    try:
+        panel.resize(2400, 600)
+        panel.actions.resize(2400, 40)
+        panel.actions.fit()
+        shown = [button for button in panel.actions.actions if not button.isHidden()]
+        assert shown == [panel.review, panel.select_group, panel.select_all], "the rest wait in …, however wide"
+        assert not panel.actions.more.isHidden() and panel.review.property("role") == "primary"
+    finally:
+        panel.deleteLater()

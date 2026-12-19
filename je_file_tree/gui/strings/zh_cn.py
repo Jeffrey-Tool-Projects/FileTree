@@ -1204,7 +1204,7 @@ ZH_CN: dict[str, str] = {
     "cleanup_category_build": "项目构建输出",
     "cleanup_category_downloads": "用户下载",
     "cleanup_risk_low": "较低风险；移动前仍须确认",
-    "cleanup_risk_manual": "手动审查；默认不勾选",
+    "cleanup_risk_manual": "需要仔细确认；默认不勾选",
     "cleanup_rebuild_temp": "先关闭使用它的应用程序；临时数据不一定能重建。",
     "cleanup_rebuild_browser_cache": "先关闭浏览器；缓存网页会重新下载。个人设置与书签不列入。",
     "cleanup_rebuild_thumbnails": "先关闭文件管理器；需要时会重新生成预览。",
