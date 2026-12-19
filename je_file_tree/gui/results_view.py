@@ -1745,6 +1745,7 @@ class ResultsView(QWidget):
 
     def _scope_ready(self, folder: Node, summary: Summary) -> None:
         self._scope_worker = None
+        self._update_scope_button()
         outcome = self._outcome
         if (outcome is not None and self._scope_button.isChecked() and folder is self._scope
                 and folder.is_in(outcome.result.root)):
@@ -1756,6 +1757,7 @@ class ResultsView(QWidget):
         if self._scope_worker is not None:
             self._scope_worker.stop()
         self._scope_worker = None
+        self._update_scope_button()  # no longer reading
 
     def _update_scope_button(self) -> None:
         """Shown on the three list tabs once there is a scan; names the folder while it is on."""
@@ -1763,7 +1765,10 @@ class ResultsView(QWidget):
         self._scope_button.setVisible(self._outcome is not None and tab in (LARGEST_TAB, TYPES_TAB, AGE_TAB))
         scope = self._scope
         on = self._scope_button.isChecked() and scope is not None
-        self._scope_button.setText(tr("scope_folder_named", name=node_name(scope)) if on else tr("scope_folder"))
+        text = tr("scope_folder_named", name=node_name(scope)) if on else tr("scope_folder")
+        if on and self._scope_worker is not None:  # the lists still show the previous folder (UI plan #309)
+            text = tr("scope_folder_reading", name=node_name(scope))
+        self._scope_button.setText(text)
         self._scope_button.setToolTip(node_path(scope) if on else tr("scope_folder_tip"))
 
     def show_largest_of_type(self, extension: str) -> None:
