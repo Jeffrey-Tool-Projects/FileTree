@@ -42,6 +42,10 @@ _LABELS = {
         "자세한 내용은 여기에 마우스를 올리세요.",
     ),
     "trash_keeping": ("Kept copies:", "保留的副本：", "保留的副本：", "残すコピー:", "남기는 사본:"),
+    "result_not_moved_title": ("Not moved", "未移動", "未移动", "移動できませんでした", "이동되지 않음"),
+    "result_skipped_title": ("Skipped", "已略過", "已跳过", "スキップしました", "건너뜀"),
+    "result_changed_title": ("Changed since the scan", "掃描後已變更", "扫描后已更改", "スキャン後に変更されました",
+                             "검사 후 변경됨"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 

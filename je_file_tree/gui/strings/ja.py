@@ -118,7 +118,7 @@ JA: dict[str, str] = {
         "エラーがあるタブでは開始できません。"
     ),
     'templates_not_folder': 'フォルダーではありません',
-    "completion_title": '前回の整理結果',
+    "completion_title": '前回のごみ箱への移動',
     "completion_undo": '可能な移動を元に戻す',
     "completion_rescan": '元のフォルダーを再スキャン',
     "completion_dismiss": '概要を閉じる',
