@@ -7,7 +7,8 @@ from PySide6.QtCore import QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPalette
 from PySide6.QtWidgets import QPushButton, QSizePolicy, QWidget
 
-from je_file_tree.gui.cards import blend, paint_badge
+from je_file_tree.gui.cards import paint_badge
+from je_file_tree.gui.colours import blend
 from je_file_tree.gui.text_scale import text_scaled
 
 _HEIGHT, _MINIMUM_WIDTH, _BADGE, _RADIUS = 64, 180, 40, 8
@@ -61,9 +62,9 @@ class IconTile(QPushButton):
         base = palette.color(QPalette.ColorRole.Base)
         fill = base
         if self.isDown():
-            fill = blend(base, palette.color(QPalette.ColorRole.Highlight), .28)
+            fill = blend(palette.color(QPalette.ColorRole.Highlight), base, .28)
         elif self.underMouse():
-            fill = blend(base, palette.color(QPalette.ColorRole.Text), .06)
+            fill = blend(palette.color(QPalette.ColorRole.Text), base, .06)
         edge = palette.color(QPalette.ColorRole.Text) if self.hasFocus() else palette.color(QPalette.ColorRole.Mid)
         painter.setPen(edge)
         painter.setBrush(fill)

@@ -17,19 +17,13 @@ from PySide6.QtSvg import QSvgGenerator
 from PySide6.QtWidgets import QFileDialog, QMenu, QMessageBox, QToolTip, QWidget
 
 from je_file_tree.gui import semantic_colours as semantic
+from je_file_tree.gui.colours import blend
 from je_file_tree.gui.graphics_export import save_graphic
 from je_file_tree.gui.i18n import tr
 
 _LABEL_WIDTH = 140
 _HEADER = 18
 _POSITIVE, _NEGATIVE = QColor(semantic.CHANGE_UP), QColor(semantic.CHANGE_DOWN)  # the change colours used elsewhere
-
-
-def _blend(low: QColor, high: QColor, amount: float) -> QColor:
-    amount = max(0.0, min(1.0, amount))
-    return QColor(round(low.red() + (high.red() - low.red()) * amount),
-                  round(low.green() + (high.green() - low.green()) * amount),
-                  round(low.blue() + (high.blue() - low.blue()) * amount))
 
 
 def _say_empty(painter: QPainter, size: QSize, widget: QWidget) -> None:
@@ -152,8 +146,8 @@ class HeatmapWidget(_Exportable):
             return self.palette().mid().color()
         peak = max((abs(v) for row in self.data.values for v in row if v is not None), default=0) or 1
         if self.data.diverging:
-            return _blend(base, _POSITIVE if value > 0 else _NEGATIVE, abs(value) / peak)
-        return _blend(base, self.palette().highlight().color(), value / peak)
+            return blend(_POSITIVE if value > 0 else _NEGATIVE, base, max(0.0, min(1.0, abs(value) / peak)))
+        return blend(self.palette().highlight().color(), base, max(0.0, min(1.0, value / peak)))
 
     def draw(self, painter: QPainter, size: QSize) -> None:
         """Paint labels and cells."""
