@@ -239,6 +239,7 @@ def _open_details(workspace, qapp):
 
 
 def test_details_tab_chain_reaches_workspace_counts(workspace, tmp_path, qapp):
+    observations(workspace.budgets, tmp_path)  # the counts show only once there are budgets
     loaded(workspace.current, tmp_path / 'source')
     details = _open_details(workspace, qapp)
     details.budget_button.setFocus()
@@ -282,3 +283,11 @@ def test_unfocused_details_keeps_its_scroll_on_context_and_language_refresh(work
     qapp.processEvents()
     assert workspace.focusWidget() is workspace.current.path_edit
     assert scroll.value() == 20
+
+
+def test_one_status_bar_shows_budget_counts_only_with_budgets(workspace, tmp_path, qapp):
+    assert workspace.statusBar().isHidden(), "the tab's own status bar is the only one"
+    assert workspace.budget_over.parent() is workspace.current.statusBar()
+    assert not workspace.budget_over.isVisibleTo(workspace.current)
+    observations(workspace.budgets, tmp_path)
+    assert workspace.budget_over.isVisibleTo(workspace.current)

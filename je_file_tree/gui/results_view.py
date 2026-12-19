@@ -1127,6 +1127,9 @@ class ResultsView(QWidget):
         self.show_duplicates.triggered.connect(lambda: self._open_cleanup_page(DUPLICATES_PAGE))
         self.show_dashboard = self.quick_actions.addAction("")
         self.show_dashboard.triggered.connect(lambda: self.tabs.setCurrentIndex(DASHBOARD_TAB))
+        # The overview and duplicates are sidebar entries of their own; the bar keeps the actions (UI plan #307).
+        for duplicate in (self.show_duplicates, self.show_dashboard):
+            duplicate.setVisible(False)
         self.quick_actions.hide()
         layout.addWidget(self.quick_actions)
         self._assemble_navigation(layout)
@@ -1317,7 +1320,10 @@ class ResultsView(QWidget):
         tree.setChecked(self._pane_choices.get(tree, room >= tree_width and not (dashboard and compact)))
         if tree.isChecked():
             room -= tree_width
-        details.setChecked(self._pane_choices.get(details, not dashboard and room >= info_width + handle))
+        # The details pane repeats the scan's totals: shown by default beside the folder views only, so the
+        # other pages get the width (UI plan #307). A pane the user opened or closed keeps that choice.
+        folder_view = self.tabs.currentIndex() in (CONTENTS_TAB, CHART_TAB)
+        details.setChecked(self._pane_choices.get(details, folder_view and room >= info_width + handle))
 
     def _update_overview(self) -> None:
         self._update_metrics()
@@ -1459,7 +1465,9 @@ class ResultsView(QWidget):
     def _update_metrics(self) -> None:
         """Keep logical proposals and duplicates distinct from volume capacity."""
         outcome = self._outcome
-        self.metrics.setVisible(outcome is not None)
+        # The text line repeated the overview's numbers (and called problems "issues"): it stays hidden, its
+        # text kept for reading aloud and exports only (UI plan #307).
+        self.metrics.hide()
         if outcome is None:
             return
         capacity = outcome.capacity

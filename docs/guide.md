@@ -263,7 +263,7 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 
 - Media analysis reuses validated headers during this session. Compare files across folders or drives by content, names, size, suffix or sampled video frames. Frame sampling needs FFmpeg. Similarity is for review only.
 
-- The results strip shows disk use, free space, proposals, extra copies and issues. Search and sort suggestions, then use Select for batch changes or Review all to inspect visible items. Adjust table spacing under View and right-click column headers to choose columns.
+- The scan overview shows disk use, free space, clean-up suggestions, extra copies and problems. Search and sort suggestions, then use Select for batch changes or Review all to inspect visible items. Adjust table spacing under View and right-click column headers to choose columns.
 
 - Application usage shows storage by source and folder growth between comparable saved scans from the past 24 hours.
 

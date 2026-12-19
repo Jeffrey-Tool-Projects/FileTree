@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtWidgets import QMessageBox
 
+from je_file_tree.gui.i18n import tr
 from je_file_tree.core.cleanup import CleanupGroup, DETAILS
 from je_file_tree.core.copy_approval import CopyApproval
 from je_file_tree.core.duplicates import DuplicateGroup
@@ -76,7 +77,7 @@ def test_copy_approval_is_restricted_after_cleanup_review(window, tmp_path, monk
     copies = CopyApproval(proofs, True)
     chosen = list(reversed(nodes[1::2]))
     window.results.cleanup._groups = [CleanupGroup("browser_cache", nodes, 960, DETAILS["browser_cache"])]
-    monkeypatch.setattr(window, "_review_cleanup", lambda *_args: chosen)
+    monkeypatch.setattr(window, "_review_cleanup", lambda *_args, **_options: chosen)
     questions = []
     monkeypatch.setattr(window, "_confirm_copy_trash", lambda selected, approval:
                         questions.append((list(selected), approval)) or QMessageBox.StandardButton.Yes)
@@ -107,7 +108,7 @@ def test_copy_question_keeps_frozen_proof_order_with_one_membership_pass(window,
         (question.defaultButton().text(), full_details(question))) or QMessageBox.StandardButton.No)
     _CountedNode.comparisons = 0
     assert window._confirm_copy_trash(selected, CopyApproval(proofs, True)) == QMessageBox.StandardButton.No
-    assert questions == [("&No", "\n\n".join(f"{proofs[i].item.source}\n→ {proofs[i].item.destination}"
+    assert questions == [(tr("answer_cancel"), "\n\n".join(f"{proofs[i].item.source}\n→ {proofs[i].item.destination}"
                                              for i in range(1, len(nodes), 2)))]
     assert _CountedNode.comparisons < len(nodes)
 
@@ -128,7 +129,7 @@ def test_invalid_copy_proofs_never_reach_batch_preparation(window, tmp_path, mon
 def test_rejecting_review_never_prepares_or_queues_a_batch(window, tmp_path, monkeypatch):
     root, nodes, workers, queued = _prepare(window, tmp_path, monkeypatch)
     window.results.cleanup._groups = [CleanupGroup("browser_cache", nodes, 960, DETAILS["browser_cache"])]
-    monkeypatch.setattr(window, "_review_cleanup", lambda *_args: [])
+    monkeypatch.setattr(window, "_review_cleanup", lambda *_args, **_options: [])
     questions = []
     monkeypatch.setattr(QMessageBox, "question", lambda *_args: questions.append(1))
     try:

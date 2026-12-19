@@ -159,12 +159,14 @@ def test_scan_shortcuts_switch_cleanup_pages_and_follow_the_current_scan(window,
     window.change_language("zh-TW")
     _settle(qapp)
     assert results.smart_cleanup.text() == "智慧清理"
-    for action, page in ((results.show_duplicates, DUPLICATES_PAGE), (results.smart_cleanup, SUGGESTIONS_PAGE)):
-        button = bar.widgetForAction(action)
-        assert button.isVisible() and button.isEnabled()
-        button.click()
-        assert results.tabs.currentIndex() == CLEANUP_TAB
-        assert results.cleanup_pages.currentIndex() == page
+    assert not bar.widgetForAction(results.show_duplicates).isVisible(), "duplicates is a sidebar entry"
+    results.show_duplicates.trigger()  # still a command (Ctrl+K): it opens the duplicate sub-page
+    assert results.tabs.currentIndex() == CLEANUP_TAB and results.cleanup_pages.currentIndex() == DUPLICATES_PAGE
+    button = bar.widgetForAction(results.smart_cleanup)
+    assert button.isVisible() and button.isEnabled()
+    button.click()
+    assert results.tabs.currentIndex() == CLEANUP_TAB
+    assert results.cleanup_pages.currentIndex() == SUGGESTIONS_PAGE
     assert bar.widgetForAction(window._reclaim_action).isEnabled()
     assert bar.widgetForAction(window._actions["problem_files"]).isEnabled()
     window.start_scan(str(sample_tree))

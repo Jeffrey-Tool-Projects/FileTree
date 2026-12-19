@@ -107,7 +107,7 @@ After scanning, use **Smart cleanup**, **Duplicates** or **Free up space** above
 1. In **Smart cleanup**, filter by path or rule. **Select → Select all** checks the filtered results. Choose **Review selection** for checked items or **Review all** for every filtered suggestion, including unchecked ones.
 2. In the review window, **Select all** includes manual-review items. **Deselect all** clears every check. Moving files still requires confirmation.
 
-- The results strip shows disk use, free space, proposals, extra copies and issues. Adjust table spacing under View and right-click column headers to choose columns.
+- The scan overview shows disk use, free space, clean-up suggestions, extra copies and problems. Adjust table spacing under View and right-click column headers to choose columns.
 - Exclude a path or browser profile across scans. App storage totals follow the scan’s hard-link setting.
 - Search cleanup rules, preview paths and size changes, and export your policy. New manual rules cover Teams, Battle.net, Unreal, Unity, Godot, Deno, Gradle and Android build caches. Manual rules also cover Telegram Desktop caches (only with the cache database present) and OBS logs; Resolve CacheClip and Dropbox .dropbox.cache folders are listed for information only. Suggestion filters skip chosen extensions (also inside suggested folders), entries below a size and each rule's newest entries.
 - Media analysis reuses validated headers during this session. Compare files across folders or drives by content, names, size, suffix or sampled video frames. Frame sampling needs FFmpeg. Similarity is for review only.

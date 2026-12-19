@@ -92,7 +92,7 @@ class ScanWorkspace(QMainWindow):
             self.restoreGeometry(geometry)
         self._insert(first)
         self.retranslate()
-        self._budget_status()
+        self._dock_status()
 
     def _fit_controls(self) -> None:
         buttons = (self.templates_button, self.budget_button)
@@ -131,14 +131,15 @@ class ScanWorkspace(QMainWindow):
     def _init_budgets(self, settings: QSettings) -> None:
         self.budgets = FolderBudgetStore(settings, self)
         self._budget_dialog: FolderBudgetDialog | None = None
+        # One status bar: the budget counts sit in the active tab's own bar (``_dock_status``), and the
+        # workspace's second bar below it is hidden (UI plan #307).
+        self.statusBar().hide()
         self.budget_label = StatusLabel(self)
-        self.statusBar().addPermanentWidget(self.budget_label)
         self.budget_over = QToolButton(self)
         self.budget_unknown = QToolButton(self)
         for button, status in ((self.budget_over, "over"), (self.budget_unknown, "unknown")):
             button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             button.clicked.connect(lambda _checked=False, chosen=status: self.show_budgets(status_filter=chosen))
-            self.statusBar().addPermanentWidget(button)
         self.budgets.changed.connect(self._budget_status)
         self.budget_action = QAction(self)
         self.budget_action.triggered.connect(lambda _checked=False: self.show_budgets())
@@ -225,7 +226,18 @@ class ScanWorkspace(QMainWindow):
         self.tabs.setTabToolTip(index, "\n".join(scope) if isinstance(scope, tuple) else path)
         self._refresh_template_impact()
 
+    def _dock_status(self) -> None:
+        """Move the budget counts into the active tab's status bar, the only one shown."""
+        if not self.tabs.count():
+            return
+        bar = self.current.statusBar()
+        for widget in (self.budget_label, self.budget_over, self.budget_unknown):
+            if widget.parent() is not bar:
+                bar.addPermanentWidget(widget)
+        self._budget_status()
+
     def _activated(self, _index: int) -> None:
+        self._dock_status()
         if self.tabs.count() and not self._closing and self._replacement is None:
             self.current._update_actions()
             self._budget_unit()
@@ -358,6 +370,8 @@ class ScanWorkspace(QMainWindow):
         self.budget_label.setToolTip(self.budget_label.text())
         over = sum(row.status == "over" for row in self.budgets.rows)
         unknown = sum(row.status in ("unknown", "waiting") for row in self.budgets.rows)
+        for button in (self.budget_over, self.budget_unknown):
+            button.setVisible(bool(self.budgets.rows))  # "0 over limit · 0 unknown" without budgets was noise
         for button, status, count in ((self.budget_over, "over", over), (self.budget_unknown, "unknown", unknown)):
             button.setAccessibleName(tr("budget_count_" + status, count=count))
             button.setProperty("short_count", f"{'!' if status == 'over' else '?'} {count}")
@@ -472,7 +486,8 @@ class ScanWorkspace(QMainWindow):
         if self._budget_dialog is not None:
             self._budget_dialog.reject()
         self.setEnabled(False)
-        self.statusBar().showMessage(tr("closing_workers"))
+        if self.tabs.count():
+            self.current.statusBar().showMessage(tr("closing_workers"))
         self.background.shutdown(wait=False)
         for window in tuple(self.operations.windows):
             window.close()

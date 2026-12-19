@@ -61,7 +61,7 @@ def test_dashboard_distinguishes_unknown_duplicates(qapp, window, tmp_path):
     assert results.metrics.isHidden()
     results.show_outcome(analyse(scan(tmp_path)))
     _wait(qapp, lambda: not results.cleanup.busy)
-    assert not results.metrics.isHidden()
+    assert results.metrics.isHidden(), "the overview cards show these numbers"
     assert "Extra copies —" in results.metrics.text()
     results.begin_scan()
     assert results.metrics.isHidden()
