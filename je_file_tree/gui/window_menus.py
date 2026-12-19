@@ -373,7 +373,7 @@ class WindowMenus:
         self._actions["scan_presets"].setEnabled(not self._closing and not self._settings_dialogs)
         self.welcome.presets.setEnabled(self._actions["scan_presets"].isEnabled() and not scanning)
         self._actions["recurring"].setEnabled(self._recurring_show is not None)
-        self._actions["stop"].setEnabled(scanning)
+        self._actions["stop"].setEnabled(self._worker is not None)  # Esc and Stop end a scan, never a removal
         for key in ("open", "multi_scan", "cleanup_policy", "live_compare", "volumes", "disks", "bins"):
             self._actions[key].setEnabled(True)
         self._actions["rescan"].setEnabled(bool(self._last_path or self._last_roots))

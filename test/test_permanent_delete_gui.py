@@ -325,14 +325,18 @@ def test_cancelling_midway_keeps_the_rest(window, qapp, tmp_path, monkeypatch, a
     assert [reason for _path, reason in rows] == [i18n.tr("permanent_skip_cancelled")] * 2
 
 
-def test_escape_stops_a_running_deletion(window):
+def test_escape_leaves_a_running_deletion_and_the_progress_stop_ends_it(window):
     stopped = []
-    window._delete_worker = SimpleNamespace(cancel=lambda: stopped.append(True))
+    window._delete_workers.append(SimpleNamespace(cancel=lambda: stopped.append(True)))
     try:
+        window._update_actions()
+        assert not window._actions["stop"].isEnabled()  # Esc and Stop say they stop the scan
         window.stop_scan()
+        assert stopped == []
+        window._progress.stop_requested.emit()
+        assert stopped == [True]
     finally:
-        window._delete_worker = None
-    assert stopped == [True]
+        window._delete_workers.clear()
 
 
 def test_closing_during_a_deletion_waits_for_it(window, qapp, sample_tree, monkeypatch, answers, reports):

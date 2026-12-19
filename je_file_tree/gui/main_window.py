@@ -39,7 +39,7 @@ from je_file_tree.gui.clipboard_copy import copy_selected
 from je_file_tree.gui.compression import CompressionDialog
 from je_file_tree.gui.copy_dialog import CopyDialog
 from je_file_tree.gui.duplicate_link_dialog import DuplicateLinksDialog
-from je_file_tree.gui.entry_move_prompt import confirm_entry_move
+from je_file_tree.gui.entry_move_prompt import confirm_entry_move, name_answers
 from je_file_tree.gui.entry_report import EntryReportDialog
 from je_file_tree.gui.failed_dialog import FailedEntriesDialog
 from je_file_tree.gui.folder_validation import FolderDrops
@@ -197,7 +197,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._trash_workers: list[TrashWorker] = []
         self._delete_workers: list[PermanentDeleteWorker] = []
         self._progress = OperationProgress(self)  # a running move or delete, with its Stop button
-        self._progress.stop_requested.connect(self.stop_scan)
+        self._progress.stop_requested.connect(self.stop_operations)
         self.statusBar().addPermanentWidget(self._progress)
         self._unreported: list[Callable[[], object]] = []  # noticed while closing, shown before the window goes
 
@@ -872,7 +872,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         items = [proof.item for proof in copies.proofs if proof.item.node in selected]
         if items:
             set_lazy_details(question, lambda: "\n\n".join(f"{item.source}\n→ {item.destination}" for item in items))
-        question.setDefaultButton(QMessageBox.StandardButton.No)
+        name_answers(question, tr("action_trash"), reversible=False)  # the originals of a verified copy
         return question.exec()
 
     def _review_cleanup(self, nodes: list[Node], reasons: dict[Node, CleanupGroup], root: Node,

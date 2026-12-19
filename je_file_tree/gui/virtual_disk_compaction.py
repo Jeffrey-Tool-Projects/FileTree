@@ -15,6 +15,7 @@ from je_file_tree.core.virtual_disk_compaction import (
 )
 from je_file_tree.core.virtual_disks import VirtualDisk
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.entry_move_prompt import name_answers
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.worker_lifecycle import WorkerDialog, queue_worker
 from je_file_tree.gui.window_fit import fit_window
@@ -145,7 +146,7 @@ class VirtualDiskCompactionDialog(WorkerDialog):
         question.setTextFormat(Qt.TextFormat.PlainText)
         question.setText(tr("vc_confirm", path=plan.info.disk.path))
         question.setDetailedText(self.details.toPlainText())
-        question.setDefaultButton(QMessageBox.StandardButton.No)
+        name_answers(question, tr("answer_compact"), reversible=False)
         if (question.exec() != QMessageBox.StandardButton.Yes or self._closed or self.plan is not plan
                 or self.worker.cancel.is_set()):
             return
