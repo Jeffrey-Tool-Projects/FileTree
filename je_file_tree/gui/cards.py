@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem, QToolButton, QVBoxLayout, QWidget,
 )
 
+from je_file_tree.gui.colours import blend
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.fluent_icons import icon, palette_icon
 from je_file_tree.gui.fluent_style import CARD_RADIUS
@@ -69,13 +70,6 @@ def tile_size() -> QSize:
     return QSize(text_scaled(TILE_WIDTH), height)
 
 
-def blend(base: QColor, other: QColor, amount: float) -> QColor:
-    """``base`` moved ``amount`` (0 to 1) of the way towards ``other``."""
-    return QColor(round(base.red() + (other.red() - base.red()) * amount),
-                  round(base.green() + (other.green() - base.green()) * amount),
-                  round(base.blue() + (other.blue() - base.blue()) * amount))
-
-
 def paint_badge(painter: QPainter, rect: QRect, name: str, tint: QColor, *, enabled: bool = True) -> None:
     """A rounded square washed in ``tint`` with the named icon drawn in it."""
     wash = QColor(tint)
@@ -101,9 +95,9 @@ def paint_card(painter: QPainter, card: QRect, palette: QPalette, state: QStyle.
     highlight = palette.color(QPalette.ColorRole.Highlight)
     fill, edge = base, palette.color(QPalette.ColorRole.Mid)
     if state & QStyle.StateFlag.State_Selected:
-        fill, edge = blend(base, highlight, .28), highlight
+        fill, edge = blend(highlight, base, .28), highlight
     elif state & QStyle.StateFlag.State_MouseOver:
-        fill = blend(base, palette.color(QPalette.ColorRole.Text), .06)
+        fill = blend(palette.color(QPalette.ColorRole.Text), base, .06)
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(edge)
