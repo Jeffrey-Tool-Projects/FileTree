@@ -11,7 +11,7 @@ import threading
 import pytest
 from PySide6.QtCore import QItemSelectionModel, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from PIL import Image
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
@@ -19,6 +19,7 @@ from test_similar_media import avi, box, mkv, mp4
 from je_file_tree.core import media_distribution as media
 from je_file_tree.core.media_info import read_media, video_dimensions
 from je_file_tree.core.scanner import scan
+from je_file_tree.gui.cleanup_review import CleanupReview
 from je_file_tree.gui import main_window, media_distribution as gui
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import analyse
@@ -318,11 +319,20 @@ def test_group_members_sort_selection_and_trash_confirmation(window, qapp, pictu
         # question may already have been asked here.
         return dialog.result()
 
+    reviewed = []
+
+    def review(dialog):
+        reviewed.append(sorted(node.name for node in dialog.selected_nodes()))
+        return QDialog.DialogCode.Accepted
+
     drive_media(monkeypatch, window, inspect)
+    monkeypatch.setattr(CleanupReview, "exec", review)
     monkeypatch.setattr(main_window, "confirm_entry_move", confirm)
     monkeypatch.setattr(window, "_start_trash", lambda _root, nodes, *_args: started.extend(nodes))
     window.show_media_distribution()
     assert len(prompts) == 1
+    # Two pictures chosen in the media page get the review table before the question; one does not.
+    assert reviewed == ([["one.png", "two.JPG"]] if approve else [])
     assert {node.name for node in started} == ({"one.png", "two.JPG"} if approve else set())
     assert (pictures / "one.png").exists() and (pictures / "two.JPG").exists()
 

@@ -251,3 +251,34 @@ def test_an_opened_file_list_is_never_checked_for_leftovers(window, qapp, tmp_pa
     assert asked == [False]
     page = window.results.programs.leftovers
     assert page.status.text() == tr("leftover_imported")
+
+
+def test_several_leftovers_get_the_review_table_and_one_goes_straight_to_the_question(window, qapp, tmp_path,
+                                                                                   monkeypatch):
+    from PySide6.QtWidgets import QDialog, QMessageBox
+    from je_file_tree.gui import main_window
+    from je_file_tree.gui.cleanup_review import CleanupReview
+    for name in ("Gone", "Old"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "data.bin").write_bytes(b"x")
+    window.results.show_outcome(analyse(scan(tmp_path)))
+    nodes = [node for node in window.results.tree_model.root.children if node.name in ("Gone", "Old")]
+    reviewed, asked = [], []
+    monkeypatch.setattr(CleanupReview, "exec", lambda dialog: reviewed.append(len(dialog.selected_nodes()))
+                        or QDialog.DialogCode.Rejected)
+    monkeypatch.setattr(main_window, "confirm_entry_move", lambda *_args, **_kwargs: asked.append(True)
+                        or QMessageBox.StandardButton.No)
+    window.results.programs.review_requested.emit(nodes)
+    assert reviewed == [2] and asked == []  # the review was declined: no question follows
+    window.results.programs.review_requested.emit(nodes[:1])
+    assert reviewed == [2] and asked == [True]
+
+
+def test_leftovers_can_be_added_to_the_review_queue(window, qapp, tmp_path):
+    from je_file_tree.core.review_queue import Source
+    (tmp_path / "Gone").mkdir()
+    (tmp_path / "Gone" / "data.bin").write_bytes(b"x")
+    window.results.show_outcome(analyse(scan(tmp_path)))
+    gone = next(node for node in window.results.tree_model.root.children if node.name == "Gone")
+    window.results.programs.leftovers.queue_requested.emit([gone])
+    assert window.review_queue.queue.plan().sources[gone] == {Source.LEFTOVERS}

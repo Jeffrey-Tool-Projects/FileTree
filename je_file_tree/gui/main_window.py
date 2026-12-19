@@ -348,7 +348,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                 self._add_queue_entry(menu, movable)
             text = tr("action_trash") if len(movable) == 1 else tr("action_trash_many",
                                                                     count=format_count(len(movable)))
-            menu.addAction(text).triggered.connect(lambda: self.move_to_trash(movable))
+            review = self.results.in_suggestions()
+            menu.addAction(text).triggered.connect(lambda: self.move_to_trash(movable, review=review))
             if not self.results.in_suggestions():  # never from FileTree's Clean up or duplicate suggestions
                 text = tr("permanent_delete") if len(movable) == 1 else tr("permanent_menu_many",
                                                                             count=format_count(len(movable)))
@@ -590,8 +591,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if not notices.present(dialog):  # shown modally: it has been closed already
             closed()
 
-    def move_to_trash(self, nodes: Sequence[Node], *, copies: CopyApproval | None = None,
-                      proposal: RecurringReview | None = None, staged: ReviewPlan | None = None) -> None:
+    def move_to_trash(self, nodes: Sequence[Node], *, copies: CopyApproval | None = None,  # noqa: PLR0913
+                      proposal: RecurringReview | None = None, staged: ReviewPlan | None = None,
+                      review: bool = False) -> None:
         """Ask once, then move ``nodes`` to the Recycle Bin / Trash and take them out of the results.
 
         An entry inside another of ``nodes`` goes along with its folder; the scanned folder itself is
@@ -612,8 +614,10 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             return
         reasons = self.results.cleanup.reasons_for(chosen) if proposal is None else proposal.reasons
         reviewed: list[Savings] = []
-        if chosen and (reasons or staged is not None):
-            chosen = self._review_cleanup(chosen, reasons, root, reviewed, staged)
+        # Several entries a suggestion tool chose (``review``) get the same review table as rule matches: a
+        # Yes/No naming at most 8 of them was the lightest look for the riskiest picks (UI review, U-20261219-09).
+        if chosen and (reasons or staged is not None or review and len(chosen) > 1):
+            chosen = self._review_cleanup(chosen, reasons, root, reviewed, staged, picked=review)
         if not chosen or proposal is not None and not self._proposal_current(proposal):
             return
         approvals = {node: protection_of(node.path, self._protected) for node in chosen}
@@ -875,11 +879,14 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         name_answers(question, tr("action_trash"), reversible=False)  # the originals of a verified copy
         return question.exec()
 
-    def _review_cleanup(self, nodes: list[Node], reasons: dict[Node, CleanupGroup], root: Node,
-                        reviewed: list[Savings], staged: ReviewPlan | None = None) -> list[Node]:
-        # ``nodes`` came from ``_movable`` and the managed-path filter: already outermost.
+    def _review_cleanup(self, nodes: list[Node], reasons: dict[Node, CleanupGroup], root: Node,  # noqa: PLR0913
+                        reviewed: list[Savings], staged: ReviewPlan | None = None, *, picked: bool = False
+                        ) -> list[Node]:
+        # ``nodes`` came from ``_movable`` and the managed-path filter: already outermost. Entries the user
+        # picked in a tool or queued on purpose open checked (manual-review rules stay unchecked); before,
+        # the queue opened with nothing checked and had to be chosen again (UI review, U-20261219-09).
         dialog = CleanupReview(Outermost(nodes), reasons, self._protected, self._unit, root, self,
-                               precheck=staged is None and self.results.cleanup.allow_precheck)
+                               precheck=picked or staged is not None or self.results.cleanup.allow_precheck)
         if staged is not None:
             dialog.show_queue(staged, self.review_queue.remove)
         self._path_dialogs.add(dialog)
@@ -1106,7 +1113,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
     def _trash_selected(self) -> None:
         if self.pages.currentIndex() == RESULTS_PAGE:
-            self.move_to_trash(self.results.focused_selection())
+            self.move_to_trash(self.results.focused_selection(), review=self.results.in_suggestions())
 
     def _delete_selected(self) -> None:
         if self.pages.currentIndex() != RESULTS_PAGE:
@@ -1380,7 +1387,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.tabs.currentChanged.connect(self._clear_home_target)
         self.results.details.history_requested.connect(self.show_history)
         self.results.programs.history_requested.connect(self._program_history)
-        self.results.programs.review_requested.connect(self.move_to_trash)
+        self.results.programs.review_requested.connect(lambda nodes: self.move_to_trash(nodes, review=True))
+        self.results.programs.queue_requested.connect(lambda nodes: self.review_queue.add(nodes, Source.LEFTOVERS))
         self.results.details.budget_requested.connect(self._show_context_budget)
         self.results.completion.records_requested.connect(self.show_recent_actions)
         self.results.completion.undo_requested.connect(self._undo.undo)

@@ -205,6 +205,7 @@ class ProgramsPanel(QWidget):
     selected = Signal(object)
     history_requested = Signal(object)
     review_requested = Signal(object)
+    queue_requested = Signal(object)  # leftover folders for the review queue
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -219,10 +220,7 @@ class ProgramsPanel(QWidget):
         self.filter = QLineEdit()
         self.filter.setClearButtonEnabled(True)
         self.filter.textChanged.connect(self.proxy.setFilterFixedString)
-        self.leftovers = LeftoversPage()
-        self.leftovers.selected.connect(self.selected)
-        self.leftovers.review_requested.connect(self.review_requested)
-        self.filter.textChanged.connect(self.leftovers.proxy.setFilterFixedString)
+        self.leftovers = self._leftovers_page()
         self.status, self.hint = QLabel(), QLabel()
         for label in (self.status, self.hint):
             label.setTextFormat(Qt.TextFormat.PlainText)
@@ -285,6 +283,14 @@ class ProgramsPanel(QWidget):
             view.setColumnWidth(column, text_scaled(width))
         install_copy(view)
         return view
+
+    def _leftovers_page(self) -> LeftoversPage:
+        page = LeftoversPage()
+        page.selected.connect(self.selected)
+        page.review_requested.connect(self.review_requested)
+        page.queue_requested.connect(self.queue_requested)
+        self.filter.textChanged.connect(page.proxy.setFilterFixedString)
+        return page
 
     @property
     def busy(self) -> bool:

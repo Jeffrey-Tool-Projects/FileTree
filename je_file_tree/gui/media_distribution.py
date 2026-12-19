@@ -463,7 +463,9 @@ class MediaDialog(WorkerDialog):
             return
         if (queue := getattr(self.owner, "review_queue", None)) and (entries := self._selected_files()):
             queue.add([entry.node for entry in entries], Source.MEDIA)
-            self.reject()
+            # Stay open: more groups can be added before reviewing (UI review, U-20261219-09).
+            self.file_table.clearSelection()
+            self.status.setText(tr("queue_added", count=format_count(len(entries))))
 
     def _build_formats(self) -> None:
         self.formats = FormatModel(self)

@@ -314,7 +314,7 @@ In Folder budgets, arrow keys select a rule and Tab leaves the table for the edi
 
 - The completion panel shows free space on the scan root’s volume immediately before and after the batch, separately from changes between scans. Moving files to Trash may free no space.
 
-- Check each queued item’s details before moving it. FileTree warns when the system lacks Undo or the folder exceeds the entry limit. Verified items can be offered for Undo for 30 seconds; the button counts down.
+- Check each queued item’s details before moving it. FileTree warns when the system lacks Undo or the folder exceeds the entry limit. Verified items can be offered for Undo for 30 seconds; the button counts down. Entries you queued open checked (manual-review rules stay unchecked); select rows to remove them from the list. Free up space and the media page stay open after adding, and Programs → Possible leftovers can add folders too. Several entries chosen in any suggestion tool always get this review table before the question.
 
 - Smart cleanup lists NVIDIA CUDA and CuPy compilation caches for manual review after 30 days by default. Adjust retention separately, stop GPU jobs first and allow time for recompilation. Folders with unrecognized contents are skipped.
 

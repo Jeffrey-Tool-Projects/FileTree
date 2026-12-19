@@ -16,6 +16,8 @@ _LABELS = {
                          "실행 취소({count}) · {seconds}초"),
     "media_page_open": ("Read pictures and videos", "讀取圖片與影片", "读取图片和视频", "画像と動画を読み取る",
                         "사진과 동영상 읽기"),
+    "queue_added": ("{count} added to the review queue", "已加入待審清單 {count} 項", "已添加到待审核列表 {count} 项",
+                    "{count} 件を確認リストに追加しました", "검토 목록에 {count}개를 추가했습니다"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 
