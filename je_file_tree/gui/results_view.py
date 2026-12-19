@@ -105,6 +105,7 @@ from je_file_tree.gui.result_highlights import ResultHighlights
 from je_file_tree.gui.cleanup_completion import CleanupCompletion
 from je_file_tree.gui.scan_worker import LARGEST_FILES_LIMIT, AnalyseWorker, ScanOutcome, wait_for
 from je_file_tree.gui.archives import ArchiveController
+from je_file_tree.gui.problem_menu import show_problem_menu
 from je_file_tree.gui.scrolling_page import ScrollingPage
 from je_file_tree.gui.search_panel import SearchPanel
 from je_file_tree.gui.tables import (
@@ -205,6 +206,7 @@ class ResultsView(QWidget):
     _unit = AUTO_UNIT
     chart_setting_changed = Signal(str, object)  # a setting key and its new value
     tool_requested = Signal(str)  # a navigation or overview entry asks for a tool window
+    rescan_requested = Signal(object)  # a folder named by a Problems row should be read again
     menu_source: QAbstractItemView | None = None  # the list whose context menu is open, while it is
 
     def __init__(self, parent: QWidget | None = None, *, settings: QSettings | None = None) -> None:
@@ -1008,7 +1010,28 @@ class ResultsView(QWidget):
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         table.setColumnWidth(1, text_scaled(_PROBLEM_COLUMN_WIDTH))
         table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)  # copy many paths at once
+        table.customContextMenuRequested.connect(lambda point: self._problem_menu(table, point))
         return table
+
+    def _problem_menu(self, table: QAbstractItemView, point: QPoint) -> None:
+        """The table's or its tiles' menu: both share the proxy and the selection."""
+        index = table.indexAt(point)
+        if not index.isValid():
+            return
+        proxy = table.model()
+        rows = self.problems_model.rows()
+        picked = sorted({proxy.mapToSource(item).row() for item in table.selectionModel().selectedIndexes()})
+        clicked = proxy.mapToSource(index).row()
+        if clicked not in picked:
+            picked = [clicked]
+        root = self._outcome.result.root if self._outcome is not None else None
+        show_problem_menu(table, [rows[row][0] for row in picked], root, table.viewport().mapToGlobal(point),
+                          show_node=self._show_problem_node, rescan=self.rescan_requested.emit)
+
+    def _show_problem_node(self, node: Node) -> None:
+        self.tabs.setCurrentIndex(CONTENTS_TAB)
+        self.select_node(node)
 
     def _build_age_table(self) -> QTableView:
         proxy = TableProxy(self)
@@ -1101,6 +1124,7 @@ class ResultsView(QWidget):
         self.changes.failed.connect(self._compare_failed)
         self._problems_bar = _row(self._problems_hint, self._elevate_button)
         self.problems_cards = CardSwitch(self.problems_table, "problems", empty_text=self._problems_empty_text)
+        self.problems_cards.menu_requested.connect(self._problem_menu)
         self.tabs.addTab(_column(self._problems_bar, self.problems_cards), "")
         self._empty_hints = (EmptyHint(self.problems_table, self._problems_empty_text),
                              EmptyHint(self.largest_table, self._largest_empty_text))

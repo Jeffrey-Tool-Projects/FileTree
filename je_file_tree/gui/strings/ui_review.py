@@ -58,6 +58,8 @@ _LABELS = {
                             "가장 큰 파일 {count}개 중 일치하는 항목이 없습니다. 전체 검사를 검색해 보세요."),
     "largest_search_all": ("Search the whole scan", "搜尋整個掃描", "搜索整个扫描", "スキャン全体を検索",
                            "전체 검사 검색"),
+    "problem_show_in_tree": ("Show in folder tree", "在資料夾樹中顯示", "在文件夹树中显示", "フォルダーツリーで表示",
+                             "폴더 트리에서 보기"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 

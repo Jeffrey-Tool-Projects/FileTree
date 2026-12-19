@@ -1442,6 +1442,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.scan_bar.stop_requested.connect(self.stop_scan)
         self.results.scan_bar.pause_requested.connect(self.pause_scan)
         self.results.node_menu_requested.connect(self.show_menu_for)
+        self.results.rescan_requested.connect(self.rescan_folder)
         self.results.chart_menu_requested.connect(lambda node, picked, point:
                                                   self.show_menu_for(node, picked, point, chart=True))
         self.results.apply_chart_settings({key: self.settings.value(key) for key in _CHART_SETTINGS
