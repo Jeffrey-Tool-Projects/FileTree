@@ -17,6 +17,7 @@ from je_file_tree.core.formatting import format_count
 from je_file_tree.core.namespace_moves import NamespaceItem, NamespacePlan, NamespaceResult
 from je_file_tree.core.node import Node
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.entry_move_prompt import name_answers
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.namespace_worker import NamespaceOperationWorker, NamespacePreviewWorker, NamespaceRequest
 from je_file_tree.gui.scan_worker import wait_for
@@ -281,7 +282,7 @@ class NamespaceDialog(WorkerDialog):
         question.setTextFormat(Qt.TextFormat.PlainText)
         question.setText(self._question_text(len(eligible), len(plan.items) - len(eligible)))
         set_lazy_details(question, lambda: "\n\n".join(f"{item.source}\n→ {item.destination}" for item in eligible))
-        question.setDefaultButton(QMessageBox.StandardButton.No)
+        name_answers(question, tr("answer_apply_names"), reversible=False)
         if (question.exec() != QMessageBox.StandardButton.Yes or self.plan is not plan
                 or self._closed or self.worker.cancel.is_set()):
             return

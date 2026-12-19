@@ -110,7 +110,7 @@ def test_undo_waits_for_native_reader_with_gui_live_and_cancel_preserves_payload
         assert reader.cancel.is_set() and reader.isRunning()
         assert window._undo.busy and calls == ["trash"]
         if cancel:
-            window.stop_scan()
+            window.stop_operations()
         QTimer.singleShot(20, release.set)
         _wait(qapp, lambda: window._undo.worker is None)
         assert release.is_set() and not window._undo.busy

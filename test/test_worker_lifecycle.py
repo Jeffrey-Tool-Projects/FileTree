@@ -274,7 +274,7 @@ def test_trash_queues_behind_native_reader_without_gui_wait(
         assert window.operation_busy and not calls
         assert window._follow._operating and not window._follow._operation_gap
         if cancel:
-            window.stop_scan()
+            window.stop_operations()
         QTimer.singleShot(20, release.set)
         _pump(qapp, lambda: window._trash_worker is None)
         assert release.is_set() and not window.operation_busy

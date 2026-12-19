@@ -1,0 +1,17 @@
+"""Texts added by the UI and UX plan (``docs/ui-ux-plan-zh-TW.md``, items #306-#312)."""
+
+_LABELS = {
+    "answer_cancel": ("Cancel", "取消", "取消", "キャンセル", "취소"),
+    "answer_delete_permanently": ("Delete permanently", "永久刪除", "永久删除", "完全に削除", "영구 삭제"),
+    "answer_empty_bin": ("Empty Recycle Bin", "清空資源回收筒", "清空回收站", "ごみ箱を空にする", "휴지통 비우기"),
+    "answer_compress": ("Compress", "壓縮", "压缩", "圧縮", "압축"),
+    "answer_link_copies": ("Link copies", "連結副本", "链接副本", "コピーをリンク", "복사본 연결"),
+    "answer_apply_names": ("Apply", "套用", "应用", "適用", "적용"),
+    "answer_import_settings": ("Import", "匯入", "导入", "インポート", "가져오기"),
+    "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
+}
+
+STRINGS = {
+    code: {key: values[i] for key, values in _LABELS.items()}
+    for i, code in enumerate(("en", "zh-TW", "zh-CN", "ja", "ko"))
+}

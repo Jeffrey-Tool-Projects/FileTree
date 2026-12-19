@@ -14,6 +14,7 @@ from je_file_tree.core.bin_empty import BinEmptyPlan, empty_posix_bin, prepare_b
 from je_file_tree.core.finder_bin import (MAX_ROOTS, FinderEmptyPlan, empty_finder_bin, prepare_finder_empty)
 from je_file_tree.core.trash_size import TrashUsage, empty_windows_bin
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.entry_move_prompt import name_answers
 from je_file_tree.gui.trash_view import TrashContentsDialog
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker, retire_worker
@@ -26,6 +27,8 @@ def ask_bin(parent: QWidget | None, title: str, message: str, buttons: QMessageB
     box = QMessageBox(QMessageBox.Icon.Question, title, message, buttons, parent)
     box.setTextFormat(Qt.TextFormat.PlainText)
     box.setDefaultButton(default)
+    if buttons == QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No:
+        name_answers(box, tr("answer_empty_bin"), reversible=False)
     return box.exec()
 
 

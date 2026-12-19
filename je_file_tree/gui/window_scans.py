@@ -227,15 +227,22 @@ class ScanControls:
         self._scan_workers.discard(worker)
         worker.deleteLater()
 
+    def stop_operations(self) -> None:
+        """The progress bar's Stop: skip what a running restore or removal has not reached yet.
+
+        Separate from ``stop_scan`` (Esc, the toolbar's Stop): those say they stop the scan, and once
+        cancelled every running removal as well when no scan ran (UI review, U-20261219-09).
+        """
+        if self._undo.busy:
+            self._undo.worker.cancel()
+            return
+        for removal in (*self._trash_workers, *self._delete_workers):
+            removal.cancel()
+
     def stop_scan(self, *, wait: bool = False) -> None:
-        """Ask the running scan (if any) to stop; with ``wait``, until it has."""
+        """Ask the running scan (if any) to stop; with ``wait``, until it has. Removals are left running."""
         worker = self._worker
         if worker is None:
-            if self._undo.busy:
-                self._undo.worker.cancel()
-            else:
-                for removal in (*self._trash_workers, *self._delete_workers):
-                    removal.cancel()
             return
         worker.cancel()
         self.results.scan_bar.stopping()
