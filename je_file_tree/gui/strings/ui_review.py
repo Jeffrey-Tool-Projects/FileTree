@@ -14,6 +14,8 @@ _LABELS = {
     "undo_button_left": ("Undo ({count}) · {seconds} s", "復原（{count}）· {seconds} 秒",
                          "恢复（{count}）· {seconds} 秒", "元に戻す ({count}) · {seconds} 秒",
                          "실행 취소({count}) · {seconds}초"),
+    "media_page_open": ("Read pictures and videos", "讀取圖片與影片", "读取图片和视频", "画像と動画を読み取る",
+                        "사진과 동영상 읽기"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 
