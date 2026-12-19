@@ -1257,7 +1257,7 @@ ZH_TW: dict[str, str] = {
     'review_logical_size': '邏輯大小',
     'review_risk': '風險',
     'review_risk_low': '較低風險',
-    'review_risk_manual': '需手動審閱',
+    'review_risk_manual': '需要仔細確認',
     'review_details_label': '項目詳細資訊',
     'review_scope': '掃描範圍',
     'review_details': (
@@ -1466,7 +1466,7 @@ ZH_TW: dict[str, str] = {
     "tab_cleanup": "清理",
     "cleanup_suggestions": "建議",
     "cleanup_select_all": "全部選取",
-    "cleanup_select_group": "選取這一組",
+    "cleanup_select_group": "審查這一組…",
     "cleanup_running": "正在找可以清理的東西…",
     "cleanup_hint": "掃描完成後，這裡會列出內容通常可以刪掉的位置。",
     "cleanup_none": "這次掃描沒有可以建議清理的東西。",

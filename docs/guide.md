@@ -640,7 +640,7 @@ dates disqualify candidates; a folder uses its newest descendant (7 days for cac
 files/empty folders, 30 for package downloads/development tool caches/crash dumps, 90 for installers). Browser profiles,
 package stores (`.m2/repository`, `.nuget/packages`, `.gradle/caches`) and bare cache/build names are
 excluded: an application cache is recognised by the cache folders Chromium itself names (`Cache_Data`, `Code Cache`, `GPUCache`) or by its program's own path, never by a folder merely called `Cache`. Windows Update and Delivery Optimization downloads stay with Windows' own clean-up, since Windows manages them. Project outputs require manifest evidence; Python caches require generated-file evidence.
-Temporary files, crash evidence, downloads, build output and empty folders use *Review manually*, start
+Temporary files, crash evidence, downloads, build output and empty folders use *Needs a closer look*, start
 unchecked even when included via *Select all*. Even a lower-risk cache requires review and confirmation. In the review window, use Select all or Deselect all to change every checkbox before continuing.
 
 **Options → Clean-up policy** enables/disables each rule, sets its minimum age and excludes absolute

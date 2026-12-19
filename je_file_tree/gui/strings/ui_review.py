@@ -41,6 +41,7 @@ _LABELS = {
         "{count}개 항목 · {logical} · 디스크 공간은 휴지통을 비워야 돌아옵니다(최대 {recoverable}). "
         "자세한 내용은 여기에 마우스를 올리세요.",
     ),
+    "trash_keeping": ("Kept copies:", "保留的副本：", "保留的副本：", "残すコピー:", "남기는 사본:"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 

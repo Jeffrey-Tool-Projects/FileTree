@@ -1431,7 +1431,7 @@ EN: dict[str, str] = {
     'review_logical_size': 'Logical size',
     'review_risk': 'Risk',
     'review_risk_low': 'Lower risk',
-    'review_risk_manual': 'Review manually',
+    'review_risk_manual': 'Needs a closer look',
     'review_details_label': 'Entry details',
     'review_scope': 'Scan scope',
     'review_details': (
@@ -1653,7 +1653,7 @@ EN: dict[str, str] = {
     "tab_cleanup": "Clean up",
     "cleanup_suggestions": "Suggestions",
     "cleanup_select_all": "Select all",
-    "cleanup_select_group": "Select this group",
+    "cleanup_select_group": "Review this group…",
     "cleanup_running": "Looking for things to clean up…",
     "cleanup_hint": "Places whose contents can usually go appear here after a scan.",
     "cleanup_none": "Nothing to suggest in this scan.",

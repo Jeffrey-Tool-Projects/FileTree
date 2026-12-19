@@ -1576,7 +1576,7 @@ JA: dict[str, str] = {
     'review_logical_size': '論理サイズ',
     'review_risk': 'リスク',
     'review_risk_low': '低リスク',
-    'review_risk_manual': '手動確認が必要',
+    'review_risk_manual': 'よく確認してください',
     'review_details_label': '項目の詳細',
     'review_scope': 'スキャン範囲',
     'review_details': (
@@ -1846,7 +1846,7 @@ JA: dict[str, str] = {
     'tab_cleanup': 'クリーンアップ',
     'cleanup_suggestions': '提案',
     'cleanup_select_all': 'すべて選択',
-    'cleanup_select_group': 'このグループを選択',
+    'cleanup_select_group': 'このグループを確認…',
     'cleanup_running': '掃除するものを探しています…',
     'cleanup_hint': "スキャン後、中身を通常は削除してよい場所がここに表示されます。",
     'cleanup_none': 'このスキャンでは何も示唆されません。',
