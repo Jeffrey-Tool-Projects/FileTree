@@ -1127,7 +1127,8 @@ class ResultsView(QWidget):
         self.problems_cards.menu_requested.connect(self._problem_menu)
         self.tabs.addTab(_column(self._problems_bar, self.problems_cards), "")
         self._empty_hints = (EmptyHint(self.problems_table, self._problems_empty_text),
-                             EmptyHint(self.largest_table, self._largest_empty_text))
+                             EmptyHint(self.largest_table, self._largest_empty_text),
+                             EmptyHint(self.types_table, lambda: self._list_empty_text("types_none")))
         for cards in (self.largest_cards, self.search.cards, self.changes.cards, self.problems_cards,
                       self.ai.cards, self.git.cards):
             cards.menu_requested.connect(self._menu_for)
@@ -1841,7 +1842,8 @@ class ResultsView(QWidget):
 
     def _assemble_type_and_age_pages(self) -> None:
         """The type list under its ring chart, and the age list above the modification heat map."""
-        self.types_cards = CardSwitch(self.types_table, "types", corner=self._types_combo)
+        self.types_cards = CardSwitch(self.types_table, "types", corner=self._types_combo,
+                                      empty_text=lambda: self._list_empty_text("types_none"))
         self.type_ring = RingChart()
         self.type_ring.setAccessibleName(tr("chart_types_title"))
         self.type_ring.slice_chosen.connect(self._type_slice_chosen)
@@ -1915,7 +1917,7 @@ class ResultsView(QWidget):
         self._update_overview()
         for hint in self._empty_hints:
             hint.refresh()
-        for cards in (self.problems_cards, self.largest_cards):
+        for cards in (self.problems_cards, self.largest_cards, self.types_cards):  # ages always list five rows
             cards.refresh_hint()
 
     def _update_reader_notice(self) -> None:
@@ -1934,8 +1936,22 @@ class ResultsView(QWidget):
         self.reader_notice.show()
 
     def _problems_empty_text(self) -> str:
-        """Reassure only about a complete scan: a running or stopped one has not read everything."""
-        return tr("problems_none") if self._outcome is not None and not self._outcome.partial else ""
+        """Reassure only about a complete scan: a stopped one says what it has not read."""
+        if self._outcome is None:
+            return ""
+        return tr("problems_partial") if self._outcome.partial else tr("problems_none")
+
+    def _lists_reading(self) -> bool:
+        """Whether a worker is still filling the lists (a focus on one type or age, or a folder scope)."""
+        return self._focus_worker is not None or self._scope_worker is not None
+
+    def _list_empty_text(self, none_key: str) -> str:
+        """One wording per state for the lists (UI plan #309): nothing scanned, reading, stopped, empty."""
+        if self._outcome is None:
+            return ""
+        if self._lists_reading():
+            return tr("list_reading")
+        return tr("list_partial_none") if self._outcome.partial else tr(none_key)
 
     def _largest_filter_row(self) -> QWidget:
         """The filter and, while it holds text, a button that carries it to Search over the whole scan."""
@@ -1962,11 +1978,13 @@ class ResultsView(QWidget):
         self.search.rerun()
 
     def _largest_empty_text(self) -> str:
+        if self._outcome is not None and self._lists_reading():
+            return tr("list_reading")  # a focused list is empty until its worker answers: not "nothing matches"
         if self._largest_filter.text() and self._focus is None and self._largest_capped():
             return tr("largest_none_capped", count=format_count(LARGEST_FILES_LIMIT))
         if self._largest_filter.text() or self._focus is not None:
             return tr("search_none")
-        return tr("largest_none") if self._outcome is not None else ""
+        return self._list_empty_text("largest_none")
 
     def _summary_text(self) -> str:
         outcome = self._outcome

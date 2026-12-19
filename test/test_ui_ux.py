@@ -327,7 +327,7 @@ def test_drive_rows_show_native_roots_fill_and_nearly_full_warning(window, qapp,
 
 def test_empty_lists_explain_themselves_without_claiming_unfinished_coverage(window, qapp, sample_tree):
     results = window.results
-    problems, largest = results._empty_hints
+    problems, largest, _types = results._empty_hints
     results.begin_scan()
     assert problems.label.isHidden() and largest.label.isHidden()  # nothing to claim while scanning
     outcome = analyse(scan(sample_tree))
@@ -342,7 +342,7 @@ def test_empty_lists_explain_themselves_without_claiming_unfinished_coverage(win
     qapp.processEvents()
     assert largest.label.isHidden()
     results.show_outcome(dataclasses.replace(outcome, partial=True))
-    assert problems.label.isHidden()  # a stopped scan did not read everything
+    assert problems.label.text() == i18n.tr("problems_partial")  # a stopped scan says what it has not read
     outcome.result.errors.append((str(sample_tree / "unreadable"), "Access denied"))
     results.show_outcome(outcome)
     assert problems.label.isHidden()
