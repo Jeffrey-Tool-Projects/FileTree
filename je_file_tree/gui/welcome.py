@@ -212,7 +212,6 @@ class WelcomePage(QWidget):
         self._bins.clicked.connect(self.bins_requested)
         self.bin_refresh = QPushButton()  # kept for its enabled state; Refresh at the top now does this too
         self.bin_refresh.clicked.connect(self.bin_refresh_requested)
-        self.bin_refresh.hide()
         # Drive overview, Recycle Bins and Scan presets wait in one menu under the drives instead of a row of
         # four buttons (UI plan #312); the buttons stay as the menu's source of texts and enabled states.
         self.drive_tools = QToolButton()
@@ -645,7 +644,11 @@ class WelcomePage(QWidget):
         column.addLayout(self._sections)
         self._section("welcome_drives", self._drives_title, self._drives)
         self.sections["welcome_drives"].layout().addLayout(self._tools)
-        for button in (self._overview, self._bins, self.presets):
+        # Kept as the menu's source and out of every layout: they need the page as parent, or they are
+        # parentless widgets Python may delete on whichever thread collects them (Windows heap corruption on
+        # CI, 2026-12-20).
+        for button in (self._overview, self._bins, self.presets, self.bin_refresh):
+            button.setParent(self)
             button.hide()
         self._tools.addWidget(self.drive_tools, 0, 0, Qt.AlignmentFlag.AlignLeft)
         self._section("welcome_places", self._places_title, self._places)
