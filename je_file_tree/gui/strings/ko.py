@@ -115,7 +115,7 @@ KO: dict[str, str] = {
         " 오류가 있는 탭은 시작할 수 없습니다."
     ),
     'templates_not_folder': '폴더가 아닙니다',
-    "completion_title": '최근 정리 결과',
+    "completion_title": '최근 휴지통 이동 결과',
     "completion_undo": '복원 가능한 이동 취소',
     "completion_rescan": '원래 폴더 다시 스캔',
     "completion_dismiss": '요약 닫기',

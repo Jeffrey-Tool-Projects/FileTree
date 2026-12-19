@@ -128,7 +128,7 @@ EN: dict[str, str] = {
         'tart stays disabled for tabs with erro'
         'rs.'),
     'templates_not_folder': 'Not a folder',
-    "completion_title": 'Last cleanup result',
+    "completion_title": 'Last Recycle Bin move',
     "completion_undo": 'Undo available moves',
     "completion_rescan": 'Rescan original folder',
     "completion_dismiss": 'Dismiss summary',

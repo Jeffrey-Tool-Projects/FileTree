@@ -104,7 +104,7 @@ ZH_CN: dict[str, str] = {
         '路径检查完成。替换标签页会加载全部输入，包括不可用的路径。有错误的标签页无法'
         '开始扫描。'),
     'templates_not_folder': '不是文件夹',
-    "completion_title": '上次清理结果',
+    "completion_title": '上次移到回收站的结果',
     "completion_undo": '撤销可恢复项目',
     "completion_rescan": '重新扫描原文件夹',
     "completion_dismiss": '关闭摘要',

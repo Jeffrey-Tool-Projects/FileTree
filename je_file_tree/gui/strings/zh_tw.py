@@ -104,7 +104,7 @@ ZH_TW: dict[str, str] = {
         '路徑檢查完成。取代分頁會載入全部輸入，包含無法使用的路徑。有錯誤的分頁無法開'
         '始掃描。'),
     'templates_not_folder': '不是資料夾',
-    "completion_title": '上次清理結果',
+    "completion_title": '上次移到資源回收筒的結果',
     "completion_undo": '復原可還原項目',
     "completion_rescan": '重新掃描原資料夾',
     "completion_dismiss": '關閉摘要',

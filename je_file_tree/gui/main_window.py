@@ -574,7 +574,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             lines = "\n".join(f"{node.path}: {tr(f'trash_skip_{reason}')}" for node, reason in skipped)
             text = tr("trash_skipped", names=lines)
             if len(text) <= _MAX_REFUSAL_NOTICE and "<" not in text and ">" not in text:
-                notices.warn(self, tr("trash_confirm_title"), text)
+                notices.warn(self, tr("result_skipped_title"), text)  # a result, named as one (UI plan #308)
                 return
         self._show_entry_report(SkippedEntriesDialog(skipped, self))
 
@@ -980,7 +980,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                        tr("trash_failed_many", count=format_count(len(failed)), names=self._name_lines(failed)))
             text = message + self._holder_lines(result)
             if len(text) <= _MAX_REFUSAL_NOTICE and "<" not in text and ">" not in text:
-                notices.warn(self, tr("trash_confirm_title"), text)
+                notices.warn(self, tr("result_not_moved_title"), text)
                 return
         # 1k failures: the old 431k-character label took 2.10 s and omitted query errors.
         self._show_entry_report(FailedEntriesDialog(failed, result.holders, self))
