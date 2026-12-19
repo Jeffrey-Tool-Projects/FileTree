@@ -28,6 +28,7 @@ from je_file_tree.core.protected import Protection, protected_places, protection
 from je_file_tree.core.savings import Savings
 from je_file_tree.core.system_files import ordinary_children, system_file
 from je_file_tree.gui import elevation, file_actions, notices, shell_integration
+from je_file_tree.gui.announce import announce
 from je_file_tree.gui.bin_dialog import BinDialog
 from je_file_tree.gui.bin_labels import BinLabels
 from je_file_tree.gui.busy_notice import show_busy, show_notice
@@ -817,6 +818,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             shown = not (result.failed or result.refused or result.kept)
         self._report_delete(worker, result)
         self.statusBar().showMessage(report_summary(result, self._unit), STATUS_TIMEOUT_MS)
+        announce(self, report_summary(result, self._unit))
         self._update_actions()
         self._resume_following()  # the results show the removals; anything else is offered just below
         self._tell_peers(changed)
@@ -945,6 +947,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                   failed=format_count(len(failed)), size=moved_size)
         unavailable = self._undo.offer(worker)
         self.statusBar().showMessage(done + ("\n" + unavailable if unavailable else ""), STATUS_TIMEOUT_MS)
+        announce(self, done)
         self._update_actions()
         self._resume_following()  # the results show the moves; anything else is offered just below
         self._tell_peers(changed)

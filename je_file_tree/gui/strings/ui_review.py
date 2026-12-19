@@ -90,6 +90,10 @@ _LABELS = {
     "survey_kind_filter": ("Show kind", "顯示類別", "显示类别", "表示する種類", "표시할 종류"),
     "duplicates_kind": ("Kind of duplicates", "重複類型", "重复类型", "重複の種類", "중복 종류"),
     "types_group_filter": ("File group", "檔案分類", "文件分类", "ファイルのグループ", "파일 그룹"),
+    "announce_scan_done": ("Scan finished: {name}, {size} in {files} files.",
+                           "掃描完成：{name}，{files} 個檔案共 {size}。", "扫描完成：{name}，{files} 个文件共 {size}。",
+                           "スキャン完了: {name}、{files} 個のファイルで {size}。",
+                           "검사 완료: {name}, 파일 {files}개, {size}."),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 
