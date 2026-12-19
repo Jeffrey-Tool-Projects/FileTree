@@ -61,10 +61,9 @@ def test_the_check_answers_a_plain_yes_or_no() -> None:
 def test_the_start_up_prompt_follows_the_setting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
     monkeypatch.setattr(elevation, "can_elevate", lambda: True)
-    assert wants_admin_prompt(settings), "on by default, like TreeSize"
-    settings.setValue(ASK_ADMIN_KEY, False)
-    assert not wants_admin_prompt(settings)
+    assert not wants_admin_prompt(settings), "off until asked for: a first start shows the window, not UAC"
     settings.setValue(ASK_ADMIN_KEY, True)
+    assert wants_admin_prompt(settings)
     monkeypatch.setattr(elevation, "can_elevate", lambda: False)
     assert not wants_admin_prompt(settings), "already an administrator, or not Windows"
 
@@ -97,9 +96,9 @@ def test_the_menu_offers_a_restart_and_the_start_up_setting(window: MainWindow) 
     assert window.results._problems_bar.isHidden(), "no offer before a scan found denied folders"
     assert window._actions["elevate"].isVisible()
     assert window._actions["ask_admin"].isVisible()
-    assert window._actions["ask_admin"].isChecked()
+    assert not window._actions["ask_admin"].isChecked()
     window._actions["ask_admin"].trigger()
-    assert str(window.settings.value(ASK_ADMIN_KEY)).lower() == "false"
+    assert str(window.settings.value(ASK_ADMIN_KEY)).lower() == "true"
 
 
 def test_source_uac_identity_is_explained_in_both_actions(window, monkeypatch):

@@ -739,9 +739,9 @@ On macOS use ⌘ instead of Ctrl (⌘R rescans).
   fixed unit under *View → Size unit*; **1 KB = 1,000 bytes (decimal, as macOS)** in the same menu
   counts 1,000 bytes per KB everywhere, as WizTree's size unit option does. Sizes you type (search, budgets)
   stay binary, and exports carry exact bytes.
-- On Windows, FileTree asks for administrator rights when it starts, like TreeSize, so it can read protected
-  folders too. Say no and it runs normally; folders it could not read are listed under *Problems*, with a
-  *Restart as administrator* button (also in the *File* menu). Turn the question off under
+- On Windows, FileTree starts without asking for administrator rights. Folders it could not read are listed
+  under *Problems*, with a *Restart as administrator* button (also in the *File* menu); administrator rights
+  also let it read an NTFS drive's file table. To be asked at every start, as TreeSize does, turn on
   *View → Ask for administrator rights at start*.
 - *Largest files*, *File types* and *Age* cover the whole scan; *Selected folder only*, at the top right of
   those tabs, makes them follow the folder selected in the tree.
