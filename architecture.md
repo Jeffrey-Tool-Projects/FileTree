@@ -431,7 +431,8 @@ its own folders holding the changed paths. A journal feed reads on at once while
 file given or stripped of a name anywhere on the volume is looked up by file number (`OpenFileById`,
 `FindFirstFileNameW`): only folders holding one of its names inside the scan are read. Directory
 notifications use a 256 KiB buffer (64 KiB over a network). Only lost or overflowing feeds read the
-whole root; there is no periodic full reconciliation. New roots discard old data. Native failures
+whole root; there is no periodic full reconciliation. The window shows `ChangeBatch.reason` for such a
+read in the status bar (`gui.change_watch.FULL_READ_REASONS`, kept in `last_full_reason`). New roots discard old data. Native failures
 remain visible without retry loops; opt-out/tab close cancel/join through wait_for.
 
 Scans start only on a user request (U-20261114-18): opening/dropping a folder, Rescan, a branch
@@ -575,19 +576,25 @@ containment, normalised name/publisher/folder-name equality or prefix, or one sh
 quiet for 30 days and completely read (`Coverage.can_clean`). The walk to the places is iterative, depth
 bounded and skips Windows' own top-level folders. `installed_programs(..., leftovers=True)` passes all
 programs plus the user's Store package names (`store_packages`, HKCU AppModel repository key names only);
-no registrations or an interrupted scan make the result unavailable instead of listing everything.
+no registrations or an interrupted scan make the result unavailable instead of listing everything. The keep
+lists include Windows features and shared installer data without an uninstall entry (Hyper-V, WSL,
+InstallShield Installation Information, VulkanRT…). An opened CSV list (`IMPORTED_READER`) gets
+`leftovers=False`: it may come from another computer.
 `gui.leftovers.LeftoversPage` is the Programs tab's second page (File → Leftovers of removed programs); its
 only removal path is `ProgramsPanel.review_requested` → `MainWindow.move_to_trash`.
 
 `gui.newest_column.NewestColumn` fills the tree model's optional *Newest change inside* column
 (`NEWEST`, hidden by default) with `core.newest.newest_inside` on a `NewestWorker`, only while a view shows
-the column and never during a live scan; a root-totals fingerprint skips re-sorts. `gui.tree_expand`
+the column and never during a live scan; a root-totals fingerprint skips re-sorts, and a branch refresh
+(`FolderTreeModel.branch_refreshed`) forces a new pass because the rescanned folder brings new nodes. `gui.tree_expand`
 opens folders breadth first for *Expand all folders*, bounded by `EXPAND_LIMIT`, never links or archives.
 
 `core.csv_import.import_csv` turns a WizTree or FileTree CSV export into a `ScanResult` whose root is
 virtual (path None) and whose nodes carry no snapshot, `reader == IMPORTED_READER`. `gui.csv_open.CsvOpener`
 reads and analyses it on a `CsvWorker` and hands it to `show_imported`; snapshot checks in every file
-operation refuse its entries, the virtual root hides move/removal, and `rescan_folder` ignores it.
+operation refuse its entries, the virtual root hides move/removal, and `rescan_folder` ignores it. Starting a
+scan stops a list still being read; a list finishing while a scan or file operation runs is dropped. A POSIX
+root `/` becomes the top folder `\`; local times Windows cannot convert (before 1970) use today's offset.
 
 `core.history.ScanHistory` writes stable completed full trees on the existing ScanWorker, before
 publishing its outcome. Compatible file-tree/1 JSON has a bounded first-line owned history header and
@@ -1241,8 +1248,10 @@ payload-identity matching and canonical `undelete` through a native context menu
 initialization, interface/string/menu release and native collision UI without answering it.
 `core.windows_restore` captures bounded no-follow payload/receipt/parent observations, rechecks them
 before invocation and observes actual restored identity/location and receipt cleanup. It performs
-no manual Windows payload or receipt deletion; retained receipts and unconfirmed native completion
-remain visible. Native fresh CJK-folder validation confirmed identity/hash/empty-folder restoration
+no manual Windows payload or receipt deletion; unconfirmed native completion remains visible. Once the
+restore is confirmed it waits at most `_RECEIPT_GRACE_SECONDS` (1 s) for the `$I` receipt, which Windows 11
+keeps; the retained note goes to the journal, not to a warning. Matching ignores a Windows folder's own
+index size on both sides (`trash_restore._unchanged`), so large folders and older journals still match. Native fresh CJK-folder validation confirmed identity/hash/empty-folder restoration
 and recorded this Shell's retained receipt. `TrashWorker` captures origins before native Trash and prepares complete frozen inverse plans after
 successful receipts. `gui.trash_undo` owns the 8s status-bar offer, frozen root/deadline and timer;
 `gui.undo_worker` owns native restoration and new durable inverse approvals. Original audit records
