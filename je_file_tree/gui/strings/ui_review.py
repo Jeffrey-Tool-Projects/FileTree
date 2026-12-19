@@ -87,6 +87,9 @@ _LABELS = {
                              "이 페이지가 열려 있는 동안 새 검사와 파일 작업은 대기합니다."),
     "scope_folder_reading": ("Reading {name}…", "正在讀取 {name}…", "正在读取 {name}…", "{name} を読み込み中…",
                              "{name} 읽는 중…"),
+    "survey_kind_filter": ("Show kind", "顯示類別", "显示类别", "表示する種類", "표시할 종류"),
+    "duplicates_kind": ("Kind of duplicates", "重複類型", "重复类型", "重複の種類", "중복 종류"),
+    "types_group_filter": ("File group", "檔案分類", "文件分类", "ファイルのグループ", "파일 그룹"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 

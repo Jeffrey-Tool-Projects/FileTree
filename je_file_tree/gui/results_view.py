@@ -1008,6 +1008,8 @@ class ResultsView(QWidget):
         self._largest_filter.setPlaceholderText(tr("largest_filter_capped", count=format_count(LARGEST_FILES_LIMIT))
                                                 if self._largest_capped() else tr("largest_filter"))
         self._largest_search.setText(tr("largest_search_all"))
+        self._largest_filter.setAccessibleName(tr("largest_filter"))
+        self._types_combo.setAccessibleName(tr("types_group_filter"))
         for field, key in self._filter_fields:
             field.setPlaceholderText(tr(key))
             field.setAccessibleName(tr(key))
@@ -1114,6 +1116,9 @@ class ResultsView(QWidget):
         chart_bar.layout().setStretch(1, 1)
         for button in self._chart_buttons.values():
             chart_bar.layout().addWidget(button)
+        for label, combo in ((self._levels_label, self._levels_combo), (self._colours_label, self._colours_combo),
+                             (self._tree_orientation_label, self._tree_orientation_combo)):
+            label.setBuddy(combo)  # the visible caption names the choice for screen readers (UI plan #311)
         self._treemap_options = _row(self._levels_label, self._levels_combo, self._colours_label, self._colours_combo)
         self._tree_options = _row(self._tree_orientation_label, self._tree_orientation_combo)
         self._levels_combo.currentIndexChanged.connect(lambda _index: self._choose_levels())

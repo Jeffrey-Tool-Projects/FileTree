@@ -389,6 +389,8 @@ class DuplicatesPanel(QWidget):
         self._size_label.setText(tr("duplicates_min_size"))
         self.min_size.setAccessibleName(self._size_label.text())
         self.min_size.setToolTip(self._size_label.text())
+        self.kind.setAccessibleName(tr("duplicates_kind"))
+        self._distance_label.setBuddy(self.distance)
         current_kind = self.kind.currentData()
         self.kind.blockSignals(True)
         self.kind.clear()

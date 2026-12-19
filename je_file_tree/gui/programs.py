@@ -362,6 +362,7 @@ class ProgramsPanel(QWidget):
         self._update_drives()
         self.drive_filter.setAccessibleName(tr("program_drive"))
         self.filter.setPlaceholderText(tr("program_filter"))
+        self.filter.setAccessibleName(tr("program_filter"))
         self.refresh_button.setText(tr("program_refresh"))
         self.stop_button.setText(tr("action_stop"))
         self.os_button.setText(tr("program_uninstall_page"))

@@ -215,6 +215,8 @@ class SurveyPanel(QWidget):
         self.model.refresh()
         self._populate_kinds(kinds)
         self.filter.setPlaceholderText(tr(filter_key))
+        self.filter.setAccessibleName(tr(filter_key))  # a placeholder alone is not read as the field's name
+        self.kind_filter.setAccessibleName(tr("survey_kind_filter"))
         self.review_button.setText(tr(review_key))
         self.policy_button.setText(tr("action_cleanup_policy"))
         self.policy_button.setToolTip(tr("action_cleanup_policy_tip"))
