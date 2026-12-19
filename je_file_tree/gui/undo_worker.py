@@ -17,7 +17,7 @@ from je_file_tree.core.trash_restore import RestorePlan, RestoreResult, TrashOri
 from je_file_tree.core.windows_restore import WindowsRestorePlan, prepare_windows_restore, restore_windows
 
 
-OFFER_SECONDS = 8
+OFFER_SECONDS = 30  # 8 s passed before most people found the status-bar button (UI review, U-20261219-09)
 
 
 def undo_entry_limit(platform: str) -> int | None:

@@ -346,3 +346,20 @@ def test_report_skips_a_retained_receipt_after_restore_but_names_a_refused_entry
     window._undo.report(undo_worker.UndoBatch([retained, refused]))
     assert len(shown) == 1 and "C:\\busy" in shown[0] and "C:\\kept" not in shown[0]
     assert tr("undo_status_failed") in shown[0] and tr("journal_status_failed") not in shown[0]
+
+
+def test_the_offer_lasts_thirty_seconds_and_counts_down(window, monkeypatch):
+    from je_file_tree.gui import trash_undo
+    from je_file_tree.gui.i18n import tr
+    now = [1000.0]
+    monkeypatch.setattr(trash_undo.time, "monotonic", lambda: now[0])
+    undo = window._undo
+    undo.entries, undo.deadline = (object(), object()), now[0] + undo_worker.OFFER_SECONDS
+    assert undo_worker.OFFER_SECONDS == 30
+    undo.retranslate()
+    assert undo.button.text() == tr("undo_button_left", count="2", seconds="30")
+    now[0] += 12.5
+    undo.ticker.timeout.emit()
+    assert undo.button.text() == tr("undo_button_left", count="2", seconds="18")
+    undo.expire()
+    assert not undo.ticker.isActive() and undo.button.isHidden()

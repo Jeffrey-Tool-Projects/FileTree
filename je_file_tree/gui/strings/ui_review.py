@@ -11,6 +11,9 @@ _LABELS = {
     "survey_failed": ("Could not read this list: {reason}", "無法讀取這份清單：{reason}", "无法读取这份列表：{reason}",
                       "この一覧を読み取れませんでした: {reason}", "이 목록을 읽을 수 없습니다: {reason}"),
     "survey_retry": ("Try again", "重試", "重试", "再試行", "다시 시도"),
+    "undo_button_left": ("Undo ({count}) · {seconds} s", "復原（{count}）· {seconds} 秒",
+                         "恢复（{count}）· {seconds} 秒", "元に戻す ({count}) · {seconds} 秒",
+                         "실행 취소({count}) · {seconds}초"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 
