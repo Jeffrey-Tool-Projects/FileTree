@@ -94,6 +94,12 @@ _LABELS = {
                            "掃描完成：{name}，{files} 個檔案共 {size}。", "扫描完成：{name}，{files} 个文件共 {size}。",
                            "スキャン完了: {name}、{files} 個のファイルで {size}。",
                            "검사 완료: {name}, 파일 {files}개, {size}."),
+    "home_drive_tools": ("More drive tools", "更多磁碟工具", "更多磁盘工具", "その他のドライブツール",
+                         "드라이브 도구 더 보기"),
+    "home_refresh_tip": ("Read the drives, their free space and their Recycle Bin totals again.",
+                         "重新讀取磁碟、可用空間與資源回收筒合計。", "重新读取磁盘、可用空间与回收站合计。",
+                         "ドライブ、空き容量、ごみ箱の合計を読み直します。",
+                         "드라이브, 여유 공간, 휴지통 합계를 다시 읽습니다."),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 

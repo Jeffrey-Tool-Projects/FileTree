@@ -3,7 +3,6 @@
 from types import SimpleNamespace
 
 from PySide6.QtCore import QByteArray, QRect, Qt, QTimer
-from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
@@ -128,11 +127,14 @@ def test_welcome_and_view_share_the_scan_root_controller(qapp, window, monkeypat
     window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
     window.show()
     qapp.processEvents()
-    window.welcome.scroll.ensureWidgetVisible(window.welcome._overview)
+    tools = window.welcome.drive_tools  # Drive overview waits in the drives' tool menu
+    window.welcome.scroll.ensureWidgetVisible(tools)
     qapp.processEvents()
-    assert window.welcome._overview.isVisibleTo(window) and window.welcome._overview.isEnabled()
-    assert window.welcome._overview.rect().isValid()
-    QTest.mouseClick(window.welcome._overview, Qt.MouseButton.LeftButton)
+    assert tools.isVisibleTo(window) and tools.rect().isValid()
+    tools.menu().aboutToShow.emit()
+    overview = next(action for action in tools.menu().actions() if action.text() == window.welcome._overview.text())
+    assert overview.isEnabled()
+    overview.trigger()
     assert requested == ["D:/", "D:/"]
 
 
