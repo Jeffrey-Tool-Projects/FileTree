@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261219-09 | 2026-12-19 | 介面改進第 1 期：安全與狀態正確 | #done #gui #review #ux | [2026-12-b](2026-12-b.md) |
 | U-20261219-08 | 2026-12-19 | 介面與使用體驗改進規劃：現況、四份審查與七期計畫 | #docs #decision #gui | [2026-12-b](2026-12-b.md) |
 | U-20261219-07 | 2026-12-19 | README、架構、測試與階段規劃文件跟上第 19～28 階段的結案 | #docs | [2026-12-b](2026-12-b.md) |
 | U-20261219-06 | 2026-12-19 | PR #69 程式碼審查的 10 項發現全部修正 | #fix #review #release | [2026-12-b](2026-12-b.md) |
