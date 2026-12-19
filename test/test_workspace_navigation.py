@@ -135,7 +135,10 @@ def test_media_is_a_workspace_page_that_holds_the_scan_until_closed(window, qapp
     results.tabs.setCurrentIndex(PAGES.index("largest"))
     nav = results.navigation
     assert "media" in PAGES and "media" not in LAUNCHERS
-    nav.list.setCurrentRow(nav._pages.index(MEDIA_TAB))  # the page asks the window to open the survey
+    nav.list.setCurrentRow(nav._pages.index(MEDIA_TAB))
+    assert results.media_view() is None and not window.operation_busy, "passing through locks nothing"
+    assert results.media_open.isVisibleTo(results.media_page)
+    results.media_open.click()  # the page's own button asks the window to open the survey
     dialog = results.media_view()
     assert isinstance(dialog, MediaDialog) and results.tabs.currentWidget() is results.media_page
     assert not dialog.isWindow() and dialog in window._path_dialogs and window.operation_busy

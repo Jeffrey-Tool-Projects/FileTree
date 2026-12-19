@@ -1387,17 +1387,25 @@ class ResultsView(QWidget):
     def _history_shown(self, index: int) -> None:
         if index == HISTORY_TAB and self.history_view() is None:
             self.tool_requested.emit("history")  # the window builds it for the selected folder
-        elif index == MEDIA_TAB and self.media_view() is None:
-            self.tool_requested.emit("media")  # the window opens it when no scan or file operation runs
+        # The media page holds scans and file operations while open, so only its own button opens it: passing
+        # through the page from the navigation no longer locked scanning (UI review, U-20261219-09).
 
     def _build_media_page(self) -> None:
         """The media page and, after it, the review queue page."""
         self.media_page = QWidget()  # pictures and videos of the scan (``host_media``)
         self.media_page.setLayout(QVBoxLayout())
         self.media_page.layout().setContentsMargins(0, 0, 0, 0)
-        self.media_waiting = QLabel()
-        self.media_waiting.setWordWrap(True)
-        self.media_waiting.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.media_waiting = QWidget()  # what the page does, and the button that opens it
+        intro = QVBoxLayout(self.media_waiting)
+        intro.addStretch(1)
+        self._media_intro = QLabel()
+        self._media_intro.setWordWrap(True)
+        self._media_intro.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.media_open = QPushButton()
+        self.media_open.clicked.connect(lambda: self.tool_requested.emit("media"))
+        intro.addWidget(self._media_intro)
+        intro.addWidget(self.media_open, 0, Qt.AlignmentFlag.AlignHCenter)
+        intro.addStretch(2)
         self.media_page.layout().addWidget(self.media_waiting)
         self.tabs.addTab(self.media_page, "")
         self.review_page = QWidget()  # the window puts its review queue page here (``host_review``)
@@ -1436,6 +1444,8 @@ class ResultsView(QWidget):
         """Open a result page by key, the duplicate sub-page, or ask the window to open a tool."""
         if key in _TAB_ICONS:
             self.tabs.setCurrentIndex(_TAB_ICONS.index(key))
+            if key == "media" and self.media_view() is None:
+                self.tool_requested.emit("media")  # asked for by name (an overview card): open it in one click
         elif key == "duplicates":
             self.tabs.setCurrentIndex(CLEANUP_TAB)
             self.cleanup_pages.setCurrentWidget(self.duplicates)
@@ -1858,7 +1868,8 @@ class ResultsView(QWidget):
         self.tabs.setTabText(REVIEW_TAB, tr("nav_review"))
         if (review := self.review_view()) is not None:
             review.retranslate()
-        self.media_waiting.setText(tr("media_page_waiting"))
+        self._media_intro.setText(tr("media_page_waiting"))
+        self.media_open.setText(tr("media_page_open"))
         self.navigation.refresh()
         self._focus_label.setText(tr("largest_focus", what=self._focus_text()) if self._focus else "")
         self._problems_bar.setVisible(bool(errors) and elevation.can_elevate())
