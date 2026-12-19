@@ -8,6 +8,9 @@ _LABELS = {
     "answer_link_copies": ("Link copies", "連結副本", "链接副本", "コピーをリンク", "복사본 연결"),
     "answer_apply_names": ("Apply", "套用", "应用", "適用", "적용"),
     "answer_import_settings": ("Import", "匯入", "导入", "インポート", "가져오기"),
+    "survey_failed": ("Could not read this list: {reason}", "無法讀取這份清單：{reason}", "无法读取这份列表：{reason}",
+                      "この一覧を読み取れませんでした: {reason}", "이 목록을 읽을 수 없습니다: {reason}"),
+    "survey_retry": ("Try again", "重試", "重试", "再試行", "다시 시도"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 
