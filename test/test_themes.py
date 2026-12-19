@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QStyle, QWidget
 
 from test_gui import window as window  # noqa: PLC0414 - explicit pytest fixture re-export
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui.advice_text import ADVICE_COLOURS
+from je_file_tree.gui.advice_text import ADVICE_PALETTES
 from je_file_tree.gui.age_colours import AGE_COLOURS, UNKNOWN_AGE_COLOUR
 from je_file_tree.gui.app import create_window
 from je_file_tree.gui.charts import BARS
@@ -124,7 +124,8 @@ def test_tokens_keep_wcag_contrast_for_any_platform_accent(scheme, accent) -> No
 
 
 @pytest.mark.parametrize('scheme', ['light', 'dark', 'contrast'])
-@pytest.mark.parametrize('colour', [*CATEGORY_COLOURS.values(), *ADVICE_COLOURS.values()])
+@pytest.mark.parametrize('colour', [*CATEGORY_COLOURS.values(),
+                                    *(ink for inks in ADVICE_PALETTES.values() for ink in inks.values())])
 def test_file_type_and_advice_colours_stand_out_from_the_surface(scheme, colour) -> None:
     assert contrast(QColor(colour), QColor(tokens_for(scheme).card)) >= EDGE_CONTRAST
 
