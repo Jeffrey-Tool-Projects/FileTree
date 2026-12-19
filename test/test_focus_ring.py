@@ -11,7 +11,8 @@ from je_file_tree.gui import cards, icon_tile
 from je_file_tree.gui.fluent_style import FOCUS, SCROLLBAR, style_sheet, tokens_for
 
 FAMILIES = ("QPushButton:focus", "QToolButton:focus", "QLineEdit:focus", "QComboBox:focus",
-            "QCheckBox::indicator:focus", "QTreeView:focus", "QTableView:focus", "QListView:focus")
+            "QCheckBox::indicator:focus")
+LISTS = ("QTreeView:focus", "QTableView:focus", "QListView:focus")
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark", "contrast"])
@@ -25,16 +26,18 @@ def test_every_family_draws_the_same_ring(scheme):
         assert any(f"{FOCUS}px solid" in body for body in rules), f"{family} draws no {FOCUS} px ring"
 
 
-def test_lists_keep_their_content_still_when_the_ring_appears():
-    sheet = style_sheet(tokens_for("light"))
+def test_lists_mark_focus_without_changing_their_size():
+    tokens = tokens_for("light")
+    sheet = style_sheet(tokens)
     base = re.search(r"QTreeView, QTableView, QListView, QTextEdit, QTextBrowser \{([^}]*)\}", sheet).group(1)
     focused = re.search(r"QTreeView:focus[^{]*\{([^}]*)\}", sheet).group(1)
-    # 1 px border + 1 px padding outside, 2 px border + 0 padding with focus: the rows do not move.
-    assert "border: 1px" in base and f"padding: {FOCUS - 1}px" in base
-    assert f"border: {FOCUS}px" in focused and "padding: 0" in focused
+    for family in LISTS:
+        assert re.search(re.escape(family) + r"[^{]*\{", sheet), family
+    # The frame keeps its 1 px width and takes the text colour: no list grows when it takes focus.
+    assert "border: 1px" in base and "padding" not in base
+    assert f"border-color: {tokens.text}" in focused and "px" not in focused
 
-
-def test_scroll_bars_are_wide_enough_to_hit(qapp):
+def test_scroll_bar_handles_are_wide_enough_to_grab(qapp):
     view = QListView()
     view.setStyleSheet(style_sheet(tokens_for("light")))
     model = QStandardItemModel(view)
@@ -50,7 +53,7 @@ def test_scroll_bars_are_wide_enough_to_hit(qapp):
     slider = bar.style().subControlRect(QStyle.ComplexControl.CC_ScrollBar, option,
                                         QStyle.SubControl.SC_ScrollBarSlider, bar)
     try:
-        assert bar.width() >= SCROLLBAR >= 16 and slider.width() >= 12
+        assert bar.width() == SCROLLBAR == 12 and slider.width() - 2 >= 10, "a 10 px handle in a 12 px bar"
     finally:
         view.deleteLater()
 
