@@ -1227,7 +1227,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if isinstance(splitter, QByteArray):
             self.results.restore_splitter(splitter)
         self._actions["hidden"].setChecked(read_flag(self.settings, "include_hidden", True))
-        self._actions["ask_admin"].setChecked(read_flag(self.settings, ASK_ADMIN_KEY, True))
+        self._actions["ask_admin"].setChecked(read_flag(self.settings, ASK_ADMIN_KEY, False))
         self._actions["gentle"].setChecked(read_flag(self.settings, "gentle_scan", False))
         self._actions["low_memory"].setChecked(read_flag(self.settings, LOW_MEMORY_KEY, False))
         self.set_low_memory(self._actions["low_memory"].isChecked())
