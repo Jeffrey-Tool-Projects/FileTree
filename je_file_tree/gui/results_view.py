@@ -1139,6 +1139,7 @@ class ResultsView(QWidget):
         self.tabs.addTab(self.contents, "")
         self._assemble_chart_tab()
         self._show_all.clicked.connect(self.show_all_largest)
+        self._legend.chosen.connect(self.show_largest_of_age)  # an age entry opens its files
         self._focus_bar.hide()
         self.tabs.addTab(_column(self._focus_bar, self._largest_filter_row(), self._advice_legend,
                                  self._build_type_locations()), "")
@@ -1352,7 +1353,7 @@ class ResultsView(QWidget):
     def _palette_changed(self, _name: str) -> None:
         self.smart_cleanup.setIcon(palette_icon("cleanup", self.palette()))
         self.charts.invalidate()
-        self._legend.set_items(self._legend_items())
+        self._show_legend()
 
     def _responsive_layout(self) -> None:
         """Reserve space for the open view, folding details first unless the user chose otherwise."""
@@ -1629,7 +1630,7 @@ class ResultsView(QWidget):
         by_folder = self.charts.mode == TREE or (self.charts.mode in (TREEMAP, SUNBURST)
                                                   and self.charts.treemap.colour_mode == BY_FOLDER)
         self._legend.setVisible(not by_folder)
-        self._legend.set_items(self._legend_items())
+        self._show_legend()
 
     def _compare_failed(self, reason: str) -> None:
         self._render_dashboard()
@@ -1639,7 +1640,7 @@ class ResultsView(QWidget):
     def _changes_shown(self, shown: bool) -> None:
         self._render_dashboard()
         self.charts.set_changes(self.changes.changes)
-        self._legend.set_items(self._legend_items())
+        self._show_legend()
         self.tabs.setTabVisible(CHANGES_TAB, shown)
         self.navigation.refresh()
         if shown and self._reveal_changes:
@@ -1956,7 +1957,7 @@ class ResultsView(QWidget):
         self.navigation.refresh()
         self._focus_label.setText(tr("largest_focus", what=self._focus_text()) if self._focus else "")
         self._problems_bar.setVisible(bool(errors) and elevation.can_elevate())
-        self._legend.set_items(self._legend_items())
+        self._show_legend()
         self.summary.setText(self._summary_text())
         self._update_reader_notice()
         self._update_overview()
@@ -2117,6 +2118,12 @@ class ResultsView(QWidget):
             current = self.splitter.width()
             QTimer.singleShot(0, lambda: self._apply_shares(passes - 1, current))
         return True
+
+    def _show_legend(self) -> None:
+        """The chart's legend; by age its entries open the largest files of that age (UI plan #309)."""
+        self._legend.set_items(self._legend_items())
+        by_age = self.charts.mode in (TREEMAP, SUNBURST) and self.charts.treemap.colour_mode == BY_AGE
+        self._legend.set_keys([*AGES, ""] if by_age else ())
 
     def _legend_items(self) -> list[tuple[str, str]]:
         if self.charts.mode in (TREEMAP, SUNBURST) and self.charts.treemap.colour_mode == BY_AGE:

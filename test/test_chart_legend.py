@@ -1,8 +1,9 @@
 """Legend entries wrap as complete labels without invisible font-fallback triggers."""
 
 import pytest
-from PySide6.QtCore import QRect
+from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QFont, QTextDocument
+from PySide6.QtTest import QTest
 
 from je_file_tree.gui.chart_legend import ChartLegend
 
@@ -61,3 +62,23 @@ def test_legend_remeasures_after_font_changes(qapp):
     legend.setFont(larger)
     assert legend.heightForWidth(width) > before
     legend.deleteLater()
+
+
+
+def test_keyed_entries_are_chosen_by_click_or_keyboard(qapp):
+    legend = ChartLegend()
+    try:
+        legend.set_items([("#111111", "Week"), ("#222222", "Older"), ("#333333", "Unknown")])
+        legend.set_keys(["week", "older", ""])
+        chosen = []
+        legend.chosen.connect(chosen.append)
+        week, older, unknown = legend.labels()
+        QTest.mouseClick(week, Qt.MouseButton.LeftButton)
+        QTest.keyClick(older, Qt.Key.Key_Return)
+        QTest.mouseClick(unknown, Qt.MouseButton.LeftButton)
+        assert chosen == ["week", "older"], "an entry without a key stays plain"
+        assert week.focusPolicy() == Qt.FocusPolicy.TabFocus and unknown.focusPolicy() == Qt.FocusPolicy.NoFocus
+        legend.set_items([("#111111", "Small")])  # new entries start plain
+        assert not legend.labels()[0].property("legend_key")
+    finally:
+        legend.deleteLater()

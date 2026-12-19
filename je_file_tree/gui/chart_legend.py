@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 from collections.abc import Sequence
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtWidgets import QLabel, QLayout, QLayoutItem, QSizePolicy, QWidget
 
 
@@ -18,11 +18,37 @@ class ChartLegend(QWidget):
     Keeping each entry in its own label preserves wrapping without that font fallback.
     """
 
+    chosen = Signal(str)  # the key of a clickable entry (``set_keys``)
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._flow = _LegendLayout(self)
         self._items: tuple[tuple[str, str], ...] = ()
         self._labels: list[QLabel] = []
+        self._keys: tuple[str, ...] = ()
+
+    def set_keys(self, keys: Sequence[str]) -> None:
+        """Make the entries clickable, one key per entry in order; an empty key leaves its entry plain.
+
+        A click or Enter on an entry emits ``chosen`` with its key (UI plan #309: the age legend opens the
+        largest files of that age, like a row of the Age list).
+        """
+        self._keys = tuple(keys)
+        for index, label in enumerate(self._labels):
+            key = self._keys[index] if index < len(self._keys) else ""
+            label.setProperty("legend_key", key)
+            label.setCursor(Qt.CursorShape.PointingHandCursor if key else Qt.CursorShape.ArrowCursor)
+            label.setFocusPolicy(Qt.FocusPolicy.TabFocus if key else Qt.FocusPolicy.NoFocus)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt's name
+        """Qt: a click on, or Enter/Space at, a keyed entry chooses it."""
+        key = watched.property("legend_key") if isinstance(watched, QLabel) else None
+        if key and (event.type() == QEvent.Type.MouseButtonRelease
+                    or event.type() == QEvent.Type.KeyPress
+                    and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)):
+            self.chosen.emit(str(key))
+            return True
+        return super().eventFilter(watched, event)
 
     def set_items(self, items: Sequence[tuple[str, str]]) -> None:
         """Show color/text pairs in order; unchanged entries retain their existing widgets."""
@@ -42,9 +68,11 @@ class ChartLegend(QWidget):
             label.setText(f'<span style="color:{html.escape(colour, quote=True)}">&#9632;</span> {html.escape(text)}')
             label.setAccessibleName(text)
             label.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            label.installEventFilter(self)
             self._flow.addWidget(label)
             label.show()
             self._labels.append(label)
+        self.set_keys(())
         self.updateGeometry()
 
     def labels(self) -> tuple[QLabel, ...]:
