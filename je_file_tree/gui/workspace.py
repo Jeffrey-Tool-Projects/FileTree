@@ -151,8 +151,14 @@ class ScanWorkspace(QMainWindow):
         return self.tabs.currentWidget()
 
     def _insert(self, window: MainWindow) -> None:
-        window._menus["menu_file"].addAction(self.templates_action)
-        window._menus["menu_file"].addAction(self.background.activity_action)
+        window_menu = window._menus["menu_window"]
+        for action in (self.new_action, self.close_action, None, self.templates_action,
+                       self.background.activity_action):
+            if action is None:
+                window_menu.addSeparator()
+            else:
+                window_menu.addAction(action)
+        window_menu.menuAction().setVisible(True)
         window._budget_store = self.budgets
         window._budget_show = self.show_budgets
         window._actions["folder_budgets"].setEnabled(True)

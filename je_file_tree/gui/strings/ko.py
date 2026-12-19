@@ -1384,7 +1384,7 @@ KO: dict[str, str] = {
     'trash_skip_duplicate_content': (
         '그룹 콘텐츠가 변경되었거나 다시 해시될 수 없습니다. 다시 스캔하고 다시 검색해 보세요.'
     ),
-    'menu_options': '옵션',
+    'menu_options': '옵션(&O)',
     'action_cleanup_policy': '정리 정책…',
     'action_cleanup_policy_tip': '규칙을 활성화하고, 최소 기간을 변경하고, 정리 제안에서 경로를 제외하세요.',
     'policy_enabled': '활성화됨',
@@ -1611,7 +1611,7 @@ KO: dict[str, str] = {
     'exclusions_remove': '제거',
     'exclusions_name_prompt': '폴더 이름, * 및 ? 허용됨:',
     'exclusions_saved': '{count} 제외 항목이 저장되었습니다. 다음 스캔부터 적용됩니다.',
-    'tooltip_excluded': "{path}\n건너뜀: “보기 → 스캔 중 건너뛰기” 목록에 있습니다",
+    'tooltip_excluded': "{path}\n건너뜀: “옵션 → 스캔 중 건너뛰기” 목록에 있습니다",
     'action_hidden_tip': '숨겨진 파일 및 폴더 수 계산(다음 검사에 적용)',
     'action_help': '사용 방법',
     'action_help_tip': 'FileTree에 대한 간략한 가이드',

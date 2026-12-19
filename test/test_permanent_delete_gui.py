@@ -385,7 +385,7 @@ def test_the_action_sits_beside_the_trash_action_and_follows_its_state(window, q
     action, trash = window._actions["permanent_delete"], window._actions["trash"]
     assert action.shortcut() == QKeySequence("Shift+Del")
     assert action.text() == "Delete permanently" and "cannot be undone" in action.toolTip()
-    file_menu = window._menus["menu_file"].actions()
+    file_menu = window._menus["menu_edit"].actions()
     assert file_menu.index(action) == file_menu.index(trash) + 1
     assert action.isEnabled() == trash.isEnabled() is False
     _scanned(window, qapp, sample_tree)

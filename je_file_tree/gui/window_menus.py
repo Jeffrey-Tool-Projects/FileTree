@@ -247,61 +247,59 @@ class WindowMenus:
         self.density_menu = DensityMenu(view_menu, self.settings)
 
     def _build_menus(self) -> None:
+        """File, Edit, View, Tools, Options, Window and Help (UI plan #307).
+
+        File held about 35 items, edits and seventeen tools among them, and View held scan settings; each
+        item now sits in the menu its kind belongs to, with sections. Shortcuts are unchanged.
+        """
         bar = self.menuBar()
         file_menu = bar.addMenu("")
-        for key in ("open", "multi_scan", "open_csv", "rescan", "rescan_selected", "stop", "find"):
-            file_menu.addAction(self._actions[key])
+        self._add_items(file_menu, ("open", "multi_scan", "open_csv", "rescan", "rescan_selected", "stop", "find"))
         export_menu = file_menu.addMenu("")
-        for key in ("export_folders", "export_largest", "export_json", "export_chart_png", "export_chart_svg"):
-            export_menu.addAction(self._actions[key])
-        export_menu.addAction(self._actions["export_view_pdf"])
-        export_menu.addAction(self._actions["export_list"])
-        for key in ("export_report_html", "export_report_xlsx"):
-            export_menu.addAction(self._actions[key])
-        file_menu.addAction(self._actions["print_view"])
-        file_menu.addAction(self._actions["compare"])
-        for key in ("recent_actions", "special_files", "problem_files", "live_compare", "git_history", "projects",
-                    "dev_tools", "scan_overview", "remote_scan", "history", "programs", "leftovers", "virtual_disks",
-                    "file_times", "media_distribution", "recurring", "folder_budgets"):
-            file_menu.addAction(self._actions[key])
-        file_menu.addSeparator()
-        file_menu.addAction(self._reclaim_action)
-        file_menu.addAction(self.review_queue.open)
-        file_menu.addAction(self.review_queue.clear)
-        file_menu.addAction(self._actions["rename"])
-        file_menu.addAction(self._actions["trash"])
-        file_menu.addAction(self._actions["permanent_delete"])
-        file_menu.addAction(self._actions["elevate"])
-        file_menu.addSeparator()
-        file_menu.addAction(self._actions["quit"])
+        self._add_items(export_menu, ("export_folders", "export_largest", "export_json", "export_chart_png",
+                                      "export_chart_svg", "export_view_pdf", "export_list", "export_report_html",
+                                      "export_report_xlsx"))
+        self._add_items(file_menu, ("print_view", None, "compare", "live_compare", "history", "scan_overview",
+                                    "remote_scan", "recurring", None, "elevate", None, "quit"))
+        edit_menu = bar.addMenu("")
+        self._add_items(edit_menu, ("rename", "trash", "permanent_delete", None))
+        edit_menu.addAction(self._reclaim_action)
+        edit_menu.addAction(self.review_queue.open)
+        edit_menu.addAction(self.review_queue.clear)
+        self._add_items(edit_menu, (None, "recent_actions"))
         view_menu = bar.addMenu("")
-        for key in ("expand_all", "collapse_all", None, "volumes", "disks", "bins"):
-            if key is None:
-                view_menu.addSeparator()
-            else:
-                view_menu.addAction(self._actions[key])
+        self._add_items(view_menu, ("expand_all", "collapse_all", None, "volumes", "disks", "bins"))
         unit_menu = self._unit_menu(view_menu)
         language_menu = self._language_menu(view_menu)
         view_menu.addSeparator()
         self._appearance(view_menu)
-        view_menu.addAction(self._actions["hidden"])
-        view_menu.addAction(self._actions["exclusions"])
-        view_menu.addAction(self._actions["ask_admin"])
+        tools_menu = bar.addMenu("")
+        self._add_items(tools_menu, ("media_distribution", "programs", "leftovers", "file_times", None,
+                                     "git_history", "projects", "dev_tools", "virtual_disks", None,
+                                     "special_files", "problem_files", None, "folder_budgets"))
         options_menu = bar.addMenu("")
-        for key in ("settings", "shortcuts"):
-            options_menu.addAction(self._actions[key])
-        options_menu.addSeparator()
-        for key in ("cleanup_policy", "gentle", "low_memory", "scan_workers", "auto_cpu", "mft_scan", "scan_presets",
-                    "history_settings", "local_index", "check_updates", "follow_changes", "tasks", "background_monitor",
-                    "capture_file_times", "capture_owners", "exact_allocation", "count_hard_links",
-                    "close_with_last_tab", "shell_integration"):
-            options_menu.addAction(self._actions[key])
+        self._add_items(options_menu, (
+            "settings", "shortcuts", None,
+            "hidden", "exclusions", "scan_presets", "gentle", "low_memory", "scan_workers", "auto_cpu", "mft_scan",
+            "exact_allocation", "count_hard_links", "capture_file_times", "capture_owners", None,
+            "cleanup_policy", "follow_changes", "background_monitor", "tasks", "history_settings", "local_index",
+            None, "ask_admin", "check_updates", "close_with_last_tab", "shell_integration"))
+        window_menu = bar.addMenu("")  # the workspace adds its tab and template commands (``workspace._insert``)
         help_menu = bar.addMenu("")
-        for key in ("palette", "help", "about"):
-            help_menu.addAction(self._actions[key])
-        self._menus = {"menu_file": file_menu, "menu_export": export_menu, "menu_view": view_menu,
-                       "menu_unit": unit_menu, "menu_language": language_menu, "menu_help": help_menu,
-                       "menu_options": options_menu}
+        self._add_items(help_menu, ("palette", "help", "about"))
+        self._menus = {"menu_file": file_menu, "menu_export": export_menu, "menu_edit": edit_menu,
+                       "menu_view": view_menu, "menu_unit": unit_menu, "menu_language": language_menu,
+                       "menu_tools": tools_menu, "menu_options": options_menu, "menu_window": window_menu,
+                       "menu_help": help_menu}
+        window_menu.menuAction().setVisible(False)
+
+    def _add_items(self, menu: QMenu, keys: tuple[str | None, ...]) -> None:
+        """Add the actions named by ``keys`` in order; None adds a separator."""
+        for key in keys:
+            if key is None:
+                menu.addSeparator()
+            else:
+                menu.addAction(self._actions[key])
 
     def _unit_menu(self, view_menu: QMenu) -> QMenu:
         unit_menu = view_menu.addMenu("")
