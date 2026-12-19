@@ -60,6 +60,17 @@ _LABELS = {
                            "전체 검사 검색"),
     "problem_show_in_tree": ("Show in folder tree", "在資料夾樹中顯示", "在文件夹树中显示", "フォルダーツリーで表示",
                              "폴더 트리에서 보기"),
+    "list_reading": ("Reading…", "讀取中…", "读取中…", "読み込み中…", "읽는 중…"),
+    "list_partial_none": ("Nothing here in the part of the scan that was read before it stopped.",
+                          "掃描停止前讀到的部分沒有可列出的項目。", "扫描停止前读到的部分没有可列出的项目。",
+                          "停止前に読んだ範囲には表示するものがありません。",
+                          "중지 전에 읽은 범위에는 표시할 항목이 없습니다."),
+    "problems_partial": ("The scan stopped before everything was read; no problems in the part that was read.",
+                         "掃描在全部讀完前停止；已讀到的部分沒有問題。", "扫描在全部读完前停止；已读到的部分没有问题。",
+                         "すべて読み終える前にスキャンが停止しました。読んだ範囲に問題はありません。",
+                         "모두 읽기 전에 검사가 중지되었습니다. 읽은 범위에는 문제가 없습니다."),
+    "types_none": ("No files in this scan.", "這次掃描沒有檔案。", "这次扫描没有文件。",
+                   "このスキャンにファイルはありません。", "이 검사에는 파일이 없습니다."),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 
