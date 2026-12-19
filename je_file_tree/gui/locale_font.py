@@ -41,9 +41,12 @@ def language_font(language: str, base: QFont) -> QFont:
 
 
 _EMPHASIS = "_filetree_emphasis"  # widget property: the size factor of its bold application font
+# The type scale, as factors of the application font (UI plan #310): the home title, the figures of a
+# result, and bold body text for headings and captions. Every bold text takes one of these.
+DISPLAY, TITLE, BODY = 1.8, 1.45, 1.0
 
 
-def emphasise(widget: QWidget, scale: float = 1.0) -> None:
+def emphasise(widget: QWidget, scale: float = BODY) -> None:
     """Show ``widget`` in a bold copy of the application font, ``scale`` times its size, kept in step.
 
     A widget with a font of its own does not follow later application-font changes on every platform

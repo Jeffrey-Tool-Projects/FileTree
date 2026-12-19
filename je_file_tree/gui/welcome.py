@@ -42,7 +42,7 @@ from je_file_tree.gui.entry_tiles import FOLDER_TINT
 from je_file_tree.gui.home_dashboard import GrowthPanel, HomeLayoutDialog, LAYOUT_KEY, Layout, read_layout, reflow_grid
 from je_file_tree.gui.icon_tile import IconTile
 from je_file_tree.gui.i18n import tr
-from je_file_tree.gui.locale_font import emphasise
+from je_file_tree.gui.locale_font import DISPLAY, emphasise
 from je_file_tree.gui.result_highlights import ElidedButton
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.text_scale import text_scaled
@@ -583,7 +583,7 @@ class WelcomePage(QWidget):
             self._reflow()
 
     def _decorate(self) -> None:
-        emphasise(self._title, 1.8)
+        emphasise(self._title, DISPLAY)
         self._subtitle.setWordWrap(True)
         self._choose.setMinimumHeight(44)
         self.scan_all.setMinimumHeight(44)  # both ways to start sit on one line, at one height

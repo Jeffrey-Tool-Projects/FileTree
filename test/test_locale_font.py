@@ -72,3 +72,13 @@ def test_emphasised_widgets_follow_every_language_font_change(qapp, monkeypatch)
     finally:
         monkeypatch.undo()
         locale_font.apply_language_font("en")
+
+
+def test_bold_texts_take_a_size_from_the_type_scale():
+    import re
+    from pathlib import Path
+    gui = Path(locale_font.__file__).parent
+    calls = [call for path in gui.glob("*.py")
+             for call in re.findall(r"emphasise\(([^)]*)\)", path.read_text(encoding="utf-8"))]
+    scales = [call.split(",", 1)[1].strip() for call in calls if "," in call and not call.startswith("widget")]
+    assert scales and all(scale in ("DISPLAY", "TITLE", "BODY") for scale in scales), scales

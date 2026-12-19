@@ -10,7 +10,7 @@ from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.gui.fluent_style import set_style_property
 from je_file_tree.gui.i18n import tr
-from je_file_tree.gui.locale_font import emphasise
+from je_file_tree.gui.locale_font import TITLE, emphasise
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
 
@@ -76,7 +76,7 @@ class ResultOverview(QWidget):
             value = QLabel()
             value.setTextFormat(Qt.TextFormat.PlainText)
             value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        emphasise(value, 1.45)
+        emphasise(value, TITLE)
         column = QVBoxLayout(card)
         column.setContentsMargins(14, 8, 14, 10)
         column.setSpacing(_STACKED_SPACING)
