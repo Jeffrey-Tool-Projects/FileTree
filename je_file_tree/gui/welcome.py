@@ -20,10 +20,12 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QProgressBar,
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -208,8 +210,15 @@ class WelcomePage(QWidget):
         self.presets = QPushButton()
         self.presets.clicked.connect(self.presets_requested)
         self._bins.clicked.connect(self.bins_requested)
-        self.bin_refresh = QPushButton()
+        self.bin_refresh = QPushButton()  # kept for its enabled state; Refresh at the top now does this too
         self.bin_refresh.clicked.connect(self.bin_refresh_requested)
+        self.bin_refresh.hide()
+        # Drive overview, Recycle Bins and Scan presets wait in one menu under the drives instead of a row of
+        # four buttons (UI plan #312); the buttons stay as the menu's source of texts and enabled states.
+        self.drive_tools = QToolButton()
+        self.drive_tools.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.drive_tools.setMenu(QMenu(self.drive_tools))
+        self.drive_tools.menu().aboutToShow.connect(self._fill_drive_tools)
         self._drives = QGridLayout()
         self._places_title = QLabel()
         self._places = QGridLayout()
@@ -258,7 +267,6 @@ class WelcomePage(QWidget):
         self._pinned = QVBoxLayout()
         self._pins: list[str] = []
         self._tools = QGridLayout()
-        self._tool_columns = 4
         self._drive_columns = _DRIVE_COLUMNS
         self._tile_columns = _TILE_COLUMNS
         self.customize = QPushButton()
@@ -328,12 +336,6 @@ class WelcomePage(QWidget):
         self._actions.setDirection(_direction(
             self._choose.sizeHint().width() + self.scan_all.sizeHint().width() + self._actions.spacing(), width))
         self.growth.fit(width)
-        buttons = (self._overview, self._bins, self.bin_refresh, self.presets)
-        button_width = max(button.sizeHint().width() for button in buttons) + self._tools.horizontalSpacing()
-        columns = next((n for n in (4, 2) if button_width * n <= width), 1)
-        if columns != self._tool_columns:
-            self._tool_columns = columns
-            reflow_grid(self._tools, columns, 4)
         drive_columns = _DRIVE_COLUMNS if width >= text_scaled(600) else 1
         if drive_columns != self._drive_columns:
             self._drive_columns = drive_columns
@@ -368,7 +370,7 @@ class WelcomePage(QWidget):
         self.review.setEnabled(self._proposals is not None)
 
     def _sync_guide(self) -> None:
-        visible = not self._recent
+        visible = False  # the subtitle and the three steps already say this; the button shows it on request
         if self.settings is not None:
             visible = self.settings.value("home/guide", visible, type=bool)
         self.guide.setChecked(visible)
@@ -404,6 +406,17 @@ class WelcomePage(QWidget):
         self.refresh_drives()
         self.growth.refresh()
         self._update_proposals()
+        if self.bin_refresh.isEnabled():  # one Refresh for the page, Recycle Bin totals included
+            self.bin_refresh_requested.emit()
+
+    def _fill_drive_tools(self) -> None:
+        menu = self.drive_tools.menu()
+        menu.clear()
+        for button in (self._overview, self._bins, self.presets):
+            action = menu.addAction(button.text())
+            action.setEnabled(button.isEnabled())
+            action.setToolTip(button.toolTip())
+            action.triggered.connect(button.click)
 
     def _customize(self) -> None:
         dialog = HomeLayoutDialog(self.section_order, self)
@@ -541,7 +554,9 @@ class WelcomePage(QWidget):
 
     def _update_bin_labels(self) -> None:
         for key, (root, label) in self._bin_labels.items():
-            label.setText(bin_caption(root, self._bin_data.get(key), self.unit))
+            usage = self._bin_data.get(key)
+            label.setText(bin_caption(root, usage, self.unit))
+            label.setVisible(usage is not None)  # "not queried" on every card said nothing (UI plan #312)
 
     def retranslate(self) -> None:
         """Re-read every translated text."""
@@ -572,6 +587,9 @@ class WelcomePage(QWidget):
         self.presets.setText(tr("action_scan_presets"))
         self.bin_refresh.setText(tr("bin_labels_refresh"))
         self.bin_refresh.setToolTip(tr("bin_labels_hint"))
+        self.drive_tools.setText(tr("home_drive_tools"))
+        self.drive_tools.setAccessibleName(tr("home_drive_tools"))
+        self.refresh.setToolTip(tr("home_refresh_tip"))
         self._recent_title.setText(tr("welcome_recent"))
         self._places_title.setText(tr("welcome_places"))
         self._tip.setText(tr("welcome_tip"))
@@ -627,8 +645,9 @@ class WelcomePage(QWidget):
         column.addLayout(self._sections)
         self._section("welcome_drives", self._drives_title, self._drives)
         self.sections["welcome_drives"].layout().addLayout(self._tools)
-        for index, button in enumerate((self._overview, self._bins, self.bin_refresh, self.presets)):
-            self._tools.addWidget(button, 0, index)
+        for button in (self._overview, self._bins, self.presets):
+            button.hide()
+        self._tools.addWidget(self.drive_tools, 0, 0, Qt.AlignmentFlag.AlignLeft)
         self._section("welcome_places", self._places_title, self._places)
         self._section("welcome_recent", self._recent_title, self._recent_box)
         self.sections["dash_growth"] = self.growth
@@ -682,7 +701,7 @@ class WelcomePage(QWidget):
             QWidget.setTabOrder(previous, card.button)
             previous = card.button
             self.drive_cards.append(card)
-        QWidget.setTabOrder(previous, self._overview)
+        QWidget.setTabOrder(previous, self.drive_tools)
         for column in range(self._drive_columns):
             self._drives.setColumnStretch(column, 1)
         self._update_bin_labels()
