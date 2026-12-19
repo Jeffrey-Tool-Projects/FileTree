@@ -35,3 +35,8 @@ def test_treemap_keeps_only_its_size_ramp():
     text = (GUI / "treemap_widget.py").read_text(encoding="utf-8")
     ramp = text[text.index("SIZE_BANDS"):text.index(")", text.index("(None"))]
     assert len(HEX.findall(text)) == len(HEX.findall(ramp)), "outlines come from semantic_colours"
+
+
+def test_every_percentage_goes_through_format_share():
+    found = {path.name: re.findall(r":\.\d%\}", path.read_text(encoding="utf-8")) for path in GUI.glob("*.py")}
+    assert {name: hits for name, hits in found.items() if hits} == {}, "write shares as format_share does: 42.5 %"

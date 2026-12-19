@@ -16,6 +16,7 @@ from PySide6.QtGui import QColor, QContextMenuEvent, QImage, QKeyEvent, QMouseEv
 from PySide6.QtSvg import QSvgGenerator
 from PySide6.QtWidgets import QFileDialog, QMenu, QMessageBox, QToolTip, QWidget
 
+from je_file_tree.core.formatting import format_share
 from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.colours import blend
 from je_file_tree.gui.graphics_export import save_graphic
@@ -181,7 +182,7 @@ class HeatmapWidget(_Exportable):
         text = self.data.describe(row, column, value)
         total = self.total()
         if value is not None and total:
-            text += " · " + tr("chart_share", share=f"{abs(value) / total:.1%}")
+            text += " · " + tr("chart_share", share=format_share(abs(value) / total))
         return text
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
@@ -303,7 +304,7 @@ class RingChart(_Exportable):
         """The slice's description and its share."""
         part = self.slices[index]
         total = sum(other.value for other in self.slices)
-        return f"{self.describe(part)} · {tr('chart_share', share=f'{part.value / total:.1%}')}"
+        return f"{self.describe(part)} · {tr('chart_share', share=format_share(part.value / total))}"
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         """Qt: show the hovered slice."""
