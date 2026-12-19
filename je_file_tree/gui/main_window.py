@@ -110,9 +110,10 @@ _WAIT_FOR_SCAN = frozenset({
     "export_chart_svg", "print_view", "export_view_pdf", "export_report_html", "export_report_xlsx", "trash",
     "permanent_delete", "find", "compare", "special_files", "problem_files", "dev_tools", "live_compare",
     "git_history", "history",
-    "recurring", "scan_presets", "projects", "programs", "leftovers", "virtual_disks", "file_times", "volumes", "disks",
+    "recurring", "scan_presets", "projects", "programs", "leftovers", "virtual_disks", "file_times",
     "bins", "cleanup_policy", "media_distribution",
 })
+# Drive overview and Physical disks read the operating system, not the scan: they open during a scan too.
 # These start a scan or a restart themselves, so only a running source operation makes them wait.
 _WAIT_FOR_OPERATION = frozenset({"open", "multi_scan", "elevate"})
 _CHART_SETTINGS = ("chart_mode", "treemap_levels", "treemap_colours", "tree_orientation")
