@@ -80,6 +80,11 @@ _LABELS = {
                         "パスまたは理由で絞り込む…", "경로나 이유로 필터…"),
     "types_filter": ("Filter by extension or group…", "依副檔名或分類篩選…", "按扩展名或分类筛选…",
                      "拡張子またはグループで絞り込む…", "확장자나 그룹으로 필터…"),
+    "media_close_page": ("Close this page", "關閉此頁", "关闭此页", "このページを閉じる", "이 페이지 닫기"),
+    "media_close_page_tip": ("New scans and file operations wait while this page is open.",
+                             "此頁開啟期間，新的掃描與檔案操作會等待。", "此页打开期间，新的扫描与文件操作会等待。",
+                             "このページを開いている間、新しいスキャンとファイル操作は待機します。",
+                             "이 페이지가 열려 있는 동안 새 검사와 파일 작업은 대기합니다."),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 

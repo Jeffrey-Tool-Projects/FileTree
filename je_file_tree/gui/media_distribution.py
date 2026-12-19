@@ -341,6 +341,11 @@ class MediaDialog(WorkerDialog):
         self._layout_dialog()
         self._show_details(False)
 
+    def retranslate(self) -> None:
+        """Show the page in the current language (``media_retranslate``)."""
+        from je_file_tree.gui.media_retranslate import retranslate_media  # noqa: PLC0415 - only on a switch
+        retranslate_media(self)
+
     def _build_breakdown(self) -> None:
         self.group_worker: GroupWorker | None = None
         self.breakdown = self._tab("media_breakdown")
@@ -418,6 +423,11 @@ class MediaDialog(WorkerDialog):
     def _layout_dialog(self) -> None:
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
+        # The page holds the scan while it is open; its Close is what lets new scans and file operations go
+        # on, so it says which page it closes and why (UI plan #309).
+        self.close_page = close.button(QDialogButtonBox.StandardButton.Close)
+        self.close_page.setText(tr("media_close_page"))
+        self.close_page.setToolTip(tr("media_close_page_tip"))
         layout = dialog_body(self)
         layout.addWidget(self.hint)
         layout.addWidget(self.reader_row)
