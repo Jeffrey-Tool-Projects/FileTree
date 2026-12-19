@@ -619,7 +619,7 @@ def test_several_selected_entries_go_to_the_recycle_bin_after_one_question(
     photos = _child(root, "photos")
     window.results.tree.selectionModel().clearSelection()
     _select(window, _child(root, "big.bin"), photos, _child(photos, "a.jpg"), _child(root, "notes.txt"))
-    assert window.statusBar().currentMessage() == "4 items selected: 850 B", "a.jpg is inside photos: counted once"
+    assert window.selection_status.text() == "4 items selected: 850 B", "a.jpg is inside photos: counted once"
     _select(window, root)
     questions: list[str] = []
     warnings: list[str] = []
@@ -913,7 +913,7 @@ def test_exclusions_are_skipped_greyed_out_and_saved(window: MainWindow, qapp: Q
     assert photos.error == scanner.EXCLUDED
     assert root.size == 750
     index = model.index_for(photos)
-    assert "Skipped: it is in View → Skip while scanning" in index.data(Qt.ItemDataRole.ToolTipRole)
+    assert "Skipped: it is in Options → Skip while scanning" in index.data(Qt.ItemDataRole.ToolTipRole)
     assert index.data(Qt.ItemDataRole.ForegroundRole) is not None, "greyed out"
     assert window.results.problems_model.rowCount() == 0, "skipping is not a problem"
 
