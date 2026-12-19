@@ -123,3 +123,20 @@ def test_warning_and_expanded_details_stay_resizable_after_text_changes(window, 
         assert box.clickedButton() is None
     finally:
         box.reject()
+
+
+def test_help_opens_beside_the_window_once(qapp, tmp_path):
+    from PySide6.QtCore import QSettings
+    from je_file_tree.gui.app import create_window
+    window = create_window(QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat))
+    try:
+        window.show_help()
+        first = window._help_dialog
+        assert first.isVisible() and not first.isModal(), "help never blocks the window"
+        window.show_help()
+        assert window._help_dialog is first
+        first.close()
+        qapp.processEvents()
+    finally:
+        window.close()
+        window.deleteLater()

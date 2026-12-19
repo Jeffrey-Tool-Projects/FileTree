@@ -516,12 +516,20 @@ class DialogActions:
             dialog.deleteLater()
 
     def show_help(self) -> None:
-        """Open the how-to-use window."""
-        dialog = HelpDialog(self, self.text_size_menu)
-        try:
-            dialog.exec()
-        finally:
-            dialog.deleteLater()
+        """Open the how-to-use window beside the main window, without blocking it (UI plan #307).
+
+        Read-only tools and help do not block the window; reviews that change files stay modal. A second
+        request raises the open help window instead of opening another.
+        """
+        dialog = getattr(self, "_help_dialog", None)
+        if dialog is None:
+            dialog = HelpDialog(self, self.text_size_menu)
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            dialog.destroyed.connect(lambda _object=None: setattr(self, "_help_dialog", None))
+            self._help_dialog = dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
 
     def show_recent_actions(self) -> None:
         """Show retained results. Only an explicit request goes back to the guarded operation path."""
