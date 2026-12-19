@@ -1426,7 +1426,7 @@ KO: dict[str, str] = {
     'cleanup_category_build': '프로젝트 빌드 출력',
     'cleanup_category_downloads': '사용자 다운로드',
     'cleanup_risk_low': '위험 감소; 이사하기 전에 확인하세요',
-    'cleanup_risk_manual': '수동 검토; 선택하지 않은 채 시작됩니다',
+    'cleanup_risk_manual': '자세히 확인 필요; 선택하지 않은 채 시작됩니다',
     'cleanup_rebuild_temp': "해당 애플리케이션을 닫으세요. 임시 데이터는 다시 만들 수 있다는 보장이 없습니다.",
     'cleanup_rebuild_browser_cache': (
         '브라우저를 닫습니다. 캐시된 페이지를 다시 다운로드합니다. 프로필과 북마크는 제외됩니다.'

@@ -1361,7 +1361,7 @@ EN: dict[str, str] = {
     "cleanup_category_build": "project build output",
     "cleanup_category_downloads": "user downloads",
     "cleanup_risk_low": "lower risk; verify before moving",
-    "cleanup_risk_manual": "manual review; starts unchecked",
+    "cleanup_risk_manual": "needs a closer look; starts unchecked",
     "cleanup_rebuild_temp": "Close the owning application; temporary data cannot necessarily be recreated.",
     "cleanup_rebuild_browser_cache": ("Close the browser; it downloads cached pages again. "
                                       "Profiles and bookmarks are excluded."),

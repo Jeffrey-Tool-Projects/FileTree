@@ -1489,7 +1489,7 @@ JA: dict[str, str] = {
     'cleanup_category_build': 'プロジェクトのビルド出力',
     'cleanup_category_downloads': 'ユーザーのダウンロード',
     'cleanup_risk_low': 'リスクが低い。移動前に確認する',
-    'cleanup_risk_manual': '手動レビュー。チェックなしで開始します',
+    'cleanup_risk_manual': 'よく確認してください。チェックなしで開始します',
     'cleanup_rebuild_temp': (
         '所有しているアプリケーションを閉じます。一時データは必ずしも再作成できるわけではありません。'
     ),
