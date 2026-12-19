@@ -69,7 +69,7 @@ def test_move_approval_preserves_literal_names_and_all_source_gates(
     final = observed_prompts[-1]
     assert final["text"] == window._trash_question(chosen)
     assert final["icon"] == QMessageBox.Icon.Question
-    assert final["default"] == QMessageBox.StandardButton.NoButton
+    assert final["default"] == QMessageBox.StandardButton.Yes  # a Recycle Bin move can be undone: Enter performs it
     if kind == "protected":
         assert observed_prompts[0]["icon"] == QMessageBox.Icon.Warning
         assert observed_prompts[0]["default"] == QMessageBox.StandardButton.No
@@ -119,4 +119,6 @@ def test_literal_presenter_preserves_static_reply_default_and_modality(window, q
         approved = dismissal == "yes" or dismissal == "return" and not protected
         assert result == (QMessageBox.StandardButton.Yes if approved else QMessageBox.StandardButton.No)
         qapp.processEvents()
-    assert observations[0] == observations[1]
+    # Qt's own question leaves Yes implicit (reported as no default); ours names it, with the same replies.
+    assert (observations[0][0], observations[0][2]) == (observations[1][0], observations[1][2])
+    assert observations[1][1] == (QMessageBox.StandardButton.No if protected else QMessageBox.StandardButton.Yes)

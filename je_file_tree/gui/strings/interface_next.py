@@ -23,8 +23,8 @@ _LABELS = {
     "queue_open": ("Review queue ({count})", "待審清單（{count}）", "待审核列表（{count}）",
                    "確認リスト ({count})", "검토 목록 ({count})"),
     "queue_clear": ("Clear review queue", "清空待審清單", "清空待审核列表", "確認リストをクリア", "검토 목록 비우기"),
-    "queue_remove": ("Remove checked from list", "從清單移除勾選項目", "从列表移除勾选项",
-                     "選択項目をリストから外す", "선택 항목을 목록에서 제외"),
+    "queue_remove": ("Remove selected rows from list", "從清單移除選取的列", "从列表移除选中的行",
+                     "選択した行を一覧から外す", "선택한 행을 목록에서 제외"),
     "queue_sources": ("Added from {labels}", "加入來源為 {labels}", "添加来源为 {labels}",
                       "追加元 {labels}", "추가한 위치 {labels}"),
     "queue_status": (
@@ -38,11 +38,14 @@ _LABELS = {
         "请等待当前分析或文件操作结束后再审核。", "現在の分析またはファイル操作の終了後に確認してください。",
         "현재 분석 또는 파일 작업이 끝난 후 검토하세요."),
     "queue_hint": (
-        "Check entries to move. Folders include all contents. Removing a row only edits this list.",
-        "請勾選要移動的項目。勾選資料夾會包含所有內容。從清單移除不會刪除檔案。",
-        "请勾选要移动的项目。勾选文件夹会包含所有内容。从列表移除不会删除文件。",
-        "移動する項目を選択します。フォルダー内の全項目が対象です。リストから外してもファイルは削除されません。",
-        "이동할 항목을 선택하세요. 폴더를 선택하면 내용도 포함됩니다. 목록에서 제외해도 파일은 삭제되지 않습니다."),
+        "Entries you added are checked; uncheck any to keep. Folders include all contents. "
+        "Select rows and remove them to edit this list; that never deletes files.",
+        "加入的項目已勾選，不想移動的請取消勾選。勾選資料夾會包含所有內容。選取列後可從清單移除，不會刪除檔案。",
+        "添加的项目已勾选，不想移动的请取消勾选。勾选文件夹会包含所有内容。选中行后可从列表移除，不会删除文件。",
+        "追加した項目はチェック済みです。残すものはチェックを外してください。フォルダーは中身も対象です。"
+        "行を選んで一覧から外せますが、ファイルは削除されません。",
+        "추가한 항목은 선택되어 있습니다. 남길 항목은 선택을 해제하세요. 폴더는 내용도 포함됩니다. "
+        "행을 선택해 목록에서 뺄 수 있으며 파일은 삭제되지 않습니다."),
     "trash_skip_queue_stale": (
         "The scan or duplicate selection changed. Review the current results.",
         "掃描內容或保留副本已變更，請重新檢查目前結果。", "扫描内容或保留副本已更改，请重新检查当前结果。",

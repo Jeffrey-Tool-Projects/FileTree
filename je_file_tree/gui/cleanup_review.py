@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from sys import platform
 import threading
 
@@ -54,6 +55,15 @@ class ReviewModel(QAbstractTableModel):
         self.checked = self._prechecked() if precheck else set()
         self._places = places
         self._unit = unit
+
+    def remove(self, nodes: Iterable[Node]) -> None:
+        """Take ``nodes`` out of this review (and out of the checked ones) without touching any file."""
+        gone = set(nodes)
+        self.beginResetModel()
+        self.nodes = [node for node in self.nodes if node not in gone]
+        self.checked -= gone
+        self.endResetModel()
+        self.selection_changed.emit()
 
     def _prechecked(self) -> set[Node]:
         """Low-risk and unclassified entries, decided once per distinct reason instead of per row.
@@ -269,14 +279,26 @@ class CleanupReview(WorkerDialog):
         self._show_details()
         button = self.buttons.addButton(tr("queue_remove"), QDialogButtonBox.ButtonRole.ActionRole)
         button.setAutoDefault(False)
-        button.setEnabled(bool(self.model.checked))
-        self.model.selection_changed.connect(lambda: button.setEnabled(bool(self.model.checked)))
+        # The highlighted rows, never the check marks: those mean "move" (UI review, U-20261219-09).
+        self._remove_rows = button
+        self._remove_from_queue = remove
+        self.view.selectionModel().selectionChanged.connect(self._queue_rows_changed)
+        self._queue_rows_changed()  # a row may already be highlighted when the review opens
+        button.clicked.connect(self._discard_rows)
 
-        def discard():
-            remove(self.selected_nodes())
+    def _queue_rows_changed(self) -> None:
+        self._remove_rows.setEnabled(bool(self.view.selectionModel().selectedRows()))
+
+    def _discard_rows(self) -> None:
+        nodes = [self.model.nodes[index.row()] for index in self.view.selectionModel().selectedRows()]
+        if not nodes:
+            return
+        self._remove_from_queue(nodes)
+        self.model.remove(nodes)
+        self.setWindowTitle(tr("queue_open", count=format_count(self.model.rowCount())))
+        self._remove_rows.setEnabled(False)
+        if not self.model.rowCount():
             self.reject()
-
-        button.clicked.connect(discard)
 
     def _build_table(self) -> None:
         self.view = QTableView()

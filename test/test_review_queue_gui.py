@@ -4,7 +4,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMenu, QMessageBox
 import pytest
 
@@ -46,10 +45,10 @@ def test_combined_queue_uses_checked_entries_only_and_retains_on_cancel(window, 
     seen = []
 
     def inspect(dialog):
-        assert not dialog.selected_nodes()
+        # Queued on purpose: they open checked, except the dump its manual-review rule leaves to the user.
+        assert dialog.selected_nodes() == [nodes["video.bin"]]
         assert tr("smart_cleanup") in dialog.details.toPlainText()
         assert tr("reclaim_action").rstrip(".…") in dialog.details.toPlainText()
-        dialog.model.setData(dialog.model.index(1, 0), Qt.Checked, Qt.CheckStateRole)
         _wait(qapp, lambda: dialog.estimate is not None)
         assert dialog.estimate.logical == nodes["video.bin"].size
         return QDialog.Accepted
@@ -78,13 +77,16 @@ def test_discard_replace_and_rescan_never_dispatch(window, qapp, tmp_path, monke
     monkeypatch.setattr(window, "_start_trash", lambda *_: moves.append(True))
 
     def inspect(dialog):
-        assert not dialog.selected_nodes()
+        assert dialog.selected_nodes() == root.children[:1]  # already checked: no Select all needed
         assert tr("action_media_distribution").rstrip(".…") in dialog.details.toPlainText()
-        dialog.select_all.click()
         _wait(qapp, lambda: dialog.estimate is not None)
         if action == "discard":
             button = next(b for b in dialog.buttons.buttons()
                           if dialog.buttons.buttonRole(b) == QDialogButtonBox.ActionRole)
+            dialog.view.clearSelection()
+            assert not button.isEnabled(), "removing from the list follows the highlighted rows, not checks"
+            dialog.view.selectRow(0)
+            assert button.isEnabled()
             button.click()
             return dialog.result()
         return QDialog.Accepted
@@ -230,7 +232,7 @@ def test_queue_dispatches_each_confirmed_item_once_through_worker(window, qapp, 
     monkeypatch.setattr(trash_worker, "_free", lambda _root: next(free))
 
     def review(dialog):
-        assert not dialog.selected_nodes()
+        assert dialog.selected_nodes() == [video]  # the crash dump's manual-review rule leaves it unchecked
         dialog.select_all.click()
         _wait(qapp, lambda: dialog.estimate is not None)
         return QDialog.Accepted

@@ -165,7 +165,7 @@ class DialogActions:
         elif dialog.requested and not panel.busy:
             visible = {node for group in panel.groups for node in group.nodes}
             if all(node in visible and node.is_in(outcome.result.root) for node in dialog.requested):
-                self.move_to_trash(dialog.requested)
+                self.move_to_trash(dialog.requested, review=True)
 
     def show_media_distribution(self) -> None:
         """Keep the scanned tree stable until the opt-in header reader has stopped."""
@@ -220,7 +220,7 @@ class DialogActions:
 
         # Release the source reader before the normal protection review and confirmation.
         if accepted and dialog.requested_trash and not self._closing and self.results.tree_model.root is dialog.root:
-            self.move_to_trash(dialog.requested_trash)
+            self.move_to_trash(dialog.requested_trash, review=True)
 
     def show_file_times(self) -> None:
         """Query optional recorded file dates on an owned worker, without opening scanned payloads."""
@@ -487,7 +487,7 @@ class DialogActions:
         dialog = ProjectsDialog(outcome.result.root, self._unit, self._cleanup_policy,
                                 partial=outcome.partial, parent=self)
         dialog.selected.connect(self.results.select_node)
-        dialog.review_requested.connect(self.move_to_trash)
+        dialog.review_requested.connect(lambda nodes: self.move_to_trash(nodes, review=True))
         try:
             dialog.exec()
         finally:
@@ -501,7 +501,7 @@ class DialogActions:
             return
         dialog = ReclaimDialog(sources, self._unit, self)
         dialog.selected.connect(self.results.select_node)
-        dialog.review_requested.connect(self.move_to_trash)
+        dialog.review_requested.connect(lambda nodes: self.move_to_trash(nodes, review=True))
 
         def refresh() -> None:
             dialog.update_sources(reclaim_sources(self.results))

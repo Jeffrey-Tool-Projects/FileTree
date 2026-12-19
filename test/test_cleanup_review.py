@@ -16,7 +16,7 @@ from je_file_tree.core.savings import Savings
 from je_file_tree.gui.cleanup_review import CleanupReview, ReviewModel
 from je_file_tree.gui.cards import DETAILS, TILES
 from je_file_tree.gui.cleanup_text import explanation
-from je_file_tree.gui import cleanup_review, file_actions, i18n
+from je_file_tree.gui import cleanup_review, file_actions, i18n, undo_worker
 from test_gui import _wait
 from test_cleanup import age_tree
 
@@ -369,7 +369,8 @@ def test_queued_undo_hint_counts_the_folder_itself(qapp, tmp_path, monkeypatch, 
     i18n.set_language(language)
     try:
         supported = platform != "darwin"
-        expected = i18n.tr("queue_undo_check", seconds="8") if supported else i18n.tr("queue_undo_platform")
+        expected = (i18n.tr("queue_undo_check", seconds=str(undo_worker.OFFER_SECONDS)) if supported
+                    else i18n.tr("queue_undo_platform"))
         assert expected in model.details_text(0)
         folder.file_count += 1
         expected = i18n.tr("queue_undo_limit", count="100,000") if supported else i18n.tr("queue_undo_platform")
