@@ -511,7 +511,7 @@ def test_activity_compares_saved_roots_and_exports_without_scanning(monitored, q
         store.save(scan(source).root, options=ScanOptions())
     monitor = monitored.background
     monitor._set_status("background_warning", "fixture")
-    assert monitor.activity_action in monitored.current._menus["menu_file"].actions()
+    assert monitor.activity_action in monitored.current._menus["menu_window"].actions()
     dialog = ActivityDialog(tuple(monitor.notices), (str(source), "missing"), store, "auto", monitored)
     try:
         assert dialog.events.item(0, 1).text() == "fixture"

@@ -23,6 +23,9 @@ _LABELS = {
     "nav_group_analyse": ("Analyse", "分析", "分析", "分析", "분석"),
     "nav_group_clean": ("Clean up", "清理", "清理", "クリーンアップ", "정리"),
     "nav_group_tools": ("Tools", "工具", "工具", "ツール", "도구"),
+    "menu_edit": ("&Edit", "編輯(&E)", "编辑(&E)", "編集(&E)", "편집(&E)"),
+    "menu_tools": ("&Tools", "工具(&T)", "工具(&T)", "ツール(&T)", "도구(&T)"),
+    "menu_window": ("&Window", "視窗(&W)", "窗口(&W)", "ウィンドウ(&W)", "창(&W)"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 

@@ -1444,7 +1444,7 @@ JA: dict[str, str] = {
     'trash_skip_duplicate_content': (
         'グループの内容が変更されたか、再ハッシュできませんでした。再スキャンして再度検索する'
     ),
-    'menu_options': 'オプション',
+    'menu_options': 'オプション(&O)',
     'action_cleanup_policy': 'クリーンアップポリシー…',
     'action_cleanup_policy_tip': (
         "ルールの有効化、最低経過日数の変更、クリーンアップ候補から除外するパスを設定します"
@@ -1689,7 +1689,7 @@ JA: dict[str, str] = {
     'exclusions_remove': '削除',
     'exclusions_name_prompt': 'フォルダー名、*、?許可される:',
     'exclusions_saved': '{count} 件の除外が保存されました。次のスキャンから適用されます。',
-    'tooltip_excluded': "{path}\nスキップ済み:「表示 → スキャン中にスキップ」の一覧にあります",
+    'tooltip_excluded': "{path}\nスキップ済み:「オプション → スキャン中にスキップ」の一覧にあります",
     'action_hidden_tip': '隠しファイルと隠しフォルダーを数える (次回のスキャンに適用)',
     'action_help': '使い方',
     'action_help_tip': 'FileTree への短いガイド',
