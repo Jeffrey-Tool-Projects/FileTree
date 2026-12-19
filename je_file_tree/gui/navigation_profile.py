@@ -10,6 +10,15 @@ from PySide6.QtCore import QSettings
 MODES = ("simple", "standard", "advanced")
 MODE_KEY = "interface_mode"
 _SIMPLE = ("home", "folder", "chart", "largest", "search", "cleanup", "changes", "problems")
+# The sidebar in sections (UI plan #307): the overview first, then browsing, analysing, cleaning up and tools.
+GROUPS = (("browse", ("home", "folder", "chart", "search")),
+          ("analyse", ("largest", "types", "age", "changes", "problems", "users")),
+          ("clean", ("cleanup", "duplicates", "review")),
+          ("tools", ("programs", "ai", "git", "media", "history", "tasks")))
+_ORDER = tuple(key for _group, keys in GROUPS for key in keys)
+# Standard shows the everyday pages; the others stay one click away in the page menu and Ctrl+K.
+_STANDARD = ("home", "folder", "chart", "search", "largest", "types", "changes", "problems", "cleanup",
+             "duplicates", "review", "media")
 _MAX_JSON = 4096
 
 
@@ -24,12 +33,15 @@ class NavigationProfile:
 
     @classmethod
     def default(cls, mode: str, keys: tuple[str, ...]) -> NavigationProfile:
-        """Show all pages in the standard and advanced modes."""
+        """Sections in ``GROUPS`` order; standard shows the everyday pages, advanced every page."""
         if mode == "simple":
             visible = tuple(key for key in _SIMPLE if key in keys)
             return cls(mode, (*visible, *(key for key in keys if key not in visible)),
                        hidden=frozenset(keys).difference(visible))
-        return cls(mode if mode in MODES else "standard", keys)
+        mode = mode if mode in MODES else "standard"
+        order = tuple(sorted(keys, key=lambda key: _ORDER.index(key) if key in _ORDER else len(_ORDER)))
+        hidden = frozenset(key for key in keys if key not in _STANDARD) if mode == "standard" else frozenset()
+        return cls(mode, order, hidden=hidden)
 
     @classmethod
     def read(cls, mode: str, keys: tuple[str, ...], settings: QSettings | None) -> NavigationProfile:

@@ -80,7 +80,8 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
     _wait(qapp, lambda: not results.navigation.compact)
     navigation = results.navigation
     assert results.tabs.tabBar().isHidden()
-    assert navigation.list.item(CHANGES_TAB).isHidden()
+    row = navigation._pages.index  # list rows follow the sections, not the tab indexes
+    assert navigation.list.item(row(CHANGES_TAB)).isHidden()
     assert navigation.combo.findData(CHANGES_TAB) == -1
     results.tabs.setCurrentIndex(CONTENTS_TAB)
     active_size = results.tabs.minimumSizeHint()
@@ -95,13 +96,12 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
         search.setMinimumWidth(original_minimum)
     assert results.splitter.sizes()[0] >= results.tree.columnWidth(0) + results.tree.columnWidth(SIZE)
     assert results.tabs.currentIndex() == CONTENTS_TAB
-    QTest.keyClick(navigation.list, Qt.Key.Key_Down)
-    assert results.tabs.currentIndex() == CHART_TAB
-    QTest.keyClick(navigation.list, Qt.Key.Key_Down)
-    assert results.tabs.currentIndex() == LARGEST_TAB
+    for tab in (CHART_TAB, SEARCH_TAB, LARGEST_TAB):  # down through the sections
+        QTest.keyClick(navigation.list, Qt.Key.Key_Down)
+        assert results.tabs.currentIndex() == tab
     assert results._scope_button.isVisibleTo(results)
     results.show_search()
-    assert navigation.list.currentRow() == SEARCH_TAB
+    assert navigation.list.currentRow() == row(SEARCH_TAB)
     assert results.search.box.hasFocus()
     results.tabs.setCurrentIndex(CHART_TAB)
     window.resize(860, 720)
@@ -112,14 +112,14 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
     assert results.tabs.currentIndex() == PROBLEMS_TAB
     results._reveal_changes = True
     results._changes_shown(True)
-    assert not navigation.list.item(CHANGES_TAB).isHidden()
+    assert not navigation.list.item(row(CHANGES_TAB)).isHidden()
     assert navigation.combo.currentData() == CHANGES_TAB
     results._changes_shown(False)
     assert navigation.combo.findData(CHANGES_TAB) == -1
     assert navigation.combo.currentData() == results.tabs.currentIndex()
     window.resize(1240, 800)
     _wait(qapp, lambda: not navigation.compact)
-    assert navigation.list.currentRow() == results.tabs.currentIndex()
+    assert navigation.list.currentRow() == row(results.tabs.currentIndex())
 
 
 def test_scan_feedback_ticks_during_a_stalled_read_and_retains_the_full_plain_path(qapp, monkeypatch):
@@ -259,7 +259,7 @@ def test_theme_switch_retains_overview_values_and_analysis_selection(window, qap
         controller.apply(theme)
         qapp.processEvents()
         assert [value.text() for value in results.overview.values] == before
-        assert results.navigation.list.currentRow() == LARGEST_TAB
+        assert results.navigation.list.currentRow() == results.navigation._pages.index(LARGEST_TAB)
         assert results.navigation.combo.currentData() == LARGEST_TAB
     finally:
         controller.apply("system")
@@ -390,7 +390,7 @@ def test_independent_navigation_panes_keep_the_active_page(window, sample_tree, 
     nav.fold.click()
     _wait(qapp, lambda: nav.width() == nav._motion.endValue())
     assert nav.width() < width and window.settings.value("navigation_folded", type=bool)
-    assert nav.list.item(LARGEST_TAB).data(Qt.ItemDataRole.AccessibleTextRole)
+    assert nav.list.item(nav._pages.index(LARGEST_TAB)).data(Qt.ItemDataRole.AccessibleTextRole)
     for button, pane in ((nav.tree, results.tree), (nav.details, results.info_pane)):
         button.click()
         assert not pane.isVisibleTo(results)
@@ -402,11 +402,11 @@ def test_independent_navigation_panes_keep_the_active_page(window, sample_tree, 
     window.resize(1320, 780)
     # The text size follows the window width a moment later; the expanded width is measured in that text.
     _wait(qapp, lambda: not nav.compact and text_percent() == percent)
-    assert nav.fold.isChecked() and nav.list.currentRow() == LARGEST_TAB
+    assert nav.fold.isChecked() and nav.list.currentRow() == nav._pages.index(LARGEST_TAB)
     window.settings.setValue("navigation_motion", False)
     nav.fold.click()
     assert nav.width() == width
-    assert nav.list.item(LARGEST_TAB).text() == results.tabs.tabText(LARGEST_TAB)
+    assert nav.list.item(nav._pages.index(LARGEST_TAB)).text() == results.tabs.tabText(LARGEST_TAB)
 
 
 @pytest.mark.parametrize("index", [0, 1])
