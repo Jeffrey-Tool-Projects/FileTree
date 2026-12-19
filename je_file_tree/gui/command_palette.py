@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt
 from PySide6.QtGui import QAction, QKeyEvent, QKeySequence
@@ -60,12 +60,12 @@ class CommandPalette(QDialog):
     """A list of commands narrowed by typing; Enter or a double-click runs the chosen one after closing."""
 
     def __init__(self, bar: QMenuBar, parent: QWidget | None = None, *, settings: QSettings | None = None,
-                 actions: Mapping[str, QAction] | None = None) -> None:
+                 actions: Mapping[str, QAction] | None = None, extra: Sequence[tuple[str, QAction]] = ()) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("palette_title"))
         fit_window(self, 620, 420)
         self.chosen: QAction | None = None
-        self._commands = list(commands(bar))
+        self._commands = [*commands(bar), *extra]  # ``extra``: the result pages (UI plan #307)
         self._settings = settings
         self._keys = {action: key for key, action in (actions or {}).items()}
         saved = settings.value("pinned_commands", []) if settings is not None else []
@@ -124,7 +124,8 @@ class CommandPalette(QDialog):
             if self._keys.get(action) in self._pinned:
                 mark = "★ " + mark
             keys = action.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
-            item = QListWidgetItem(f"{mark}{path}" + (f"   ({keys})" if keys else ""))
+            unavailable = "" if action.isEnabled() else "   — " + tr("palette_unavailable")
+            item = QListWidgetItem(f"{mark}{path}" + (f"   ({keys})" if keys else "") + unavailable)
             item.setToolTip(action.toolTip())
             item.setData(Qt.ItemDataRole.UserRole, action)
             if not action.isEnabled():

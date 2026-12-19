@@ -82,7 +82,7 @@ Starting a new scan cancels pending folder-list calculations and discards their 
 - **Archive old folders**: pack one into a ZIP that is read back and compared before you decide about the original.
 - **Compare computers**: put the folder trees exported on several computers side by side.
 - **See what development tools keep**: Docker, pip, npm, Cargo and more, with their own commands to copy.
-- **Find any command**: press Ctrl+K and type; choose your own shortcuts in Options.
+- **Find any command**: press Ctrl+K and type; choose your own shortcuts in Options. It also opens any result page, including ones the sidebar keeps hidden; commands that cannot run now say so.
 - **Customize your workspace.** Reorder home sections, compare folder growth and open pending reviews. Collapse the sidebar, tree or details independently. Pin frequent commands in Ctrl+K and search settings by keyword. The sidebar starts with the overview, in sections; Standard lists the everyday pages and Ctrl+K reaches the rest.
 - **Look before you remove**: Details can preview pictures, the beginning of texts and what an archive holds.
 - **Find problem files**: empty files, dead links and shortcuts, paths too long and names Windows does not allow.

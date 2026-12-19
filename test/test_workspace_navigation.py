@@ -211,3 +211,24 @@ def test_sidebar_opens_with_the_overview_first_in_captioned_sections(window, qap
     assert not nav.list.item(row).isHidden() and nav.list.currentRow() == row
     window.results.tabs.setCurrentIndex(DASHBOARD_TAB)
     assert nav.list.item(row).isHidden()
+
+
+def test_ctrl_k_reaches_every_result_page_including_hidden_ones(window, qapp, tmp_path, monkeypatch):
+    from je_file_tree.gui.command_palette import CommandPalette
+    from je_file_tree.gui.i18n import tr
+    from je_file_tree.gui.results_view import GIT_TAB
+    _source(window, tmp_path)
+    nav = window.results.navigation
+    assert nav.list.item(nav._pages.index(GIT_TAB)).isHidden(), "Git is out of the standard sidebar"
+    seen = {}
+
+    def choose(dialog):
+        seen["paths"] = [path for path, _action in dialog._commands]
+        dialog.chosen = next(action for path, action in dialog._commands
+                             if path == tr("palette_pages") + " › " + window.results.tabs.tabText(GIT_TAB))
+        return 1
+
+    monkeypatch.setattr(CommandPalette, "exec", choose)
+    window.show_palette()
+    assert window.results.tabs.currentIndex() == GIT_TAB
+    assert len([path for path in seen["paths"] if path.startswith(tr("palette_pages"))]) >= 18

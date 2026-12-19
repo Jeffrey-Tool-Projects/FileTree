@@ -337,7 +337,9 @@ class DialogActions:
 
     def show_palette(self) -> None:
         """Find a menu command by typing and run it exactly as its menu entry would."""
-        dialog = CommandPalette(self.menuBar(), self, settings=self.settings, actions=self._actions)
+        pages = (self.results.navigation.page_commands(lambda: self.pages.setCurrentIndex(RESULTS_PAGE))
+                 if self.results.outcome is not None else [])
+        dialog = CommandPalette(self.menuBar(), self, settings=self.settings, actions=self._actions, extra=pages)
         try:
             chosen = dialog.chosen if dialog.exec() == QDialog.DialogCode.Accepted else None
         finally:
