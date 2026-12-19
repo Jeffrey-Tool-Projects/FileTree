@@ -26,6 +26,9 @@ DEFAULT_ACCENT = "#0067c0"  # Windows' default blue, used when the platform repo
 RADIUS = 6
 CARD_RADIUS = 10
 FOCUS = 2  # one keyboard-focus ring width for buttons, fields, boxes and lists (UI plan #310)
+# A scroll bar 16 px wide with a 10 px handle, measured 2026-12-20; it was 12 px with a 4 px handle (an 8 px
+# slider less 2 px margins), hard to hit. Still quiet beside the lists.
+SCROLLBAR = 16
 
 
 @dataclass(frozen=True, slots=True)
@@ -287,11 +290,11 @@ QMenu::separator {{ height: 1px; background: {t.stroke}; margin: 4px 8px; }}
 
 def _scrollbars(t: Tokens) -> str:
     return f"""
-QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px; }}
-QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 2px; }}
+QScrollBar:vertical {{ background: transparent; width: {SCROLLBAR}px; margin: 2px; }}
+QScrollBar:horizontal {{ background: transparent; height: {SCROLLBAR}px; margin: 2px; }}
 QScrollBar::handle {{ background: {t.scrollbar}; border-radius: 4px; }}
-QScrollBar::handle:vertical {{ min-height: 32px; margin: 0 2px; }}
-QScrollBar::handle:horizontal {{ min-width: 32px; margin: 2px 0; }}
+QScrollBar::handle:vertical {{ min-height: 32px; margin: 0 1px; }}
+QScrollBar::handle:horizontal {{ min-width: 32px; margin: 1px 0; }}
 QScrollBar::handle:hover {{ background: {t.text_secondary}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: 0; background: none; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
