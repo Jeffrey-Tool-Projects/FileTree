@@ -392,10 +392,11 @@ def test_independent_navigation_panes_keep_the_active_page(window, sample_tree, 
     assert nav.width() < width and window.settings.value("navigation_folded", type=bool)
     assert nav.list.item(nav._pages.index(LARGEST_TAB)).data(Qt.ItemDataRole.AccessibleTextRole)
     for button, pane in ((nav.tree, results.tree), (nav.details, results.info_pane)):
+        shown = pane.isVisibleTo(results)  # the details pane starts closed beside Largest files
         button.click()
-        assert not pane.isVisibleTo(results)
+        assert pane.isVisibleTo(results) is not shown
         button.click()
-        assert pane.isVisibleTo(results)
+        assert pane.isVisibleTo(results) is shown
     window.resize(830, 700)
     _wait(qapp, lambda: nav.compact)
     assert not nav.combo.isHidden()

@@ -117,8 +117,7 @@ def test_a_failed_reading_says_why_and_offers_try_again(window, qapp, tmp_path):
         return ai_usage(root, policy=policy, partial=partial, cancel=cancel)
 
     panel._survey_fn = broken
-    window.results.tabs.setCurrentIndex(AI_TAB)
-    panel.refresh()
+    window.results.tabs.setCurrentIndex(AI_TAB)  # showing the tab starts the (first, failing) reading
     _wait(qapp, lambda: not panel.busy and panel.retry_button.isVisibleTo(panel))
     assert panel.status.text() == tr("survey_failed", reason="the disk went away")
     panel.retry_button.click()
