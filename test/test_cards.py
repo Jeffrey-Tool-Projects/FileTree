@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication, QTableView
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - shared pytest fixture
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui.cards import DETAILS, TILE_ROLE, TILES, CardSwitch, RowTileDelegate, Tile
+from je_file_tree.gui.cards import DETAILS, TABLE_FIRST, TILE_ROLE, TILES, CardSwitch, RowTileDelegate, Tile
 from je_file_tree.gui.main_window import MainWindow
 from je_file_tree.gui.results_view import CONTENTS_TAB, LARGEST_TAB
 from je_file_tree.gui.scan_worker import analyse
@@ -25,14 +25,18 @@ def _shown(window: MainWindow, qapp: QApplication, sample_tree: Path):
     return outcome
 
 
-def test_every_result_list_starts_as_tiles(window: MainWindow, qapp: QApplication, sample_tree: Path) -> None:
+def test_every_result_list_starts_in_its_default_view(window: MainWindow, qapp: QApplication,
+                                                      sample_tree: Path) -> None:
     _shown(window, qapp, sample_tree)
     results = window.results
     switches = (results.largest_cards, results.search.cards, results.types_cards, results.age_cards,
                 results.changes.cards, results.problems_cards, results.users.cards, results.programs.cards,
                 results.ai.cards, results.git.cards)
     for cards in switches:
-        assert cards.mode == TILES and cards.active is cards.tiles
+        if cards._key.removeprefix("card_view/") in TABLE_FIRST:  # lists read row by row open as tables
+            assert cards.mode == DETAILS and cards.active is cards.table
+        else:
+            assert cards.mode == TILES and cards.active is cards.tiles
         assert cards.tiles.model() is cards.table.model()
         assert cards.tiles.selectionModel() is cards.table.selectionModel()
 
@@ -57,6 +61,7 @@ def test_tiles_share_selection_activation_and_the_keyboard_with_the_table(window
     results = window.results
     results.tabs.setCurrentIndex(LARGEST_TAB)
     cards = results.largest_cards
+    cards.set_mode(TILES)
     _wait(qapp, cards.tiles.isVisible)
     first = cards.tiles.model().index(0, 0)
     cards.tiles.selectionModel().setCurrentIndex(
@@ -95,6 +100,7 @@ def test_a_context_menu_on_a_tile_is_the_lists_menu(window: MainWindow, qapp: QA
     results = window.results
     results.tabs.setCurrentIndex(LARGEST_TAB)
     cards = results.largest_cards
+    cards.set_mode(TILES)
     _wait(qapp, lambda: cards.tiles.visualRect(cards.tiles.model().index(0, 0)).isValid()
           and cards.tiles.isVisible())
     asked = []

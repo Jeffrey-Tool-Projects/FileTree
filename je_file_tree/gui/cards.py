@@ -212,6 +212,9 @@ class RowTileDelegate(QStyledItemDelegate):
         return Tile(self.icon_name, None, texts[0], " · ".join(text for text in texts[1:] if text))
 
 
+TABLE_FIRST = frozenset({"largest", "problems", "types", "age"})  # lists that open as tables
+
+
 class CardSwitch(QWidget):
     """A list shown as tiles (by default) or as its own table, with a switch remembered per list.
 
@@ -258,8 +261,11 @@ class CardSwitch(QWidget):
             button.clicked.connect(lambda _checked=False, chosen=mode: self.set_mode(chosen))
             bar.addWidget(button)
         layout.addWidget(table, 1)  # the tiles go beside it when built; one of the two is shown
-        saved = str(self._settings.value(self._key, TILES)) if self._settings is not None else TILES
-        self._mode = saved if saved in (TILES, DETAILS) else TILES
+        # Lists read row by row (largest files, problems, types, ages) start as tables (UI plan #309); a
+        # remembered choice still wins.
+        default = DETAILS if key in TABLE_FIRST else TILES
+        saved = str(self._settings.value(self._key, default)) if self._settings is not None else default
+        self._mode = saved if saved in (TILES, DETAILS) else default
         self.buttons[self._mode].setChecked(True)
         # A bound method, not a lambda: Qt drops the connection when this switch is destroyed, while a
         # lambda would keep reaching deleted tiles after every window closes (CI, 2026-12-11).
