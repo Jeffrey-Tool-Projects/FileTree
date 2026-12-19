@@ -28,6 +28,7 @@ from PySide6.QtWidgets import QWidget
 
 from je_file_tree.core.formatting import AUTO_UNIT, format_share, format_size
 from je_file_tree.core.node import Node
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.node_text import node_name, node_path
 from je_file_tree.core.sunburst import Segment, layout, segment_at
 from je_file_tree.gui.change_colours import ChangeColours
@@ -144,7 +145,8 @@ class SunburstWidget(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         selected = next((segment for segment in self._segments if segment.node is self._selected), None)
-        for segment, colour, width in ((selected, QColor("#ffffff"), 3.0), (selected, QColor("#000000"), 1.0),
+        for segment, colour, width in ((selected, QColor(semantic.OUTLINE_LIGHT), 3.0),
+                                       (selected, QColor(semantic.OUTLINE_DARK), 1.0),
                                        (self._hover, self.palette().highlight().color(), 2.0)):
             if segment is not None:
                 pen = QPen(colour)

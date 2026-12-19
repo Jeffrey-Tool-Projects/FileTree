@@ -16,12 +16,13 @@ from PySide6.QtGui import QColor, QContextMenuEvent, QImage, QKeyEvent, QMouseEv
 from PySide6.QtSvg import QSvgGenerator
 from PySide6.QtWidgets import QFileDialog, QMenu, QMessageBox, QToolTip, QWidget
 
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.graphics_export import save_graphic
 from je_file_tree.gui.i18n import tr
 
 _LABEL_WIDTH = 140
 _HEADER = 18
-_POSITIVE, _NEGATIVE = QColor("#d55e00"), QColor("#5b95c9")  # the change colours used elsewhere
+_POSITIVE, _NEGATIVE = QColor(semantic.CHANGE_UP), QColor(semantic.CHANGE_DOWN)  # the change colours used elsewhere
 
 
 def _blend(low: QColor, high: QColor, amount: float) -> QColor:

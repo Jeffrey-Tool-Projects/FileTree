@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QHeaderView, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QTableView, QVBoxLayout, QWidget,
 )
 
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
 from je_file_tree.core.node import Node
@@ -23,7 +24,7 @@ from je_file_tree.gui.tables import SORT_ROLE, Column, _TableModel
 from je_file_tree.gui.text_scale import text_scaled
 
 
-USERS_TINT = "#8e6cc8"
+USERS_TINT = semantic.USERS
 
 
 class UsersModel(_TableModel[OwnerStat]):

@@ -33,6 +33,7 @@ from je_file_tree.core.recurring import RecurringProposal
 from je_file_tree.core.disks import physical_disks
 from je_file_tree.core.storage_kind import storage_kind
 from je_file_tree.core.trash_size import TrashUsage
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.background_settings import configuration, volume_reserve, volume_token
 from je_file_tree.gui.bin_labels import bin_caption, bin_key
 from je_file_tree.gui.chart_palette import CATEGORY_COLOURS
@@ -51,24 +52,24 @@ from je_file_tree.gui.worker_lifecycle import after_threads
 _MAX_RECENT = 6
 _HOME_WIDTH = 1120
 _SHORTCUTS = (
-    ("smart_cleanup", "cleanup", "#16866c"),
-    ("tab_largest", "largest", "#347ec5"),
-    ("tab_duplicates", "search", "#9464cd"),
-    ("action_media_distribution", "image", "#c57931"),
+    ("smart_cleanup", "cleanup", semantic.CLEANUP),
+    ("tab_largest", "largest", semantic.LARGEST),
+    ("tab_duplicates", "search", semantic.DUPLICATES),
+    ("action_media_distribution", "image", semantic.MEDIA),
 )
 
 _DRIVE_COLUMNS = 2
-_NEARLY_FULL_COLOUR = "#d13438"  # readable on light and dark surfaces
+_NEARLY_FULL_COLOUR = semantic.DANGER  # readable on light and dark surfaces
 _TILE_COLUMNS = 3
-_DRIVE_TINT = "#3b82c4"
+_DRIVE_TINT = semantic.DRIVE
 _BADGE = 44
 # Common places: (translation key, standard location, icon, tint). Tints follow the file-type colours of
 # what usually lives there, so Pictures here is the colour of pictures in the charts.
 _PLACES = (
     ("place_home", QStandardPaths.StandardLocation.HomeLocation, "home", FOLDER_TINT),
-    ("place_desktop", QStandardPaths.StandardLocation.DesktopLocation, "desktop", "#1f9bb4"),
+    ("place_desktop", QStandardPaths.StandardLocation.DesktopLocation, "desktop", semantic.DESKTOP),
     ("place_documents", QStandardPaths.StandardLocation.DocumentsLocation, "document", "documents"),
-    ("place_downloads", QStandardPaths.StandardLocation.DownloadLocation, "download", "#2e9d55"),
+    ("place_downloads", QStandardPaths.StandardLocation.DownloadLocation, "download", semantic.DOWNLOADS),
     ("place_pictures", QStandardPaths.StandardLocation.PicturesLocation, "image", "images"),
     ("place_music", QStandardPaths.StandardLocation.MusicLocation, "audio", "audio"),
     ("place_videos", QStandardPaths.StandardLocation.MoviesLocation, "video", "video"),
@@ -268,7 +269,7 @@ class WelcomePage(QWidget):
         self._sections = QVBoxLayout()
         self.growth = GrowthPanel(settings)
         self.growth.scan_requested.connect(self.scan_requested)
-        self.review = IconTile("cleanup", "#338e8b", "")
+        self.review = IconTile("cleanup", semantic.REVIEW, "")
         self.open_reviews: tuple[OpenReview, ...] = ()
         self.review_tiles: list[IconTile] = []
         self._review_box = QWidget()
@@ -390,7 +391,7 @@ class WelcomePage(QWidget):
             tile.deleteLater()
         for index, row in enumerate(rows):
             if index == len(self.review_tiles):
-                tile = IconTile("cleanup", "#338e8b", "")
+                tile = IconTile("cleanup", semantic.REVIEW, "")
                 tile.clicked.connect(lambda _checked=False, i=index: self.review_requested.emit(self.open_reviews[i]))
                 self.review_tiles.append(tile)
                 self._review_layout.insertWidget(index, tile)

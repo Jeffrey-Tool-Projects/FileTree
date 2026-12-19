@@ -19,6 +19,7 @@ from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QTableView, QTabWidget, QVBoxLayout, QWidget)
 
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
@@ -43,7 +44,7 @@ def location_key(location: str) -> str:
     return os.path.normcase(os.path.normpath(location)) if location else ""
 
 
-PROGRAMS_TINT = "#3b82c4"
+PROGRAMS_TINT = semantic.DRIVE
 
 
 class ProgramsModel(_TableModel[Program]):
