@@ -31,6 +31,12 @@ def _blend(low: QColor, high: QColor, amount: float) -> QColor:
                   round(low.blue() + (high.blue() - low.blue()) * amount))
 
 
+def _say_empty(painter: QPainter, size: QSize, widget: QWidget) -> None:
+    """Write the chart's empty sentence where its picture would be."""
+    painter.setPen(widget.palette().placeholderText().color())
+    painter.drawText(QRect(QPoint(), size), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, tr("chart_empty"))
+
+
 class _Exportable(QWidget):
     """Right-click (or the context-menu key) saves the chart as PNG or SVG."""
 
@@ -153,6 +159,7 @@ class HeatmapWidget(_Exportable):
         painter.fillRect(QRect(QPoint(), size), self.palette().window())
         data = self.data
         if data is None:
+            _say_empty(painter, size, self)
             return
         width, height = self._grid(size)
         painter.setPen(self.palette().text().color())
@@ -265,6 +272,7 @@ class RingChart(_Exportable):
         painter.fillRect(QRect(QPoint(), size), self.palette().window())
         total = sum(part.value for part in self.slices)
         if not total:
+            _say_empty(painter, size, self)  # a blank square read as a chart still loading (UI plan #309)
             return
         ring = self._ring(size)
         start = 90 * 16

@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QImage, QPainter
 from PySide6.QtTest import QTest
 
 from test_change_watch_gui import _source
@@ -16,6 +17,7 @@ from test_gui import _wait, window as window  # noqa: PLC0414
 from je_file_tree.core.heatmaps import growth_grid, modified_heatmap
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
+from je_file_tree.gui import insight_charts
 from je_file_tree.gui.chart_panels import growth_data, modified_data
 from je_file_tree.gui.insight_charts import HeatmapWidget, RingChart, Slice
 from je_file_tree.gui.results_view import AGE_TAB, TYPES_TAB
@@ -142,3 +144,15 @@ def test_size_colouring_bands_and_legend(window, qapp, tmp_path):
     items = results._legend_items()
     assert len(items) == len(SIZE_BANDS) and items[0][1].startswith("Under")
     assert not results.charts.treemap.grab().isNull()
+
+
+def test_empty_charts_say_so_instead_of_staying_blank(qapp, monkeypatch):
+    said = []
+    monkeypatch.setattr(insight_charts, "_say_empty", lambda _painter, _size, widget: said.append(type(widget)))
+    for chart in (RingChart(), HeatmapWidget()):
+        image = QImage(200, 120, QImage.Format.Format_ARGB32)
+        painter = QPainter(image)
+        chart.draw(painter, image.size())
+        painter.end()
+        chart.deleteLater()
+    assert said == [RingChart, HeatmapWidget]
