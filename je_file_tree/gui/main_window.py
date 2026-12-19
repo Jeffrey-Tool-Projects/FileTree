@@ -1222,6 +1222,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._scan_path.setToolTip(tr("overview_scan_path_tip"))
         self.welcome.retranslate()
         self.results.retranslate()
+        if (media := self.results.media_view()) is not None and hasattr(media, "retranslate"):
+            media.retranslate()  # an open media page follows the language like the other pages
         self.theme_menu.retranslate()
         self.text_size_menu.retranslate()
         self.layout_action.setText(tr("layout_manage"))
