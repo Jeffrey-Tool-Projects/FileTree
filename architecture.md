@@ -222,7 +222,13 @@ reports beside the window without blocking; tests route them to the modal calls 
 (`_TableModel.tile`), `RowTileDelegate` paints it, and `CardSwitch` puts a tile `QListView` beside the
 table that shares its model and selection model, forwards its activation signals and is its focus
 proxy, so callers keep working with the table. `entry_tiles.py` maps scanned entries to icons and
-colours; `icon_tile.IconTile` is the card button of the start page and the highlights.
+colours; `icon_tile.IconTile` is the card button of the start page and the highlights, painted by the same
+`cards.paint_card`. `CardSwitch` opens the lists in `TABLE_FIRST` (largest files, unreadable paths, types,
+ages) as tables and gives tiles a `tile_sort.TileSort` that drives the table's own sort indicator.
+`semantic_colours` holds the colours that carry meaning (danger, folder, drive, tools, places); palettes that
+encode data stay in their modules, and a test refuses colour literals anywhere else. `problem_menu` is the
+Unreadable list's menu over recorded paths; `announce` sends finished scans, removals and scan problems to
+screen readers as accessibility announcements; `media_retranslate` re-labels an open media page.
 `folder_contents.FolderContents` shows the open folder as tiles (a `QListView` in icon mode painted by
 `entry_tiles.EntryTileDelegate`) or as details (a second `QTreeView`); both are views of the tree's own
 `FolderTreeModel` with their root index set to the open folder: no copy, lazy rows and *show more* pages as in the tree, columns
@@ -1822,7 +1828,8 @@ English, Traditional/Simplified Chinese, Japanese and Korean have the same compl
 contract. ja/ko system locales select their language on first use. Native Qt ja/ko catalogues provide
 standard buttons/dialogs and all four non-English catalogues are required in runtime/package checks.
 README/Nuitka parity and generated screenshots cover all five languages; OS fonts provide glyphs.
-locale_font chooses installed Japanese/Korean UI families on each retranslation while preserving
+locale_font chooses installed Japanese, Korean, Traditional and Simplified Chinese UI families on each
+retranslation (its type scale is `DISPLAY`, `TITLE`, `BODY`) while preserving
 the captured system style, at the chosen text size, restoring that base for other languages. `apply_language_font` sets
 it as the application font, so widgets created later and dialogs get it too: under an application
 style sheet Qt no longer passes a window's font on to children created after it. Bold, scaled
