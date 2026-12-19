@@ -108,6 +108,7 @@ from je_file_tree.gui.scan_worker import LARGEST_FILES_LIMIT, AnalyseWorker, Sca
 from je_file_tree.gui.archives import ArchiveController
 from je_file_tree.gui.problem_menu import show_problem_menu
 from je_file_tree.gui.scrolling_page import ScrollingPage
+from je_file_tree.gui.summary_menu import show_summary_menu
 from je_file_tree.gui.search_panel import SearchPanel
 from je_file_tree.gui.tables import (
     SORT_ROLE,
@@ -210,6 +211,7 @@ class ResultsView(QWidget):
     chart_setting_changed = Signal(str, object)  # a setting key and its new value
     tool_requested = Signal(str)  # a navigation or overview entry asks for a tool window
     rescan_requested = Signal(object)  # a folder named by a Problems row should be read again
+    export_list_requested = Signal()  # a list's menu asks for File → Export → Current list
     menu_source: QAbstractItemView | None = None  # the list whose context menu is open, while it is
 
     def __init__(self, parent: QWidget | None = None, *, settings: QSettings | None = None) -> None:
@@ -1065,7 +1067,9 @@ class ResultsView(QWidget):
         table = _table(proxy)
         table.setItemDelegateForColumn(_AGE_SHARE_COLUMN, ShareBarDelegate(table))
         table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
-        table.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        table.customContextMenuRequested.connect(lambda point: show_summary_menu(
+            table, point, open_key="summary_open_age",
+            open_row=lambda: self._age_activated(proxy, table.currentIndex()), export=self.export_list_requested.emit))
         table.doubleClicked.connect(lambda index: self._age_activated(proxy, index))
         return table
 
@@ -1075,7 +1079,9 @@ class ResultsView(QWidget):
         table = _table(self._types_proxy)
         table.setItemDelegateForColumn(_TYPES_SHARE_COLUMN, ShareBarDelegate(table))
         table.sortByColumn(2, Qt.SortOrder.DescendingOrder)
-        table.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        table.customContextMenuRequested.connect(lambda point: show_summary_menu(
+            table, point, open_key="summary_open_type", open_row=lambda: self._type_activated(table.currentIndex()),
+            export=self.export_list_requested.emit))
         table.doubleClicked.connect(self._type_activated)
         self._types_combo.currentIndexChanged.connect(self._types_category_changed)
         self._types_filter = self._filter_field(self._types_proxy, "types_filter")
@@ -1883,6 +1889,11 @@ class ResultsView(QWidget):
         self.type_ring.slice_chosen.connect(self._type_slice_chosen)
         self.tabs.addTab(_column(self.type_ring, self._types_filter, self.types_cards), "")
         self.age_cards = CardSwitch(self.age_table, "age")
+        for cards, key in ((self.types_cards, "summary_open_type"), (self.age_cards, "summary_open_age")):
+            cards.menu_requested.connect(  # the tiles share the table's model, selection and menu
+                lambda view, point, cards=cards, key=key: show_summary_menu(
+                    view, point, open_key=key, open_row=lambda: cards.table.doubleClicked.emit(view.currentIndex()),
+                    export=self.export_list_requested.emit, copy_from=cards.table))
         self.modified_map = ModifiedPanel()
         self.modified_map.day_chosen.connect(self.show_files_of_day)
         self.tabs.addTab(_column(self.age_cards, self.modified_map), "")

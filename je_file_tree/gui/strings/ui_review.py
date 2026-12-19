@@ -109,6 +109,11 @@ _LABELS = {
                            "2/3단계: 아래에서 공간이 어디에 쓰이는지 확인합니다. "
                            "3단계에서는 옮기기 전에 제안을 검토합니다."),
     "overview_review_step": ("Review suggestions", "審查建議", "审核建议", "提案を確認", "제안 검토"),
+    "summary_open_type": ("Show the largest files of this type", "顯示此類型最大的檔案", "显示此类型最大的文件",
+                          "この種類の最大のファイルを表示", "이 형식의 가장 큰 파일 보기"),
+    "summary_open_age": ("Show the largest files of this age", "顯示此時段最大的檔案", "显示此时段最大的文件",
+                         "この期間の最大のファイルを表示", "이 기간의 가장 큰 파일 보기"),
+    "summary_copy": ("Copy rows", "複製列", "复制行", "行をコピー", "행 복사"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 
