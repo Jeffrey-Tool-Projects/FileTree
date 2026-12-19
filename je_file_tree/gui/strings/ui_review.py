@@ -76,6 +76,10 @@ _LABELS = {
                             "昇順: クリックで逆順", "오름차순: 클릭하면 반대로"),
     "tile_sort_descending": ("Descending: select to reverse", "遞減：按一下反轉", "降序：点击反转",
                              "降順: クリックで逆順", "내림차순: 클릭하면 반대로"),
+    "problems_filter": ("Filter by path or reason…", "依路徑或原因篩選…", "按路径或原因筛选…",
+                        "パスまたは理由で絞り込む…", "경로나 이유로 필터…"),
+    "types_filter": ("Filter by extension or group…", "依副檔名或分類篩選…", "按扩展名或分类筛选…",
+                     "拡張子またはグループで絞り込む…", "확장자나 그룹으로 필터…"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 
