@@ -2034,7 +2034,7 @@ JA: dict[str, str] = {
     'protected_profile': 'ユーザーのプロファイルフォルダー',
     'trash_confirm': '「{name}」({size}) をごみ箱に移動しますか?\n\nそこから復元できます。',
     'trash_failed': '「{name}」をごみ箱に移動できませんでした。使用中または読み取り専用である可能性があります。',
-    'trash_done': '「{name}」をごみ箱に移動しました: {size} は解放されました。',
+    'trash_done': '「{name}」をごみ箱に移動しました ({size})。',
     'action_trash_many': '{count} 個の項目をごみ箱に移動',
     'trash_confirm_many': (
         'これらの {count} アイテム (合計 {size}) をごみ箱に移動しますか?\n\n{names}\n\nそこから復元できます。'
@@ -2044,7 +2044,7 @@ JA: dict[str, str] = {
         '{count} 個のアイテムをごみ箱に移動できませんでした。これらは使用中または読み取り専用である可能性があ'
         'ります:\n\n{names}'
     ),
-    'trash_done_many': '{count} 個のアイテムをごみ箱に移動しました: {size} が解放されました。',
+    'trash_done_many': '{count} 個のアイテムをごみ箱に移動しました ({size})。',
     'permanent_delete': '完全に削除',
     'permanent_delete_tip': (
         '選択したファイルとフォルダーをごみ箱を使わずに完全に削除します'

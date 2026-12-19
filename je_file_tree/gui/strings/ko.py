@@ -1932,7 +1932,7 @@ KO: dict[str, str] = {
     'protected_profile': '사용자의 프로필 폴더',
     'trash_confirm': '“{name}”({size})을 휴지통으로 이동하시겠습니까?\n\n휴지통에서 복원할 수 있습니다.',
     'trash_failed': '"{name}"을(를) 휴지통으로 이동할 수 없습니다. 사용 중이거나 읽기 전용일 수 있습니다.',
-    'trash_done': '“{name}”을 휴지통으로 이동했습니다: {size}이 해제되었습니다.',
+    'trash_done': '“{name}”을 휴지통으로 이동했습니다({size}).',
     'action_trash_many': '항목 {count}개를 휴지통으로 이동',
     'trash_confirm_many': (
         "이 항목 {count}개(총 {size})를 휴지통으로 이동하시겠습니까?\n\n{names}\n\n휴지통에서 복원할 "
@@ -1942,7 +1942,7 @@ KO: dict[str, str] = {
     'trash_failed_many': (
         '{count} 항목을 휴지통으로 이동할 수 없습니다. 사용 중이거나 읽기 전용일 수 있습니다. \n\n{names}'
     ),
-    'trash_done_many': '{count} 항목을 휴지통으로 이동했습니다: {size}이 해제되었습니다.',
+    'trash_done_many': '{count} 항목을 휴지통으로 이동했습니다({size}).',
     'permanent_delete': '영구 삭제',
     'permanent_delete_tip': (
         '선택한 파일과 폴더를 휴지통을 거치지 않고 영구 삭제합니다'

@@ -42,10 +42,11 @@ def test_review_collapses_children_and_shows_protection_and_consequences(qapp, t
         assert dialog.selected_nodes() == [], "uncertain rules must start unchecked"
         dialog.model.setData(dialog.model.index(1, 0), Qt.CheckState.Checked, Qt.ItemDataRole.CheckStateRole)
         assert dialog.model.setData(dialog.model.index(0, 0), Qt.CheckState.Unchecked, Qt.ItemDataRole.CheckStateRole)
-        _wait(qapp, lambda: "1 entries" in dialog.summary.text() and "free now" in dialog.summary.text())
+        _wait(qapp, lambda: "1 entries" in dialog.summary.text() and "free now" in dialog.summary.toolTip())
         assert dialog.selected_nodes() == [safe]
         assert dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
-        assert "0–" in dialog.summary.text() and "Moving to Trash does not free space" in dialog.summary.text()
+        assert "0–" in dialog.summary.text() and "empty the Recycle Bin" in dialog.summary.text()
+        assert "Moving to Trash does not free space" in dialog.summary.toolTip(), "the full figures one hover away"
         opened = []
         monkeypatch.setattr(file_actions, "reveal_in_file_manager", lambda path: opened.append(path) or True)
         dialog.view.setCurrentIndex(dialog.model.index(1, 1))
@@ -72,7 +73,7 @@ def test_unchecking_every_entry_disables_continue(qapp, tmp_path: Path) -> None:
         dialog.view.setCurrentIndex(index)
         QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Space)
         assert dialog.model.data(index, Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Unchecked
-        _wait(qapp, lambda: "free now" in dialog.summary.text())
+        _wait(qapp, lambda: "free now" in dialog.summary.toolTip() and "0 entries" in dialog.summary.text())
         assert dialog.selected_nodes() == []
         assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
     finally:
@@ -233,7 +234,8 @@ def test_replaced_estimate_cannot_overwrite_latest_checked_selection(qapp, tmp_p
         dialog.model.setData(dialog.model.index(0, 0), Qt.CheckState.Unchecked, Qt.ItemDataRole.CheckStateRole)
         _wait(qapp, lambda: dialog._current is None)
         latest = dialog.summary.text()
-        assert "1 entries" in latest and "after emptying the Recycle Bin: unknown" in latest
+        assert "1 entries" in latest and "(up to unknown)" in latest
+        assert "after emptying the Recycle Bin: unknown" in dialog.summary.toolTip()
         release.set()
         _wait(qapp, lambda: not dialog._running)
         assert dialog.summary.text() == latest
@@ -269,7 +271,8 @@ def test_rapid_changes_bound_estimates_and_keep_only_the_latest_selection(qapp, 
             dialog.select_all.click()
         dialog.model.setData(dialog.model.index(2, 0), Qt.Checked, Qt.CheckStateRole)
         assert len(dialog._running) == 2 and dialog.estimate is None
-        assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
+        # One entry is checked: Continue does not wait for the advisory estimate.
+        assert dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
         if close_early:
             dialog.reject()
             release.set()
