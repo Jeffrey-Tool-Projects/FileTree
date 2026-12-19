@@ -6,7 +6,9 @@ from html import escape
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import QLabel, QProgressBar, QSizePolicy, QToolBar, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QToolBar, QToolButton, QVBoxLayout, QWidget,
+)
 
 from je_file_tree.core.formatting import format_change, format_count, format_share, format_size
 from je_file_tree.gui.i18n import tr
@@ -16,6 +18,7 @@ from je_file_tree.gui.overview_insights import InsightSources
 from je_file_tree.gui.result_overview import ResultOverview
 
 if TYPE_CHECKING:
+    from je_file_tree.core.node import Node
     from je_file_tree.gui.main_window import MainWindow
     from je_file_tree.gui.results_view import ResultsView
 
@@ -37,6 +40,16 @@ class ScanDashboard(QWidget):
         super().__init__()
         self.results = results
         self.summary = ResultOverview(interactive=True)
+        self.next_step = _label()  # the home page's three steps carry on here (UI plan #312)
+        self.next_step.setProperty("role", "caption")
+        self.review_step = QPushButton()
+        self.review_step.clicked.connect(lambda: self.results.open_target("cleanup"))
+        self.steps = QWidget()
+        steps = QHBoxLayout(self.steps)
+        steps.setContentsMargins(0, 0, 0, 0)
+        steps.addWidget(self.next_step, 1)
+        steps.addWidget(self.review_step)
+        self.steps.hide()
         self.cards = InsightCards()
         self.disk = _label()
         self.usage = QProgressBar()
@@ -58,7 +71,8 @@ class ScanDashboard(QWidget):
             button.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
             button.setProperty("role", "list")
         layout = QVBoxLayout(self)
-        for widget in (self.summary, self.cards, self.disk, self.usage, self.hint, self.commands, self.title):
+        for widget in (self.summary, self.steps, self.cards, self.disk, self.usage, self.hint, self.commands,
+                       self.title):
             layout.addWidget(widget)
         for button, bar in zip(self.folders, self.shares, strict=True):
             bar.setRange(0, 1000)
@@ -77,6 +91,11 @@ class ScanDashboard(QWidget):
             if folder.parent is outcome.result.root:
                 self.folder_requested.emit(folder)
 
+    def _show_steps(self, root: Node | None) -> None:
+        self.next_step.setText(tr("overview_next_step"))
+        self.review_step.setText(tr("overview_review_step"))
+        self.steps.setVisible(root is not None and bool(root.file_count))
+
     def render(self) -> None:
         """Read at most three folders and three changes from the existing worker-sorted lists."""
         view = self.results
@@ -86,6 +105,7 @@ class ScanDashboard(QWidget):
         state = ("partial" if errors or outcome.partial else "complete") if outcome else "live"
         unit = self.summary.unit = view.overview.unit
         self.summary.show_totals(root, state, errors)
+        self._show_steps(root)
         targets = ("tab_chart", "capacity_details", "tab_largest", "tab_contents")
         for button, target in zip(self.summary.values, targets, strict=True):
             button.setEnabled(outcome is not None and (target != "capacity_details" or outcome.capacity is not None))
