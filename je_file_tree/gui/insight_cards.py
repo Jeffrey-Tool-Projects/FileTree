@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import QGridLayout, QPushButton, QSizePolicy, QWidget
 
@@ -51,6 +51,18 @@ class InsightCards(QWidget):
             button.setAccessibleName(f"{title}: {item.value}")
             button.setAccessibleDescription(f"{item.detail}. {hint}")
             button.setEnabled(sources.root is not None)
+        self._fit_heights()
+
+    def _fit_heights(self) -> None:
+        """Keep both lines of every card: the grid kept a one-line minimum and cut them to 36 of 45 px."""
+        for button in self.buttons.values():
+            button.setMinimumHeight(button.sizeHint().height())
+
+    def changeEvent(self, event: QEvent) -> None:
+        """Qt: a new font or style changes how tall two lines are."""
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange) and hasattr(self, "buttons"):
+            self._fit_heights()
 
     def _clicked(self, key: str) -> None:
         item = self.items.get(key)

@@ -13,6 +13,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.layout_profiles import LAUNCHERS, PAGES
 from je_file_tree.gui.overview_insights import CARDS, LARGE_FILE, TARGETS, InsightSources, insights
+from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.page_history import PageHistory
 from je_file_tree.gui.results_view import CLEANUP_TAB, DASHBOARD_TAB
 
@@ -232,3 +233,21 @@ def test_ctrl_k_reaches_every_result_page_including_hidden_ones(window, qapp, tm
     window.show_palette()
     assert window.results.tabs.currentIndex() == GIT_TAB
     assert len([path for path in seen["paths"] if path.startswith(tr("palette_pages"))]) >= 18
+
+
+def test_overview_cards_keep_both_lines_at_any_text_size(window, qapp, tmp_path):
+    _source(window, tmp_path)
+    window.show()
+    results = window.results
+    results.tabs.setCurrentIndex(DASHBOARD_TAB)
+    cards = results.dashboard.cards
+    results.dashboard.render()
+    try:
+        for percent in (100, 175):
+            text_size_controller().apply(percent)
+            qapp.processEvents()
+            short = {key: (button.height(), button.sizeHint().height()) for key, button in cards.buttons.items()
+                     if button.minimumHeight() < button.sizeHint().height()}
+            assert short == {}, f"two lines need their full height at {percent} %"
+    finally:
+        text_size_controller().apply(100)
