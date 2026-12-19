@@ -25,6 +25,7 @@ from je_file_tree.gui.glyphs import glyph_url, register_glyphs
 DEFAULT_ACCENT = "#0067c0"  # Windows' default blue, used when the platform reports no accent
 RADIUS = 6
 CARD_RADIUS = 10
+FOCUS = 2  # one keyboard-focus ring width for buttons, fields, boxes and lists (UI plan #310)
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,7 +142,7 @@ QPushButton {{
 QPushButton:hover {{ background: {t.control_hover}; }}
 QPushButton:pressed {{ background: {t.control_pressed}; }}
 QPushButton:disabled {{ color: {t.text_disabled}; background: {t.subtle}; border-color: {t.stroke}; }}
-QPushButton:focus {{ border: 2px solid {t.text}; padding: 4px 13px; }}
+QPushButton:focus {{ border: {FOCUS}px solid {t.text}; padding: 4px 13px; }}
 QPushButton:flat {{ background: transparent; border: 1px solid transparent; }}
 QPushButton:flat:hover {{ background: {t.control_hover}; }}
 QPushButton[role="primary"] {{
@@ -151,14 +152,14 @@ QPushButton[role="primary"]:hover {{ background: {t.accent_hover}; }}
 QPushButton[role="primary"]:disabled {{
     background: {t.subtle}; color: {t.text_disabled}; border-color: {t.stroke};
 }}
-QPushButton[role="primary"]:focus {{ border: 2px solid {t.text}; }}
+QPushButton[role="primary"]:focus {{ border: {FOCUS}px solid {t.text}; }}
 QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: {RADIUS}px;
     padding: 3px 3px; color: {t.text}; }}
 QToolButton:hover {{ background: {t.control_hover}; }}
 QToolButton:pressed {{ background: {t.control_pressed}; }}
 QToolButton:checked {{ background: {t.selection}; border-color: {t.accent}; }}
 QToolButton:disabled {{ color: {t.text_disabled}; }}
-QToolButton:focus {{ border: 2px solid {t.text}; }}
+QToolButton:focus {{ border: {FOCUS}px solid {t.text}; }}
 QProgressBar {{ background: {t.stroke}; border: 0; border-radius: 3px; text-align: center; color: {t.text}; }}
 QProgressBar::chunk {{ background: palette(highlight); border-radius: 3px; }}
 """
@@ -174,7 +175,7 @@ def _inputs(t: Tokens) -> str:
     selection-background-color: {t.accent}; selection-color: {t.on_accent};
 }}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QDateTimeEdit, QTimeEdit {{ min-height: 20px; }}
-{focused} {{ border-bottom: 2px solid {t.accent}; background: {t.card}; }}
+{focused} {{ border-bottom: {FOCUS}px solid {t.accent}; background: {t.card}; }}
 QLineEdit:disabled, QComboBox:disabled {{ color: {t.text_disabled}; background: {t.subtle}; }}
 QComboBox QAbstractItemView {{
     background: {t.card}; border: 1px solid {t.stroke_strong}; selection-background-color: {t.selection};
@@ -202,7 +203,7 @@ def _indicators(t: Tokens) -> str:
 }}
 QRadioButton::indicator {{ border-radius: 8px; }}
 {rule(":hover")} {{ border-color: {t.text}; }}
-{rule(":focus")} {{ border-color: {t.text}; }}
+{rule(":focus")} {{ border: {FOCUS}px solid {t.text}; }}
 {rule(":checked")}, {rule(":indeterminate")} {{ background: {t.accent}; border-color: {t.accent}; }}
 {rule(":checked", ("QCheckBox", "QGroupBox", "QAbstractItemView"))} {{ image: {glyph_url("check", on)}; }}
 {rule(":indeterminate")} {{ image: {glyph_url("dash", on)}; }}
@@ -236,7 +237,10 @@ def _containers(t: Tokens) -> str:
 QToolTip {{ background: {t.card}; color: {t.text}; border: 1px solid {t.stroke_strong}; padding: 4px 8px; }}
 QTreeView, QTableView, QListView, QTextEdit, QTextBrowser {{
     background: {t.card}; border: 1px solid {t.stroke}; border-radius: {CARD_RADIUS}px;
-    alternate-background-color: {t.subtle};
+    alternate-background-color: {t.subtle}; padding: {FOCUS - 1}px;
+}}
+QTreeView:focus, QTableView:focus, QListView:focus, QTextEdit:focus, QTextBrowser:focus {{
+    border: {FOCUS}px solid {t.text}; padding: 0;
 }}
 QAbstractItemView {{ selection-background-color: {t.selection}; selection-color: {t.text}; }}
 QHeaderView {{ background: {t.card}; border: 0; }}
