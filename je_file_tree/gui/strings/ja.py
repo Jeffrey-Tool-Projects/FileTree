@@ -1736,8 +1736,7 @@ JA: dict[str, str] = {
     'welcome_tip': (
         "ヒント: ファイル マネージャーからフォルダーをこのウィンドウにドラッグすることもできます。"
         "Windows では UNC 共有の絶対パス (\\\\server\\share) を貼り付けられます。アクセスには現在のアカウントを使い"
-        "ます。スキャンのワーカー数はオプションで調整できます。拒否された/切断されたブランチは空ではなく、"
-        "不完全として扱います。"
+        "ます。読み取れないフォルダーは空ではなく、不完全として扱います。"
     ),
     'scan_starting': '開始中…',
     'scan_progress': 'スキャン中… {folders} フォルダー内の {files} ファイル · {size} · {time}',
@@ -1965,8 +1964,8 @@ JA: dict[str, str] = {
     'largest_focus': '表示のみ: {what}',
     'largest_show_all': 'すべて表示',
     'list_files_tip': '行をダブルクリックすると、その最大のファイルが一覧表示されます',
-    'tab_problems': '問題点',
-    'tab_problems_count': '問題点 ({count})',
+    'tab_problems': '読み取れない項目',
+    'tab_problems_count': '読み取れない項目 ({count})',
     'column_name': '名前',
     'column_size': 'サイズ',
     'column_allocated': 'ディスク使用量',

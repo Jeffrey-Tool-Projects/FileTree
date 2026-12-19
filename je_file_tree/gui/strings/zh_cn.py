@@ -1382,7 +1382,7 @@ ZH_CN: dict[str, str] = {
     'place_music': '音乐',
     'place_videos': '视频',
     "welcome_tip": "小技巧：也可以把文件夹从文件管理器拖到这个窗口。Windows 可粘贴绝对 UNC 共享路径"
-                   "（\\\\server\\share），使用当前账户访问。扫描线程数可在选项调整；权限不足／断线的分支保持不完整，并非空文件夹。",
+                   "（\\\\server\\share），以你当前的账户读取。读不到的文件夹会标示为不完整，不会当成空的。",
     "scan_starting": "准备中…",
     "scan_progress": "正在扫描… {folders} 个文件夹中的 {files} 个文件 · {size} · {time}",
     "scan_stop": "停止",
