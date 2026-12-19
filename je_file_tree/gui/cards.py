@@ -27,6 +27,7 @@ from je_file_tree.gui.fluent_style import CARD_RADIUS
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
+from je_file_tree.gui.tile_sort import TileSort
 
 TILE_ROLE = Qt.ItemDataRole.UserRole + 40
 TILE_WIDTH, TILE_HEIGHT, TILE_GAP = 236, 76, 8
@@ -251,6 +252,9 @@ class CardSwitch(QWidget):
             bar.addWidget(corner, 1)
         else:
             bar.addStretch(1)
+        self.sort = TileSort(table, self)  # tiles hide the column titles the table sorts by
+        self.sort.hide()
+        bar.addWidget(self.sort)
         self.buttons = {TILES: QToolButton(self), DETAILS: QToolButton(self)}
         group = QButtonGroup(self)
         for mode, button in self.buttons.items():
@@ -373,6 +377,9 @@ class CardSwitch(QWidget):
         if hidden is not None:
             hidden.hide()
         view.show()
+        self.sort.setVisible(tiles and self.sort.available())
+        if self.sort.isVisible():
+            self.sort.refresh()
         self.table.setFocusProxy(view if tiles else None)
         self.buttons[self._mode].setChecked(True)
         if focused:
@@ -387,6 +394,8 @@ class CardSwitch(QWidget):
             button.setToolTip(tr(f"contents_{mode}"))
             button.setAccessibleName(tr(f"contents_{mode}"))
             button.setIcon(palette_icon(mode, self.palette()))
+        if hasattr(self, "sort"):
+            self.sort.retranslate()
 
     def refresh_hint(self) -> None:
         """Re-read the tiles' empty-list sentence (the table keeps its own hint)."""

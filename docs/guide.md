@@ -140,7 +140,7 @@ Every release PR merged into `main` automatically runs GitHub Actions on Windows
 
 Japanese and Korean use an installed language-appropriate font while preserving the system font size and style; fonts are neither downloaded nor bundled. Missing fonts fall back to the system font.
 
-**Problems** lists the paths the scan could not read. Select one or many rows and right-click to show the nearest scanned folder in the tree, open the path in the file manager, copy the paths or rescan that folder. Largest files, Problems, File types and Age open as tables; the switch above each list still shows tiles, and the choice is remembered.
+**Problems** lists the paths the scan could not read. Select one or many rows and right-click to show the nearest scanned folder in the tree, open the path in the file manager, copy the paths or rescan that folder. Largest files, Problems, File types and Age open as tables; the switch above each list still shows tiles, and the choice is remembered. In tiles, **Sort by** and the arrow beside it sort the list like the table's column titles.
 
 **Largest files** lists the 1,000 largest files of the scan. When the list is full, its filter says so, and while you type, **Search the whole scan** carries the text to Search, which reads every file.
 
