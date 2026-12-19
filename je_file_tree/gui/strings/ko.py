@@ -1653,9 +1653,8 @@ KO: dict[str, str] = {
     'place_videos': '동영상',
     'welcome_tip': (
         "팁: 파일 관리자에서 폴더를 이 창으로 끌어다 놓을 수도 있습니다. Windows에서는 UNC 공유의 "
-        "절대 경로(\\\\server\\share)를 붙여 넣을 수 있으며, 현재 계정으로 접근합니다. 스캔 작업자 "
-        "수는 옵션에서 조정할 수 있습니다. 접근이 거부되었거나 연결이 끊긴 분기는 비어 있는 것이 "
-        "아니라 불완전한 것으로 남습니다."
+        "절대 경로(\\\\server\\share)를 붙여 넣을 수 있으며, 현재 계정으로 읽습니다. 읽을 수 없는 "
+        "폴더는 비어 있는 것이 아니라 불완전한 것으로 표시됩니다."
     ),
     'scan_starting': '시작 중…',
     'scan_progress': "스캔 중… 폴더 {folders}개에 파일 {files}개 · {size} · {time}",
@@ -1864,8 +1863,8 @@ KO: dict[str, str] = {
     'largest_focus': '표시 항목: {what}',
     'largest_show_all': '모두 표시',
     'list_files_tip': '가장 큰 파일을 나열하려면 행을 두 번 클릭하세요.',
-    'tab_problems': '문제',
-    'tab_problems_count': '문제({count})',
+    'tab_problems': '읽을 수 없는 항목',
+    'tab_problems_count': '읽을 수 없는 항목({count})',
     'column_name': '이름',
     'column_size': '크기',
     'column_allocated': '디스크 사용량',

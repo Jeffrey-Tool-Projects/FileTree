@@ -1559,9 +1559,9 @@ EN: dict[str, str] = {
     'place_pictures': 'Pictures',
     'place_music': 'Music',
     'place_videos': 'Videos',
-    "welcome_tip": "Tip: you can also drag a folder from your file manager onto this window. Paste an absolute "
-                   "UNC share path on Windows (\\\\server\\share); access uses your current account. Scan workers "
-                   "can be adjusted in Options. Denied/disconnected branches remain incomplete, not empty.",
+    "welcome_tip": "Tip: you can also drag a folder from your file manager onto this window, or paste a network "
+                   "share such as \\\\server\\share into the path box; it is read with your own account. A folder "
+                   "that cannot be read counts as incomplete, never as empty.",
     # scanning
     "scan_starting": "Starting…",
     "scan_progress": "Scanning… {files} files in {folders} folders · {size} · {time}",
@@ -1757,8 +1757,8 @@ EN: dict[str, str] = {
     "largest_focus": "Showing only: {what}",
     "largest_show_all": "Show all",
     "list_files_tip": "Double-click a row to list its largest files",
-    "tab_problems": "Problems",
-    "tab_problems_count": "Problems ({count})",
+    "tab_problems": "Unreadable",
+    "tab_problems_count": "Unreadable ({count})",
     "column_name": "Name",
     "column_size": "Size",
     "column_allocated": "On disk",

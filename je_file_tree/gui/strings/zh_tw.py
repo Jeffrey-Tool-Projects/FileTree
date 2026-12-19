@@ -1382,7 +1382,7 @@ ZH_TW: dict[str, str] = {
     'place_music': '音樂',
     'place_videos': '影片',
     "welcome_tip": "小技巧：也可以把資料夾從檔案總管拖曳到這個視窗。Windows 可貼上絕對 UNC 共用路徑"
-                   "（\\\\server\\share），使用目前帳戶存取。掃描執行緒數可在選項調整；權限不足／斷線的分支維持不完整，非空資料夾。",
+                   "（\\\\server\\share），以你目前的帳戶讀取。讀不到的資料夾會標示為不完整，不會當成空的。",
     "scan_starting": "準備中…",
     "scan_progress": "正在掃描… {folders} 個資料夾中的 {files} 個檔案 · {size} · {time}",
     "scan_stop": "停止",
