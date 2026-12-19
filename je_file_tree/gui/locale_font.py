@@ -15,6 +15,12 @@ _FAMILIES = {
            "other": ("Noto Sans CJK JP", "Noto Sans JP")},
     "ko": {"win32": ("Malgun Gothic",), "darwin": ("Apple SD Gothic Neo", "AppleGothic"),
            "other": ("Noto Sans CJK KR", "Noto Sans KR")},
+    # Without a family of their own, Chinese texts took Qt's fallback, which can pick a Japanese face and
+    # draw Japanese shapes of shared characters (UI plan #310).
+    "zh-TW": {"win32": ("Microsoft JhengHei UI", "Microsoft JhengHei"), "darwin": ("PingFang TC",),
+              "other": ("Noto Sans CJK TC", "Noto Sans TC")},
+    "zh-CN": {"win32": ("Microsoft YaHei UI", "Microsoft YaHei"), "darwin": ("PingFang SC",),
+              "other": ("Noto Sans CJK SC", "Noto Sans SC")},
 }
 
 

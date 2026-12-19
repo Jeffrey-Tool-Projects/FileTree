@@ -19,6 +19,9 @@ pytestmark = pytest.mark.usefixtures("closed_windows_gone")
     ("ja", "win32", "Yu Gothic UI"), ("ko", "win32", "Malgun Gothic"),
     ("ja", "darwin", "Hiragino Sans"), ("ko", "darwin", "Apple SD Gothic Neo"),
     ("ja", "linux", "Noto Sans CJK JP"), ("ko", "linux", "Noto Sans CJK KR"),
+    ("zh-TW", "win32", "Microsoft JhengHei UI"), ("zh-CN", "win32", "Microsoft YaHei UI"),
+    ("zh-TW", "darwin", "PingFang TC"), ("zh-CN", "darwin", "PingFang SC"),
+    ("zh-TW", "linux", "Noto Sans CJK TC"), ("zh-CN", "linux", "Noto Sans CJK SC"),
 ])
 def test_installed_locale_family_preserves_size_style_and_the_base(qapp, monkeypatch, language, platform, family):
     base = QFont("owned base family", 11)
