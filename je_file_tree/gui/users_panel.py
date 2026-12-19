@@ -58,6 +58,7 @@ class UsersWorker(QThread):
     """Aggregate and resolve account names outside the GUI; cancellation emits no partial inventory."""
 
     ready = Signal(object)
+    failed = Signal(str)
 
     def __init__(self, root: Node, parent: QWidget) -> None:
         super().__init__(parent)
@@ -65,10 +66,15 @@ class UsersWorker(QThread):
 
     def run(self) -> None:
         """Query recorded ownership and suppress replies canceled during the final account lookup."""
-        with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
-            if not admitted:
-                return
-            result = owner_stats(self.root, cancel=self.cancel)
+        try:
+            with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
+                if not admitted:
+                    return
+                result = owner_stats(self.root, cancel=self.cancel)
+        except (OSError, ValueError, RuntimeError) as error:
+            if not self.cancel.is_set():
+                self.failed.emit(str(error) or type(error).__name__)
+            return
         if result is not None and not self.cancel.is_set():
             self.ready.emit(result)
 
@@ -100,6 +106,7 @@ class UsersPanel(QWidget):
         self.stop_button.clicked.connect(self.stop)
         self._root: Node | None = None
         self._inventory: OwnerInventory | None = None
+        self._failure: str | None = None  # why the last query failed; Refresh tries again
         self._current: UsersWorker | None = None
         self._running: set[UsersWorker] = set()
         self._active = self._partial = False
@@ -136,12 +143,14 @@ class UsersPanel(QWidget):
         """Reaggregate recorded files; no scanned-file owner queries occur here."""
         self.stop()
         self._inventory = None
+        self._failure = None
         self.model.set_rows([])
         if self._active and self._root is not None:
             worker = UsersWorker(self._root, self)
             self._current = worker
             self._running.add(worker)
             worker.ready.connect(lambda rows: self._show(worker, rows))
+            worker.failed.connect(lambda reason: self._failed(worker, reason))
             worker.finished.connect(lambda: self._finished(worker))
             worker.finished.connect(worker.deleteLater)
             worker.start()
@@ -171,6 +180,8 @@ class UsersPanel(QWidget):
         self.hint.setText(tr("owners_hint"))
         if self.busy:
             self.status.setText(tr("owners_reading"))
+        elif self._failure is not None:
+            self.status.setText(tr("survey_failed", reason=self._failure))
         elif self._inventory is None:
             self.status.setText(tr("owners_unqueried"))
         else:
@@ -185,6 +196,10 @@ class UsersPanel(QWidget):
         if self._current is worker and not worker.cancel.is_set():
             self._inventory = rows
             self.model.set_rows(rows.rows)
+
+    def _failed(self, worker: UsersWorker, reason: str) -> None:
+        if self._current is worker and not worker.cancel.is_set():
+            self._failure = reason
 
     def _finished(self, worker: UsersWorker) -> None:
         self._running.discard(worker)

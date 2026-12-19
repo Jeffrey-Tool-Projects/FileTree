@@ -112,6 +112,8 @@ class AiPanel(SurveyPanel):
     def _status_text(self) -> str:
         if self._current is not None:
             return tr("ai_reading")
+        if (failure := self.failure_text()) is not None:
+            return failure
         if self._root is None or self._summary is None:
             return tr("ai_hint")
         if not self._summary.count:

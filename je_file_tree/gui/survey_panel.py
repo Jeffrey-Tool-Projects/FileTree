@@ -51,6 +51,7 @@ class SurveyWorker(QThread):
     """Run a read-only in-memory survey function off the GUI thread."""
 
     ready = Signal(object)
+    failed = Signal(str)
 
     def __init__(self, survey_fn: Callable[..., Any], root: Node, policy: CleanupPolicy,
                  partial: bool, parent: QWidget) -> None:
@@ -60,11 +61,17 @@ class SurveyWorker(QThread):
         self.cancel = threading.Event()
 
     def run(self) -> None:
-        """Emit only a complete, uncanceled summary."""
-        with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
-            if not admitted:
-                return
-            result = self._survey_fn(self.root, policy=self.policy, partial=self.partial, cancel=self.cancel)
+        """Emit only a complete, uncanceled summary, or why it could not be read."""
+        try:
+            with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
+                if not admitted:
+                    return
+                result = self._survey_fn(self.root, policy=self.policy, partial=self.partial, cancel=self.cancel)
+        except (OSError, ValueError, RuntimeError) as error:
+            # Without this the panel fell back to its start-up hint, as if nothing had been read yet.
+            if not self.cancel.is_set():
+                self.failed.emit(str(error) or type(error).__name__)
+            return
         if result is not None and not self.cancel.is_set():
             self.ready.emit(result)
 
@@ -92,6 +99,9 @@ class SurveyPanel(QWidget):
         self.filter.setClearButtonEnabled(True)
         self.filter.textChanged.connect(self.proxy.set_text)
         self.review_button, self.policy_button = QPushButton(), QPushButton()
+        self.retry_button = QPushButton()
+        self.retry_button.hide()
+        self.retry_button.clicked.connect(self.refresh)
         self.review_button.clicked.connect(self.review_stale)
         self.policy_button.clicked.connect(self.policy_requested)
         self.status = QLabel()
@@ -101,6 +111,7 @@ class SurveyPanel(QWidget):
         bar = QHBoxLayout()
         bar.addWidget(self.kind_filter)
         bar.addWidget(self.filter, 1)
+        bar.addWidget(self.retry_button)
         bar.addWidget(self.review_button)
         for button in extra_buttons:
             bar.addWidget(button)
@@ -114,6 +125,7 @@ class SurveyPanel(QWidget):
         self._policy = CleanupPolicy()
         self._partial = self._active = self._stale = False
         self._summary: Any = None
+        self._failure: str | None = None  # why the last reading failed, shown with a Try again button
         self._current: SurveyWorker | None = None
         self._running: set[SurveyWorker] = set()
 
@@ -155,6 +167,7 @@ class SurveyPanel(QWidget):
         """Mark results stale and re-survey immediately only when visible."""
         self.stop()
         self._summary = None
+        self._failure = None
         self.model.set_rows([])
         self._stale = True
         if self._active:
@@ -205,6 +218,12 @@ class SurveyPanel(QWidget):
         self.review_button.setText(tr(review_key))
         self.policy_button.setText(tr("action_cleanup_policy"))
         self.policy_button.setToolTip(tr("action_cleanup_policy_tip"))
+        self.retry_button.setText(tr("survey_retry"))
+        self.retry_button.setVisible(self._failure is not None and self._current is None)
+
+    def failure_text(self) -> str | None:
+        """Why the last reading failed, translated; None when it did not."""
+        return None if self._failure is None else tr("survey_failed", reason=self._failure)
 
     def retranslate(self) -> None:
         """Subclasses refresh translated strings and button states."""
@@ -218,6 +237,7 @@ class SurveyPanel(QWidget):
         self._current = worker
         self._running.add(worker)
         worker.ready.connect(lambda summary: self._show(worker, summary))
+        worker.failed.connect(lambda reason: self._failed(worker, reason))
         worker.finished.connect(lambda: self._finished(worker))
         worker.start()
         self.retranslate()
@@ -228,6 +248,13 @@ class SurveyPanel(QWidget):
         self._current = None
         self._summary = summary
         self.model.set_rows(summary.rows)
+        self.retranslate()
+
+    def _failed(self, worker: SurveyWorker, reason: str) -> None:
+        if worker is not self._current or worker.cancel.is_set():
+            return
+        self._current = None
+        self._failure = reason
         self.retranslate()
 
     def _finished(self, worker: SurveyWorker) -> None:
