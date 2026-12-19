@@ -393,3 +393,29 @@ whitespace, including `pip --only-binary :all: -r ...`. YAML interprets that sep
 even when it is part of a shell argument. `test_workflow_actions.py` checks workflow/composite run
 scalars, preserving quoted/block values, URLs, times and comments. This focused guard is not a
 general YAML/schema parser; workflow creation and the actual hosted jobs still require validation.
+
+## Native Recycle Bin mixed batch
+
+`py -3 tools/validate_windows_mixed_batch.py [--parent FOLDER]` (Windows) creates a fresh scratch
+folder, scans it in an offscreen main window with isolated settings and stages its own files from all
+four review sources: one file from two sources, a 3,000-entry folder together with its own child, a
+cleanup hit and a duplicate extra chosen in the duplicate list. It sends them through the ordinary
+review queue, `TrashWorker` and the real Recycle Bin, re-occupies one original and presses Undo. The
+re-occupied entry must be refused before any Shell call (no Windows collision question), the others
+restored with matching SHA-256; the arrival is then renamed aside and the refused entry restored on
+its own. Only FileTree's own questions are answered, and only for paths inside the scratch folder;
+every platform move is checked the same way. JSON evidence lists free space and Recycle Bin totals
+before and after each step. Nothing in the Recycle Bin is ever deleted: if an entry cannot be
+restored, the evidence names it and the scratch folder stays. Windows 11 keeps each restored entry's
+`$I` receipt, so each run leaves a few hundred bytes of orphan receipts (U-20261219-01).
+
+## Cut-off text and restored layout
+
+`py -3 -m tools.verify_text_fit` runs, per scale in its own offscreen process, the home page and all
+result pages at a 1280×720 physical window, 100–250 % scale, five languages and four themes (120
+cases), plus one restore case per scale. A one-line label or button with less width than its text
+needs, or a wrapping `DialogCheckBox` with less height than its wrapped caption, is a problem;
+word-wrapped, rich-text and `ElidedLabel` labels fit by design. The restore case closes a workspace
+with a chosen size, an open folder-tree pane, a split and a Size column width and reopens it from the
+same settings. The offscreen screen is 800 px wide and `restoreGeometry` clamps to it, so that case
+stays within the screen. Offscreen results do not replace a native desktop check (`progress.md` #292).
