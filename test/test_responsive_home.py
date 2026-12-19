@@ -1,6 +1,7 @@
 """Resizing and scaling preserve reachable home, toolbar and workspace controls."""
 
 from datetime import datetime, timedelta, UTC
+from types import SimpleNamespace
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QToolBar
@@ -68,6 +69,8 @@ def test_long_warnings_leave_room_for_keyboard_status_actions(workspace, monkeyp
     workspace.resize(640, 520)
     workspace.show()
     workspace.budgets.error = "Long folder name " * 50
+    # The counts show only while budgets exist; they live in the current tab's status bar, the only one shown.
+    monkeypatch.setattr(workspace.budgets, "rows", (SimpleNamespace(status="over"), SimpleNamespace(status="unknown")))
     workspace._budget_status()
     workspace.background._failed("x" * 300)
     _settle(qapp)
@@ -76,7 +79,7 @@ def test_long_warnings_leave_room_for_keyboard_status_actions(workspace, monkeyp
         assert not label.grab().isNull()
     for button in (workspace.budget_over, workspace.budget_unknown):
         assert button.width() >= button.sizeHint().width()
-        assert button.accessibleName() and workspace.statusBar().rect().contains(button.geometry())
+        assert button.accessibleName() and workspace.current.statusBar().rect().contains(button.geometry())
     assert workspace.width() == 640
 
 
