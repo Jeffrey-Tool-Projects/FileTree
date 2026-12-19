@@ -1,5 +1,8 @@
 # FileTree UI and UX design
 
+The improvement plan with its evidence and phases (outstanding items #306–#312) is
+[ui-ux-plan-zh-TW.md](ui-ux-plan-zh-TW.md).
+
 ## Goals
 
 The primary flow is choose a source, understand its space usage, then explicitly review any source
