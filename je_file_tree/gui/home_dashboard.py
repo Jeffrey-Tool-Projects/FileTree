@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from je_file_tree.core.formatting import AUTO_UNIT, format_change, format_size
 from je_file_tree.core.history import HistoryCancelledError, HistoryEntry, ScanHistory
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.history import configured_history
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.window_fit import fit_window
@@ -236,7 +237,7 @@ class GrowthPanel(QWidget):
             tile.deleteLater()
         for index, row in enumerate(self.rows):
             if index == self.grid.count():
-                tile = IconTile("chart", "#338e8b", "")
+                tile = IconTile("chart", semantic.REVIEW, "")
                 tile.clicked.connect(lambda _checked=False, card=tile: self.scan_requested.emit(card.property("root")))
                 self.grid.addWidget(tile, index // self._columns, index % self._columns)
             tile = self.grid.itemAt(index).widget()

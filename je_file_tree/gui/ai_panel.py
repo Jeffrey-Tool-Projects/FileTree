@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QWidget
 
 from je_file_tree.core.ai_usage import MODEL_KIND, TEMP_KIND, WORKTREE_KIND, AiEntry, ai_usage
 from je_file_tree.core.formatting import format_count, format_size, format_time
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.cards import Tile
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.survey_panel import SurveyPanel, SurveyProxy
@@ -20,7 +21,7 @@ from je_file_tree.gui.tree_model import NODE_ROLE
 SIZE_COLUMN = 3
 
 
-_MODEL_TINT, _REVIEW_TINT = "#3b82c4", "#d55e00"
+_MODEL_TINT, _REVIEW_TINT = semantic.DRIVE, semantic.CHANGE_UP
 
 
 class AiModel(_TableModel[AiEntry]):

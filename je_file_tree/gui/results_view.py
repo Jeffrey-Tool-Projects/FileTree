@@ -68,6 +68,7 @@ from je_file_tree.core.hard_links import HardLinkPlan
 from je_file_tree.core.node import Node
 from je_file_tree.core.protected import protected_places
 from je_file_tree.core.refresh import refreshed_errors
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.node_text import node_name, node_path
 from je_file_tree.core.compare import SavedScan
 from je_file_tree.core.native_scan import DISABLED, INCOMPATIBLE, MISSING, REFUSED
@@ -1892,7 +1893,7 @@ class ResultsView(QWidget):
         stats = (outcome.chart_categories or outcome.categories) if outcome is not None else ()
         unit = self.overview.unit
         slices = [Slice(stat.category, tr(f"category_{stat.category}"), stat.size,
-                        CATEGORY_COLOURS.get(stat.category, "#8c8c8c")) for stat in stats]
+                        CATEGORY_COLOURS.get(stat.category, semantic.NEUTRAL)) for stat in stats]
         self.type_ring.set_slices(slices, lambda part: tr("chart_type_slice", name=part.label,
                                                           size=format_size(part.value, unit)))
 
