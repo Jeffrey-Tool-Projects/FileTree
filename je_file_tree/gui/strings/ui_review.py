@@ -26,6 +26,11 @@ _LABELS = {
     "menu_edit": ("&Edit", "編輯(&E)", "编辑(&E)", "編集(&E)", "편집(&E)"),
     "menu_tools": ("&Tools", "工具(&T)", "工具(&T)", "ツール(&T)", "도구(&T)"),
     "menu_window": ("&Window", "視窗(&W)", "窗口(&W)", "ウィンドウ(&W)", "창(&W)"),
+    "palette_pages": ("Go to", "前往", "转到", "移動", "이동"),
+    "palette_unavailable": ("not available now", "目前無法使用", "当前不可用", "今は使えません",
+                            "지금은 사용할 수 없음"),
+    "nav_back_short": ("Back", "上一頁", "上一页", "戻る", "뒤로"),
+    "nav_forward_short": ("Forward", "下一頁", "下一页", "進む", "앞으로"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 

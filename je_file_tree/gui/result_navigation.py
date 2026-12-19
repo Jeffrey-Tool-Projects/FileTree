@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import (QEasingCurve, QEvent, QModelIndex, QPersistentModelIndex, QRect, QSettings, QSize,
                             QSignalBlocker, Qt, QVariantAnimation, Signal)
-from PySide6.QtGui import QIcon, QKeySequence, QPainter, QPalette, QShortcut
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QPainter, QPalette, QShortcut
 from PySide6.QtWidgets import (QBoxLayout, QComboBox, QHBoxLayout, QListWidget, QMenu, QStyle, QStyledItemDelegate,
                                QStyleOptionViewItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
@@ -24,6 +24,7 @@ _LAUNCHER_ICONS = {"duplicates": "tiles", "media": "image", "review": "details",
 _LAUNCHER_LABELS = {"duplicates": "tab_duplicates", "media": "action_media_distribution",
                     "review": "nav_review", "history": "action_history", "tasks": "action_tasks"}
 _ITEM_PADDING = 34  # the style sheet's 10 px item padding on both sides, 3 px accent bar and slack
+_PATH = " › "  # as ``command_palette`` joins a menu path
 SECTION_ROLE = Qt.ItemDataRole.UserRole + 41  # a section caption drawn above the first page of its section
 _GROUP_OF = {key: group for group, keys in GROUPS for key in keys}
 
@@ -212,9 +213,13 @@ class ResultNavigation(QWidget):
     def _update_steps(self) -> None:
         self.back.setEnabled(self.history.can_back)
         self.forward.setEnabled(self.history.can_forward)
+        labelled = not self.fold.isChecked()  # bare arrows read as nothing: name them while there is room
+        style = Qt.ToolButtonStyle.ToolButtonTextBesideIcon if labelled else Qt.ToolButtonStyle.ToolButtonIconOnly
         for button, key in ((self.back, "nav_back"), (self.forward, "nav_forward")):
             button.setToolTip(tr(key) + (" (Alt+Shift+Left)" if button is self.back else " (Alt+Shift+Right)"))
             button.setAccessibleName(tr(key))
+            button.setText(tr(key + "_short"))
+            button.setToolButtonStyle(style)
 
     @staticmethod
     def _pane_button() -> QToolButton:
@@ -227,6 +232,7 @@ class ResultNavigation(QWidget):
     def _fold(self, checked: bool) -> None:
         previous = self.width()
         self._sections()
+        self._update_steps()
         if self._settings is not None:
             self._settings.setValue("navigation_folded", checked)
         self.set_compact(self.compact)
@@ -317,6 +323,23 @@ class ResultNavigation(QWidget):
         page = self.combo.itemData(index)
         if isinstance(page, int):
             self._open(page)
+
+    def page_commands(self, before: Callable[[], None]) -> list[tuple[str, QAction]]:
+        """Every result page, hidden ones included, as "Go to › page" commands for Ctrl+K.
+
+        ``before`` runs first (the window shows its results). The actions belong to this navigation and are
+        made again for each palette.
+        """
+        found = []
+        for index, key in enumerate(self._icon_names):
+            if not self.is_launcher(index) and not self.tabs.isTabVisible(index):
+                continue
+            label = self._label(index).removeprefix("★ ")
+            action = QAction(self._icon(index), label, self)
+            action.triggered.connect(lambda _checked=False, chosen=index: (before(), self._open(chosen)))
+            action.setObjectName("page_" + key)
+            found.append((tr("palette_pages") + _PATH + label, action))
+        return found
 
     def _open(self, index: int) -> None:
         if not self.is_launcher(index):
