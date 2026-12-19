@@ -32,3 +32,22 @@ def test_an_empty_scan_shows_its_sentence_over_the_type_list(window, tmp_path, q
     hints = {hint.parent(): hint for hint in results._empty_hints}
     assert hints[results.types_table].label.text() == tr("types_none")
     assert results.age_table.model().rowCount() == 5, "every age row is listed, even at zero: no sentence"
+
+
+def test_problems_and_file_types_filter_like_largest_files(window, tmp_path, qapp):
+    (tmp_path / "a.txt").write_bytes(b"x")
+    (tmp_path / "b.jpg").write_bytes(b"xx")
+    result = scan(tmp_path)
+    result.errors[:] = [(str(tmp_path / "locked"), "denied"), (str(tmp_path / "other"), "denied")]
+    results = window.results
+    results.show_outcome(analyse(result))
+    assert results._problems_filter.placeholderText() == tr("problems_filter")
+    results._problems_filter.setText("locked")
+    assert results.problems_table.model().rowCount() == 1
+    results._problems_filter.setText("nothing-like-this")
+    assert results._problems_empty_text() == tr("search_none")
+    before = results.types_table.model().rowCount()
+    results._types_filter.setText("jpg")
+    assert 0 < results.types_table.model().rowCount() < before
+    results._types_filter.setText("nothing-like-this")
+    assert results.types_table.model().rowCount() == 0 and results._types_empty_text() == tr("search_none")

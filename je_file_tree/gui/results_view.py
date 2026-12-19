@@ -184,6 +184,8 @@ class _FileTypesProxy(TableProxy):
 
     def filterAcceptsRow(self, source_row: int, source_parent: QModelIndex) -> bool:
         """Qt: keep a row when no group is chosen or it belongs to the chosen one."""
+        if not super().filterAcceptsRow(source_row, source_parent):  # the typed filter
+            return False
         if not self.category:
             return True
         model = self.sourceModel()
@@ -762,9 +764,7 @@ class ResultsView(QWidget):
         _fill_combo(self._tree_orientation_combo,
                     [(tr(f"tree_orientation_{mode}"), mode) for mode in ORIENTATIONS],
                     self.charts.tree.orientation)
-        self._largest_filter.setPlaceholderText(tr("largest_filter_capped", count=format_count(LARGEST_FILES_LIMIT))
-                                                if self._largest_capped() else tr("largest_filter"))
-        self._largest_search.setText(tr("largest_search_all"))
+        self._retranslate_filters()
         self._advice_legend.set_items(advice_text.legend())
         self._advice_legend.setToolTip(tr("advice_legend_tip"))
         self._type_locations_label.setText(tr('type_locations_title'))
@@ -1003,8 +1003,30 @@ class ResultsView(QWidget):
         table.doubleClicked.connect(lambda index: self._table_activated(table, index))
         return table, proxy
 
+    def _retranslate_filters(self) -> None:
+        self._largest_filter.setPlaceholderText(tr("largest_filter_capped", count=format_count(LARGEST_FILES_LIMIT))
+                                                if self._largest_capped() else tr("largest_filter"))
+        self._largest_search.setText(tr("largest_search_all"))
+        for field, key in self._filter_fields:
+            field.setPlaceholderText(tr(key))
+            field.setAccessibleName(tr(key))
+
+    def _filter_field(self, proxy: QSortFilterProxyModel, key: str) -> QLineEdit:
+        """One filter box per list, the same everywhere: placeholder, clear button, every column (UI plan #309)."""
+        field = QLineEdit()
+        field.setClearButtonEnabled(True)
+        proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        proxy.setFilterKeyColumn(-1)
+        field.textChanged.connect(proxy.setFilterFixedString)
+        field.textChanged.connect(lambda _text: self._update_texts())
+        if not hasattr(self, "_filter_fields"):  # the lists are built in their own order
+            self._filter_fields: list[tuple[QLineEdit, str]] = []
+        self._filter_fields.append((field, key))
+        return field
+
     def _build_problems_table(self) -> QTableView:
-        table, _ = self._build_table(self.problems_model, 0)
+        table, proxy = self._build_table(self.problems_model, 0)
+        self._problems_filter = self._filter_field(proxy, "problems_filter")
         header = table.horizontalHeader()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -1053,6 +1075,7 @@ class ResultsView(QWidget):
         table.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         table.doubleClicked.connect(self._type_activated)
         self._types_combo.currentIndexChanged.connect(self._types_category_changed)
+        self._types_filter = self._filter_field(self._types_proxy, "types_filter")
         return table
 
     def _assemble_scope_switch(self) -> None:
@@ -1125,10 +1148,10 @@ class ResultsView(QWidget):
         self._problems_bar = _row(self._problems_hint, self._elevate_button)
         self.problems_cards = CardSwitch(self.problems_table, "problems", empty_text=self._problems_empty_text)
         self.problems_cards.menu_requested.connect(self._problem_menu)
-        self.tabs.addTab(_column(self._problems_bar, self.problems_cards), "")
+        self.tabs.addTab(_column(self._problems_bar, self._problems_filter, self.problems_cards), "")
         self._empty_hints = (EmptyHint(self.problems_table, self._problems_empty_text),
                              EmptyHint(self.largest_table, self._largest_empty_text),
-                             EmptyHint(self.types_table, lambda: self._list_empty_text("types_none")))
+                             EmptyHint(self.types_table, self._types_empty_text))
         for cards in (self.largest_cards, self.search.cards, self.changes.cards, self.problems_cards,
                       self.ai.cards, self.git.cards):
             cards.menu_requested.connect(self._menu_for)
@@ -1843,11 +1866,11 @@ class ResultsView(QWidget):
     def _assemble_type_and_age_pages(self) -> None:
         """The type list under its ring chart, and the age list above the modification heat map."""
         self.types_cards = CardSwitch(self.types_table, "types", corner=self._types_combo,
-                                      empty_text=lambda: self._list_empty_text("types_none"))
+                                      empty_text=self._types_empty_text)
         self.type_ring = RingChart()
         self.type_ring.setAccessibleName(tr("chart_types_title"))
         self.type_ring.slice_chosen.connect(self._type_slice_chosen)
-        self.tabs.addTab(_column(self.type_ring, self.types_cards), "")
+        self.tabs.addTab(_column(self.type_ring, self._types_filter, self.types_cards), "")
         self.age_cards = CardSwitch(self.age_table, "age")
         self.modified_map = ModifiedPanel()
         self.modified_map.day_chosen.connect(self.show_files_of_day)
@@ -1939,7 +1962,14 @@ class ResultsView(QWidget):
         """Reassure only about a complete scan: a stopped one says what it has not read."""
         if self._outcome is None:
             return ""
+        if self._problems_filter.text():
+            return tr("search_none")
         return tr("problems_partial") if self._outcome.partial else tr("problems_none")
+
+    def _types_empty_text(self) -> str:
+        if self._outcome is not None and (self._types_filter.text() or self._types_proxy.category):
+            return tr("search_none")
+        return self._list_empty_text("types_none")
 
     def _lists_reading(self) -> bool:
         """Whether a worker is still filling the lists (a focus on one type or age, or a folder scope)."""
