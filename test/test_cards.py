@@ -153,3 +153,26 @@ def test_narrow_tiles_fit_the_viewport_even_with_large_text(window, sample_tree,
         assert tiles.horizontalScrollBar().maximum() == 0
     finally:
         window.text_size_menu.choose(100)
+
+
+def test_tiles_sort_through_the_tables_own_indicator(window: MainWindow, qapp: QApplication,
+                                                     sample_tree: Path) -> None:
+    _shown(window, qapp, sample_tree)
+    results = window.results
+    results.tabs.setCurrentIndex(LARGEST_TAB)
+    cards = results.largest_cards
+    cards.set_mode(TILES)
+    _wait(qapp, cards.tiles.isVisible)
+    sort = cards.sort
+    assert not sort.isHidden() and sort.column.count() >= 2
+    header = cards.table.horizontalHeader()
+    assert sort.column.currentData() == header.sortIndicatorSection()
+    before = header.sortIndicatorOrder()
+    sort.order.click()
+    assert header.sortIndicatorOrder() != before
+    name = next(i for i in range(sort.column.count()) if sort.column.itemData(i) != header.sortIndicatorSection())
+    sort.column.setCurrentIndex(name)
+    sort.column.activated.emit(name)
+    assert header.sortIndicatorSection() == sort.column.itemData(name)
+    cards.set_mode(DETAILS)
+    assert sort.isHidden(), "the table sorts by its own column titles"

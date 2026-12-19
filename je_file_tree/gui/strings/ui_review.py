@@ -71,6 +71,11 @@ _LABELS = {
                          "모두 읽기 전에 검사가 중지되었습니다. 읽은 범위에는 문제가 없습니다."),
     "types_none": ("No files in this scan.", "這次掃描沒有檔案。", "这次扫描没有文件。",
                    "このスキャンにファイルはありません。", "이 검사에는 파일이 없습니다."),
+    "tile_sort": ("Sort by", "排序依據", "排序依据", "並べ替え", "정렬 기준"),
+    "tile_sort_ascending": ("Ascending: select to reverse", "遞增：按一下反轉", "升序：点击反转",
+                            "昇順: クリックで逆順", "오름차순: 클릭하면 반대로"),
+    "tile_sort_descending": ("Descending: select to reverse", "遞減：按一下反轉", "降序：点击反转",
+                             "降順: クリックで逆順", "내림차순: 클릭하면 반대로"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 
