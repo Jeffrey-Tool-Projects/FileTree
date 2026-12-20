@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMenu, QSystemTrayIcon
 from je_file_tree.core.background import (
     PRIORITIES, MonitorConfig, ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts, mount_changes,
 )
+from je_file_tree.core.forecast import Forecast, ForecastStore
 from je_file_tree.core.formatting import format_size
 from je_file_tree.core.recurring import RecurringProposal, binding_status
 from je_file_tree.gui import autostart, automation_reports
@@ -27,6 +28,7 @@ from je_file_tree.gui.background_settings import (
 )
 from je_file_tree.gui.background_dialog import BackgroundDialog
 from je_file_tree.gui.background_worker import CapacityWorker, ConditionsWorker, ScheduledWorker
+from je_file_tree.gui.forecast import forecast_file, full_soon_days, recording_enabled
 from je_file_tree.gui.history import configured_history
 from je_file_tree.gui.icon import app_icon
 from je_file_tree.gui.elided_label import StatusLabel
@@ -42,6 +44,7 @@ if TYPE_CHECKING:
 
 ATTEMPTS_KEY = RECEIPT_KEY
 _TICK_MS = 60000
+FULL_SOON_DAYS = 7  # a forecast this close is worth a notification; the overview shows any horizon
 _MOUNT_KEY = "background_mount_alerts"
 _GROWTH_KEY = "background_growth_mib"
 
@@ -88,6 +91,7 @@ class BackgroundMonitor(QObject):
         self.activity_action.triggered.connect(self.show_activity)
         self._mounts: dict[str, str] | None = None
         self.warnings = SpaceWarnings()
+        self._warned_full: set[str] = set()  # volumes already told they are filling up
         self.announced: set[str] = set()  # capacity findings already notified this session
         self.active, self.closing = False, False
         self.error, self._status, self._detail = "", "background_off", ""
@@ -258,6 +262,8 @@ class BackgroundMonitor(QObject):
             return
         if self.capacity is None:
             worker = CapacityWorker(self)
+            if recording_enabled(self.settings) and (path := forecast_file()) is not None:
+                worker.store = ForecastStore(path)  # the same history Drive overview reads
             worker.finished.connect(lambda: after_threads((worker,), lambda: self._capacity_finished(worker), self))
             self.capacity = worker
             worker.start()
@@ -531,6 +537,7 @@ class BackgroundMonitor(QObject):
                         if root not in low and QSystemTrayIcon.supportsMessages():
                             self.tray.showMessage(tr("app_title"), tr("background_mounted", detail=root),
                                                   QSystemTrayIcon.MessageIcon.Information)
+                    self._full_soon(worker.forecasts, worker.clock())
                     for row in warnings:
                         text = tr("background_low_space", root=row.root,
                                   free=format_size(row.available), percent=str(round(100 * row.available / row.total)))
@@ -540,6 +547,21 @@ class BackgroundMonitor(QObject):
                 except ValueError as error:
                     self._failed(str(error))
         worker.deleteLater()
+
+    def _full_soon(self, forecasts: dict[str, Forecast], now: float) -> None:
+        """Say once per volume when it is forecast full within ``FULL_SOON_DAYS``; re-arm once it is not (#177)."""
+        for root, result in forecasts.items():
+            days = full_soon_days(result, now)
+            if days is None or days > FULL_SOON_DAYS:
+                self._warned_full.discard(root)
+                continue
+            if root in self._warned_full:
+                continue
+            self._warned_full.add(root)
+            text = tr("background_full_soon", detail=root)
+            self._notice(Notice(datetime.now(), "background_full_soon", root))
+            if QSystemTrayIcon.supportsMessages():
+                self.tray.showMessage(tr("app_title"), text, QSystemTrayIcon.MessageIcon.Warning)
 
     def _scan_finished(self, worker: ScheduledWorker, attempt: ScanAttempt) -> None:
         if worker is not self.scan:

@@ -131,12 +131,6 @@ class FreeSpaceDelegate(QStyledItemDelegate):
         QApplication.style().drawControl(QStyle.ControlElement.CE_ProgressBar, bar, painter)
 
 
-def _identity(storage: QStorageInfo, root: str, filesystem: str) -> str:
-    """Mounted root, OS device and filesystem: another disk mounted at the same root starts a new history."""
-    device = bytes(storage.device()).decode("utf-8", "replace")
-    return "\x1f".join((root, device, filesystem))
-
-
 def _observed(row: Volume) -> bool:
     return row.used is not None and 0 <= row.used <= row.total
 
@@ -176,7 +170,7 @@ class VolumesWorker(QThread):
                                storage.bytesAvailable() if storage.bytesAvailable() >= 0 else None,
                                allocation_unit(root),
                                trash, volume_id=volume_token(storage)))
-            identities.append(_identity(storage, root, filesystem))
+            identities.append(forecast_view.volume_identity(storage, root, filesystem))
         if self.cancel.is_set():
             return
         rows, notice = self._forecast(rows, identities)
