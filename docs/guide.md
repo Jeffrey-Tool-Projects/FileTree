@@ -664,7 +664,7 @@ In the loaded-folder picker, Enter opens a folder; Use this folder confirms the 
 
 Use **Choose loaded folder…** to browse the current scan one level at a time, or **Return to root**.
 The full folder path is copyable. The chooser pages through recorded direct folders without reading
-source directories; Cancel keeps the existing query. Choose the last 30 or 90 days, all retained
+source directories; Cancel keeps the existing query. Choose today, the last 7, 30 or 90 days, all retained
 history, or custom dates with optional endpoints and a calendar. Recent periods include today and
 the preceding 29 or 89 local dates. Both endpoint midnights are converted separately across daylight
 saving changes. Invalid input stays visible and receives focus when Apply is pressed.

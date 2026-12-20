@@ -65,6 +65,8 @@ EN: dict[str, str] = {
     "trend_folder_page": "Folders {first}–{last} of {total}. Only loaded folders are listed.",
     "trend_period": "Period",
     "trend_period_all": "All retained history",
+    "trend_period_1": "Today",
+    "trend_period_7": "Last 7 days",
     "trend_period_30": "Last 30 days",
     "trend_period_90": "Last 90 days",
     "trend_period_custom": "Custom dates",

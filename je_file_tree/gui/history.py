@@ -413,7 +413,7 @@ class HistoryDialog(WorkerDialog):
         self._update_path()
         self.folder_input.textChanged.connect(self._update_path)
         self.period = QComboBox()
-        for key in ('all', '30', '90', 'custom'):
+        for key in ('all', '1', '7', '30', '90', 'custom'):  # a day and a week too (#177)
             self.period.addItem(tr('trend_period_' + key), key)
         self.period.currentIndexChanged.connect(self._period_changed)
         self.start_input, self.end_input = OptionalDateEdit(), OptionalDateEdit()
