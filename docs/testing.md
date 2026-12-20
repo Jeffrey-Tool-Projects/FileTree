@@ -419,3 +419,13 @@ word-wrapped, rich-text and `ElidedLabel` labels fit by design. The restore case
 with a chosen size, an open folder-tree pane, a split and a Size column width and reopens it from the
 same settings. The offscreen screen is 800 px wide and `restoreGeometry` clamps to it, so that case
 stays within the screen. Offscreen results do not replace a native desktop check (`progress.md` #292).
+
+## Workspace matrix on the native platform
+
+`py -3 -m tools.verify_workspace_matrix` checks five languages × 100/125/150/200 % × 1280×720 to
+3840×2160 on the offscreen platform. `--native` renders the same 80 cases through the real windowing
+platform (Windows' own fonts, DPI handling and window sizing) with `WA_DontShowOnScreen`, so nothing appears
+on the desktop; each JSON row then records `platform` and the device pixel ratio Qt used. Both modes also fail
+an overview card that is shorter than its two lines need. On 2026-12-20 all 80 native cases passed on
+Windows 11 at device pixel ratios 1.0, 1.25, 1.5 and 2.0. Changing the Windows display setting itself and
+moving a window between monitors with different scales are not covered (#292).
