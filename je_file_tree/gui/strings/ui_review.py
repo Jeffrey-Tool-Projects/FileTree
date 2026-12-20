@@ -125,6 +125,13 @@ _LABELS = {
                              "按最近的增长速度，{detail} 预计 7 天内会满。",
                              "最近の増加ペースでは、{detail} は 7 日以内にいっぱいになる見込みです。",
                              "최근 증가 속도라면 {detail}은(는) 7일 안에 가득 찰 것으로 예상됩니다."),
+    "background_disk_health": ("The system reports a disk problem: {detail}. Back up its data and check the drive.",
+                               "系統回報磁碟有問題：{detail}。請備份資料並檢查這顆磁碟。",
+                               "系统报告磁盘有问题：{detail}。请备份数据并检查这块磁盘。",
+                               "システムがディスクの問題を報告しています: {detail}。"
+                               "データをバックアップしてドライブを確認してください。",
+                               "시스템이 디스크 문제를 보고했습니다: {detail}. "
+                               "데이터를 백업하고 드라이브를 확인하세요."),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 

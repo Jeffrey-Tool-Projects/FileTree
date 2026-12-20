@@ -28,7 +28,7 @@ from je_file_tree.gui.background_settings import (
     read_attempts, retain_attempts, schedule_policy, volume_reserve,
 )
 from je_file_tree.gui.background_dialog import BackgroundDialog
-from je_file_tree.gui.background_worker import CapacityWorker, ConditionsWorker, ScheduledWorker
+from je_file_tree.gui.background_worker import CapacityWorker, ConditionsWorker, HealthWorker, ScheduledWorker
 from je_file_tree.gui.forecast import forecast_file, full_soon_days, recording_enabled
 from je_file_tree.gui.history import configured_history
 from je_file_tree.gui.icon import app_icon
@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 ATTEMPTS_KEY = RECEIPT_KEY
 _TICK_MS = 60000
 FULL_SOON_DAYS = 7  # a forecast this close is worth a notification; the overview shows any horizon
+HEALTH_EVERY = 6 * 3600  # seconds between disk health surveys: each one starts PowerShell on Windows
 _MOUNT_KEY = "background_mount_alerts"
 _GROWTH_KEY = "background_growth_mib"
 
@@ -105,6 +106,9 @@ class BackgroundMonitor(QObject):
         self._last_by_priority: dict[str, str] = {}
         self._invalid_slots = set()
         self.capacity: CapacityWorker | None = None
+        self.health: HealthWorker | None = None
+        self._health_at: float | None = None  # monotonic time of the last disk health survey
+        self._warned_health: set[str] = set()  # disks already reported as not healthy
         self.conditions: ConditionsWorker | None = None
         self._cleanup_over: set[str] = set()
         workspace.budgets.crossed.connect(self._budget_crossed)
@@ -294,8 +298,35 @@ class BackgroundMonitor(QObject):
             worker.finished.connect(lambda: after_threads((worker,), lambda: self._capacity_finished(worker), self))
             self.capacity = worker
             worker.start()
+        if self.health is None and (self._health_at is None or time.monotonic() - self._health_at >= HEALTH_EVERY):
+            self._health_at = time.monotonic()
+            survey = HealthWorker(self)
+            survey.finished.connect(lambda: after_threads((survey,), lambda: self._health_finished(survey), self))
+            self.health = survey
+            survey.start()
         if self.conditions is None:
             self._check_plans()
+
+    def _health_finished(self, worker: HealthWorker) -> None:
+        """Say once per disk when the system reports it unhealthy or degraded; re-arm once it is healthy (#313).
+
+        Only the OS health verdict counts: temperature limits differ by model, so a fixed limit would mislead.
+        """
+        if worker is not self.health:
+            return
+        self.health = None
+        if not self.closing and not worker.cancel.is_set():
+            for disk in worker.disks:
+                key = f"{disk.identifier}\x1f{disk.model}"
+                if disk.health not in ("warning", "unhealthy"):
+                    if disk.health == "healthy":
+                        self._warned_health.discard(key)
+                    continue
+                if key in self._warned_health:
+                    continue
+                self._warned_health.add(key)
+                self._notify("background_disk_health", f"{disk.model or disk.identifier} ({disk.identifier})")
+        worker.deleteLater()
 
     def _check_plans(self) -> None:
         if self.scan is not None:
@@ -752,14 +783,16 @@ class BackgroundMonitor(QObject):
                 probe.deleteLater()
             else:
                 after_threads((probe,), probe.deleteLater, self)
-        capacity, self.capacity = self.capacity, None
-        if capacity is not None:
-            capacity.cancel.set()
+        for worker in (self.capacity, self.health):
+            if worker is None:
+                continue
+            worker.cancel.set()
             if wait:
-                wait_for(capacity)
-                capacity.deleteLater()
+                wait_for(worker)
+                worker.deleteLater()
             else:
-                after_threads((capacity,), capacity.deleteLater, self)
+                after_threads((worker,), worker.deleteLater, self)
+        self.capacity = self.health = None
         self.quiesce(wait=wait)
 
     def quiesce(self, *, wait: bool = True) -> tuple[ScheduledWorker, ...]:

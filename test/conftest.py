@@ -290,6 +290,15 @@ def _modeled_gui_recycling(request, guards):
 
 
 @pytest.fixture(autouse=True)
+def _modeled_disk_health(request, guards):
+    """Background monitors in GUI tests do not survey the host's disks (it starts PowerShell on Windows)."""
+    if "qapp" in request.fixturenames:
+        from je_file_tree.gui import background_worker
+
+        guards.setattr(background_worker, "physical_disks", lambda *, cancel=None: None)
+
+
+@pytest.fixture(autouse=True)
 def _modeled_entry_move_prompts(request, guards):
     """Flow tests supply explicit answers; presentation tests restore the real literal presenter."""
     unhandled = []

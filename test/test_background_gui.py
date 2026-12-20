@@ -686,3 +686,30 @@ def test_the_capacity_check_records_into_the_forecast_store(tmp_path):
         assert volumes, "one sample per readable volume went into the store Drive overview reads"
     finally:
         worker.deleteLater()
+
+
+def test_a_disk_the_system_reports_unhealthy_is_announced_once(monitored):
+    monitor = _enable(monitored)
+    monitor.timer.stop()
+    shown = []
+    monitor._notify = lambda key, detail: shown.append((key, detail))
+    disk = SimpleNamespace(identifier=r"\\.\PhysicalDrive1", model="Example SSD", health="warning")
+    for health in ("warning", "warning", "unknown", "warning", "healthy", "unhealthy"):
+        worker = workers.HealthWorker(monitor)
+        worker.disks = (SimpleNamespace(**{**vars(disk), "health": health}),)
+        monitor.health = worker
+        monitor._health_finished(worker)
+    assert [key for key, _detail in shown] == ["background_disk_health"] * 2, "unknown never re-arms; healthy does"
+    assert "Example SSD" in shown[0][1]
+
+
+def test_the_health_survey_keeps_a_failed_query_as_a_problem(monkeypatch):
+    def failing(*, cancel=None):
+        raise RuntimeError("query refused")
+    monkeypatch.setattr(workers, "physical_disks", failing)
+    worker = workers.HealthWorker(None)
+    try:
+        workers.HealthWorker.run(worker)
+        assert worker.disks == () and worker.problem == "query refused"
+    finally:
+        worker.deleteLater()
