@@ -86,6 +86,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 | U-20261220-09 | 2026-12-20 | 第 23、24、25、27 階段結案（#175～#178） | #done #duplicates #search #capacity #workflow | [2026-12-b](2026-12-b.md) |
 | U-20261220-10 | 2026-12-20 | 依磁碟健康狀態通知 | #done #health #background #capacity | [2026-12-b](2026-12-b.md) |
 | U-20261220-11 | 2026-12-20 | 實際 Windows 顯示縮放下的版面 | #gui #highdpi #validation | [2026-12-b](2026-12-b.md) |
+| U-20261220-12 | 2026-12-20 | 跟隨變更在大型且變動頻繁資料夾上的背景負擔 | #performance #follow #measurement | [2026-12-b](2026-12-b.md) |
 | U-20261219-09 | 2026-12-19 | 介面改進第 1 期：安全與狀態正確 | #done #gui #review #ux | [2026-12-b](2026-12-b.md) |
 | U-20261219-08 | 2026-12-19 | 介面與使用體驗改進規劃：現況、四份審查與七期計畫 | #docs #decision #gui | [2026-12-b](2026-12-b.md) |
 | U-20261219-07 | 2026-12-19 | README、架構、測試與階段規劃文件跟上第 19～28 階段的結案 | #docs | [2026-12-b](2026-12-b.md) |
