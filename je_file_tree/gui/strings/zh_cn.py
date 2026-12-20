@@ -60,6 +60,8 @@ ZH_CN: dict[str, str] = {
     "trend_folder_page": "文件夹 {first}–{last}，共 {total} 个。仅列出已加载文件夹。",
     "trend_period": "期间",
     "trend_period_all": "全部保留记录",
+    "trend_period_1": "今天",
+    "trend_period_7": "最近 7 天",
     "trend_period_30": "最近 30 天",
     "trend_period_90": "最近 90 天",
     "trend_period_custom": "自定义日期",

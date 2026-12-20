@@ -66,6 +66,8 @@ JA: dict[str, str] = {
     "trend_folder_page": "{total} 件中 {first}–{last} 件。読み込み済みのフォルダーのみ。",
     "trend_period": "期間",
     "trend_period_all": "保存された全履歴",
+    "trend_period_1": "今日",
+    "trend_period_7": "過去 7 日",
     "trend_period_30": "過去 30 日",
     "trend_period_90": "過去 90 日",
     "trend_period_custom": "日付を指定",

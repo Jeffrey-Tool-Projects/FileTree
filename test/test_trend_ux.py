@@ -106,7 +106,7 @@ def test_narrow_trend_filters_remain_separate_and_cards_follow_the_chart(trend_d
     assert dialog.chart.selected_point == 1
 
 
-@pytest.mark.parametrize('key, days', [('30', 29), ('90', 89)])
+@pytest.mark.parametrize('key, days', [('1', 0), ('7', 6), ('30', 29), ('90', 89)])
 def test_preset_and_custom_dates_use_same_inclusive_query(trend_dialog, qapp, key, days):
     dialog = trend_dialog
     today = date.today()

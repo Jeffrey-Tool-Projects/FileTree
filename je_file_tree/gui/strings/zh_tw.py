@@ -60,6 +60,8 @@ ZH_TW: dict[str, str] = {
     "trend_folder_page": "資料夾 {first}–{last}，共 {total} 個。僅列出已載入資料夾。",
     "trend_period": "期間",
     "trend_period_all": "全部保留紀錄",
+    "trend_period_1": "今天",
+    "trend_period_7": "最近 7 日",
     "trend_period_30": "最近 30 日",
     "trend_period_90": "最近 90 日",
     "trend_period_custom": "自訂日期",

@@ -62,6 +62,8 @@ KO: dict[str, str] = {
     "trend_folder_page": "총 {total}개 중 {first}–{last}개. 불러온 폴더만 표시합니다.",
     "trend_period": "기간",
     "trend_period_all": "보관된 전체 기록",
+    "trend_period_1": "오늘",
+    "trend_period_7": "최근 7일",
     "trend_period_30": "최근 30일",
     "trend_period_90": "최근 90일",
     "trend_period_custom": "사용자 지정 날짜",
