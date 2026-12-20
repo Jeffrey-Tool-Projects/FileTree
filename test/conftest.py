@@ -290,6 +290,21 @@ def _modeled_gui_recycling(request, guards):
 
 
 @pytest.fixture(autouse=True)
+def _qt_trash_route(guards):
+    """Tests reach the Recycle Bin through ``QFile.moveToTrash``, which many of them replace with a model.
+
+    On Windows FileTree asks the Shell through ``core.windows_recycle`` instead; tests of that route call it
+    directly (``test_windows_recycle``), so a model of Qt's call never lets a made-up file into the real bin.
+    """
+    from je_file_tree.gui import file_actions
+
+    def through_qt(path):
+        result = file_actions.QFile.moveToTrash(path)
+        return (bool(result[0]), result[1] or None) if isinstance(result, tuple) else (bool(result), None)
+    guards.setattr(file_actions, "_windows_recycle", through_qt if file_actions._windows_recycle else None)
+
+
+@pytest.fixture(autouse=True)
 def _modeled_disk_health(request, guards):
     """Background monitors in GUI tests do not survey the host's disks (it starts PowerShell on Windows)."""
     if "qapp" in request.fixturenames:
