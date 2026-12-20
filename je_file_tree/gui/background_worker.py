@@ -16,6 +16,7 @@ from je_file_tree.core.automation_conditions import waiting_reason
 from je_file_tree.core.background import CapacityObservation, MAX_VOLUMES, MonitorConfig, ScanAttempt
 from je_file_tree.core.capacity_events import Finding, cleanup_batches, findings
 from je_file_tree.core.coverage import coverage_of
+from je_file_tree.core.disks import PhysicalDisk, physical_disks
 from je_file_tree.core.operation_journal import OperationJournal
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetTicket, observe_budgets
 from je_file_tree.core.forecast import Forecast, ForecastStore, Sample, forecast
@@ -115,6 +116,26 @@ class CapacityWorker(QThread):
         outcome = self.store.record((key, sample) for _root, key, sample in self._samples)
         now = self.clock()
         return {root: forecast((*outcome.volumes.get(key, ()), sample), now) for root, key, sample in self._samples}
+
+
+class HealthWorker(QThread):
+    """Read the physical disks' OS-reported health off the GUI thread; never writes anything (#313)."""
+
+    def __init__(self, parent: QObject) -> None:
+        super().__init__(parent)
+        self.cancel = threading.Event()
+        self.disks: tuple[PhysicalDisk, ...] = ()
+        self.problem = ""
+
+    def run(self) -> None:
+        """Keep an unavailable survey as a problem, not as healthy disks."""
+        try:
+            survey = physical_disks(cancel=self.cancel)
+        except Exception as error:  # noqa: BLE001 - a failed survey must not look like healthy disks
+            self.problem = str(error) or type(error).__name__
+            return
+        if survey is not None and not self.cancel.is_set():
+            self.disks, self.problem = survey.disks, survey.problem or ""
 
 
 class ScheduledWorker(QThread):
