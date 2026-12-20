@@ -484,6 +484,7 @@ def test_move_to_trash_asks_then_updates_the_results(window: MainWindow, qapp: Q
 @pytest.mark.parametrize("qt_result,expected", [(False, False), (True, True),
                                                ((False, ""), False), ((True, "trash-path"), True)])
 def test_trash_wrapper_reports_qt_tuple_failures(qt_result, expected, monkeypatch) -> None:
+    monkeypatch.setattr(file_actions, "_windows_recycle", None)  # the Qt route, as on Linux and macOS
     monkeypatch.setattr(file_actions.QFile, "moveToTrash", lambda _path: qt_result)
     assert file_actions.move_to_trash("unused") is expected
 

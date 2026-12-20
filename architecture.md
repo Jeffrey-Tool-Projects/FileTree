@@ -1507,7 +1507,10 @@ outlines it in the treemap.
 **Free space.** Context menu or Delete → a first question when system or program folders are among the entries
 (`protected.protection_of` against `protected_places()`, read once from the environment; the most specific
 place decides, temporary folders are free) → one confirmation → background validation and
-`QFile.moveToTrash` per entry → worker-prepared removed-entry statistics → `ResultsView.forget`
+a Recycle Bin / Trash move per entry (`file_actions.trash_receipt`: on Windows `core.windows_recycle` asks the
+Shell's IFileOperation through ctypes with Qt's flags, so Python's lock is released while the Shell works, and
+`QFile.moveToTrash` is used only when that interface cannot be created; elsewhere `QFile.moveToTrash`) →
+worker-prepared removed-entry statistics → `ResultsView.forget`
 → affected-parent rescans. The tree and the largest-files
 list allow several rows to be selected; the entries acted
 on are `node.outermost` of the selection without the scanned folder (an entry inside a chosen folder goes with
