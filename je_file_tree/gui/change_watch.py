@@ -45,6 +45,10 @@ if TYPE_CHECKING:
 ENABLED_KEY = "follow_changes"
 RETRY_SECONDS = 30.0  # before a refresh that was stopped or failed is made again
 REVIEW_SECONDS = 5.0  # Keep completed results usable even when writes continue during analysis.
+# After a refresh, wait this many times as long as the refresh and its analysis took. Following a busy folder of
+# 870k files re-read a few dozen folders every ~12 s and kept 45-78 % of a CPU busy, because each refresh
+# re-analyses the whole tree for several seconds and the next one started 5 s after it (2026-12-20).
+BUSY_SHARE = 4.0
 MODES = ("live", "balanced", "economy", "manual", "paused")
 COALESCE_SECONDS = 0.5  # changes this close together are read in one go; analysing after each also spaces them
 TICK_MS = 250
@@ -156,6 +160,8 @@ class FollowChanges(QObject):
         self._pending = ChangeBatch()
         self._operation_gap = False  # a feed was lost during a source operation: read the whole root again
         self.last_full_reason = ""  # why the whole root was last read again (``FULL_READ_REASONS``)
+        self._busy_since: float | None = None  # when the current automatic refresh started
+        self.last_gap = REVIEW_SECONDS  # the wait before the next automatic refresh, after the last one
         self._operating = False  # a source operation runs (``quiesce``): a lost feed counts as its gap
         self._stale = False  # the scope was not captured again since an operation: capture it when idle
         self._handoff: Position | None = None  # where the next journal feed reads on from
@@ -464,9 +470,14 @@ class FollowChanges(QObject):
         self._retire(previous, rearm)
 
     def _allow_review(self) -> None:
-        """Space automatic refreshes from publication, even after a long cleanup analysis."""
+        """Space automatic refreshes from publication: at least ``REVIEW_SECONDS``, longer after a costly one."""
         if self.enabled:
-            self._review_until = time.monotonic() + REVIEW_SECONDS
+            now = time.monotonic()
+            busy = now - self._busy_since if self._busy_since is not None else 0.0
+            self._busy_since = None
+            # Live asked for every change at once and accepts the cost; the other modes keep it in proportion.
+            self.last_gap = REVIEW_SECONDS if self.mode == "live" else max(REVIEW_SECONDS, BUSY_SHARE * busy)
+            self._review_until = now + self.last_gap
 
     def _flush(self) -> None:
         window = self.window
@@ -500,6 +511,7 @@ class FollowChanges(QObject):
         chosen = targets(self.root, batch)
         if chosen:
             self.hold()
+            self._busy_since = time.monotonic()  # measured until the analysis it starts is published
             window.refresh_folders(chosen)
 
     def _due(self, now: float) -> bool:
