@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import replace
 from datetime import datetime
+import json
 from pathlib import Path
 import time
 from typing import TYPE_CHECKING
@@ -67,6 +68,32 @@ def _lock(settings: QSettings) -> QLockFile:
     return lock
 
 
+_ANNOUNCED_KEY = "background_announced_findings"
+_MAX_ANNOUNCED = 500
+
+
+def _read_announced(settings: QSettings) -> dict[str, str]:
+    """Finding keys already announced and their paths; damaged settings count as none announced."""
+    try:
+        raw = json.loads(str(settings.value(_ANNOUNCED_KEY, "{}") or "{}"))
+    except ValueError:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {str(key): str(path) for key, path in list(raw.items())[-_MAX_ANNOUNCED:] if isinstance(path, str)}
+
+
+def _save_announced(settings: QSettings, announced: dict[str, str]) -> None:
+    settings.setValue(_ANNOUNCED_KEY, json.dumps(dict(list(announced.items())[-_MAX_ANNOUNCED:])))
+
+
+def _within(path: str, root: str) -> bool:
+    try:
+        return Path(path).is_relative_to(root)
+    except (TypeError, ValueError):
+        return False
+
+
 class BackgroundMonitor(QObject):
     """One passive workspace service; constructing integrations never starts scans or shows a tray."""
 
@@ -92,7 +119,7 @@ class BackgroundMonitor(QObject):
         self._mounts: dict[str, str] | None = None
         self.warnings = SpaceWarnings()
         self._warned_full: set[str] = set()  # volumes already told they are filling up
-        self.announced: set[str] = set()  # capacity findings already notified this session
+        self.announced = _read_announced(self.settings)  # capacity findings already notified, across restarts
         self.active, self.closing = False, False
         self.error, self._status, self._detail = "", "background_off", ""
         self.tray = QSystemTrayIcon(app_icon(), workspace)
@@ -587,7 +614,7 @@ class BackgroundMonitor(QObject):
             if worker.state == "complete" and worker.entry is not None:
                 change = self._record_capacity(worker, attempt)
                 self._report(worker, attempt, change)
-                self._announce(worker.findings)
+                self._announce(worker.findings, worker.root)
             if worker.state == "complete" and worker.proposal is not None:
                 plan = self.config.selected(attempt.schedule_id)
                 if plan is not None:
@@ -629,14 +656,25 @@ class BackgroundMonitor(QObject):
         self.notices.clear()
         save_notices(self.settings, ())
 
-    def _announce(self, found) -> None:
-        """Notify each temp anomaly and post-clean-up regrowth once per session."""
+    def _announce(self, found, root: str) -> None:
+        """Notify each temp anomaly and post-clean-up regrowth once, also across restarts (#178).
+
+        A finding no longer reported by a complete scan of its root is forgotten, so it is announced again if it
+        comes back; findings under other roots are kept.
+        """
+        current = {finding.key for finding in found}
+        stale = {key for key, path in self.announced.items()
+                 if key not in current and _within(path, root)}
+        for key in stale:
+            del self.announced[key]
         for finding in found:
             if finding.key in self.announced:
                 continue
-            self.announced.add(finding.key)
+            self.announced[finding.key] = finding.path
             key = "capacity_temp_notice" if finding.kind == "temp" else "capacity_surge_notice"
             self._notify(key, f"{finding.path} ({format_size(finding.size)})")
+        if stale or any(finding.key in self.announced for finding in found):
+            _save_announced(self.settings, self.announced)
 
     def _notify(self, key: str, detail: str) -> None:
         self._notice(Notice(datetime.now(), key, detail))
