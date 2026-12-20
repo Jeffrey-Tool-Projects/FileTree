@@ -327,7 +327,7 @@ jobs:
   windows:
     runs-on: windows-latest
     name: Windows / Python ${{ matrix.python-version }}
-    timeout-minutes: 30  # the suite alone took 16-18 min on 2026-12-16
+    timeout-minutes: 45  # the suite alone took 16-18 min on 2026-12-16 and 17-29 min on 2026-12-20; 3.14 hit 30
     strategy:
       fail-fast: false
       matrix:
