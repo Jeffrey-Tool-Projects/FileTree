@@ -114,6 +114,12 @@ _LABELS = {
     "summary_open_age": ("Show the largest files of this age", "顯示此時段最大的檔案", "显示此时段最大的文件",
                          "この期間の最大のファイルを表示", "이 기간의 가장 큰 파일 보기"),
     "summary_copy": ("Copy rows", "複製列", "复制行", "行をコピー", "행 복사"),
+    "trash_skip_similar_whole_group": (
+        "every file of this similar group was selected; keep at least one, then move the others",
+        "這組相似檔案全部被選取；請至少保留一個，再移動其他檔案",
+        "这组相似文件全部被选中；请至少保留一个，再移动其他文件",
+        "この類似グループのファイルがすべて選択されています。少なくとも 1 つを残してから他を移動してください",
+        "이 유사 그룹의 파일이 모두 선택되었습니다. 하나 이상 남긴 뒤 나머지를 옮기세요"),
     "answer_compact": ("Compact disk", "壓縮虛擬磁碟", "压缩虚拟磁盘", "仮想ディスクを圧縮", "가상 디스크 압축"),
 }
 

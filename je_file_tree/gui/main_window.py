@@ -657,6 +657,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         selected = set(chosen)
         audit.reasons.update((node, "duplicates") for group in decisions for node in group.files if node in selected)
         worker = TrashWorker(root, chosen, self._protected, approvals, self, decisions=decisions, audit=audit)
+        worker.whole_similar = self.results.duplicates.whole_similar_groups(chosen)
         worker.reviewed_estimate = estimate
         if self.results.outcome is not None:
             worker.summary_now = self.results.outcome.now
