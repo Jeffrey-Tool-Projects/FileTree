@@ -647,8 +647,14 @@ def test_scheduled_scan_reports_a_large_temp_folder_once(monitored, qapp, tmp_pa
     assert [key for key, _detail in shown] == ["capacity_temp_notice"]
     assert str(temp) in shown[0][1]
     finding = next(iter(monitor.announced))
-    monitor._announce([SimpleNamespace(key=finding, kind="temp", path=str(temp), size=1)])
+    same = SimpleNamespace(key=finding, kind="temp", path=str(temp), size=1)
+    monitor._announce([same], str(source))
     assert len(shown) == 1, "the same finding is announced once"
+    assert service._read_announced(monitor.settings) == monitor.announced, "and stays announced after a restart"
+    monitor._announce([], str(source))  # a complete scan of its root no longer reports it
+    assert finding not in service._read_announced(monitor.settings)
+    monitor._announce([same], str(source))
+    assert len(shown) == 2, "a finding that comes back is announced again"
 
 
 def test_a_volume_forecast_to_fill_within_a_week_is_announced_once(monitored, tmp_path):
