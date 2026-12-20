@@ -10,6 +10,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QSystemTrayIcon
 
 from test_gui import _wait
+from je_file_tree.core.forecast import Forecast, ForecastState, ForecastStore
 from je_file_tree.core.background import CapacityObservation, MonitorConfig, load_attempts
 from je_file_tree.core.scanner import ScanCancelledError, scan
 from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting
@@ -648,3 +649,34 @@ def test_scheduled_scan_reports_a_large_temp_folder_once(monitored, qapp, tmp_pa
     finding = next(iter(monitor.announced))
     monitor._announce([SimpleNamespace(key=finding, kind="temp", path=str(temp), size=1)])
     assert len(shown) == 1, "the same finding is announced once"
+
+
+def test_a_volume_forecast_to_fill_within_a_week_is_announced_once(monitored, tmp_path):
+    monitor = _enable(monitored)
+    monitor.timer.stop()
+    root, day = str(tmp_path), 86400.0
+    soon = Forecast(ForecastState.GROWING, 1e9, 1_000 * day + 3 * day, 20, 10.0)
+    later = Forecast(ForecastState.GROWING, 1e6, 1_000 * day + 60 * day, 20, 10.0)
+    unknown = Forecast(ForecastState.NOT_ENOUGH_DATA, 0.0, None, 2, 0.5)
+    for result in (soon, soon, later, soon, unknown):
+        worker = workers.CapacityWorker(monitor)
+        worker.rows = (CapacityObservation(root, 1000, 900),)
+        worker.forecasts = {root: result}
+        worker.clock = lambda: 1_000 * day
+        monitor.capacity = worker
+        monitor._capacity_finished(worker)
+    full = [text for text in monitor.tray.messages if "7 days" in str(text)]
+    assert len(full) == 2, "once, then again only after the forecast moved away and came back"
+
+
+def test_the_capacity_check_records_into_the_forecast_store(tmp_path):
+    worker = workers.CapacityWorker(None)
+    worker.store = ForecastStore(tmp_path / "volumes.json")
+    try:
+        workers.CapacityWorker.run(worker)  # only reads mounted volumes' sizes; writes only the store above
+        assert worker.error == "" and worker.rows
+        assert set(worker.forecasts) <= {row.root for row in worker.rows} and worker.forecasts
+        volumes, _newer = worker.store.load()
+        assert volumes, "one sample per readable volume went into the store Drive overview reads"
+    finally:
+        worker.deleteLater()
