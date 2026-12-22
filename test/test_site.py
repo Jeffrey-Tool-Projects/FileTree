@@ -127,3 +127,19 @@ def test_the_command_line_refuses_output_outside_the_repository_or_in_site(
     with pytest.raises(SystemExit):
         site.main(["--output", output])
     assert "--output must be a folder inside the repository" in capsys.readouterr().err
+
+
+def test_video_guide_and_downloads(tmp_path: Path) -> None:
+    root = tmp_path / "out"
+    pages = site.build(root)
+    guide = root / "guide"
+    for page in pages:
+        link = re.search(r'href="([^"]+)" hreflang="zh-Hant"', page.read_text(encoding="utf-8"))
+        assert link and (page.parent / link[1]).resolve() == guide
+    text = (guide / "index.html").read_text(encoding="utf-8")
+    assert '<video' in text and '#t=' in text
+    figures = re.findall(r'<img [^>]*src="images/(\d+)-[^"]+".*?<figcaption>圖 (\d+)', text)
+    assert figures and figures == [(f"{i:02}", str(i)) for i in range(1, len(figures) + 1)]
+    for link in re.findall(r'(?:src|href|poster)="([^"]+)"', text):
+        if not link.startswith(("https://", "#")):
+            assert (guide / link.split("#")[0]).is_file(), link

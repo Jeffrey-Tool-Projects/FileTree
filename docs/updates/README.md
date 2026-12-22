@@ -58,6 +58,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | Batch | Covers |
 |---|---|
+| [2026-12-c](2026-12-c.md) | 2026-12（繁中更新稿與教學） |
 | [2026-12-b](2026-12-b.md) | 2026-12（第 29～38 階段） |
 | [2026-12](2026-12.md) | 2026-12 |
 | [2026-11-b](2026-11-b.md) | 2026-11 |
@@ -70,6 +71,8 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 | [2026-09](2026-09.md) | 2026-09 |
 
 ## Index (newest first)
+
+[FileTree 巴哈更新紀錄（繁體中文）](../../Description/Bahamut_Update_zh_TW.txt)
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
@@ -84,6 +87,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 | U-20261222-03 | 2026-12-22 | 修正兩種偶發中止：讀取掃描歷史時關閉視窗、測試收尾 | #done #incident #gui #history #tests | [2026-12-b](2026-12-b.md) |
 | U-20261222-02 | 2026-12-22 | 介面重作第 2 批：其餘結果頁、空清單與版面檢查工具 | #done #gui #ux #accessibility #tools | [2026-12-b](2026-12-b.md) |
 | U-20261222-01 | 2026-12-22 | 介面重作第 1 批：外框、標題列、總覽與首頁 | #gui #ux #navigation #accessibility | [2026-12-b](2026-12-b.md) |
+| U-20261220-15 | 2026-12-20 | FileTree 繁中更新稿、教學影片與圖號修正 | #docs #promo #website | [2026-12-c](2026-12-c.md) |
 | U-20261219-10 | 2026-12-19 | 介面改進第 2 期：資訊架構收斂 | #done #gui #navigation #ux | [2026-12-b](2026-12-b.md) |
 | U-20261219-11 | 2026-12-19 | 介面改進第 3 期：審查與操作流程 | #done #gui #cleanup #ux | [2026-12-b](2026-12-b.md) |
 | U-20261220-01 | 2026-12-20 | 介面改進第 4 期：資料檢視一致性（大部分） | #gui #ux #lists | [2026-12-b](2026-12-b.md) |

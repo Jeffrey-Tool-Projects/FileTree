@@ -1,50 +1,97 @@
-<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>【自製工具】今晚要開團，遊戲更新還差 24 GB！用 FileTree 找出兩個舊安裝包</title><style>
+<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FileTree 完整功能教學｜掃描磁碟、比對檔案與管理空間</title><style>
 *{box-sizing:border-box}body{background:#eef4f5;color:#192c3f;margin:0;font:18px/1.9 "Microsoft JhengHei",sans-serif;overflow-wrap:anywhere}article{max-width:960px;margin:auto;background:white;padding:30px clamp(15px,5vw,64px) 55px}h1,h1+h3,h1+h3+p,h1+h3+p+p,article>p:last-child{text-align:center}h1{font:800 54px/1.2 "Segoe UI",sans-serif;margin:16px 0}h3{margin:14px 0}h2{margin:2em 0 .8em;border-left:6px solid #039879;padding-left:15px;font-size:1.4rem;line-height:1.5}strong,a{color:#07695f}figure,section{margin:32px auto;text-align:center}img,video{display:block;width:100%;height:auto;border-radius:10px;border:1px solid #cedbdd}figcaption{font-size:16px;color:#455967;line-height:1.65;margin:12px 0}pre,section{color:#60eacc;background:#102137;padding:14px;border-radius:12px}section a{color:white}pre{text-align:center;font:600 clamp(15px,3vw,24px) Consolas,monospace;white-space:pre-wrap}@media(max-width:620px){body{font-size:16px}h2{font-size:20px}section{padding:8px}}
-</style></head><body><article><h1>FileTree</h1>
-<h3>今晚要開團，遊戲更新還差 24 GB！</h3>
-<p>免費開源　／　繁體中文介面　／　Windows 圖文教學</p>
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:8px}nav a{background:#e9f8f4;padding:9px 14px;border-radius:5px}figure img{max-width:100%;width:auto;margin:auto}</style></head><body><article><h1>FileTree</h1>
+<h3>查看磁碟用量、找出重複檔案、規劃清理空間</h3>
+<p>免費開源　／　支援繁體中文　／　Windows、macOS、Linux</p>
 <p><a href="https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest">下載 FileTree</a>　｜　<a href="https://jeffrey-tool-projects.github.io/FileTree/zh-TW/">繁體中文官網</a>　｜　<a href="https://github.com/Jeffrey-Tool-Projects/FileTree">GitHub 原始碼</a></p>
-<p>「人都到了，你還要多久？」</p>
-<p>「等我一下，我還在找東西刪。」</p>
-<p>晚上八點，隊友已經在語音裡等了。啟動器說這次更新需要 <strong>70 GB</strong>，偏偏 D 槽只剩 <strong>46 GB</strong>。我第一個想到的是上週錄的打王影片，但整個 Clips 資料夾加起來也才 6 GB。</p>
-<p>大家好，我是 FileTree 的作者。這次想用一個開團前可能遇到的狀況，分享我會怎麼找出這 <strong>24 GB</strong>，又不用先拆掉裝了一晚上的模組。</p>
-<p>下面是新版繁中介面的實際畫面。遊戲名稱、路徑和容量使用示範資料，最後只做試算，沒有移動或刪除任何檔案。</p>
-<section><h3>先看 42 秒短版</h3><video controls preload="metadata" poster="images/01-overview.png" src="../Video/FileTree_zh-TW.mp4"></video><p><a href="../Video/FileTree_Full_zh-TW.mp4">看 80 秒完整操作</a>　·　<a href="../Video/FileTree_Full_zh-TW.srt">下載繁中字幕</a></p></section>
-<h2>01　掃完先看總覽，找出值得翻的資料夾</h2>
-<p>第一次用的話，到 <a href="https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest">下載頁</a> 的 Assets 找檔名尾端是 <strong>windows-standalone.zip</strong> 的版本。整包解壓縮後執行 <strong>FileTree.exe</strong>，同一層的檔案要留著，不用另外安裝 Python。</p>
-<p>按 <strong>Ctrl+O</strong>，選擇遊戲放置的位置。我把遊戲、模組、下載檔和存檔都放在 <strong>D:\Games</strong>，這次只掃這裡。若你的瀏覽器把安裝包存在 C 槽，清掉那些檔案也補不了 D 槽的缺口，記得先看磁碟代號。</p>
-<figure><a href="images/01-overview.png"><img src="images/01-overview.png" alt="掃描總覽顯示 D 槽還有 46 GB 可用。這次選的 Games 資料夾共占 142 GB。"></a><figcaption>圖 1　掃描總覽顯示 D 槽還有 46 GB 可用。這次選的 Games 資料夾共占 142 GB。</figcaption></figure>
-<p>新版在每個新分頁第一次掃描完成時會開啟<strong>掃描總覽</strong>。右側列出最大的資料夾，點名稱就能進去看。若掃描途中已經切換檢視，或你把總覽隱藏了，程式會保留你的選擇。</p>
-<p>NightRaid 占了 96 GB，正是等等要玩的遊戲。我往下看了一列，發現 <strong>Downloads 居然有 31 GB</strong>。明明遊戲已經裝好了，裡面還放了什麼？</p>
-<figure><a href="images/02-downloads.png"><img src="images/02-downloads.png" alt="點開 Downloads，看到 Client-v1.zip、HD-v1.7z 和 Maps.zip。"></a><figcaption>圖 2　點開 Downloads，看到 Client-v1.zip、HD-v1.7z 和 Maps.zip。</figcaption></figure>
-<h2>02　三個壓縮檔，哪一個要留下？</h2>
-<p>我記得 Maps.zip 是隊友做的自訂地圖，週末還約好要測。剩下兩個看起來眼熟，像是當初分開下載的主程式和高畫質素材。</p>
-<p>如果資料夾裡有幾百個檔案，可以先切到 <strong>圖表 → 方塊圖</strong>，把層數設為 2、顏色選「依檔案類型」。方塊面積代表檔案大小，一眼就能看到空間集中在哪裡。</p>
-<figure><a href="images/03-chart.png"><img src="images/03-chart.png" alt="右上方的橘色區塊是三個壓縮檔。左邊兩個大方塊是遊戲執行時要讀取的資料。"></a><figcaption>圖 3　右上方的橘色區塊是三個壓縮檔。左邊兩個大方塊是遊戲執行時要讀取的資料。</figcaption></figure>
-<p>再點<strong>最大的檔案</strong>，用右上角的清單按鈕切換成表格。排在最前面的 World.pak 和 Textures.pak 加起來剛好 96 GB。移走其中一個，遊戲可能得重新下載資料。</p>
-<figure><a href="images/04-largest.png"><img src="images/04-largest.png" alt="前兩列是遊戲資料。第三、四列才是這次要核對的兩個舊安裝包。"></a><figcaption>圖 4　前兩列是遊戲資料。第三、四列才是這次要核對的兩個舊安裝包。</figcaption></figure>
-<p>「自行決定」這一欄值得多看一眼。副檔名相同，對我來說用途可以差很多。那份 4 GB 的地圖包，我就打算留著。</p>
-<h2>03　用一行搜尋，找出大於 5 GB 的壓縮檔</h2>
-<p>按 <strong>Ctrl+F</strong>，把下面這行貼到搜尋欄，按 Enter。</p>
+<p>FileTree 可以掃描整個磁碟或指定的資料夾，列出每個檔案和資料夾的大小。</p>
+<p>你可以找出占空間的檔案、比對重複內容，也可以先試算清理後能多出多少空間。</p>
+<p>以下使用 Windows 繁中介面和示範資料，沒有刪除或移動任何檔案。</p>
+<section><h3>完整功能教學 · 5 分 30 秒</h3><video id="movie" controls preload="metadata" poster="images/01-overview.png" src="../Video/FileTree_Full_zh-TW.mp4"></video><p><a href="../Video/FileTree_zh-TW.mp4">功能總覽 · 1 分 36 秒</a>　·　<a href="../Video/FileTree_Full_zh-TW.srt">完整字幕</a>　·　<a href="../Video/FileTree_zh-TW.srt">總覽字幕</a></p></section>
+<nav aria-label="影片章節"><a href="../Video/FileTree_Full_zh-TW.mp4#t=0" onclick="const v=document.getElementById('movie');v.currentTime=0;v.scrollIntoView();v.play();return false">00:00　開始使用</a><a href="../Video/FileTree_Full_zh-TW.mp4#t=36" onclick="const v=document.getElementById('movie');v.currentTime=36;v.scrollIntoView();v.play();return false">00:36　找出大檔案</a><a href="../Video/FileTree_Full_zh-TW.mp4#t=84" onclick="const v=document.getElementById('movie');v.currentTime=84;v.scrollIntoView();v.play();return false">01:24　比對重複檔案與分析媒體</a><a href="../Video/FileTree_Full_zh-TW.mp4#t=120" onclick="const v=document.getElementById('movie');v.currentTime=120;v.scrollIntoView();v.play();return false">02:00　檢查應用程式與開發工具</a><a href="../Video/FileTree_Full_zh-TW.mp4#t=150" onclick="const v=document.getElementById('movie');v.currentTime=150;v.scrollIntoView();v.play();return false">02:30　規劃與確認清理</a><a href="../Video/FileTree_Full_zh-TW.mp4#t=216" onclick="const v=document.getElementById('movie');v.currentTime=216;v.scrollIntoView();v.play();return false">03:36　比較用量與匯出報表</a><a href="../Video/FileTree_Full_zh-TW.mp4#t=252" onclick="const v=document.getElementById('movie');v.currentTime=252;v.scrollIntoView();v.play();return false">04:12　監控磁碟與設定排程</a><a href="../Video/FileTree_Full_zh-TW.mp4#t=294" onclick="const v=document.getElementById('movie');v.currentTime=294;v.scrollIntoView();v.play();return false">04:54　自訂工作區</a></nav>
+<h2>01　開始使用</h2>
+<p>到 <a href="https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest">下載頁</a> 的 Assets，下載檔名結尾為 <strong>windows-standalone.zip</strong> 的檔案。</p>
+<p>完整解壓縮後執行 <strong>FileTree.exe</strong>，不用安裝 Python。</p>
+<p>按 <strong>Ctrl+O</strong>，選擇要掃描的磁碟或資料夾，例如 D:\Games，再按「開始」。</p>
+<p>第一次掃描完成後，從「掃描總覽」查看磁碟剩餘空間和最大的資料夾。</p>
+<figure><a href="images/01-overview.png"><img loading="lazy" src="images/01-overview.png" alt="這個範例的 D 槽剩下 46 GB，Games 資料夾占用 142 GB。"></a><figcaption>圖 1　這個範例的 D 槽剩下 46 GB，Games 資料夾占用 142 GB。</figcaption></figure>
+<p>在左側選擇資料夾，右側會列出裡面的檔案和大小。</p>
+<p>遇到讀取錯誤或中途停止掃描，統計可能不完整，請先查看「問題」頁。</p>
+<figure><a href="images/02-downloads.png"><img loading="lazy" src="images/02-downloads.png" alt="下載資料夾裡有兩個舊安裝包和一個地圖包。"></a><figcaption>圖 2　下載資料夾裡有兩個舊安裝包和一個地圖包。</figcaption></figure>
+<h2>02　找出大檔案</h2>
+<p>開啟「圖表」選擇「方塊圖」，方塊越大，代表檔案占用的空間越多。</p>
+<figure><a href="images/03-chart.png"><img loading="lazy" src="images/03-chart.png" alt="選擇依檔案類型上色，就能分辨遊戲資料和壓縮檔。"></a><figcaption>圖 3　選擇依檔案類型上色，就能分辨遊戲資料和壓縮檔。</figcaption></figure>
+<p>在「最大的檔案」依大小排序，核對路徑和「可否刪除」欄。</p>
+<p>如果不確定檔案用途，可以在詳細資訊預覽圖片、文字或壓縮檔內容。</p>
+<figure><a href="images/04-largest.png"><img loading="lazy" src="images/04-largest.png" alt="最大的兩個檔案是遊戲需要的資料，請保留。"></a><figcaption>圖 4　最大的兩個檔案是遊戲需要的資料，請保留。</figcaption></figure>
+<p>「檔案類型」依副檔名統計容量，也可以用最後修改時間找出長期未更新的檔案。</p>
+<figure><a href="images/05-types.png"><img loading="lazy" src="images/05-types.png" alt="圓環圖和下方表格列出各類檔案的容量與占比。"></a><figcaption>圖 5　圓環圖和下方表格列出各類檔案的容量與占比。</figcaption></figure>
+<p>按 <strong>Ctrl+F</strong>，貼上以下條件，再按 Enter。</p>
 <pre>size:&gt;5GB ext:zip,7z</pre>
-<p>前半段設定大小門檻，後半段限定 ZIP 或 7z。兩個條件之間留一格空白，副檔名之間用半形逗號。想找大型錄影，可以把後半段換成 <strong>ext:mp4,mkv</strong>。</p>
-<figure><a href="images/05-search.png"><img src="images/05-search.png" alt="整個 Games 只找到兩個符合條件的檔案。Client-v1.zip 占 18 GB，HD-v1.7z 占 9 GB。"></a><figcaption>圖 5　整個 Games 只找到兩個符合條件的檔案。Client-v1.zip 占 18 GB，HD-v1.7z 占 9 GB。</figcaption></figure>
-<p>我回頭對照啟動器的版本和下載紀錄，確認這兩份都是舊版安裝包，也能重新取得。要是檔名相似卻不確定內容，就先保留，尤其是自己修改過的模組。</p>
-<h2>04　上次明明還夠用，這 27 GB 是哪時候多的？</h2>
-<p>手邊有之前匯出的掃描紀錄，就能多查一步。在「掃描總覽」點<strong>與先前儲存的掃描比較</strong>，選擇上次掃描同一個資料夾時留下的 JSON。</p>
-<figure><a href="images/06-compare.png"><img src="images/06-compare.png" alt="上次 Downloads 只有 4 GB，這次變成 31 GB。Games 也從 115 GB 增加到 142 GB。"></a><figcaption>圖 6　上次 Downloads 只有 4 GB，這次變成 31 GB。Games 也從 115 GB 增加到 142 GB。</figcaption></figure>
-<p>兩列都寫 +27 GB，要加起來算嗎？這兩個安裝包放在 Downloads 裡，上層 Games 的總計已經包含它們，所以整體只增加了 <strong>27 GB</strong>。</p>
-<figure><a href="images/07-growth.png"><img src="images/07-growth.png" alt="切回總覽，下方會列出與上次相比用量增加的資料夾。"></a><figcaption>圖 7　切回總覽，下方會列出與上次相比用量增加的資料夾。</figcaption></figure>
-<p>第一次用，沒有舊紀錄也可以直接往下試算。想替下次留個基準，選 <strong>檔案 → 匯出 → 資料夾樹（JSON）</strong>，存到掃描範圍外。這份紀錄用於比較容量，重要存檔仍要另外備份。</p>
-<h2>05　只差 24 GB，試算到這裡就夠了</h2>
-<p>按上方的<strong>釋放空間</strong>，選「自訂大小」。啟動器要求 70 GB，磁碟還有 46 GB，所以這裡填的是差額 <strong>24 GB</strong>。</p>
-<figure><a href="images/08-target.png"><img src="images/08-target.png" alt="設定目標後，先看完整路徑。畫面裡的項目要由你自己決定是否勾選。"></a><figcaption>圖 8　設定目標後，先看完整路徑。畫面裡的項目要由你自己決定是否勾選。</figcaption></figure>
-<p>只勾選 <strong>D:\Games\Downloads</strong> 下的 Client-v1.zip 和 HD-v1.7z。確認 Maps.zip、Mods 和 Saves 都沒有勾選，再看下方的試算。</p>
-<figure><a href="images/09-plan.png"><img src="images/09-plan.png" alt="已選取 27 GB，目標 24 GB。只要兩個安裝包，估計就比目標多 3 GB。"></a><figcaption>圖 9　已選取 27 GB，目標 24 GB。只要兩個安裝包，估計就比目標多 3 GB。</figcaption></figure>
-<p>這次我按<strong>關閉</strong>。兩份安裝包還在，磁碟可用空間仍是 46 GB。</p>
-<p>真的要清理時，先在審查畫面核對檔名、位置和內容。移到同一磁碟的資源回收筒後，檔案仍會占空間。確認不需要還原，再從回收筒移除對應項目，最後查看實際可用容量。</p>
-<h2>下次開團前，提早發現空間快滿了</h2>
-<p>我會把 Downloads 的<strong>資料夾容量預算</strong>設成 20 GB。下次掃描看到 31 GB，就能知道超出 11 GB。預算只負責提醒，下載不會被中斷。</p>
-<p>常下載更新檔的人，可以用<strong>背景掃描排程</strong>定期檢查。想順便整理快取就從結果頁打開<strong>智慧清理</strong>，先看命中路徑和風險等級，再決定哪些項目要送審。排程本身不會刪檔。</p>
-<p>如果你也試了那行搜尋，我很好奇，排第一的是遊戲安裝包、模組整合包，還是已經忘記錄過的整晚團戰？</p>
+<p>這會找出大於 5 GB 的 ZIP 和 7z 檔案。</p>
+<p>要找最近 30 天改過的大型影片，可以輸入 <strong>size:&gt;1GB ext:mp4,mkv modified:30d</strong>。</p>
+<p>要批次複製或依年月、副檔名分類移動，請先預覽來源與目的地。</p>
+<figure><a href="images/06-search.png"><img loading="lazy" src="images/06-search.png" alt="搜尋結果中的兩個舊安裝包共占 27 GB。"></a><figcaption>圖 6　搜尋結果中的兩個舊安裝包共占 27 GB。</figcaption></figure>
+<h2>03　比對重複檔案與分析媒體</h2>
+<p>開啟「重複檔案」，選擇搜尋範圍和比對方式後開始分析。</p>
+<p>展開結果，檢查每份檔案的位置和用途，再選擇要保留的版本。</p>
+<figure><a href="images/07-match.png"><img loading="lazy" src="images/07-match.png" alt="同一個安裝包可能同時出現在下載和備份資料夾。"></a><figcaption>圖 7　同一個安裝包可能同時出現在下載和備份資料夾。</figcaption></figure>
+<p>也能比對相似照片、音訊、影片和資料夾，影片比對需要 FFmpeg。</p>
+<p>相似的內容仍可能有差異，請先預覽。</p>
+<p>在「圖片與影片大小」讀取媒體資訊，依解析度、片長或編碼分組。</p>
+<figure><a href="images/08-media.png"><img loading="lazy" src="images/08-media.png" alt="選取一組再按「查看檔案」，就能查看個別影片。"></a><figcaption>圖 8　選取一組再按「查看檔案」，就能查看個別影片。</figcaption></figure>
+<p>要重新掃描或操作檔案時，請先關閉媒體分析頁。</p>
+<h2>04　檢查應用程式與開發工具</h2>
+<p>Windows 的「應用程式」頁會列出已安裝的程式和 Steam、Epic 遊戲。</p>
+<p>依磁碟機篩選後，可以查看各程式的用量，需要解除安裝時請使用 Windows。</p>
+<figure><a href="images/09-programs.png"><img loading="lazy" src="images/09-programs.png" alt="應用程式清單可依磁碟機或名稱篩選。"></a><figcaption>圖 9　應用程式清單可依磁碟機或名稱篩選。</figcaption></figure>
+<p>「可能的殘留資料」會列出找不到對應程式的舊資料夾，請先確認是否含有存檔或共用資料。</p>
+<p>「AI 工具」用來查看本機模型、工作目錄和快取。</p>
+<p>「Git」會整理儲存庫、工作樹和子模組，移除前請確認有沒有尚未提交的修改。</p>
+<p>「開發工具」可檢查 Docker、pip、npm 等工具的用量，並提供管理指令供你參考。</p>
+<h2>05　規劃與確認清理</h2>
+<p>「智慧清理」會把暫存檔和快取分組，你可以依風險等級篩選，再核對檔名和位置。</p>
+<figure><a href="images/10-cache.png"><img loading="lazy" src="images/10-cache.png" alt="不確定用途的檔案先不要勾選。"></a><figcaption>圖 10　不確定用途的檔案先不要勾選。</figcaption></figure>
+<p>假設更新需要 70 GB，磁碟剩下 46 GB，還差 24 GB。</p>
+<p>點「釋放空間」，選「自訂大小」，輸入 <strong>24 GB</strong>。</p>
+<figure><a href="images/11-target.png"><img loading="lazy" src="images/11-target.png" alt="這裡填的是還缺的空間。"></a><figcaption>圖 11　這裡填的是還缺的空間。</figcaption></figure>
+<p>確認兩個舊安裝包不再需要而且能重新下載後，勾選這兩項，保留地圖、模組和存檔。</p>
+<figure><a href="images/12-plan.png"><img loading="lazy" src="images/12-plan.png" alt="預估能清出 27 GB，比目標多 3 GB。"></a><figcaption>圖 12　預估能清出 27 GB，比目標多 3 GB。</figcaption></figure>
+<p>按「關閉」結束試算，兩個檔案都還在。</p>
+<p>你可以把不同頁面挑出的項目放進「待審清單」，再一起檢查。</p>
+<figure><a href="images/13-review.png"><img loading="lazy" src="images/13-review.png" alt="從待審清單移除項目不會刪除原始檔案。"></a><figcaption>圖 13　從待審清單移除項目不會刪除原始檔案。</figcaption></figure>
+<p>送審後，逐一確認完整路徑、大小和用途，再決定是否移到資源回收筒。</p>
+<figure><a href="images/14-confirm.png"><img loading="lazy" src="images/14-confirm.png" alt="這次示範停在審查畫面，沒有執行移除。"></a><figcaption>圖 14　這次示範停在審查畫面，沒有執行移除。</figcaption></figure>
+<p>移到同一磁碟的資源回收筒後，檔案仍會占用空間。</p>
+<p>要找回檔案，請從系統資源回收筒還原。</p>
+<p>確認不用還原後，再從資源回收筒移除對應項目。</p>
+<p>請留意 <strong>Shift+Delete</strong> 是永久刪除，會略過資源回收筒。</p>
+<p>按 <strong>F5</strong> 重新掃描，或按 <strong>Ctrl+F5</strong> 只重掃選取的資料夾。</p>
+<h2>06　比較用量與匯出報表</h2>
+<p>選「檔案 → 匯出 → 資料夾樹（JSON）」，將紀錄存到掃描範圍外。</p>
+<p>下次掃描相同資料夾後，從總覽點「與先前儲存的掃描比較」，選擇上次的 JSON 檔。</p>
+<figure><a href="images/15-compare.png"><img loading="lazy" src="images/15-compare.png" alt="Downloads 由 4 GB 增加到 31 GB，上層 Games 已經包含這 27 GB。"></a><figcaption>圖 15　Downloads 由 4 GB 增加到 31 GB，上層 Games 已經包含這 27 GB。</figcaption></figure>
+<p>在「掃描歷史」選擇資料夾和時間範圍，可以追蹤用量變化。</p>
+<figure><a href="images/16-history.png"><img loading="lazy" src="images/16-history.png" alt="設定起訖日期，查看指定期間的紀錄。"></a><figcaption>圖 16　設定起訖日期，查看指定期間的紀錄。</figcaption></figure>
+<p>要整理數字可以匯出 CSV 或 Excel，要分享結果則可匯出 HTML 報表。</p>
+<p>按 <strong>Shift+F3</strong> 可以開啟支援的 CSV 清單，不必重新掃描。</p>
+<figure><a href="images/17-export.png"><img loading="lazy" src="images/17-export.png" alt="按 Ctrl+K 搜尋「匯出」，可查看所有匯出選項。"></a><figcaption>圖 17　按 Ctrl+K 搜尋「匯出」，可查看所有匯出選項。</figcaption></figure>
+<h2>07　監控磁碟與設定排程</h2>
+<p>「磁碟總覽」顯示每個磁碟的用量，累積足夠的紀錄後可預估何時會滿。</p>
+<p>選「檢視 → 實體磁碟」查看分割區和健康狀態，溫度和耗損資料取決於裝置支援。</p>
+<figure><a href="images/18-disks.png"><img loading="lazy" src="images/18-disks.png" alt="實體磁碟頁面提供唯讀資訊。"></a><figcaption>圖 18　實體磁碟頁面提供唯讀資訊。</figcaption></figure>
+<p>開啟「資料夾容量預算」，設定路徑和用量上限。</p>
+<figure><a href="images/19-budget.png"><img loading="lazy" src="images/19-budget.png" alt="超出上限時會提醒你，不會阻止下載。"></a><figcaption>圖 19　超出上限時會提醒你，不會阻止下載。</figcaption></figure>
+<p>「背景掃描排程」最多可設定八組，選擇資料夾、時間和報表格式後儲存。</p>
+<p>排程只會掃描和產生報表，不會自動刪檔。</p>
+<figure><a href="images/20-schedule.png"><img loading="lazy" src="images/20-schedule.png" alt="設定掃描間隔和執行時段，可在「背景工作」查看進度。"></a><figcaption>圖 20　設定掃描間隔和執行時段，可在「背景工作」查看進度。</figcaption></figure>
+<p>有遠端資料夾的讀取權限時，可透過 SSH 唯讀掃描，也能匯入多台電腦的掃描紀錄並排比較。</p>
+<h2>08　自訂工作區</h2>
+<p>將常用路徑和選項存成掃描設定，下次載入後按「開始」即可掃描。</p>
+<p>要保留多個分頁，請使用「工作區範本」，載入前會預覽哪些分頁將被取代。</p>
+<figure><a href="images/21-templates.png"><img loading="lazy" src="images/21-templates.png" alt="先核對分頁和路徑，再套用範本。"></a><figcaption>圖 21　先核對分頁和路徑，再套用範本。</figcaption></figure>
+<p>按 <strong>Ctrl+,</strong> 開啟設定，調整語言、主題、文字大小和掃描效能。</p>
+<p>記憶體不足時，可以啟用低記憶體模式。</p>
+<p>「檢視 → 介面配置與快捷工具」可以儲存最多 12 組配置。</p>
+<p>按 <strong>Ctrl+K</strong> 搜尋功能名稱，按 <strong>F1</strong> 開啟說明。</p>
 <p><a href="https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest">下載 FileTree</a>　｜　<a href="https://jeffrey-tool-projects.github.io/FileTree/zh-TW/">繁體中文官網</a>　｜　<a href="https://github.com/Jeffrey-Tool-Projects/FileTree">GitHub 原始碼</a></p></article></body></html>
