@@ -107,6 +107,14 @@ def test_every_portable_key_is_one_the_window_uses():
     assert all(setting.valid(setting.default) for setting in settings_file.SETTINGS.values())
 
 
+def test_untouched_settings_export_what_the_window_starts_with(window):
+    window.settings.clear()
+    window._restore()
+    values = settings_file.current(window.settings, "en")
+    for key, action in settings_dialog._FLAGS.items():
+        assert values[key] == window._actions[action].isChecked(), key
+
+
 def test_an_export_holds_the_settings_in_use_and_round_trips(window, tmp_path):
     window.set_exclusions(["node_modules", "*.tmp"])
     window.set_workers(3)

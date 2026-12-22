@@ -180,10 +180,10 @@ def test_only_final_native_busy_invokes_observer_and_original_error_survives(mon
     monkeypatch.setattr(owned, "observe_busy_image", lambda *args: observations.append(args) or {"incomplete": True})
     with pytest.raises(subprocess.CalledProcessError) as caught:
         image.detach()
-    assert caught.value is failure and len(attempts) == 3 and delays == [.5, 1.0]
+    assert caught.value is failure and len(attempts) == 6 and delays == [.5, 1, 2, 4, 8]
     assert len(observations) == 1 and image.attached
-    assert "busy_observation" not in image.detach_attempts[0] and "busy_observation" not in image.detach_attempts[1]
-    assert image.detach_attempts[2]["busy_observation"] == {"incomplete": True}
+    assert not any("busy_observation" in attempt for attempt in image.detach_attempts[:-1])
+    assert image.detach_attempts[-1]["busy_observation"] == {"incomplete": True}
 
 
 @pytest.mark.parametrize("kind", ["healthy", "missing-pid", "timeout", "backend-error"])

@@ -169,7 +169,7 @@ def test_failed_owned_detach_is_bounded_and_never_forced(tmp_path, monkeypatch, 
     with pytest.raises(subprocess.CalledProcessError) as error:
         image.detach()
     assert error.value.stderr == b"owned detach refusal" and image.attached
-    assert calls.count("detach") == (3 if code == 16 else 1)
+    assert calls.count("detach") == (6 if code == 16 else 1)
     assert calls == ["check", "detach"] * calls.count("detach")
     assert len(image.detach_attempts) == calls.count("detach")
     assert all(attempt["native_error"]["returncode"] == code for attempt in image.detach_attempts)
