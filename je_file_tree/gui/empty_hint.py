@@ -31,14 +31,20 @@ class EmptyHint(QObject):
         self.label.setProperty("role", "caption")
         self.label.hide()
         self._viewport.installEventFilter(self)
-        self._model = model = view.model()
-        for signal in (model.modelReset, model.rowsInserted, model.rowsRemoved, model.layoutChanged):
-            signal.connect(self.refresh)
+        self._view, self._model = view, None
         self.refresh()
+
+    def _connect(self) -> bool:
+        """Follow the view's model once it has one (a panel may fill its table later)."""
+        if self._model is None and (model := self._view.model()) is not None:
+            self._model = model
+            for signal in (model.modelReset, model.rowsInserted, model.rowsRemoved, model.layoutChanged):
+                signal.connect(self.refresh)
+        return self._model is not None
 
     def refresh(self, *_args: object) -> None:
         """Re-read the text and show it only while the list is empty."""
-        text = self._text() if self._model.rowCount() == 0 else ""
+        text = self._text() if self._connect() and self._model.rowCount() == 0 else ""
         self.label.setText(text)
         self.label.setAccessibleName(text)
         self.label.setVisible(bool(text))

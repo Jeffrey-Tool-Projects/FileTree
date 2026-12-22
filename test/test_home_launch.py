@@ -61,11 +61,14 @@ def test_pins_are_separate_from_recent_scans(window, sample_tree, monkeypatch):
 
 def test_first_visit_guidance_and_more_tools_respect_choices(window):
     page = window.welcome
-    assert not page.guide_text.isHidden()
+    assert page.guide_text.isHidden(), "the subtitle and the three steps already guide a first visit"
     page.guide.click()
     page.retranslate()
-    assert page.guide_text.isHidden()
-    assert not window.settings.value("home/guide", True, type=bool)
+    assert not page.guide_text.isHidden()
+    assert window.settings.value("home/guide", False, type=bool)
+    page.guide.click()
+    page.retranslate()
+    assert page.guide_text.isHidden() and not window.settings.value("home/guide", True, type=bool)
     bar = window.results.quick_actions
     tool = window._actions["dev_tools"]
     assert tool in window.more_tools.actions() and tool not in bar.actions()
@@ -74,3 +77,27 @@ def test_first_visit_guidance_and_more_tools_respect_choices(window):
     window.settings.setValue("quick_tools", '[["dev_tools",true]]')
     window.results.navigation.choose_mode("standard")
     assert tool in bar.actions() and window.more_tools.menuAction() not in bar.actions()
+
+
+def test_home_keeps_one_refresh_one_tool_menu_and_quiet_bins(window, monkeypatch):
+    page = window.welcome
+    emitted = []
+    page.bin_refresh_requested.connect(lambda: emitted.append(True))
+    monkeypatch.setattr(page, "refresh_drives", lambda: None)
+    page.bin_refresh.setEnabled(True)
+    page.refresh.click()
+    assert emitted == [True], "the page's Refresh also reads the Recycle Bin totals"
+    assert page.bin_refresh.isHidden() and all(button.isHidden() for button in (page._overview, page._bins,
+                                                                                    page.presets))
+    page.drive_tools.menu().aboutToShow.emit()
+    texts = [action.text() for action in page.drive_tools.menu().actions()]
+    assert texts == [page._overview.text(), page._bins.text(), page.presets.text()]
+    for _key, (_root, label) in page._bin_labels.items():
+        assert label.isHidden(), "an unqueried bin says nothing on its drive card"
+
+
+def test_hidden_home_buttons_belong_to_the_page(window):
+    page = window.welcome
+    for button in (page._overview, page._bins, page.presets, page.bin_refresh):
+        # A parentless widget is deleted by whichever thread's garbage collection finds it.
+        assert button.parent() is page and not button.isWindow()

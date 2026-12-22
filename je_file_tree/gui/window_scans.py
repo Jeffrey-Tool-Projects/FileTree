@@ -13,7 +13,9 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox
 
 from je_file_tree.core.analysis import Summary
 from je_file_tree.core.csv_import import IMPORTED_READER
+from je_file_tree.gui.announce import announce
 from je_file_tree.gui.csv_open import CsvOpener
+from je_file_tree.gui.node_text import node_name
 from je_file_tree.gui.taskbar_progress import PAUSED, TaskbarProgress, drive_used
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.gui.index_options import configured_index
@@ -227,15 +229,22 @@ class ScanControls:
         self._scan_workers.discard(worker)
         worker.deleteLater()
 
+    def stop_operations(self) -> None:
+        """The progress bar's Stop: skip what a running restore or removal has not reached yet.
+
+        Separate from ``stop_scan`` (Esc, the toolbar's Stop): those say they stop the scan, and once
+        cancelled every running removal as well when no scan ran (UI review, U-20261219-09).
+        """
+        if self._undo.busy:
+            self._undo.worker.cancel()
+            return
+        for removal in (*self._trash_workers, *self._delete_workers):
+            removal.cancel()
+
     def stop_scan(self, *, wait: bool = False) -> None:
-        """Ask the running scan (if any) to stop; with ``wait``, until it has."""
+        """Ask the running scan (if any) to stop; with ``wait``, until it has. Removals are left running."""
         worker = self._worker
         if worker is None:
-            if self._undo.busy:
-                self._undo.worker.cancel()
-            else:
-                for removal in (*self._trash_workers, *self._delete_workers):
-                    removal.cancel()
             return
         worker.cancel()
         self.results.scan_bar.stopping()
@@ -342,6 +351,8 @@ class ScanControls:
             if source.snapshot is not None:
                 self._remember(source.path)
         self._update_actions()
+        announce(self, tr("announce_scan_done", name=node_name(root), size=format_size(root.size, self._unit),
+                          files=format_count(root.file_count)))
 
         self._show_scan_notes(outcome)
         self._follow.adopt(root)
@@ -537,6 +548,7 @@ class ScanControls:
         """Show a failure beside the running scan and keep it for the finished scan's status line."""
         self._scan_problems.append(text)
         self.statusBar().showMessage(text)
+        announce(self, text, urgent=True)
 
     def _retry_rescanned(self, *, succeeded: bool) -> None:
         """Tell a pending *Rescan and try again* (``gui/trash_retry.py``) that its folder rescan ended."""

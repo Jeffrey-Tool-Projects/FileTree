@@ -69,7 +69,7 @@ def test_move_approval_preserves_literal_names_and_all_source_gates(
     final = observed_prompts[-1]
     assert final["text"] == window._trash_question(chosen)
     assert final["icon"] == QMessageBox.Icon.Question
-    assert final["default"] == QMessageBox.StandardButton.NoButton
+    assert final["default"] == QMessageBox.StandardButton.Yes  # a Recycle Bin move can be undone: Enter performs it
     if kind == "protected":
         assert observed_prompts[0]["icon"] == QMessageBox.Icon.Warning
         assert observed_prompts[0]["default"] == QMessageBox.StandardButton.No
@@ -119,4 +119,24 @@ def test_literal_presenter_preserves_static_reply_default_and_modality(window, q
         approved = dismissal == "yes" or dismissal == "return" and not protected
         assert result == (QMessageBox.StandardButton.Yes if approved else QMessageBox.StandardButton.No)
         qapp.processEvents()
-    assert observations[0] == observations[1]
+    # Qt's own question leaves Yes implicit (reported as no default); ours names it, with the same replies.
+    assert (observations[0][0], observations[0][2]) == (observations[1][0], observations[1][2])
+    assert observations[1][1] == (QMessageBox.StandardButton.No if protected else QMessageBox.StandardButton.Yes)
+
+
+def test_the_question_names_the_copy_each_duplicate_leaves_behind(window, tmp_path, monkeypatch):
+    from je_file_tree.core.duplicates import DuplicateGroup
+    from je_file_tree.core.scanner import scan
+    from je_file_tree.gui.i18n import tr
+    from je_file_tree.gui.scan_worker import analyse
+    for name in ("keep.jpg", "extra.jpg"):
+        (tmp_path / name).write_bytes(b"same")
+    window.results.show_outcome(analyse(scan(tmp_path)))
+    root = window.results.tree_model.root
+    keep, extra = (next(node for node in root.children if node.name == name) for name in ("keep.jpg", "extra.jpg"))
+    group = DuplicateGroup(4, [keep, extra], keep)
+    monkeypatch.setattr(type(window.results.duplicates), "decisions_for",
+                        lambda _self, nodes: [group] if extra in nodes else [])
+    question = window._trash_question([extra])
+    assert tr("trash_keeping") in question and keep.path in question
+    assert tr("trash_keeping") not in window._trash_question([keep, extra]), "nothing kept: nothing to name"

@@ -21,12 +21,14 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem, QToolButton, QVBoxLayout, QWidget,
 )
 
+from je_file_tree.gui.colours import blend, high_contrast
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.fluent_icons import icon, palette_icon
-from je_file_tree.gui.fluent_style import CARD_RADIUS
+from je_file_tree.gui.fluent_style import CARD_RADIUS, FOCUS
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
+from je_file_tree.gui.tile_sort import TileSort
 
 TILE_ROLE = Qt.ItemDataRole.UserRole + 40
 TILE_WIDTH, TILE_HEIGHT, TILE_GAP = 236, 76, 8
@@ -68,20 +70,21 @@ def tile_size() -> QSize:
     return QSize(text_scaled(TILE_WIDTH), height)
 
 
-def blend(base: QColor, other: QColor, amount: float) -> QColor:
-    """``base`` moved ``amount`` (0 to 1) of the way towards ``other``."""
-    return QColor(round(base.red() + (other.red() - base.red()) * amount),
-                  round(base.green() + (other.green() - base.green()) * amount),
-                  round(base.blue() + (other.blue() - base.blue()) * amount))
-
-
 def paint_badge(painter: QPainter, rect: QRect, name: str, tint: QColor, *, enabled: bool = True) -> None:
-    """A rounded square washed in ``tint`` with the named icon drawn in it."""
+    """A rounded square washed in ``tint`` with the named icon drawn in it.
+
+    Under the platform's high contrast the wash and tint give way to the system's text colour, outlined, so
+    the user's own contrast colours apply (UI plan #311).
+    """
     wash = QColor(tint)
     wash.setAlphaF(.18 if enabled else .08)
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
+    if high_contrast():
+        tint = QApplication.palette().color(QPalette.ColorRole.WindowText)
+        wash = QColor(Qt.GlobalColor.transparent)
+        painter.setPen(tint)
     painter.setBrush(wash)
     painter.drawRoundedRect(QRectF(rect), _RADIUS, _RADIUS)
     side = min(rect.width(), rect.height()) * _GLYPH // _BADGE
@@ -98,23 +101,26 @@ def paint_card(painter: QPainter, card: QRect, palette: QPalette, state: QStyle.
     """The card surface: lit under the pointer, tinted and edged when selected, outlined with focus."""
     base = palette.color(QPalette.ColorRole.Base)
     highlight = palette.color(QPalette.ColorRole.Highlight)
-    fill, edge = base, palette.color(QPalette.ColorRole.Mid)
+    # Card edges only group, so they take the quiet divider colour; 3:1 edges are for controls you type in or
+    # press. Under the platform's own palette (high contrast) that role is the system's strong edge instead.
+    fill, edge = base, palette.color(QPalette.ColorRole.Mid if high_contrast() else QPalette.ColorRole.Midlight)
     if state & QStyle.StateFlag.State_Selected:
-        fill, edge = blend(base, highlight, .28), highlight
+        fill, edge = blend(highlight, base, .28), highlight
     elif state & QStyle.StateFlag.State_MouseOver:
-        fill = blend(base, palette.color(QPalette.ColorRole.Text), .06)
+        fill = blend(palette.color(QPalette.ColorRole.Text), base, .06)
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(edge)
     painter.setBrush(fill)
     painter.drawRoundedRect(QRectF(card).adjusted(.5, .5, -.5, -.5), _RADIUS, _RADIUS)
-    if state & QStyle.StateFlag.State_HasFocus:
+    if state & QStyle.StateFlag.State_HasFocus:  # the stylesheet's ring width, drawn inside the edge
         pen = painter.pen()
         pen.setColor(palette.color(QPalette.ColorRole.Text))
-        pen.setWidthF(1.5)
+        pen.setWidthF(FOCUS)
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(QRectF(card).adjusted(1.5, 1.5, -1.5, -1.5), _RADIUS - 1, _RADIUS - 1)
+        inset = 1 + FOCUS / 2
+        painter.drawRoundedRect(QRectF(card).adjusted(inset, inset, -inset, -inset), _RADIUS - 1, _RADIUS - 1)
     painter.restore()
 
 
@@ -160,7 +166,7 @@ def _paint_share(painter: QPainter, room: QRect, palette: QPalette, tile: Tile) 
     width = painter.fontMetrics().horizontalAdvance(label) + 6 if label else 0
     track = QRectF(room.left(), room.center().y() - 2, max(room.width() - width, 0), 4)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(palette.color(QPalette.ColorRole.Mid))
+    painter.setBrush(palette.color(QPalette.ColorRole.Midlight))
     painter.drawRoundedRect(track, 2, 2)
     filled = QRectF(track)
     filled.setWidth(track.width() * max(0.0, min(1.0, float(tile.share or 0.0))))
@@ -212,6 +218,9 @@ class RowTileDelegate(QStyledItemDelegate):
         return Tile(self.icon_name, None, texts[0], " · ".join(text for text in texts[1:] if text))
 
 
+TABLE_FIRST = frozenset({"largest", "problems", "types", "age"})  # lists that open as tables
+
+
 class CardSwitch(QWidget):
     """A list shown as tiles (by default) or as its own table, with a switch remembered per list.
 
@@ -248,6 +257,9 @@ class CardSwitch(QWidget):
             bar.addWidget(corner, 1)
         else:
             bar.addStretch(1)
+        self.sort = TileSort(table, self)  # tiles hide the column titles the table sorts by
+        self.sort.hide()
+        bar.addWidget(self.sort)
         self.buttons = {TILES: QToolButton(self), DETAILS: QToolButton(self)}
         group = QButtonGroup(self)
         for mode, button in self.buttons.items():
@@ -258,8 +270,11 @@ class CardSwitch(QWidget):
             button.clicked.connect(lambda _checked=False, chosen=mode: self.set_mode(chosen))
             bar.addWidget(button)
         layout.addWidget(table, 1)  # the tiles go beside it when built; one of the two is shown
-        saved = str(self._settings.value(self._key, TILES)) if self._settings is not None else TILES
-        self._mode = saved if saved in (TILES, DETAILS) else TILES
+        # Lists read row by row (largest files, problems, types, ages) start as tables (UI plan #309); a
+        # remembered choice still wins.
+        default = DETAILS if key in TABLE_FIRST else TILES
+        saved = str(self._settings.value(self._key, default)) if self._settings is not None else default
+        self._mode = saved if saved in (TILES, DETAILS) else default
         self.buttons[self._mode].setChecked(True)
         # A bound method, not a lambda: Qt drops the connection when this switch is destroyed, while a
         # lambda would keep reaching deleted tiles after every window closes (CI, 2026-12-11).
@@ -329,6 +344,17 @@ class CardSwitch(QWidget):
             return
         tiles.setModel(model)
         tiles.setSelectionModel(selection)  # one selection: menus and actions read the table's
+        for signal in (model.modelReset, model.rowsInserted, model.rowsRemoved, model.layoutChanged):
+            signal.connect(self._show_sort)
+        self._show_sort()
+
+    def _show_sort(self, *_args: object) -> None:
+        """Offer the order only beside tiles there are; nothing is counted but the rows themselves."""
+        model = self.table.model()
+        wanted = self._mode == TILES and self.sort.available() and model.rowCount() > 0
+        if wanted and self.sort.isHidden():
+            self.sort.refresh()
+        self.sort.setVisible(wanted)
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt's name
         """Qt: build the tiles the first time they come on screen; bind a table that got its model late."""
@@ -367,6 +393,7 @@ class CardSwitch(QWidget):
         if hidden is not None:
             hidden.hide()
         view.show()
+        self._show_sort()
         self.table.setFocusProxy(view if tiles else None)
         self.buttons[self._mode].setChecked(True)
         if focused:
@@ -381,6 +408,8 @@ class CardSwitch(QWidget):
             button.setToolTip(tr(f"contents_{mode}"))
             button.setAccessibleName(tr(f"contents_{mode}"))
             button.setIcon(palette_icon(mode, self.palette()))
+        if hasattr(self, "sort"):
+            self.sort.retranslate()
 
     def refresh_hint(self) -> None:
         """Re-read the tiles' empty-list sentence (the table keeps its own hint)."""

@@ -10,6 +10,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QSystemTrayIcon
 
 from test_gui import _wait
+from je_file_tree.core.forecast import Forecast, ForecastState, ForecastStore
 from je_file_tree.core.background import CapacityObservation, MonitorConfig, load_attempts
 from je_file_tree.core.scanner import ScanCancelledError, scan
 from je_file_tree.core.cleanup_policy import CleanupPolicy, RuleSetting
@@ -511,7 +512,7 @@ def test_activity_compares_saved_roots_and_exports_without_scanning(monitored, q
         store.save(scan(source).root, options=ScanOptions())
     monitor = monitored.background
     monitor._set_status("background_warning", "fixture")
-    assert monitor.activity_action in monitored.current._menus["menu_file"].actions()
+    assert monitor.activity_action in monitored.current._menus["menu_window"].actions()
     dialog = ActivityDialog(tuple(monitor.notices), (str(source), "missing"), store, "auto", monitored)
     try:
         assert dialog.events.item(0, 1).text() == "fixture"
@@ -646,5 +647,69 @@ def test_scheduled_scan_reports_a_large_temp_folder_once(monitored, qapp, tmp_pa
     assert [key for key, _detail in shown] == ["capacity_temp_notice"]
     assert str(temp) in shown[0][1]
     finding = next(iter(monitor.announced))
-    monitor._announce([SimpleNamespace(key=finding, kind="temp", path=str(temp), size=1)])
+    same = SimpleNamespace(key=finding, kind="temp", path=str(temp), size=1)
+    monitor._announce([same], str(source))
     assert len(shown) == 1, "the same finding is announced once"
+    assert service._read_announced(monitor.settings) == monitor.announced, "and stays announced after a restart"
+    monitor._announce([], str(source))  # a complete scan of its root no longer reports it
+    assert finding not in service._read_announced(monitor.settings)
+    monitor._announce([same], str(source))
+    assert len(shown) == 2, "a finding that comes back is announced again"
+
+
+def test_a_volume_forecast_to_fill_within_a_week_is_announced_once(monitored, tmp_path):
+    monitor = _enable(monitored)
+    monitor.timer.stop()
+    root, day = str(tmp_path), 86400.0
+    soon = Forecast(ForecastState.GROWING, 1e9, 1_000 * day + 3 * day, 20, 10.0)
+    later = Forecast(ForecastState.GROWING, 1e6, 1_000 * day + 60 * day, 20, 10.0)
+    unknown = Forecast(ForecastState.NOT_ENOUGH_DATA, 0.0, None, 2, 0.5)
+    for result in (soon, soon, later, soon, unknown):
+        worker = workers.CapacityWorker(monitor)
+        worker.rows = (CapacityObservation(root, 1000, 900),)
+        worker.forecasts = {root: result}
+        worker.clock = lambda: 1_000 * day
+        monitor.capacity = worker
+        monitor._capacity_finished(worker)
+    full = [text for text in monitor.tray.messages if "7 days" in str(text)]
+    assert len(full) == 2, "once, then again only after the forecast moved away and came back"
+
+
+def test_the_capacity_check_records_into_the_forecast_store(tmp_path):
+    worker = workers.CapacityWorker(None)
+    worker.store = ForecastStore(tmp_path / "volumes.json")
+    try:
+        workers.CapacityWorker.run(worker)  # only reads mounted volumes' sizes; writes only the store above
+        assert worker.error == "" and worker.rows
+        assert set(worker.forecasts) <= {row.root for row in worker.rows} and worker.forecasts
+        volumes, _newer = worker.store.load()
+        assert volumes, "one sample per readable volume went into the store Drive overview reads"
+    finally:
+        worker.deleteLater()
+
+
+def test_a_disk_the_system_reports_unhealthy_is_announced_once(monitored):
+    monitor = _enable(monitored)
+    monitor.timer.stop()
+    shown = []
+    monitor._notify = lambda key, detail: shown.append((key, detail))
+    disk = SimpleNamespace(identifier=r"\\.\PhysicalDrive1", model="Example SSD", health="warning")
+    for health in ("warning", "warning", "unknown", "warning", "healthy", "unhealthy"):
+        worker = workers.HealthWorker(monitor)
+        worker.disks = (SimpleNamespace(**{**vars(disk), "health": health}),)
+        monitor.health = worker
+        monitor._health_finished(worker)
+    assert [key for key, _detail in shown] == ["background_disk_health"] * 2, "unknown never re-arms; healthy does"
+    assert "Example SSD" in shown[0][1]
+
+
+def test_the_health_survey_keeps_a_failed_query_as_a_problem(monkeypatch):
+    def failing(*, cancel=None):
+        raise RuntimeError("query refused")
+    monkeypatch.setattr(workers, "physical_disks", failing)
+    worker = workers.HealthWorker(None)
+    try:
+        workers.HealthWorker.run(worker)
+        assert worker.disks == () and worker.problem == "query refused"
+    finally:
+        worker.deleteLater()

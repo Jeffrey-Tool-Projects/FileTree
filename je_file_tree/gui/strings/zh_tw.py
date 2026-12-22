@@ -60,6 +60,8 @@ ZH_TW: dict[str, str] = {
     "trend_folder_page": "資料夾 {first}–{last}，共 {total} 個。僅列出已載入資料夾。",
     "trend_period": "期間",
     "trend_period_all": "全部保留紀錄",
+    "trend_period_1": "今天",
+    "trend_period_7": "最近 7 日",
     "trend_period_30": "最近 30 日",
     "trend_period_90": "最近 90 日",
     "trend_period_custom": "自訂日期",
@@ -76,7 +78,7 @@ ZH_TW: dict[str, str] = {
     "templates_save_source": "新增與更新儲存開啟此視窗時擷取的分頁與選項；不會儲存下方的預覽修改。",
     "templates_add_current": "新增開啟時分頁",
     "templates_update_current": "以開啟時分頁更新",
-    "templates_preview_hint": "載入預覽 · 路徑修改僅供此次載入，修改後請檢查。載入後按開始才掃描。",
+    "templates_preview_hint": "載入預覽 · 路徑修改僅供此次載入，修改後請檢查。載入後按「掃描路徑」才會掃描。",
     "templates_preview_modified": "已修改，僅供此次載入 · 取代分頁前請重新檢查路徑。",
     "templates_active": "作用中",
     "templates_scanning": "掃描中",
@@ -93,7 +95,7 @@ ZH_TW: dict[str, str] = {
     'templates_replace': '取代分頁',
     'templates_hint': (
         '儲存目前分頁，或選擇範本預覽。可編輯路徑，檢查後再取代分頁。取代會關閉現有掃'
-        '描與結果；載入後須按開始才會掃描。無法使用的路徑會保留，可在此修正後重新檢查'
+        '描與結果；載入後須按「掃描路徑」才會掃描。無法使用的路徑會保留，可在此修正後重新檢查'
         '。新增及更新會儲存目前工作區。'),
     'templates_invalid': (
         '範本資料無效。請使用不重複的名稱及絕對路徑。既有設定未變更。'),
@@ -104,7 +106,7 @@ ZH_TW: dict[str, str] = {
         '路徑檢查完成。取代分頁會載入全部輸入，包含無法使用的路徑。有錯誤的分頁無法開'
         '始掃描。'),
     'templates_not_folder': '不是資料夾',
-    "completion_title": '上次清理結果',
+    "completion_title": '上次移到資源回收筒的結果',
     "completion_undo": '復原可還原項目',
     "completion_rescan": '重新掃描原資料夾',
     "completion_dismiss": '關閉摘要',
@@ -131,6 +133,7 @@ ZH_TW: dict[str, str] = {
     "action_scan_presets_tip": "儲存及載入具名路徑與掃描選項，不會自動開始掃描",
     "action_scan_presets": '常用掃描設定…',
     "presets_empty": '尚無常用設定',
+    "presets_select": '選擇已儲存設定',
     "presets_hint": (
         '新增與更新會儲存目前的掃描選項及輸入的路徑。載入只填入設定，請按「掃描路徑」開始'
         '。執行緒數與排除規則適用於工作區。'
@@ -231,8 +234,8 @@ ZH_TW: dict[str, str] = {
     'overview_live': '掃描中 · 統計仍持續增加',
     'overview_complete': '掃描已完成',
     'overview_partial': '結果不完整 · 部分項目未讀取',
-    'overview_size': '邏輯大小',
-    'overview_allocated': '記錄的磁碟配置',
+    'overview_size': '大小',
+    'overview_allocated': '磁碟大小',
     'overview_files': '檔案',
     'overview_folders': '資料夾',
     'overview_problems': '查看無法讀取的項目（{count}）',
@@ -1176,7 +1179,7 @@ ZH_TW: dict[str, str] = {
     "trash_skip_duplicate_unverified": "此組沒有已驗證的雜湊；請重新掃描並搜尋",
     "trash_skip_duplicate_hard_links": "副本還有硬連結名稱，此組保持原樣；請重新掃描",
     "trash_skip_duplicate_content": "此組內容變更或無法重新雜湊；請重新掃描並搜尋",
-    "menu_options": "選項",
+    "menu_options": "選項(&O)",
     "action_cleanup_policy": "清理政策…",
     "action_cleanup_policy_tip": "啟用規則、變更最低檔齡，或排除清理建議的路徑",
     "policy_enabled": "啟用",
@@ -1203,7 +1206,7 @@ ZH_TW: dict[str, str] = {
     "cleanup_category_build": "專案建置輸出",
     "cleanup_category_downloads": "使用者下載",
     "cleanup_risk_low": "較低風險；移動前仍須確認",
-    "cleanup_risk_manual": "手動審查；預設不勾選",
+    "cleanup_risk_manual": "需要仔細確認；預設不勾選",
     "cleanup_rebuild_temp": "先關閉使用它的應用程式；暫存資料不一定能重建。",
     "cleanup_rebuild_browser_cache": "先關閉瀏覽器；快取網頁會重新下載。個人設定與書籤不列入。",
     "cleanup_rebuild_thumbnails": "先關閉檔案總管；需要時會重新產生預覽。",
@@ -1257,7 +1260,7 @@ ZH_TW: dict[str, str] = {
     'review_logical_size': '邏輯大小',
     'review_risk': '風險',
     'review_risk_low': '較低風險',
-    'review_risk_manual': '需手動審閱',
+    'review_risk_manual': '需要仔細確認',
     'review_details_label': '項目詳細資訊',
     'review_scope': '掃描範圍',
     'review_details': (
@@ -1345,7 +1348,7 @@ ZH_TW: dict[str, str] = {
     "exclusions_remove": "移除",
     "exclusions_name_prompt": "資料夾名稱，可用 * 和 ?：",
     "exclusions_saved": "已儲存 {count} 項排除；下一次掃描開始生效。",
-    "tooltip_excluded": "{path}\n已略過：它在「檢視 → 掃描時略過」的清單中",
+    "tooltip_excluded": "{path}\n已略過：它在「選項 → 掃描時略過」的清單中",
     "action_hidden_tip": "把隱藏的檔案和資料夾也算進去（下次掃描時生效）",
     "action_help": "使用說明",
     "action_help_tip": "FileTree 的簡短使用說明",
@@ -1382,7 +1385,7 @@ ZH_TW: dict[str, str] = {
     'place_music': '音樂',
     'place_videos': '影片',
     "welcome_tip": "小技巧：也可以把資料夾從檔案總管拖曳到這個視窗。Windows 可貼上絕對 UNC 共用路徑"
-                   "（\\\\server\\share），使用目前帳戶存取。掃描執行緒數可在選項調整；權限不足／斷線的分支維持不完整，非空資料夾。",
+                   "（\\\\server\\share），以你目前的帳戶讀取。讀不到的資料夾會標示為不完整，不會當成空的。",
     "scan_starting": "準備中…",
     "scan_progress": "正在掃描… {folders} 個資料夾中的 {files} 個檔案 · {size} · {time}",
     "scan_stop": "停止",
@@ -1466,7 +1469,7 @@ ZH_TW: dict[str, str] = {
     "tab_cleanup": "清理",
     "cleanup_suggestions": "建議",
     "cleanup_select_all": "全部選取",
-    "cleanup_select_group": "選取這一組",
+    "cleanup_select_group": "審查這一組…",
     "cleanup_running": "正在找可以清理的東西…",
     "cleanup_hint": "掃描完成後，這裡會列出內容通常可以刪掉的位置。",
     "cleanup_none": "這次掃描沒有可以建議清理的東西。",
@@ -1624,13 +1627,13 @@ ZH_TW: dict[str, str] = {
     "protected_profile": "使用者的個人資料夾",
     "trash_confirm": "要把「{name}」（{size}）移到資源回收筒嗎？\n\n之後仍可以從資源回收筒還原。",
     "trash_failed": "無法把「{name}」移到資源回收筒，可能正在使用中或是唯讀。",
-    "trash_done": "已把「{name}」移到資源回收筒，釋出 {size}。",
+    "trash_done": "已把「{name}」移到資源回收筒（{size}）。",
     "action_trash_many": "把 {count} 個項目移到資源回收筒",
     "trash_confirm_many": ("要把這 {count} 個項目（共 {size}）移到資源回收筒嗎？\n\n{names}\n\n"
                            "之後仍可以從資源回收筒還原。"),
     "trash_more": "……還有 {count} 個",
     "trash_failed_many": "有 {count} 個項目無法移到資源回收筒，可能正在使用中或是唯讀：\n\n{names}",
-    "trash_done_many": "已把 {count} 個項目移到資源回收筒，釋出 {size}。",
+    "trash_done_many": "已把 {count} 個項目移到資源回收筒（{size}）。",
     "permanent_delete": "永久刪除",
     "permanent_delete_tip": "永久刪除選取的檔案和資料夾，不經過資源回收筒（會先詢問，刪除後無法復原）",
     "permanent_menu_many": "永久刪除 {count} 個項目",

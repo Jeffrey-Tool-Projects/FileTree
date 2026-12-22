@@ -28,6 +28,7 @@ from je_file_tree.core.snapshot import unpack_snapshot
 from je_file_tree.gui.entry_report import EntryReportDialog
 from je_file_tree.gui import notices
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.entry_move_prompt import name_answers
 from je_file_tree.gui.lazy_details import set_lazy_details
 from je_file_tree.gui.strings import EN
 from je_file_tree.gui.tables import Column, _TableModel
@@ -80,8 +81,7 @@ def confirm_permanent_delete(parent: QWidget, title: str, question: PermanentQue
     dialog.setText(question.summary)
     if question.details is not None:
         set_lazy_details(dialog, question.details)
-    dialog.setDefaultButton(QMessageBox.StandardButton.No)
-    dialog.setEscapeButton(QMessageBox.StandardButton.No)
+    name_answers(dialog, tr("answer_delete_permanently"), reversible=False)
     box = None
     if read_only is not None and read_only.offered:
         box = QCheckBox(tr("permanent_read_only_box"))

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import replace
 from datetime import datetime
+import json
 from pathlib import Path
 import time
 from typing import TYPE_CHECKING
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMenu, QSystemTrayIcon
 from je_file_tree.core.background import (
     PRIORITIES, MonitorConfig, ScanAttempt, SpaceWarnings, claim_scan, due_roots, dump_attempts, mount_changes,
 )
+from je_file_tree.core.forecast import Forecast, ForecastStore
 from je_file_tree.core.formatting import format_size
 from je_file_tree.core.recurring import RecurringProposal, binding_status
 from je_file_tree.gui import autostart, automation_reports
@@ -26,7 +28,8 @@ from je_file_tree.gui.background_settings import (
     read_attempts, retain_attempts, schedule_policy, volume_reserve,
 )
 from je_file_tree.gui.background_dialog import BackgroundDialog
-from je_file_tree.gui.background_worker import CapacityWorker, ConditionsWorker, ScheduledWorker
+from je_file_tree.gui.background_worker import CapacityWorker, ConditionsWorker, HealthWorker, ScheduledWorker
+from je_file_tree.gui.forecast import forecast_file, full_soon_days, recording_enabled
 from je_file_tree.gui.history import configured_history
 from je_file_tree.gui.icon import app_icon
 from je_file_tree.gui.elided_label import StatusLabel
@@ -42,6 +45,8 @@ if TYPE_CHECKING:
 
 ATTEMPTS_KEY = RECEIPT_KEY
 _TICK_MS = 60000
+FULL_SOON_DAYS = 7  # a forecast this close is worth a notification; the overview shows any horizon
+HEALTH_EVERY = 6 * 3600  # seconds between disk health surveys: each one starts PowerShell on Windows
 _MOUNT_KEY = "background_mount_alerts"
 _GROWTH_KEY = "background_growth_mib"
 
@@ -64,6 +69,32 @@ def _lock(settings: QSettings) -> QLockFile:
     return lock
 
 
+_ANNOUNCED_KEY = "background_announced_findings"
+_MAX_ANNOUNCED = 500
+
+
+def _read_announced(settings: QSettings) -> dict[str, str]:
+    """Finding keys already announced and their paths; damaged settings count as none announced."""
+    try:
+        raw = json.loads(str(settings.value(_ANNOUNCED_KEY, "{}") or "{}"))
+    except ValueError:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {str(key): str(path) for key, path in list(raw.items())[-_MAX_ANNOUNCED:] if isinstance(path, str)}
+
+
+def _save_announced(settings: QSettings, announced: dict[str, str]) -> None:
+    settings.setValue(_ANNOUNCED_KEY, json.dumps(dict(list(announced.items())[-_MAX_ANNOUNCED:])))
+
+
+def _within(path: str, root: str) -> bool:
+    try:
+        return Path(path).is_relative_to(root)
+    except (TypeError, ValueError):
+        return False
+
+
 class BackgroundMonitor(QObject):
     """One passive workspace service; constructing integrations never starts scans or shows a tray."""
 
@@ -75,6 +106,9 @@ class BackgroundMonitor(QObject):
         self._last_by_priority: dict[str, str] = {}
         self._invalid_slots = set()
         self.capacity: CapacityWorker | None = None
+        self.health: HealthWorker | None = None
+        self._health_at: float | None = None  # monotonic time of the last disk health survey
+        self._warned_health: set[str] = set()  # disks already reported as not healthy
         self.conditions: ConditionsWorker | None = None
         self._cleanup_over: set[str] = set()
         workspace.budgets.crossed.connect(self._budget_crossed)
@@ -88,7 +122,8 @@ class BackgroundMonitor(QObject):
         self.activity_action.triggered.connect(self.show_activity)
         self._mounts: dict[str, str] | None = None
         self.warnings = SpaceWarnings()
-        self.announced: set[str] = set()  # capacity findings already notified this session
+        self._warned_full: set[str] = set()  # volumes already told they are filling up
+        self.announced = _read_announced(self.settings)  # capacity findings already notified, across restarts
         self.active, self.closing = False, False
         self.error, self._status, self._detail = "", "background_off", ""
         self.tray = QSystemTrayIcon(app_icon(), workspace)
@@ -258,11 +293,40 @@ class BackgroundMonitor(QObject):
             return
         if self.capacity is None:
             worker = CapacityWorker(self)
+            if recording_enabled(self.settings) and (path := forecast_file()) is not None:
+                worker.store = ForecastStore(path)  # the same history Drive overview reads
             worker.finished.connect(lambda: after_threads((worker,), lambda: self._capacity_finished(worker), self))
             self.capacity = worker
             worker.start()
+        if self.health is None and (self._health_at is None or time.monotonic() - self._health_at >= HEALTH_EVERY):
+            self._health_at = time.monotonic()
+            survey = HealthWorker(self)
+            survey.finished.connect(lambda: after_threads((survey,), lambda: self._health_finished(survey), self))
+            self.health = survey
+            survey.start()
         if self.conditions is None:
             self._check_plans()
+
+    def _health_finished(self, worker: HealthWorker) -> None:
+        """Say once per disk when the system reports it unhealthy or degraded; re-arm once it is healthy (#313).
+
+        Only the OS health verdict counts: temperature limits differ by model, so a fixed limit would mislead.
+        """
+        if worker is not self.health:
+            return
+        self.health = None
+        if not self.closing and not worker.cancel.is_set():
+            for disk in worker.disks:
+                key = f"{disk.identifier}\x1f{disk.model}"
+                if disk.health not in ("warning", "unhealthy"):
+                    if disk.health == "healthy":
+                        self._warned_health.discard(key)
+                    continue
+                if key in self._warned_health:
+                    continue
+                self._warned_health.add(key)
+                self._notify("background_disk_health", f"{disk.model or disk.identifier} ({disk.identifier})")
+        worker.deleteLater()
 
     def _check_plans(self) -> None:
         if self.scan is not None:
@@ -531,6 +595,7 @@ class BackgroundMonitor(QObject):
                         if root not in low and QSystemTrayIcon.supportsMessages():
                             self.tray.showMessage(tr("app_title"), tr("background_mounted", detail=root),
                                                   QSystemTrayIcon.MessageIcon.Information)
+                    self._full_soon(worker.forecasts, worker.clock())
                     for row in warnings:
                         text = tr("background_low_space", root=row.root,
                                   free=format_size(row.available), percent=str(round(100 * row.available / row.total)))
@@ -540,6 +605,21 @@ class BackgroundMonitor(QObject):
                 except ValueError as error:
                     self._failed(str(error))
         worker.deleteLater()
+
+    def _full_soon(self, forecasts: dict[str, Forecast], now: float) -> None:
+        """Say once per volume when it is forecast full within ``FULL_SOON_DAYS``; re-arm once it is not (#177)."""
+        for root, result in forecasts.items():
+            days = full_soon_days(result, now)
+            if days is None or days > FULL_SOON_DAYS:
+                self._warned_full.discard(root)
+                continue
+            if root in self._warned_full:
+                continue
+            self._warned_full.add(root)
+            text = tr("background_full_soon", detail=root)
+            self._notice(Notice(datetime.now(), "background_full_soon", root))
+            if QSystemTrayIcon.supportsMessages():
+                self.tray.showMessage(tr("app_title"), text, QSystemTrayIcon.MessageIcon.Warning)
 
     def _scan_finished(self, worker: ScheduledWorker, attempt: ScanAttempt) -> None:
         if worker is not self.scan:
@@ -565,7 +645,7 @@ class BackgroundMonitor(QObject):
             if worker.state == "complete" and worker.entry is not None:
                 change = self._record_capacity(worker, attempt)
                 self._report(worker, attempt, change)
-                self._announce(worker.findings)
+                self._announce(worker.findings, worker.root)
             if worker.state == "complete" and worker.proposal is not None:
                 plan = self.config.selected(attempt.schedule_id)
                 if plan is not None:
@@ -607,14 +687,25 @@ class BackgroundMonitor(QObject):
         self.notices.clear()
         save_notices(self.settings, ())
 
-    def _announce(self, found) -> None:
-        """Notify each temp anomaly and post-clean-up regrowth once per session."""
+    def _announce(self, found, root: str) -> None:
+        """Notify each temp anomaly and post-clean-up regrowth once, also across restarts (#178).
+
+        A finding no longer reported by a complete scan of its root is forgotten, so it is announced again if it
+        comes back; findings under other roots are kept.
+        """
+        current = {finding.key for finding in found}
+        stale = {key for key, path in self.announced.items()
+                 if key not in current and _within(path, root)}
+        for key in stale:
+            del self.announced[key]
         for finding in found:
             if finding.key in self.announced:
                 continue
-            self.announced.add(finding.key)
+            self.announced[finding.key] = finding.path
             key = "capacity_temp_notice" if finding.kind == "temp" else "capacity_surge_notice"
             self._notify(key, f"{finding.path} ({format_size(finding.size)})")
+        if stale or any(finding.key in self.announced for finding in found):
+            _save_announced(self.settings, self.announced)
 
     def _notify(self, key: str, detail: str) -> None:
         self._notice(Notice(datetime.now(), key, detail))
@@ -692,14 +783,16 @@ class BackgroundMonitor(QObject):
                 probe.deleteLater()
             else:
                 after_threads((probe,), probe.deleteLater, self)
-        capacity, self.capacity = self.capacity, None
-        if capacity is not None:
-            capacity.cancel.set()
+        for worker in (self.capacity, self.health):
+            if worker is None:
+                continue
+            worker.cancel.set()
             if wait:
-                wait_for(capacity)
-                capacity.deleteLater()
+                wait_for(worker)
+                worker.deleteLater()
             else:
-                after_threads((capacity,), capacity.deleteLater, self)
+                after_threads((worker,), worker.deleteLater, self)
+        self.capacity = self.health = None
         self.quiesce(wait=wait)
 
     def quiesce(self, *, wait: bool = True) -> tuple[ScheduledWorker, ...]:

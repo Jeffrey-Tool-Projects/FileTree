@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QStyle, QWidget
 from je_file_tree.core.analysis import category_of, extension_of
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
 from je_file_tree.core.node import Node
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.node_text import node_name, node_path
 from je_file_tree.gui.chart_palette import CATEGORY_COLOURS
 from je_file_tree.gui.chart_tooltip import show_chart_tip
@@ -32,8 +33,8 @@ _NAME_SHARE = 0.34  # of the width, at most _NAME_MAX pixels
 _NAME_MAX = 280
 _VALUE_WIDTH = 150
 _GAP = 8
-_FOLDER_COLOUR = "#5b8def"
-_REST_COLOUR = "#8f8f8f"
+_FOLDER_COLOUR = semantic.BAR_FOLDER
+_REST_COLOUR = semantic.BAR_REST
 
 
 def bar_colour(node: Node) -> QColor:

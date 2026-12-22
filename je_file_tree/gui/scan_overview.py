@@ -39,6 +39,7 @@ from je_file_tree.core.scan_overview import (
     overview,
     unique_label,
 )
+from je_file_tree.gui.changes_panel import saved_time
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -216,7 +217,7 @@ class ScanOverviewDialog(WorkerDialog):
         row = self.list.currentRow()
         self.list.clear()
         for scan in self._scans:
-            item = QListWidgetItem(tr("overview_scans_item", label=scan.label, saved=scan.scan.saved or "—",
+            item = QListWidgetItem(tr("overview_scans_item", label=scan.label, saved=saved_time(scan.scan.saved),
                                       size=format_size(scan.scan.size, self.unit)))
             item.setToolTip(scan.scan.root or tr("multi_roots"))
             self.list.addItem(item)
@@ -264,7 +265,7 @@ class ScanOverviewDialog(WorkerDialog):
     def _report(self, result: Overview) -> Report:
         scans = ReportTable(tr("overview_scans_list"),
                             (tr("overview_scans_label"), tr("column_path"), tr("history_time"), tr("column_size")),
-                            tuple((scan.label, scan.scan.root or tr("multi_roots"), scan.scan.saved,
+                            tuple((scan.label, scan.scan.root or tr("multi_roots"), saved_time(scan.scan.saved),
                                    format_size(scan.scan.size, self.unit)) for scan in result.scans),
                             len(result.scans))
         folders = ReportTable(tr("column_folders"), tuple(self._header()),

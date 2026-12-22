@@ -60,6 +60,8 @@ ZH_CN: dict[str, str] = {
     "trend_folder_page": "文件夹 {first}–{last}，共 {total} 个。仅列出已加载文件夹。",
     "trend_period": "期间",
     "trend_period_all": "全部保留记录",
+    "trend_period_1": "今天",
+    "trend_period_7": "最近 7 天",
     "trend_period_30": "最近 30 天",
     "trend_period_90": "最近 90 天",
     "trend_period_custom": "自定义日期",
@@ -76,7 +78,7 @@ ZH_CN: dict[str, str] = {
     "templates_save_source": "添加和更新保存打开此窗口时记录的标签页和选项；不保存下方的预览修改。",
     "templates_add_current": "添加打开时标签页",
     "templates_update_current": "用打开时标签页更新",
-    "templates_preview_hint": "加载预览 · 路径修改仅用于此次加载，修改后请检查。加载后点击开始才扫描。",
+    "templates_preview_hint": "加载预览 · 路径修改仅用于此次加载，修改后请检查。加载后点击“扫描路径”才会扫描。",
     "templates_preview_modified": "已修改，仅用于此次加载 · 替换标签页前请重新检查路径。",
     "templates_active": "活动",
     "templates_scanning": "扫描中",
@@ -93,7 +95,7 @@ ZH_CN: dict[str, str] = {
     'templates_replace': '替换标签页',
     'templates_hint': (
         '保存当前标签页，或选择模板预览。可编辑路径，检查后再替换标签页。替换会关闭现'
-        '有扫描和结果；加载后须点击开始才会扫描。不可用的路径会保留，可在此修正后重新'
+        '有扫描和结果；加载后须点击“扫描路径”才会扫描。不可用的路径会保留，可在此修正后重新'
         '检查。添加和更新会保存当前工作区。'),
     'templates_invalid': (
         '模板数据无效。请使用唯一名称和绝对路径。现有设置未更改。'),
@@ -104,7 +106,7 @@ ZH_CN: dict[str, str] = {
         '路径检查完成。替换标签页会加载全部输入，包括不可用的路径。有错误的标签页无法'
         '开始扫描。'),
     'templates_not_folder': '不是文件夹',
-    "completion_title": '上次清理结果',
+    "completion_title": '上次移到回收站的结果',
     "completion_undo": '撤销可恢复项目',
     "completion_rescan": '重新扫描原文件夹',
     "completion_dismiss": '关闭摘要',
@@ -131,6 +133,7 @@ ZH_CN: dict[str, str] = {
     "action_scan_presets_tip": "保存及加载命名路径与扫描选项，不会自动开始扫描",
     "action_scan_presets": '常用扫描设置…',
     "presets_empty": '暂无常用设置',
+    "presets_select": '选择已保存设置',
     "presets_hint": (
         '新增与更新会保存当前扫描选项及输入的路径。加载只填入设置，请按“扫描路径”开始。'
         '线程数与排除规则适用于工作区。'
@@ -231,8 +234,8 @@ ZH_CN: dict[str, str] = {
     'overview_live': '扫描中 · 统计仍在增加',
     'overview_complete': '扫描已完成',
     'overview_partial': '结果不完整 · 部分项目未读取',
-    'overview_size': '逻辑大小',
-    'overview_allocated': '记录的磁盘分配',
+    'overview_size': '大小',
+    'overview_allocated': '占用空间',
     'overview_files': '文件',
     'overview_folders': '文件夹',
     'overview_problems': '查看无法读取的项目（{count}）',
@@ -1176,7 +1179,7 @@ ZH_CN: dict[str, str] = {
     "trash_skip_duplicate_unverified": "此组没有已验证的哈希；请重新扫描并搜索",
     "trash_skip_duplicate_hard_links": "副本还有硬链接名称，此组保持原样；请重新扫描",
     "trash_skip_duplicate_content": "此组内容更改或无法重新哈希；请重新扫描并搜索",
-    "menu_options": "选项",
+    "menu_options": "选项(&O)",
     "action_cleanup_policy": "清理策略…",
     "action_cleanup_policy_tip": "启用规则、更改最低文件年龄，或排除清理建议的路径",
     "policy_enabled": "启用",
@@ -1204,7 +1207,7 @@ ZH_CN: dict[str, str] = {
     "cleanup_category_build": "项目构建输出",
     "cleanup_category_downloads": "用户下载",
     "cleanup_risk_low": "较低风险；移动前仍须确认",
-    "cleanup_risk_manual": "手动审查；默认不勾选",
+    "cleanup_risk_manual": "需要仔细确认；默认不勾选",
     "cleanup_rebuild_temp": "先关闭使用它的应用程序；临时数据不一定能重建。",
     "cleanup_rebuild_browser_cache": "先关闭浏览器；缓存网页会重新下载。个人设置与书签不列入。",
     "cleanup_rebuild_thumbnails": "先关闭文件管理器；需要时会重新生成预览。",
@@ -1258,7 +1261,7 @@ ZH_CN: dict[str, str] = {
     'review_logical_size': '逻辑大小',
     'review_risk': '风险',
     'review_risk_low': '较低风险',
-    'review_risk_manual': '需手动审阅',
+    'review_risk_manual': '需要仔细确认',
     'review_details_label': '项目详细信息',
     'review_scope': '扫描范围',
     'review_details': (
@@ -1345,7 +1348,7 @@ ZH_CN: dict[str, str] = {
     "exclusions_remove": "删除",
     "exclusions_name_prompt": "文件夹名称，可用 * 和 ?：",
     "exclusions_saved": "已保存 {count} 项排除；下一次扫描开始生效。",
-    "tooltip_excluded": "{path}\n已跳过：它在“视图 → 扫描时跳过”的列表中",
+    "tooltip_excluded": "{path}\n已跳过：它在“选项 → 扫描时跳过”的列表中",
     "action_hidden_tip": "把隐藏的文件和文件夹也算进去（下次扫描时生效）",
     "action_help": "使用说明",
     "action_help_tip": "FileTree 的简短使用说明",
@@ -1382,7 +1385,7 @@ ZH_CN: dict[str, str] = {
     'place_music': '音乐',
     'place_videos': '视频',
     "welcome_tip": "小技巧：也可以把文件夹从文件管理器拖到这个窗口。Windows 可粘贴绝对 UNC 共享路径"
-                   "（\\\\server\\share），使用当前账户访问。扫描线程数可在选项调整；权限不足／断线的分支保持不完整，并非空文件夹。",
+                   "（\\\\server\\share），以你当前的账户读取。读不到的文件夹会标示为不完整，不会当成空的。",
     "scan_starting": "准备中…",
     "scan_progress": "正在扫描… {folders} 个文件夹中的 {files} 个文件 · {size} · {time}",
     "scan_stop": "停止",
@@ -1466,7 +1469,7 @@ ZH_CN: dict[str, str] = {
     "tab_cleanup": "清理",
     "cleanup_suggestions": "建议",
     "cleanup_select_all": "全部选中",
-    "cleanup_select_group": "选中这一组",
+    "cleanup_select_group": "审核这一组…",
     "cleanup_running": "正在查找可以清理的东西…",
     "cleanup_hint": "扫描完成后，这里会列出内容通常可以删掉的位置。",
     "cleanup_none": "这次扫描没有可以建议清理的东西。",
@@ -1624,13 +1627,13 @@ ZH_CN: dict[str, str] = {
     "protected_profile": "用户的个人文件夹",
     "trash_confirm": "要把“{name}”（{size}）移到回收站吗？\n\n之后仍可以从回收站还原。",
     "trash_failed": "无法把“{name}”移到回收站，可能正在使用或是只读。",
-    "trash_done": "已把“{name}”移到回收站，释放 {size}。",
+    "trash_done": "已把“{name}”移到回收站（{size}）。",
     "action_trash_many": "把 {count} 个项目移到回收站",
     "trash_confirm_many": ("要把这 {count} 个项目（共 {size}）移到回收站吗？\n\n{names}\n\n"
                            "之后仍可以从回收站还原。"),
     "trash_more": "……还有 {count} 个",
     "trash_failed_many": "有 {count} 个项目无法移到回收站，可能正在使用或是只读：\n\n{names}",
-    "trash_done_many": "已把 {count} 个项目移到回收站，释放 {size}。",
+    "trash_done_many": "已把 {count} 个项目移到回收站（{size}）。",
     "permanent_delete": "永久删除",
     "permanent_delete_tip": "永久删除选中的文件和文件夹，不经过回收站（会先询问，删除后无法恢复）",
     "permanent_menu_many": "永久删除 {count} 个项目",

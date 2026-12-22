@@ -64,6 +64,7 @@ class LeftoversPage(QWidget):
 
     selected = Signal(object)
     review_requested = Signal(object)
+    queue_requested = Signal(object)  # folders to add to the review queue (``Source.LEFTOVERS``)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -90,6 +91,8 @@ class LeftoversPage(QWidget):
             label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.trash_button = QPushButton()
         self.trash_button.clicked.connect(self._review)
+        self.queue_button = QPushButton()
+        self.queue_button.clicked.connect(self._queue)
         self.view.selectionModel().selectionChanged.connect(self._update_button)
         self.model.modelReset.connect(self._update_button)
         layout = QVBoxLayout(self)
@@ -98,6 +101,7 @@ class LeftoversPage(QWidget):
         layout.addWidget(self.view, 1)
         bar = QHBoxLayout()
         bar.addWidget(self.trash_button)
+        bar.addWidget(self.queue_button)
         bar.addStretch(1)
         layout.addLayout(bar)
         layout.addWidget(self.hint)
@@ -133,6 +137,7 @@ class LeftoversPage(QWidget):
         """Texts in the current language."""
         self.model.refresh()
         self.trash_button.setText(tr("leftover_trash"))
+        self.queue_button.setText(tr("queue_add"))
         self.hint.setText(tr("leftover_hint"))
         self.status.setText(self._status_text())
         self._update_button()
@@ -154,7 +159,15 @@ class LeftoversPage(QWidget):
                   size=size)
 
     def _update_button(self) -> None:
-        self.trash_button.setEnabled(bool(self.selected_nodes()))
+        chosen = bool(self.selected_nodes())
+        self.trash_button.setEnabled(chosen)
+        self.queue_button.setEnabled(chosen)
+
+    def _queue(self) -> None:
+        nodes = self.selected_nodes()
+        if nodes:
+            self.queue_requested.emit(nodes)
+            self.view.clearSelection()
 
     def _review(self) -> None:
         nodes = self.selected_nodes()

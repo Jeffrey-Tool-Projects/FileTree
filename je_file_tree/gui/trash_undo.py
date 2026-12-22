@@ -1,5 +1,6 @@
 """Ephemeral status-bar Undo ownership, expiry, native result reporting and parent refresh."""
 
+import math
 import time
 from typing import TYPE_CHECKING
 
@@ -38,6 +39,9 @@ class TrashUndo(QObject):
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(lambda: self.expire(rescan=True))
+        self.ticker = QTimer(self)  # the seconds left, shown on the button while the offer stands
+        self.ticker.setInterval(1000)
+        self.ticker.timeout.connect(self.retranslate)
 
     @property
     def busy(self) -> bool:
@@ -65,15 +69,18 @@ class TrashUndo(QObject):
         if self.entries:
             self.button.show()
             self.timer.start(_OFFER_MS)
+            self.ticker.start()
         return tr("undo_unavailable", reason=details) if details else ""
 
     def retranslate(self) -> None:
         """Refresh the offer's translated text without extending its deadline."""
-        self.button.setText(tr("undo_button", count=str(len(self.entries))))
+        left = max(0, math.ceil(self.deadline - time.monotonic())) if self.entries else 0
+        self.button.setText(tr("undo_button_left", count=str(len(self.entries)), seconds=str(left)))
 
     def expire(self, *, rescan: bool = False) -> None:
         """Drop action authority without touching any payload or starting an inverse operation."""
         self.timer.stop()
+        self.ticker.stop()
         self.entries, self.root, self.deadline = (), None, 0.0
         self.button.hide()
         if rescan and not self.window._closing:

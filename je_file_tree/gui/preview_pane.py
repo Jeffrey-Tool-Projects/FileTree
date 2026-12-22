@@ -6,8 +6,8 @@ import threading
 from dataclasses import replace
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QSettings, QSize, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QImage, QImageReader, QPixmap
-from PySide6.QtWidgets import QCheckBox, QLabel, QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtGui import QImage, QImageReader, QPixmap, QResizeEvent
+from PySide6.QtWidgets import QCheckBox, QLabel, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
 from je_file_tree.archive_formats import rar_members, seven_zip_members
 from je_file_tree.core.archives import ArchiveCancelledError, zip_members
@@ -67,10 +67,37 @@ class PreviewWorker(QThread):
             self.ready.emit(preview, image)
 
 
+class FittedPicture(QLabel):
+    """A picture shrunk to the width there is and never enlarged, so it cannot push the text beside it out."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._whole = QPixmap()
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+    def setPixmap(self, pixmap: QPixmap) -> None:  # noqa: N802 - Qt's name
+        """Qt: show ``pixmap``, no wider than the label."""
+        self._whole = pixmap
+        self._fit()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: fit the picture to the new width."""
+        super().resizeEvent(event)
+        if not self._whole.isNull() and not self.pixmap().isNull():
+            self._fit()
+
+    def _fit(self) -> None:
+        width = min(self._whole.width(), max(1, self.width()))
+        if self.pixmap().width() != width or self.pixmap().isNull():
+            super().setPixmap(self._whole if width == self._whole.width() else
+                              self._whole.scaledToWidth(width, Qt.TransformationMode.SmoothTransformation))
+
+
 class PreviewPane(QWidget):
     """Reads nothing until it is turned on; then one selected file at a time, after a short pause."""
 
-    def __init__(self, settings: QSettings | None = None, parent: QWidget | None = None) -> None:
+    def __init__(self, settings: QSettings | None = None, parent: QWidget | None = None, *,
+                 picture: QLabel | None = None) -> None:
         super().__init__(parent)
         self._settings = settings
         self.unit = AUTO_UNIT
@@ -86,7 +113,7 @@ class PreviewPane(QWidget):
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setProperty("role", "caption")
-        self.picture = QLabel()
+        self.picture = picture if picture is not None else FittedPicture()
         self.picture.setAlignment(Qt.AlignmentFlag.AlignLeft)
         self.text = QPlainTextEdit()
         self.text.setReadOnly(True)

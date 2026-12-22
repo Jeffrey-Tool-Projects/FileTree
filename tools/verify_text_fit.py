@@ -79,12 +79,15 @@ def cut_off(root) -> list[str]:
 
     from je_file_tree.gui.dialog_cards import DialogCheckBox  # noqa: PLC0415
     from je_file_tree.gui.elided_label import ElidedLabel  # noqa: PLC0415
+    from je_file_tree.gui.result_highlights import ElidedButton  # noqa: PLC0415
 
     found = []
     for widget in (*root.findChildren(QLabel), *root.findChildren(QAbstractButton)):
         text = _plain(widget.text())
         if not text.strip() or not widget.isVisibleTo(root) or widget.width() <= 0 or isinstance(widget, ElidedLabel):
             continue
+        if isinstance(widget, ElidedButton) and widget.toolTip():
+            continue  # shortened on purpose, with the whole text in its tooltip
         if isinstance(widget, DialogCheckBox):  # wraps its caption: it needs the height of the wrapped lines
             need, have = widget.heightForWidth(widget.width()), widget.height()
             if need > have + 1:
@@ -192,21 +195,22 @@ def _remembered(app, settings, scale: float) -> dict:
     return {"scale": scale, "case": "restore", "expected": expected, "actual": actual, "problems": problems}
 
 
-def run_scale(scale: float) -> int:
-    """Every language and theme at one scale, then the restore case; returns the failing cases."""
+def run_scale(scale: float, language: str = "all") -> int:
+    """Every language (or one) and theme at one scale, then the restore case; returns the failing cases."""
     from PySide6.QtCore import QSettings  # noqa: PLC0415
     from PySide6.QtWidgets import QApplication  # noqa: PLC0415
 
     sys.path.insert(0, str(ROOT))
     from je_file_tree.gui.i18n import LANGUAGES  # noqa: PLC0415
 
+    languages = tuple(LANGUAGES) if language == "all" else (language,)
     app = QApplication.instance() or QApplication(["verify_text_fit"])
     failures = 0
     with tempfile.TemporaryDirectory() as scratch:
-        for language in LANGUAGES:
+        for code in languages:
             for theme in THEMES:
-                settings = QSettings(str(Path(scratch) / f"{language}-{theme}.ini"), QSettings.Format.IniFormat)
-                for key, value in (("language", language), ("theme", theme), ("navigation_motion", False),
+                settings = QSettings(str(Path(scratch) / f"{code}-{theme}.ini"), QSettings.Format.IniFormat)
+                for key, value in (("language", code), ("theme", theme), ("navigation_motion", False),
                                    ("check_updates", False), ("history_enabled", False)):
                     settings.setValue(key, value)
                 workspace = _open(settings, scale)
@@ -217,7 +221,7 @@ def run_scale(scale: float) -> int:
                 finally:
                     _close(app, workspace)
                 failures += bool(problems)
-                print(json.dumps({"scale": scale, "language": language, "theme": theme, "logical": logical,
+                print(json.dumps({"scale": scale, "language": code, "theme": theme, "logical": logical,
                                   "pages": pages, "problems": problems}, ensure_ascii=False), flush=True)
         settings = QSettings(str(Path(scratch) / "restore.ini"), QSettings.Format.IniFormat)
         for key, value in (("language", "en"), ("check_updates", False), ("history_enabled", False)):
@@ -232,8 +236,9 @@ def main() -> int:
     """Without ``--scale`` run all scales in child processes; with it, check that one scale here."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--scale", type=float)
+    parser.add_argument("--language", default="all", help="with --scale: one language code, to split the work")
     args = parser.parse_args()
-    return run_all() if args.scale is None else run_scale(args.scale)
+    return run_all() if args.scale is None else run_scale(args.scale, args.language)
 
 
 if __name__ == "__main__":

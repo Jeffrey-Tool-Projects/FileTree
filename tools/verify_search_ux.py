@@ -148,6 +148,8 @@ def keyboard_search(app: QApplication, workspace, output: Path) -> None:
     action.trigger()
     app.processEvents()
     require(workspace.focusWidget() is panel.box, 'Search action did not focus the search input')
+    if not panel.controls_scroll.isVisible():
+        press(workspace, panel.conditions_view.edit)
     require(workspace.grab().save(str(output.with_name(output.name + '-editing.png'))), 'Editor capture failed')
     literal = 'missing<&>' + 'long-condition-' * 12
     replace_text(workspace, panel.box, literal)
@@ -174,7 +176,7 @@ def keyboard_search(app: QApplication, workspace, output: Path) -> None:
     scope = results._scope_button.isChecked()
     press(workspace, panel.conditions_view.edit)
     require(not panel.controls_scroll.isVisible(), 'Keyboard did not collapse the condition editor')
-    tab_to(workspace, panel.conditions_view.scope, backwards=True)
+    tab_to(workspace, panel.conditions_view.scope)
     select_all(workspace, panel.conditions_view.scope, tr('search_scope_root', path=panel._root.path))
     press(workspace, panel.conditions_view.buttons['min_size'])
     require(panel.filters.state()['max_size'] == MAXIMUM_BYTES, 'Removing minimum changed maximum')
@@ -196,6 +198,7 @@ def exercise(app: QApplication, workspace, source: Path) -> None:
     results = workspace.current.results
     results.show_search()
     panel = results.search
+    panel.conditions_view.edit.setChecked(True)
     panel.box.setFocus()
     QTest.keyClicks(panel.box, '*.txt')
     QTest.keyClick(panel.box, Qt.Key.Key_Return)

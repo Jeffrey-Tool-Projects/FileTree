@@ -20,7 +20,7 @@ from test_duplicate_expansion import _search
 from je_file_tree import duplicate_video
 from je_file_tree.core.duplicate_folders import find_duplicate_folders
 from je_file_tree.core.duplicates import DuplicateGroup, DuplicateResult
-from je_file_tree.core.duplicates_compare import ComparisonScope, drive_totals, recommend
+from je_file_tree.core.duplicates_compare import ComparisonScope, drive_totals, recommend, recommend_chain
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
 from je_file_tree.core.similar_photos import MediaQuality, PhotoSearchCancelledError
@@ -161,3 +161,13 @@ def test_cross_drive_view_counts_matching_devices_and_clears_stale_rows(monkeypa
     nodes[2].detach()
     panel.prune()
     assert not panel.groups and not panel.folder_matches.count()
+
+
+def test_a_tie_or_a_lone_member_without_evidence_suggests_nothing():
+    a, b = Node("a", False, modified=5.0), Node("b", False, modified=5.0)
+    assert recommend([a, b], "newest", "", {}) is None, "equal candidates: FileTree does not pick one"
+    assert recommend_chain([a, b], ["newest"], "", {}) is None
+    lone = Node("lone", False)
+    assert recommend([lone], "resolution", "", {}) is None, "no evidence, even for the only member"
+    assert recommend_chain([lone], ["resolution", "metadata"], "", {}) is None
+    assert recommend([lone], "resolution", "", {lone: MediaQuality(width=4, height=4)}) is lone

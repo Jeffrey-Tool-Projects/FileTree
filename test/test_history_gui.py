@@ -335,3 +335,40 @@ def test_a_history_save_failure_stays_on_the_status_line_after_the_results_appea
     _scanned(window, qapp, sample_tree)
     _wait(qapp, lambda: window._worker is None)
     assert "disk full" in window.statusBar().currentMessage()
+
+
+@pytest.mark.parametrize("leave", ["rescan", "close"])
+def test_a_history_still_being_read_is_deleted_only_after_its_reader_ended(
+        window, qapp, sample_tree, monkeypatch, leave):
+    """Qt ends the whole program when a running thread is destroyed: closing the window did that (2026-12-22)."""
+    _scanned(window, qapp, sample_tree)
+    entered, release = threading.Event(), threading.Event()
+    read = history.query_trend
+
+    def held(*args, **kwargs):
+        entered.set()
+        release.wait(10)
+        return read(*args, **kwargs)
+    monkeypatch.setattr(history, "query_trend", held)
+    window.show_history()
+    view = window.results.history_view()
+    _wait(qapp, entered.is_set)
+    readers = view.findChildren(QThread)
+    assert any(reader.isRunning() for reader in readers)
+    deleted = []
+    monkeypatch.setattr(view, "deleteLater", lambda: deleted.append([reader.isRunning() for reader in readers]))
+    try:
+        if leave == "rescan":
+            window.results.show_outcome(window.results.outcome)
+        else:
+            window.close()
+        for _ in range(20):
+            qapp.processEvents()
+        assert window.results.history_view() is None and view.isHidden()
+        assert not deleted, "deleted while its thread was running"
+    finally:
+        release.set()
+    _wait(qapp, lambda: deleted)
+    assert deleted == [[False] * len(readers)]
+    if leave == "close":
+        _wait(qapp, lambda: window._close_ready)

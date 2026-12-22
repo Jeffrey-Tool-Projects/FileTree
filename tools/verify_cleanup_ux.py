@@ -82,6 +82,7 @@ def inspect_layout(dialog: CleanupReview, width: int, height: int) -> None:
 def keyboard_review(app: QApplication, dialog: CleanupReview) -> dict[str, int]:
     """Read the full path and consequences, check manual entries, and disable an empty selection."""
     low, manual, ordinary = dialog.model.nodes
+    dialog.cards.set_mode('details')  # the tiles share the rows and the selection; the titles are the table's
     require(dialog.selected_nodes() == [low, ordinary], 'Initial rule selection changed')
     require(tr('size_unknown') in dialog.summary.text(), 'Missing metadata did not retain unknown recovery')
     require(tr('protected_programs') in dialog.model.risk_text(2), 'Protected reason is missing')

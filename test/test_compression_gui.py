@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt
 
 from test_gui import _wait
 from test_gui import window as window  # noqa: PLC0414
+from je_file_tree.gui.i18n import tr
 from je_file_tree.core.compression import CompressionPlan
 from je_file_tree.core.compression_ops import CompressionResult
 from je_file_tree.core.scanner import scan
@@ -103,7 +104,7 @@ def test_confirmed_operation_captures_only_listed_files_and_reports_partial_resu
     _wait(qapp, lambda: dialog.operation is not None and not dialog.operation.isRunning()
           and "Stopped" in dialog.status.text())
     assert operations == [(root, (node,), "ntfs")]
-    assert questions[0][0] == "&No" and "1 listed files" in questions[0][1]
+    assert questions[0][0] == tr("answer_cancel") and "1 listed files" in questions[0][1]
     assert questions[0][2] == Qt.TextFormat.PlainText
     assert "<error>" in dialog.output.toPlainText() and dialog.changed
     assert not dialog.mode.isEnabled() and not dialog.apply_button.isEnabled()

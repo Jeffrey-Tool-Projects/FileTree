@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QMenu, QMessageBox
 
 from test_gui import _wait
 from test_gui import window as window  # noqa: PLC0414
+from je_file_tree.gui.i18n import tr
 from je_file_tree.core import verified_copy
 from je_file_tree.core.copy_approval import CopyApproval
 from je_file_tree.core.operations import MoveReceipt
@@ -69,7 +70,7 @@ def test_confirmed_copy_freezes_options_and_requires_separate_finish(window, qap
     dialog._apply()
     _wait(qapp, lambda: dialog.operation is not None and not dialog.operation.isRunning()
           and dialog.finish_button.isEnabled())
-    assert questions[0][:2] == (Qt.TextFormat.PlainText, "&No")
+    assert questions[0][:2] == (Qt.TextFormat.PlainText, tr("answer_cancel"))
     assert str(source / "folder") in questions[0][2] and str(destination / "folder") in questions[0][2]
     assert dialog.approval.redirect and not dialog.redirect.isEnabled() and not dialog.finish_requested
     assert dialog.operation.refreshed == [(str(destination), 1, 0)]
@@ -163,7 +164,7 @@ def test_copy_trash_confirmation_is_default_no_with_all_frozen_paths(window, tmp
         (question.defaultButton().text(), question.textFormat(), question.text(), full_details(question)))
         or QMessageBox.StandardButton.No)
     assert window._confirm_copy_trash(root.children, CopyApproval((proof,), True)) == QMessageBox.StandardButton.No
-    assert questions[0][:2] == ("&No", Qt.TextFormat.PlainText)
+    assert questions[0][:2] == (tr("answer_cancel"), Qt.TextFormat.PlainText)
     assert proof.item.source in questions[0][3] and proof.item.destination in questions[0][3]
     assert "64 MiB" in questions[0][2] and "junction/symbolic link" in questions[0][2]
 

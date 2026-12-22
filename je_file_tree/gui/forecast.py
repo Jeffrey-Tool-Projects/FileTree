@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from je_file_tree.gui import portable
-from PySide6.QtCore import QPointF, QSettings, QStandardPaths, Qt
+from PySide6.QtCore import QPointF, QSettings, QStandardPaths, QStorageInfo, Qt
 from PySide6.QtGui import QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
@@ -29,6 +29,22 @@ def forecast_file() -> Path | None:
     """The observation file in FileTree's local application data, or None when the OS reports no location."""
     location = portable.location(QStandardPaths.StandardLocation.AppLocalDataLocation)
     return Path(location) / "forecast" / "volumes.json" if location else None
+
+
+def volume_identity(storage: QStorageInfo, root: str, filesystem: str) -> str:
+    """Mounted root, OS device and filesystem: another disk mounted at the same root starts a new history.
+
+    Drive overview and the background capacity check record into one store under this key.
+    """
+    device = bytes(storage.device()).decode("utf-8", "replace")
+    return "\x1f".join((root, device, filesystem))
+
+
+def full_soon_days(result: Forecast, now: float) -> float | None:
+    """Days until a growing volume is estimated full, or None when there is no such estimate."""
+    if result.state is not ForecastState.GROWING or result.full_at is None:
+        return None
+    return max(0.0, (result.full_at - now) / 86400)
 
 
 def recording_enabled(settings: QSettings) -> bool:

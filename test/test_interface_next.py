@@ -16,7 +16,7 @@ from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.help_dialog import HelpDialog
 from je_file_tree.gui.navigation_profile import NavigationProfile
 from je_file_tree.gui.results_view import (
-    AGE_TAB, CHANGES_TAB, CHART_TAB, CONTENTS_TAB, DASHBOARD_TAB, GIT_TAB, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB,
+    CHANGES_TAB, CHART_TAB, CONTENTS_TAB, DASHBOARD_TAB, GIT_TAB, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB, TYPES_TAB,
 )
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.tree_model import ACCESSED, ADVICE, MODIFIED
@@ -58,21 +58,21 @@ def test_navigation_updates_actual_tab_and_keeps_language_independent_choices(wi
     assert nav.combo.itemData(0) == SEARCH_TAB
     nav.list.setCurrentRow(0)
     assert view.tabs.currentIndex() == SEARCH_TAB
-    nav.apply_profile(nav.profile.move("chart", -1))
-    assert nav.combo.itemData(1) == CHART_TAB
-    nav.combo.setCurrentIndex(1)
+    nav.apply_profile(nav.profile.move("chart", -1))  # sections: overview, folder, chart… → overview, chart
+    assert nav.combo.itemData(2) == CHART_TAB
+    nav.combo.setCurrentIndex(2)
     assert view.tabs.currentIndex() == CHART_TAB
-    nav.apply_profile(nav.profile.toggle_hidden("git"))
-    assert nav.combo.findData(GIT_TAB) == -1
+    nav.apply_profile(nav.profile.toggle_hidden("problems"))
+    assert nav.combo.findData(PROBLEMS_TAB) == -1
     window.change_language("zh-TW")
     nav.list.setCurrentRow(0)
     assert view.tabs.currentIndex() == SEARCH_TAB
     assert nav.list.item(0).text().endswith(tr("tab_search"))
-    assert nav.combo.findData(GIT_TAB) == -1
+    assert nav.combo.findData(PROBLEMS_TAB) == -1
     assert not nav.profile.toggle_hidden("folder").hidden - nav.profile.hidden
     assert NavigationProfile.read("standard", nav._icon_names, window.settings) == nav.profile
     nav.choose_mode("advanced")
-    assert nav.combo.findData(GIT_TAB) >= 0
+    assert nav.combo.findData(GIT_TAB) >= 0 and nav.combo.findData(PROBLEMS_TAB) >= 0
     assert not view.tree.isColumnHidden(ACCESSED)
     assert window._actions["file_times"] in view.quick_actions.actions()
     nav.choose_mode("simple")
@@ -80,7 +80,7 @@ def test_navigation_updates_actual_tab_and_keeps_language_independent_choices(wi
     assert window._actions["file_times"] not in view.quick_actions.actions()
     assert window._actions["media_distribution"] in view.quick_actions.actions()
     nav.choose_mode("standard")
-    assert nav.combo.findData(GIT_TAB) == -1 and nav.combo.itemData(0) == SEARCH_TAB
+    assert nav.combo.findData(PROBLEMS_TAB) == -1 and nav.combo.itemData(0) == SEARCH_TAB
 
 
 def test_menu_reshows_hidden_page_and_repeated_popups_do_not_accumulate_submenus(window, qapp):
@@ -107,7 +107,10 @@ def test_dashboard_actions_and_folder_shares_follow_current_result(window, sampl
     view = window.results
     view.show_outcome(analyse(scan(sample_tree)))
     dashboard = view.dashboard
-    assert dashboard.shares[0].value() == 250  # photos occupies 250 of the root's 1,000 bytes
+    folder = dashboard.results.outcome.top_folders[0]
+    part = next(part for part in dashboard.strip.parts if part.node is folder)
+    assert part.share == .25 and "25.0 %" in dashboard.folders[0].text()  # photos: 250 of the root's 1,000 bytes
+    assert not dashboard.folders[0].icon().isNull(), "the folder carries the colour of its part of the strip"
     for index, tab in [(0, CHART_TAB), (2, LARGEST_TAB), (3, CONTENTS_TAB)]:
         dashboard.summary.values[index].click()
         assert view.tabs.currentIndex() == tab
@@ -115,7 +118,7 @@ def test_dashboard_actions_and_folder_shares_follow_current_result(window, sampl
     view.clear_capacity()
     assert not dashboard.summary.values[1].isEnabled()
     view.begin_scan()
-    assert all(bar.isHidden() for bar in dashboard.shares)
+    assert all(button.isHidden() for button in dashboard.folders) and not dashboard.strip.parts
     assert not any(button.isEnabled() for button in dashboard.summary.values)
 
 
@@ -275,13 +278,13 @@ def test_dialog_restores_maximized_state_without_granting_confirmation(window, q
 
 def test_moving_problems_skips_unavailable_comparison(window):
     nav = window.results.navigation
-    assert nav.combo.findData(CHANGES_TAB) == -1
-    previous = nav.combo.findData(AGE_TAB)
+    assert nav.combo.findData(CHANGES_TAB) == -1  # no saved scan to compare with: not offered
+    previous = nav.combo.findData(TYPES_TAB)  # standard: largest, types, (changes), problems
     assert nav.combo.findData(PROBLEMS_TAB) == previous + 1
     menu = QMenu(nav)
     nav._commands(menu, "problems")
     next(action for action in menu.actions() if action.text() == tr("dash_up")).trigger()
     assert nav.combo.findData(PROBLEMS_TAB) == previous
-    assert nav.combo.findData(AGE_TAB) == previous + 1
+    assert nav.combo.findData(TYPES_TAB) == previous + 1
     assert nav.combo.findData(CHANGES_TAB) == -1
     menu.deleteLater()

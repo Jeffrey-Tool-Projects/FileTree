@@ -171,7 +171,7 @@ def test_a_combined_root_has_a_name(window, qapp, sources):
     window.results.show_outcome(analyse(scan_roots(sources)))
     root = window.results.tree_model.root
     window._selection_changed(root)
-    assert tr("multi_roots") in window.statusBar().currentMessage()
+    assert tr("multi_roots") in window.selection_status.text()
 
 
 @pytest.fixture

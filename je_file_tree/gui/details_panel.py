@@ -19,6 +19,7 @@ from je_file_tree.gui.node_text import node_path
 from je_file_tree.gui import advice_text
 from je_file_tree.gui.elided_label import ElidedLabel
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.locale_font import emphasise
 from je_file_tree.gui.preview_pane import PreviewPane
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.scrolling_page import reveal_control
@@ -65,22 +66,22 @@ class DetailsPanel(QWidget):
         self.toggle = QToolButton()
         self.toggle.setCheckable(True)
         self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.toggle.setProperty("role", "disclosure")
+        emphasise(self.toggle)
         self.path_label = ElidedLabel()
-        self.facts = QLabel()
-        self.facts.setTextFormat(Qt.TextFormat.PlainText)
-        self.facts.setWordWrap(True)
+        self.facts, self.distribution = QLabel(), QLabel()
         self.facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.distribution = QLabel()
-        self.distribution.setTextFormat(Qt.TextFormat.PlainText)
-        self.distribution.setWordWrap(True)
         body = QWidget()
         body_layout = QVBoxLayout(body)
         body_layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
         self.system_info = SystemFileInfo(self)
         body_layout.addWidget(self.system_info)
-        for widget in (self.path_label, self.facts, self.distribution):
-            widget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
-            body_layout.addWidget(widget)
+        body_layout.addWidget(self.path_label)  # it shortens itself; asking for its text's width cut the facts off
+        for label in (self.facts, self.distribution):
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setWordWrap(True)
+            label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+            body_layout.addWidget(label)
         self.preview = PreviewPane(settings)
         body_layout.addWidget(self.preview)
         self._build_context(body_layout)
@@ -195,7 +196,9 @@ class DetailsPanel(QWidget):
         QTimer.singleShot(0, self, self._reveal_focus)
 
     def _fit_preview(self, shown: bool) -> None:
-        """A preview needs more room than the facts alone."""
+        """A preview needs more room than the facts alone, and a width that does not change with its height."""
+        policy = Qt.ScrollBarPolicy
+        self.body.setVerticalScrollBarPolicy(policy.ScrollBarAlwaysOn if shown else policy.ScrollBarAsNeeded)
         self.body.setMaximumHeight(_PREVIEW_HEIGHT if shown else _FACTS_HEIGHT)
 
     def _fold(self, expanded: bool) -> None:

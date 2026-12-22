@@ -25,6 +25,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.gui.dialog_cards import DialogCards, DialogCheckBox, DialogRow, dialog_body
 from je_file_tree.gui.chart_panels import growth_data, trend_growth
 from je_file_tree.gui.insight_charts import HeatmapWidget
+from je_file_tree.gui.fold_note import FoldNote
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.loaded_folder import LoadedFolderDialog
 from je_file_tree.gui.list_transfer import install_copy
@@ -372,8 +373,7 @@ class HistoryDialog(WorkerDialog):
         self._start_read()
 
     def _build_layout(self) -> None:
-        hint = QLabel(tr("history_hint"))
-        hint.setWordWrap(True)
+        hint = FoldNote(tr("history_hint"))
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
         layout = dialog_body(self)
@@ -387,13 +387,13 @@ class HistoryDialog(WorkerDialog):
             label = QLabel(tr(key))
             label.setBuddy(widget)
             filters.addRow(label, widget)
-        filters.addRow(self.apply_button)
+        filters.addRow("", DialogRow(self.apply_button))
         layout.addLayout(filters)
         self.insights = QLabel()
         self.insights.setWordWrap(True)
         self.insights.setTextFormat(Qt.TextFormat.PlainText)
         self.insights.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        for widget in (hint, self.chart, self.point_details, self.net_label, self.insights, self.tabs, self.status):
+        for widget in (self.chart, self.point_details, self.net_label, self.insights, self.tabs, hint, self.status):
             layout.addWidget(widget, 1 if widget is self.tabs else 0)
         layout.addWidget(DialogRow(self.compare_button, self.stop_button, close, stretch=2))
 
@@ -413,7 +413,7 @@ class HistoryDialog(WorkerDialog):
         self._update_path()
         self.folder_input.textChanged.connect(self._update_path)
         self.period = QComboBox()
-        for key in ('all', '30', '90', 'custom'):
+        for key in ('all', '1', '7', '30', '90', 'custom'):  # a day and a week too (#177)
             self.period.addItem(tr('trend_period_' + key), key)
         self.period.currentIndexChanged.connect(self._period_changed)
         self.start_input, self.end_input = OptionalDateEdit(), OptionalDateEdit()

@@ -358,6 +358,18 @@ class DuplicatesPanel(QWidget):
             self.view.setCurrentIndex(member)
         return member
 
+    def whole_similar_groups(self, nodes: list[Node]) -> list[list[Node]]:
+        """Similar-file groups (photos, video, audio…) whose every member is in ``nodes``.
+
+        Similar files carry no verified keeper, so nothing else stops a selection from taking the last one
+        of a group; the move refuses such a group instead (#175: every group keeps at least one copy).
+        """
+        if self._photos is None:
+            return []
+        chosen = set(nodes)
+        return [list(group.files) for group in self._photos.groups
+                if len(group.files) > 1 and all(node in chosen for node in group.files)]
+
     def decisions_for(self, nodes: list[Node]) -> list[DuplicateGroup]:
         """All current duplicate groups touched by an approved file selection, including keeper mistakes."""
         chosen = set(nodes)
@@ -389,6 +401,8 @@ class DuplicatesPanel(QWidget):
         self._size_label.setText(tr("duplicates_min_size"))
         self.min_size.setAccessibleName(self._size_label.text())
         self.min_size.setToolTip(self._size_label.text())
+        self.kind.setAccessibleName(tr("duplicates_kind"))
+        self._distance_label.setBuddy(self.distance)
         current_kind = self.kind.currentData()
         self.kind.blockSignals(True)
         self.kind.clear()

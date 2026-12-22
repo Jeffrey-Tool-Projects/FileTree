@@ -16,8 +16,10 @@ from je_file_tree.core.automation_conditions import waiting_reason
 from je_file_tree.core.background import CapacityObservation, MAX_VOLUMES, MonitorConfig, ScanAttempt
 from je_file_tree.core.capacity_events import Finding, cleanup_batches, findings
 from je_file_tree.core.coverage import coverage_of
+from je_file_tree.core.disks import PhysicalDisk, physical_disks
 from je_file_tree.core.operation_journal import OperationJournal
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetTicket, observe_budgets
+from je_file_tree.core.forecast import Forecast, ForecastStore, Sample, forecast
 from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.history import HistoryCancelledError, HistoryEntry, ScanHistory, load_history, load_recurring
 from je_file_tree.core.recurring import (
@@ -26,6 +28,7 @@ from je_file_tree.core.recurring import (
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.snapshot import stat_snapshot, unpack_snapshot
 from je_file_tree.gui.background_settings import volume_token
+from je_file_tree.gui.forecast import volume_identity
 from je_file_tree.gui.recent_actions import journal_folder
 
 
@@ -61,6 +64,11 @@ class CapacityWorker(QThread):
         self.mounted: tuple[tuple[str, str], ...] = ()
         self.rows: tuple[CapacityObservation, ...] = ()
         self.error = ""
+        # Set by the owner while forecast recording is on: the same store Drive overview records into.
+        self.store: ForecastStore | None = None
+        self.clock = time.time
+        self.forecasts: dict[str, Forecast] = {}  # mounted root -> forecast, when ``store`` is set
+        self._samples: list[tuple[str, str, Sample]] = []
 
     def run(self) -> None:
         """Keep unavailable capacity unknown and retain errors until the owner joins."""
@@ -85,11 +93,49 @@ class CapacityWorker(QThread):
                     continue
                 rows.append(CapacityObservation(root, storage.bytesTotal(),
                                                 available if available >= 0 else None, token))
+                self._sample(storage, root)
             if not self.cancel.is_set():
                 self.mounted = tuple(mounted)
                 self.rows = tuple(rows)
+                self.forecasts = self._forecast()
         except Exception as error:  # noqa: BLE001 - a failed Qt worker must not publish an empty poll
             self.error = str(error) or type(error).__name__
+
+
+    def _sample(self, storage: QStorageInfo, root: str) -> None:
+        if self.store is not None and storage.bytesFree() >= 0:
+            filesystem = bytes(storage.fileSystemType()).decode("utf-8", "replace")
+            used = storage.bytesTotal() - storage.bytesFree()
+            self._samples.append((root, volume_identity(storage, root, filesystem),
+                                  Sample(self.clock(), used, storage.bytesTotal())))
+
+    def _forecast(self) -> dict[str, Forecast]:
+        """Record this poll (the store keeps at most one sample every few hours) and forecast each volume."""
+        if self.store is None or not self._samples:
+            return {}
+        outcome = self.store.record((key, sample) for _root, key, sample in self._samples)
+        now = self.clock()
+        return {root: forecast((*outcome.volumes.get(key, ()), sample), now) for root, key, sample in self._samples}
+
+
+class HealthWorker(QThread):
+    """Read the physical disks' OS-reported health off the GUI thread; never writes anything (#313)."""
+
+    def __init__(self, parent: QObject) -> None:
+        super().__init__(parent)
+        self.cancel = threading.Event()
+        self.disks: tuple[PhysicalDisk, ...] = ()
+        self.problem = ""
+
+    def run(self) -> None:
+        """Keep an unavailable survey as a problem, not as healthy disks."""
+        try:
+            survey = physical_disks(cancel=self.cancel)
+        except Exception as error:  # noqa: BLE001 - a failed survey must not look like healthy disks
+            self.problem = str(error) or type(error).__name__
+            return
+        if survey is not None and not self.cancel.is_set():
+            self.disks, self.problem = survey.disks, survey.problem or ""
 
 
 class ScheduledWorker(QThread):

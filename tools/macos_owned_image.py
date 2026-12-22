@@ -19,7 +19,7 @@ from tools.macos_busy_observer import observe_busy_image, refusal_log
 
 _PLIST_LIMIT = 8 * 1024 * 1024
 _DEVICE = re.compile(r"/dev/disk[0-9]+\Z")
-_DETACH_ATTEMPTS = 3
+_DETACH_ATTEMPTS = 6  # waits of 0.5, 1, 2, 4 and 8 s; storagekitd's checks outlasted the old 1.5 s (U-20261222-07)
 _DEVICE_BUSY = 16
 _NATIVE_ERROR_LIMIT = 65536
 _VOLUME_DEVICE = re.compile(r"/dev/disk[0-9]+(?:s[0-9]+)+\Z")
@@ -361,7 +361,7 @@ class OwnedImage:
                             getattr(self, "_mountpoints", set()), self._image_check)
                     self._record_refusal_log(record)
                     raise
-                delay = .5 * (attempt + 1)
+                delay = .5 * 2 ** attempt
                 record["retry_delay_seconds"] = delay
                 time.sleep(delay)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

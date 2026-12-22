@@ -36,7 +36,7 @@ _LABELS = {
         "這次掃描沒有找到可能的殘留資料。",
         "本次扫描没有找到可能的残留数据。",
         "このスキャンでは残留データの候補は見つかりませんでした。",
-        "이번 검사에서 남은 데이터 후보를 찾지 못했습니다.",
+        "이번 스캔에서 남은 데이터 후보를 찾지 못했습니다.",
     ),
     "leftover_unavailable": (
         "Leftovers can be looked for only on Windows, with its list of installed programs, after a scan that finished.",
@@ -44,7 +44,7 @@ _LABELS = {
         "只有在 Windows 上、能读取已安装程序列表，且扫描完整结束时，才能查找残留数据。",
         "残留データは、Windows でインストール済みプログラムの一覧を読み取れ、"
         "スキャンが最後まで完了したときにだけ探せます。",
-        "남은 데이터는 Windows에서 설치된 프로그램 목록을 읽을 수 있고 검사가 끝까지 완료된 경우에만 찾을 수 있습니다.",
+        "남은 데이터는 Windows에서 설치된 프로그램 목록을 읽을 수 있고 스캔이 끝까지 완료된 경우에만 찾을 수 있습니다.",
     ),
     "leftover_hint": (
         "Folders in AppData, ProgramData and Program Files whose names match no installed program, Steam or Epic "

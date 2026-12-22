@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from je_file_tree.gui import app, elevation, i18n
 from je_file_tree.gui.app import create_window, wants_admin_prompt
 from je_file_tree.gui.startup_state import WorkspaceState, workspace_state
 from je_file_tree.gui.main_window import MainWindow
+from je_file_tree.gui.strings import STRINGS
 from je_file_tree.gui.window_settings import ASK_ADMIN_KEY
 from je_file_tree.gui.qt_translation import apply_qt_translation
 
@@ -61,10 +63,9 @@ def test_the_check_answers_a_plain_yes_or_no() -> None:
 def test_the_start_up_prompt_follows_the_setting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
     monkeypatch.setattr(elevation, "can_elevate", lambda: True)
-    assert wants_admin_prompt(settings), "on by default, like TreeSize"
-    settings.setValue(ASK_ADMIN_KEY, False)
-    assert not wants_admin_prompt(settings)
+    assert not wants_admin_prompt(settings), "off until asked for: a first start shows the window, not UAC"
     settings.setValue(ASK_ADMIN_KEY, True)
+    assert wants_admin_prompt(settings)
     monkeypatch.setattr(elevation, "can_elevate", lambda: False)
     assert not wants_admin_prompt(settings), "already an administrator, or not Windows"
 
@@ -97,9 +98,19 @@ def test_the_menu_offers_a_restart_and_the_start_up_setting(window: MainWindow) 
     assert window.results._problems_bar.isHidden(), "no offer before a scan found denied folders"
     assert window._actions["elevate"].isVisible()
     assert window._actions["ask_admin"].isVisible()
-    assert window._actions["ask_admin"].isChecked()
+    assert not window._actions["ask_admin"].isChecked()
     window._actions["ask_admin"].trigger()
-    assert str(window.settings.value(ASK_ADMIN_KEY)).lower() == "false"
+    assert str(window.settings.value(ASK_ADMIN_KEY)).lower() == "true"
+
+
+def test_the_help_names_the_menu_each_command_is_really_in(window: MainWindow) -> None:
+    """The guide behind F1 sends people to a menu: the command must be there, in every language."""
+    entries = {menu: {action.text() for action in shown.actions()} for menu, shown in window._menus.items()}
+    for language, table in STRINGS.items():
+        paths = re.findall(r"\{(menu_\w+)\}\s*→\s*\{(\w+)\}", table["help_html"])
+        assert ("menu_options", "action_ask_admin") in paths
+        wrong = [(menu, key) for menu, key in paths if STRINGS["en"][key] not in entries[menu]]
+        assert not wrong, (language, wrong)
 
 
 def test_source_uac_identity_is_explained_in_both_actions(window, monkeypatch):

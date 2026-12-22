@@ -63,7 +63,7 @@ def create_window(settings: QSettings, folder: str | None = None) -> MainWindow:
 
 def wants_admin_prompt(settings: QSettings) -> bool:
     """Whether to ask for administrator rights before the window opens (Windows, not yet elevated, not turned off)."""
-    return elevation.can_elevate() and read_flag(settings, ASK_ADMIN_KEY, True)
+    return elevation.can_elevate() and read_flag(settings, ASK_ADMIN_KEY, False)
 
 
 def create_workspace(settings: QSettings, folder: str | None = None) -> ScanWorkspace:

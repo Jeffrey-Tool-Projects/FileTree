@@ -19,12 +19,14 @@ from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QTableView, QTabWidget, QVBoxLayout, QWidget)
 
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.programs import (FolderMeasure, Program, Programs, drive_of, installed_programs,
                                         measurable, measure_folder)
 from je_file_tree.gui.cards import CardSwitch, Tile
+from je_file_tree.gui.fold_note import FoldNote
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.leftovers import LeftoversPage
 from je_file_tree.gui.list_transfer import install_copy
@@ -43,7 +45,7 @@ def location_key(location: str) -> str:
     return os.path.normcase(os.path.normpath(location)) if location else ""
 
 
-PROGRAMS_TINT = "#3b82c4"
+PROGRAMS_TINT = semantic.DRIVE
 
 
 class ProgramsModel(_TableModel[Program]):
@@ -205,6 +207,7 @@ class ProgramsPanel(QWidget):
     selected = Signal(object)
     history_requested = Signal(object)
     review_requested = Signal(object)
+    queue_requested = Signal(object)  # leftover folders for the review queue
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -219,15 +222,11 @@ class ProgramsPanel(QWidget):
         self.filter = QLineEdit()
         self.filter.setClearButtonEnabled(True)
         self.filter.textChanged.connect(self.proxy.setFilterFixedString)
-        self.leftovers = LeftoversPage()
-        self.leftovers.selected.connect(self.selected)
-        self.leftovers.review_requested.connect(self.review_requested)
-        self.filter.textChanged.connect(self.leftovers.proxy.setFilterFixedString)
-        self.status, self.hint = QLabel(), QLabel()
-        for label in (self.status, self.hint):
-            label.setTextFormat(Qt.TextFormat.PlainText)
-            label.setWordWrap(True)
-            label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.leftovers = self._leftovers_page()
+        self.status, self.hint = QLabel(), FoldNote()
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.status.setWordWrap(True)
+        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.refresh_button, self.stop_button, self.os_button = QPushButton(), QPushButton(), QPushButton()
         self.refresh_button.clicked.connect(self.reload)
         self.stop_button.clicked.connect(self.stop)
@@ -285,6 +284,14 @@ class ProgramsPanel(QWidget):
             view.setColumnWidth(column, text_scaled(width))
         install_copy(view)
         return view
+
+    def _leftovers_page(self) -> LeftoversPage:
+        page = LeftoversPage()
+        page.selected.connect(self.selected)
+        page.review_requested.connect(self.review_requested)
+        page.queue_requested.connect(self.queue_requested)
+        self.filter.textChanged.connect(page.proxy.setFilterFixedString)
+        return page
 
     @property
     def busy(self) -> bool:
@@ -355,6 +362,7 @@ class ProgramsPanel(QWidget):
         self._update_drives()
         self.drive_filter.setAccessibleName(tr("program_drive"))
         self.filter.setPlaceholderText(tr("program_filter"))
+        self.filter.setAccessibleName(tr("program_filter"))
         self.refresh_button.setText(tr("program_refresh"))
         self.stop_button.setText(tr("action_stop"))
         self.os_button.setText(tr("program_uninstall_page"))

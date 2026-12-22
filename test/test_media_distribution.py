@@ -11,7 +11,7 @@ import threading
 import pytest
 from PySide6.QtCore import QItemSelectionModel, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from PIL import Image
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
@@ -19,7 +19,8 @@ from test_similar_media import avi, box, mkv, mp4
 from je_file_tree.core import media_distribution as media
 from je_file_tree.core.media_info import read_media, video_dimensions
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui import main_window, media_distribution as gui
+from je_file_tree.gui.cleanup_review import CleanupReview
+from je_file_tree.gui import i18n, main_window, media_distribution as gui
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import analyse
 
@@ -318,11 +319,20 @@ def test_group_members_sort_selection_and_trash_confirmation(window, qapp, pictu
         # question may already have been asked here.
         return dialog.result()
 
+    reviewed = []
+
+    def review(dialog):
+        reviewed.append(sorted(node.name for node in dialog.selected_nodes()))
+        return QDialog.DialogCode.Accepted
+
     drive_media(monkeypatch, window, inspect)
+    monkeypatch.setattr(CleanupReview, "exec", review)
     monkeypatch.setattr(main_window, "confirm_entry_move", confirm)
     monkeypatch.setattr(window, "_start_trash", lambda _root, nodes, *_args: started.extend(nodes))
     window.show_media_distribution()
     assert len(prompts) == 1
+    # Two pictures chosen in the media page get the review table before the question; one does not.
+    assert reviewed == ([["one.png", "two.JPG"]] if approve else [])
     assert {node.name for node in started} == ({"one.png", "two.JPG"} if approve else set())
     assert (pictures / "one.png").exists() and (pictures / "two.JPG").exists()
 
@@ -620,3 +630,21 @@ def test_retry_unknown_rechecks_each_link_and_respects_snapshot(tmp_path, change
         assert result.read == result.failed == 1
         assert sum(row.size for row in result.sizes) == 4
         assert all(e.node is not primary for row in result.sizes for e in row.files)
+
+
+def test_an_open_media_page_follows_a_language_switch(window, pictures):
+    dialog = gui.MediaDialog(scan(pictures).root, "auto", partial=False, parent=window)
+    try:
+        i18n.set_language("zh-TW")
+        dialog.retranslate()
+        assert dialog.read.text() == tr("distribution_start") and dialog.trash.text() == tr("action_trash")
+        assert dialog.tabs.tabText(0) == tr("distribution_resolution")
+        assert dialog.kind.itemText(0) == tr("largest_show_all") and dialog.kind.itemData(0) == ""
+        assert dialog.mode.itemText(dialog.mode.findData(True)) == tr("media_quick")
+        assert dialog.readers.itemText(dialog.readers.findData(2)) == tr("media_survey_readers", n=2)
+        assert dialog.hint.text() == tr("distribution_hint") and dialog.close_page.text() == tr("media_close_page")
+        title = dialog.resolutions.headerData(0, Qt.Orientation.Horizontal)
+        assert title == tr(dialog.resolutions.columns()[0].title_key)
+    finally:
+        i18n.set_language("en")
+        dialog.reject()

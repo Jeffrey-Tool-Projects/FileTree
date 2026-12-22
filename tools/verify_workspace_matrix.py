@@ -4,9 +4,15 @@ Each scale runs in its own process (``QT_SCALE_FACTOR`` must be set before Qt st
 platform with the system fonts, using throw-away settings and the in-memory demo tree. For every physical
 resolution the window is sized to the matching logical size and the check fails when a navigation control
 (page list or compact chooser, Back, Forward, pane buttons) leaves the navigation column, an overview
-card's title or value is cut off, or the task page cannot be shown and drawn. Prints one JSON line per case.
+card's title or value is cut off (in width or in height), or the task page cannot be shown and drawn. Prints
+one JSON line per case.
+
+``--native`` renders through the real windowing platform instead (Windows' own fonts, DPI handling and
+window sizing), still with ``WA_DontShowOnScreen`` so nothing appears on the desktop; each row then also
+records the device pixel ratio Qt used.
 
     py -3 -m tools.verify_workspace_matrix
+    py -3 -m tools.verify_workspace_matrix --native
 """
 
 from __future__ import annotations
@@ -25,20 +31,25 @@ SCALES = (1.0, 1.25, 1.5, 2.0)
 RESOLUTIONS = ((1280, 720), (1920, 1080), (2560, 1440), (3840, 2160))
 
 
-def _environment(scale: float) -> dict[str, str]:
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_SCALE_FACTOR=str(scale))
+def _environment(scale: float, *, native: bool = False) -> dict[str, str]:
+    env = dict(os.environ, QT_SCALE_FACTOR=str(scale))
+    if native:
+        env.pop("QT_QPA_PLATFORM", None)  # the platform's own plugin
+        return env
+    env["QT_QPA_PLATFORM"] = "offscreen"
     if sys.platform == "win32":
         env.setdefault("QT_QPA_FONTDIR", str(Path(os.environ.get("WINDIR", r"C:\\Windows")) / "Fonts"))
     return env
 
 
-def run_all() -> int:
+def run_all(*, native: bool = False) -> int:
     """Run every scale in a child process; the exit code counts failing cases."""
     failures = 0
     for scale in SCALES:
         # The same interpreter and module with a fixed argument list; no shell.
         result = subprocess.run([sys.executable, "-m", "tools.verify_workspace_matrix", "--scale", str(scale)],  # noqa: S603
-                                cwd=ROOT, env=_environment(scale), capture_output=True, text=True, check=False)
+                                cwd=ROOT, env=_environment(scale, native=native), capture_output=True, text=True,
+                                check=False)
         sys.stdout.write(result.stdout)
         if result.returncode:
             sys.stdout.write(result.stderr[-2000:])
@@ -56,11 +67,15 @@ def _wait(app, ready, limit: float = 30.0) -> None:
 
 
 def _clipped_cards(cards) -> list[str]:
+    from PySide6.QtGui import QFont, QFontMetrics  # noqa: PLC0415
+
     clipped = []
     for key, button in cards.buttons.items():
-        metrics = button.fontMetrics()
-        widest = max(metrics.horizontalAdvance(line) for line in button.text().replace("&&", "&").split("\n"))
-        if widest + 12 > button.width():  # the list style's padding on both sides
+        bold = QFont(button.font())
+        bold.setBold(True)
+        # The figure must fit beside the badge; a caption may be shortened, its tooltip has the whole text.
+        room = button.width() - button.sizeHint().height() - 20
+        if QFontMetrics(bold).horizontalAdvance(button.title) > room or button.height() < button.sizeHint().height():
             clipped.append(key)
     return clipped
 
@@ -82,8 +97,9 @@ def _check(app, workspace, scale: float, width: int, height: int) -> dict:
     results.dashboard.render()
     problems = []
     controls = (nav.combo,) if nav.compact else (nav.list, nav.back, nav.forward)
-    for widget in (*controls, nav.tree, nav.details):
-        if not widget.isVisible() or not nav.rect().contains(widget.geometry()):
+    for widget, column in (*((control, nav) for control in controls), (nav.tree, results), (nav.details, results)):
+        place = widget.rect().translated(widget.mapTo(column, widget.rect().topLeft()))
+        if not widget.isVisible() or not column.rect().contains(place):  # the pane switches are in the header
             problems.append(f"navigation control outside its column: {widget.accessibleName()}")
     if clipped := _clipped_cards(results.dashboard.cards):
         problems.append("cut-off overview cards: " + ", ".join(clipped))
@@ -96,7 +112,8 @@ def _check(app, workspace, scale: float, width: int, height: int) -> dict:
         problems.append("workspace could not be drawn")
     window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
     return {"scale": scale, "resolution": f"{width}x{height}", "logical": f"{workspace.width()}x{workspace.height()}",
-            "compact": nav.compact, "problems": problems}
+            "platform": app.platformName(), "ratio": workspace.devicePixelRatioF(), "compact": nav.compact,
+            "problems": problems}
 
 
 def run_scale(scale: float) -> int:
@@ -144,8 +161,9 @@ def main() -> None:
     """Run one scale (child process) or all of them."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scale", type=float)
+    parser.add_argument("--native", action="store_true", help="render through the real windowing platform")
     args = parser.parse_args()
-    sys.exit(min(255, run_scale(args.scale) if args.scale else run_all()))
+    sys.exit(min(255, run_scale(args.scale) if args.scale else run_all(native=args.native)))
 
 
 if __name__ == "__main__":

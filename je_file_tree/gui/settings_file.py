@@ -99,7 +99,7 @@ SETTINGS: dict[str, Setting] = {
     "count_hard_links": _flag(False),
     "follow_changes": _flag(False),
     "check_updates": _flag(True),
-    "ask_admin_at_start": _flag(True),
+    "ask_admin_at_start": _flag(False),
     "close_with_last_tab": _flag(False),
     "scan_workers": _number(1, MAX_SCAN_WORKERS, DEFAULT_WORKERS),
     "history_enabled": _flag(True),

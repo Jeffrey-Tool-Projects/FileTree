@@ -200,19 +200,17 @@ def _preferred_drive(nodes: Sequence[Node], path: str) -> Node | None:
 
 
 def recommend(nodes: Sequence[Node], strategy: str, path: str, quality: dict[Node, MediaQuality]) -> Node | None:
-    """Recommend one visible member for review. Missing evidence never makes a choice."""
-    if strategy in ("created", "oldest", "newest"):
-        def timestamp(node: Node) -> float:
-            return (node.created or 0) if strategy == "created" else node.modified
-        choose = max if strategy == "newest" else min
-        return choose((node for node in nodes if timestamp(node) > 0), key=timestamp, default=None)
-    if strategy in ("folder", "drive"):
-        if not os.path.isabs(path):
-            return None
-        if strategy == "drive":
-            return _preferred_drive(nodes, path)
-        return next((node for node in nodes if _under(node, path)), None)
-    return _quality_pick(nodes, strategy, quality)
+    """Recommend one visible member for review. Missing evidence never makes a choice, and neither does a tie.
+
+    One rule is a chain of one (``recommend_chain``): it used to return the first of equal candidates, while
+    the same rule in a chain returned none (#175). A preferred decoded format keeps the documented
+    highest-resolution pick among its matches.
+    """
+    if strategy.startswith("format:"):  # only files of that format count; resolution breaks their ties
+        matches = _best(list(nodes), strategy, path, quality)
+        return recommend_chain(matches, ("resolution",), path, quality) if len(matches) > 1 else next(
+            iter(matches), None)
+    return recommend_chain(nodes, (strategy,), path, quality)
 
 
 def recommend_chain(nodes: Sequence[Node], strategies: Sequence[str], path: str,
@@ -227,8 +225,8 @@ def recommend_chain(nodes: Sequence[Node], strategies: Sequence[str], path: str,
         best = _best(candidates, strategy, path, quality)
         if best:
             candidates = best
-        if len(candidates) == 1:
-            return candidates[0]
+            if len(candidates) == 1:  # a rule with evidence chose it, not the lack of others
+                return candidates[0]
     return None
 
 
@@ -266,20 +264,3 @@ def _score(strategy: str, quality: dict[Node, MediaQuality]):
         wanted = strategy.removeprefix("format:")
         return lambda node: 1 if wanted and node in quality and quality[node].image_format == wanted else None
     return scores.get(strategy, lambda _node: None)
-
-
-def _quality_pick(nodes: Sequence[Node], strategy: str, quality: dict[Node, MediaQuality]) -> Node | None:
-    if strategy.startswith("format:"):
-        preferred = strategy.removeprefix("format:")
-        if not preferred:
-            return None
-        matches = (node for node in nodes if node in quality and quality[node].image_format == preferred)
-        return max(matches, key=lambda node: quality[node].width * quality[node].height, default=None)
-    if strategy in ("resolution", "metadata", "detail"):
-        def score(node: Node) -> int:
-            facts = quality.get(node, MediaQuality())
-            if strategy == "detail":
-                return facts.detail
-            return facts.width * facts.height if strategy == "resolution" else facts.tags
-        return max((node for node in nodes if score(node)), key=score, default=None)
-    return None

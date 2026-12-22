@@ -159,7 +159,7 @@ def test_suggestions_require_evidence(tmp_path):
     assert recommend(files, "oldest", "", {}) is files[0]
     assert recommend(files, "newest", "", {}) is files[1]
     assert recommend(files, "folder", str(tmp_path / "two"), {}) is files[1]
-    assert recommend(files, "drive", str(tmp_path.anchor), {}) in files
+    assert recommend(files, "drive", str(tmp_path.anchor), {}) is None, "both on that drive: a tie picks none"
     assert recommend(files, "resolution", "", {}) is None
     assert recommend(files, "metadata", "", {files[1]: MediaQuality(tags=3)}) is files[1]
 

@@ -29,6 +29,7 @@ from je_file_tree.core.search import Query, SearchResult, accepts
 from je_file_tree.core.search_logic import combine, is_expression
 from je_file_tree.core.search_terms import Observations, TermError, dependencies
 from je_file_tree.gui.cards import CardSwitch
+from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import SearchWorker, wait_for
 from je_file_tree.gui.search_builder import SearchBuilder, fits_query
@@ -99,7 +100,8 @@ class SearchPanel(QWidget):
             saved_row.addWidget(widget)
         saved_row.addStretch(1)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 4, 0, 0)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addLayout(self._name_row())
         layout.addWidget(self._filter_controls(saved_row))
         self.controls_scroll.hide()
         self.conditions_view.edit_requested.connect(self._show_controls)
@@ -109,20 +111,25 @@ class SearchPanel(QWidget):
         summary_row.addWidget(self.export_all)
         layout.addLayout(summary_row)
         layout.addWidget(self.export_all.note)
-        self.cards = CardSwitch(self.table, "search")
+        self.cards = CardSwitch(self.table, "search", empty_text=self.summary.text)
+        self._table_hint = EmptyHint(self.table, self.summary.text)
         layout.addWidget(self.cards, 1)
 
-    def _filter_controls(self, saved_row: QHBoxLayout) -> QScrollArea:
-        controls = QWidget()
-        controls_layout = QVBoxLayout(controls)
-        controls_layout.setContentsMargins(0, 0, 0, 0)
+    def _name_row(self) -> QHBoxLayout:
+        """What most searches are: a name. It stays in place whether the filters are open or not."""
         row = QHBoxLayout()
         self.presets = QPushButton(tr("inline_add"))
         self.presets.setMenu(QMenu(self.presets))
         self._fill_presets()
         row.addWidget(self.box, 1)
         row.addWidget(self.presets)
-        controls_layout.addLayout(row)
+        row.addWidget(self.conditions_view.edit)
+        return row
+
+    def _filter_controls(self, saved_row: QHBoxLayout) -> QScrollArea:
+        controls = QWidget()
+        controls_layout = QVBoxLayout(controls)
+        controls_layout.setContentsMargins(0, 0, 0, 0)
         controls_layout.addWidget(self.filters)
         controls_layout.addLayout(saved_row)
         self.controls_scroll = QScrollArea()
@@ -169,11 +176,10 @@ class SearchPanel(QWidget):
         self.rerun()
 
     def _show_controls(self, visible: bool) -> None:
-        self.conditions_view.scroll.setMinimumHeight(60 if visible else 132)
+        self.conditions_view.set_room(narrow=visible)
         self.controls_scroll.setVisible(visible)
         if visible:
             self.box.setFocus()
-            self.controls_scroll.ensureWidgetVisible(self.box)
 
     def _edited(self, _text: str) -> None:
         self.stop()
@@ -306,21 +312,21 @@ class SearchPanel(QWidget):
 
     def focus(self) -> None:
         """Put the cursor in the search box, its text selected."""
-        self.conditions_view.edit.setChecked(True)
         self.box.setFocus()
         self.box.selectAll()
-        self.controls_scroll.ensureWidgetVisible(self.box)
 
     def retranslate(self) -> None:
         """Re-read every translated text (and the sizes, after a change of unit)."""
         self._fill_presets()
         self.export_all.retranslate()
         self.box.setPlaceholderText(tr("search_placeholder"))
+        self.box.setAccessibleName(tr("tab_search"))
         examples = tr("inline_examples") + "\n" + tr("logic_example")
         self.box.setToolTip(examples)
         self.box.setAccessibleDescription(examples)
         self.filters.retranslate()
         self._saved_label.setText(tr("search_saved"))
+        self._saved_label.setBuddy(self.saved)
         self._save_button.setText(tr("search_save"))
         self._delete_button.setText(tr("search_delete"))
         self._fill_saved(select=self.saved.currentData())
@@ -371,6 +377,9 @@ class SearchPanel(QWidget):
             elif needed:
                 summary += " " + tr("inline_scope")
         self.summary.setText(summary)
+        self.summary.setVisible(self.model.rowCount() > 0)  # an empty list says it in its middle
+        self._table_hint.refresh()
+        self.cards.refresh_hint()
         self.conditions_view.update_conditions(self.box.text(), self.filters.state(), self._root, self.model.unit)
 
     def _summary_text(self) -> str:

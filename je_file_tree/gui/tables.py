@@ -283,7 +283,8 @@ class LargestFilesModel(_TableModel[Node]):
         """The file's kind icon, name, size and folder, a bar beside the biggest and its advice dot."""
         name, tint = entry_kind(row)
         dot = self._advice(row, lambda advice: advice_text.dot(advice.kind), None)
-        return Tile(name, tint, row.name, " · ".join(part for part in (format_size(row.size, self.unit),
+        answer = self._advice(row, advice_text.label, "")  # the dot's meaning in words, not by colour alone
+        return Tile(name, tint, row.name, " · ".join(part for part in (format_size(row.size, self.unit), answer,
                                                                       _folder_of(row)) if part),
                     row.size / self._largest if self._largest > 0 else 0.0, dot=dot)
 

@@ -52,6 +52,15 @@ def _arrow(start: tuple[float, float], end: tuple[float, float]) -> list[QPainte
     return [_lines(start, end), _lines((head, end[1] - 4), end, (head, end[1] + 4))]
 
 
+def _arc(left: float, top: float, right: float, bottom: float, start: float, span: float) -> QPainterPath:
+    """Part of an ellipse; angles in degrees, counted anticlockwise from three o'clock as Qt does."""
+    box = QRectF(left, top, right - left, bottom - top)
+    path = QPainterPath()
+    path.arcMoveTo(box, start)
+    path.arcTo(box, start, span)
+    return path
+
+
 def _refresh() -> list[QPainterPath]:
     arc = QPainterPath()
     arc.arcMoveTo(QRectF(4.5, 4.5, 15, 15), 60)
@@ -117,6 +126,17 @@ _SHAPES: dict[str, Callable[[], list[QPainterPath]]] = {
                      _lines((10, 20), (10, 14.5), (14, 14.5), (14, 20))],
     "tiles": lambda: [_rounded(3.5, 3.5, 10.5, 10.5, 1.5), _rounded(13.5, 3.5, 20.5, 10.5, 1.5),
                       _rounded(3.5, 13.5, 10.5, 20.5, 1.5), _rounded(13.5, 13.5, 20.5, 20.5, 1.5)],
+    # The window's own controls: the page list, steps between pages, the side panes, more.
+    "menu": lambda: [_lines((4.5, 7), (19.5, 7)), _lines((4.5, 12), (19.5, 12)), _lines((4.5, 17), (19.5, 17))],
+    "back": lambda: [_lines((19.5, 12), (4.5, 12)), _lines((10.5, 6), (4.5, 12), (10.5, 18))],
+    "forward": lambda: [_lines((4.5, 12), (19.5, 12)), _lines((13.5, 6), (19.5, 12), (13.5, 18))],
+    "pane_tree": lambda: [_rounded(3.5, 5, 20.5, 19, 2.5), _lines((9.5, 5), (9.5, 19)), _lines((6, 9), (7, 9)),
+                          _lines((6, 12), (7, 12))],
+    "pane_details": lambda: [_rounded(3.5, 5, 20.5, 19, 2.5), _lines((14.5, 5), (14.5, 19)),
+                             _lines((17, 9), (18, 9)), _lines((17, 12), (18, 12))],
+    "more": lambda: [_circle(6, 12, .7), _circle(12, 12, .7), _circle(18, 12, .7)],
+    "add": lambda: [_lines((12, 5), (12, 19)), _lines((5, 12), (19, 12))],
+    "budget": lambda: [_arc(4, 5.5, 20, 21.5, 200, -220), _lines((12, 13.5), (16, 9.5)), _circle(12, 13.5, .7)],
     "details": lambda: [_lines((9, 6.5), (20.5, 6.5)), _lines((9, 12), (20.5, 12)), _lines((9, 17.5), (20.5, 17.5)),
                         _circle(4.8, 6.5, .6), _circle(4.8, 12, .6), _circle(4.8, 17.5, .6)],
 }

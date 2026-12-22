@@ -55,7 +55,7 @@ _LABELS = {
         "排程掃描",
         "计划扫描",
         "スケジュールスキャン",
-        "예약 검사",
+        "예약 스캔",
     ),
     "auto_plan_enable": (
         "Enable this schedule",
@@ -121,7 +121,7 @@ _LABELS = {
         "CPU とディスクの確認は Windows と Linux に対応します。"
         "確認できない場合は延期します。日付をまたぐ設定も可能です。",
         "Windows와 Linux에서 CPU 및 디스크를 확인합니다. "
-        "확인할 수 없으면 검사를 연기합니다. 자정을 넘는 시간도 설정할 수 있습니다.",
+        "확인할 수 없으면 스캔을 연기합니다. 자정을 넘는 시간도 설정할 수 있습니다.",
     ),
     "auto_files": (
         "Save latest HTML and CSV per folder. Files contain paths and remain after disabling.",

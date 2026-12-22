@@ -7,7 +7,9 @@ from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui.app import create_window
 from je_file_tree.gui.i18n import tr
-from je_file_tree.gui.results_view import CLEANUP_TAB, CONTENTS_TAB, DUPLICATES_PAGE, GIT_TAB, SUGGESTIONS_PAGE
+from je_file_tree.gui.results_view import (
+    CLEANUP_TAB, CONTENTS_TAB, DASHBOARD_TAB, DUPLICATES_PAGE, GIT_TAB, SUGGESTIONS_PAGE,
+)
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.window_settings import RESULTS_PAGE
@@ -119,31 +121,43 @@ def test_large_text_keeps_navigation_and_all_tab_controls_reachable(shown, qapp,
         assert nav.compact and nav.combo.currentData() == index
         assert all(nav.rect().contains(button.geometry()) for button in (nav.combo, nav.tree, nav.details))
         assert shown.pages.currentWidget().horizontalScrollBar().maximum() == 0
-        _wait(qapp, lambda: results.tabs.size().expandedTo(results.tabs.minimumSizeHint()) == results.tabs.size())
-        assert results.tabs.width() >= results.tabs.minimumSizeHint().width()
-        assert results.tabs.height() >= results.tabs.minimumSizeHint().height()
+        # The narrow chooser lists an open page the sidebar keeps hidden, so its size may settle a layout later.
+        _wait(qapp, lambda: results.tabs.width() >= results.tabs.minimumSizeHint().width()
+              and results.tabs.height() >= results.tabs.minimumSizeHint().height())
     results.tabs.setCurrentIndex(GIT_TAB)
     _settle(qapp)
     area = results._analysis
     assert area.viewport().width() + area.horizontalScrollBar().maximum() >= results.tabs.width()
 
 
-def test_overview_uses_the_scroll_viewport_for_large_values(shown, qapp):
-    overview = shown.results.overview
-    shown.text_size_menu.choose(200)
-    shown.resize(640, 480)
-    _settle(qapp)
-    shown.results.navigation.details.click()
-    _settle(qapp)
+def test_header_keeps_the_size_and_state_and_drops_counts_that_do_not_fit(shown, qapp):
+    results = shown.results
+    results.tabs.setCurrentIndex(CONTENTS_TAB)
+    overview, header = results.overview, results.header
     before = [value.text() for value in overview.values]
-    assert overview.cards[1].y() > overview.cards[0].y()
-    shown.text_size_menu.choose(100)
-    shown.resize(1840, 900)
+    for percent, width, counts in ((200, 640, False), (100, 1840, True)):
+        shown.text_size_menu.choose(percent)
+        shown.resize(width, 700)
+        _settle(qapp)
+        assert overview.cards[0].isVisible() and overview.state.isVisible()
+        assert overview.cards[1].isVisible() is counts, (percent, width)
+        for widget in (header.name, overview.state, results.navigation.details, results.quick_actions):
+            assert widget.isVisible() and widget.parentWidget().rect().contains(widget.geometry()), (widget, width)
+        assert header.width() <= results.width()
+        assert [value.text() for value in overview.values] == before
+
+
+def test_overview_page_shows_the_figures_once(shown, qapp):
+    results = shown.results
+    shown.resize(1400, 800)
+    results.tabs.setCurrentIndex(DASHBOARD_TAB)
     _settle(qapp)
-    shown.results.splitter.setSizes([250, 350, 960])
+    assert results.dashboard.summary.values[0].isVisible() and results.dashboard.strip.isVisible()
+    assert not results.overview.cards[0].isVisible() and not results.header.strip.isVisible()
+    assert results.overview.state.isVisible(), "the header still says whether the scan is complete"
+    results.tabs.setCurrentIndex(CONTENTS_TAB)
     _settle(qapp)
-    assert overview.cards[1].x() > overview.cards[0].x()
-    assert [value.text() for value in overview.values] == before
+    assert results.overview.cards[0].isVisible() and results.header.strip.isVisible()
 
 
 def test_scan_shortcuts_switch_cleanup_pages_and_follow_the_current_scan(window, sample_tree, qapp):
@@ -159,12 +173,14 @@ def test_scan_shortcuts_switch_cleanup_pages_and_follow_the_current_scan(window,
     window.change_language("zh-TW")
     _settle(qapp)
     assert results.smart_cleanup.text() == "智慧清理"
-    for action, page in ((results.show_duplicates, DUPLICATES_PAGE), (results.smart_cleanup, SUGGESTIONS_PAGE)):
-        button = bar.widgetForAction(action)
-        assert button.isVisible() and button.isEnabled()
-        button.click()
-        assert results.tabs.currentIndex() == CLEANUP_TAB
-        assert results.cleanup_pages.currentIndex() == page
+    assert not bar.widgetForAction(results.show_duplicates).isVisible(), "duplicates is a sidebar entry"
+    results.show_duplicates.trigger()  # still a command (Ctrl+K): it opens the duplicate sub-page
+    assert results.tabs.currentIndex() == CLEANUP_TAB and results.cleanup_pages.currentIndex() == DUPLICATES_PAGE
+    button = bar.widgetForAction(results.smart_cleanup)
+    assert button.isVisible() and button.isEnabled()
+    button.click()
+    assert results.tabs.currentIndex() == CLEANUP_TAB
+    assert results.cleanup_pages.currentIndex() == SUGGESTIONS_PAGE
     assert bar.widgetForAction(window._reclaim_action).isEnabled()
     assert bar.widgetForAction(window._actions["problem_files"]).isEnabled()
     window.start_scan(str(sample_tree))

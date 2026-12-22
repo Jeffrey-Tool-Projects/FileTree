@@ -82,6 +82,8 @@ def main() -> None:
     for language in LANGUAGES:
         settings = QSettings(str(Path(scratch.name) / f"{language}.ini"), QSettings.Format.IniFormat)
         settings.setValue("language", language)
+        settings.setValue("theme", "light")  # the pictures must not follow this machine's system theme
+        settings.setValue("check_updates", False)
         window = create_workspace(settings)
         window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
         window.resize(1200, 800)

@@ -66,6 +66,8 @@ JA: dict[str, str] = {
     "trend_folder_page": "{total} 件中 {first}–{last} 件。読み込み済みのフォルダーのみ。",
     "trend_period": "期間",
     "trend_period_all": "保存された全履歴",
+    "trend_period_1": "今日",
+    "trend_period_7": "過去 7 日",
     "trend_period_30": "過去 30 日",
     "trend_period_90": "過去 90 日",
     "trend_period_custom": "日付を指定",
@@ -86,7 +88,7 @@ JA: dict[str, str] = {
     "templates_update_current": "開始時のタブで更新",
     "templates_preview_hint": (
         '読み込みプレビュー · パスの変更は今回の読み込みだけに適用します。確認後に'
-        '置換し、開始を押すとスキャンします。'),
+        '置換し、「パスをスキャン」を押すとスキャンします。'),
     "templates_preview_modified": "今回の読み込みだけ変更済み · 置換する前にパスを再確認してください。",
     "templates_active": "選択中",
     "templates_scanning": "スキャン中",
@@ -105,7 +107,7 @@ JA: dict[str, str] = {
     'templates_hint': (
         '現在のタブを保存するか、テンプレートを選んで確認します。パスを編集し、確認し'
         'てからタブを置換してください。置換すると既存のスキャンと結果が閉じられます。'
-        '読み込み後は開始を押すまでスキャンしません。利用できないパスも保持されます。'
+        '読み込み後は「パスをスキャン」を押すまでスキャンしません。利用できないパスも保持されます。'
         'ここで修正して再確認できます。追加と更新は現在のワークスペースを保存します。'),
     'templates_invalid': (
         'テンプレートが無効です。一意の名前と絶対パスを使用してください。既存の設定は'
@@ -118,7 +120,7 @@ JA: dict[str, str] = {
         "エラーがあるタブでは開始できません。"
     ),
     'templates_not_folder': 'フォルダーではありません',
-    "completion_title": '前回の整理結果',
+    "completion_title": '前回のごみ箱への移動',
     "completion_undo": '可能な移動を元に戻す',
     "completion_rescan": '元のフォルダーを再スキャン',
     "completion_dismiss": '概要を閉じる',
@@ -150,6 +152,7 @@ JA: dict[str, str] = {
     "action_scan_presets_tip": "名前付きのパスと設定を保存・読み込みます。スキャンは開始しません",
     "action_scan_presets": 'スキャン設定…',
     "presets_empty": '保存済み設定はありません',
+    "presets_select": '保存済み設定を選択',
     "presets_hint": (
         '追加・更新は現在のスキャン設定と入力パスを保存します。読み込み後、「パスをスキャ'
         'ン」で開始します。並列数と除外はワークスペース共通です。'
@@ -270,8 +273,8 @@ JA: dict[str, str] = {
     'overview_live': 'スキャン中 · 集計は更新中です',
     'overview_complete': 'スキャン完了',
     'overview_partial': '不完全な結果 · 読み取れなかった項目があります',
-    'overview_size': '論理サイズ',
-    'overview_allocated': '記録された割り当て',
+    'overview_size': 'サイズ',
+    'overview_allocated': 'ディスク使用量',
     'overview_files': 'ファイル',
     'overview_folders': _JA_FOLDER,
     'overview_problems': '読み取り不可の項目を確認（{count}）',
@@ -1444,7 +1447,7 @@ JA: dict[str, str] = {
     'trash_skip_duplicate_content': (
         'グループの内容が変更されたか、再ハッシュできませんでした。再スキャンして再度検索する'
     ),
-    'menu_options': 'オプション',
+    'menu_options': 'オプション(&O)',
     'action_cleanup_policy': 'クリーンアップポリシー…',
     'action_cleanup_policy_tip': (
         "ルールの有効化、最低経過日数の変更、クリーンアップ候補から除外するパスを設定します"
@@ -1489,7 +1492,7 @@ JA: dict[str, str] = {
     'cleanup_category_build': 'プロジェクトのビルド出力',
     'cleanup_category_downloads': 'ユーザーのダウンロード',
     'cleanup_risk_low': 'リスクが低い。移動前に確認する',
-    'cleanup_risk_manual': '手動レビュー。チェックなしで開始します',
+    'cleanup_risk_manual': 'よく確認してください。チェックなしで開始します',
     'cleanup_rebuild_temp': (
         '所有しているアプリケーションを閉じます。一時データは必ずしも再作成できるわけではありません。'
     ),
@@ -1576,7 +1579,7 @@ JA: dict[str, str] = {
     'review_logical_size': '論理サイズ',
     'review_risk': 'リスク',
     'review_risk_low': '低リスク',
-    'review_risk_manual': '手動確認が必要',
+    'review_risk_manual': 'よく確認してください',
     'review_details_label': '項目の詳細',
     'review_scope': 'スキャン範囲',
     'review_details': (
@@ -1689,7 +1692,7 @@ JA: dict[str, str] = {
     'exclusions_remove': '削除',
     'exclusions_name_prompt': 'フォルダー名、*、?許可される:',
     'exclusions_saved': '{count} 件の除外が保存されました。次のスキャンから適用されます。',
-    'tooltip_excluded': "{path}\nスキップ済み:「表示 → スキャン中にスキップ」の一覧にあります",
+    'tooltip_excluded': "{path}\nスキップ済み:「オプション → スキャン中にスキップ」の一覧にあります",
     'action_hidden_tip': '隠しファイルと隠しフォルダーを数える (次回のスキャンに適用)',
     'action_help': '使い方',
     'action_help_tip': 'FileTree への短いガイド',
@@ -1736,8 +1739,7 @@ JA: dict[str, str] = {
     'welcome_tip': (
         "ヒント: ファイル マネージャーからフォルダーをこのウィンドウにドラッグすることもできます。"
         "Windows では UNC 共有の絶対パス (\\\\server\\share) を貼り付けられます。アクセスには現在のアカウントを使い"
-        "ます。スキャンのワーカー数はオプションで調整できます。拒否された/切断されたブランチは空ではなく、"
-        "不完全として扱います。"
+        "ます。読み取れないフォルダーは空ではなく、不完全として扱います。"
     ),
     'scan_starting': '開始中…',
     'scan_progress': 'スキャン中… {folders} フォルダー内の {files} ファイル · {size} · {time}',
@@ -1846,7 +1848,7 @@ JA: dict[str, str] = {
     'tab_cleanup': 'クリーンアップ',
     'cleanup_suggestions': '提案',
     'cleanup_select_all': 'すべて選択',
-    'cleanup_select_group': 'このグループを選択',
+    'cleanup_select_group': 'このグループを確認…',
     'cleanup_running': '掃除するものを探しています…',
     'cleanup_hint': "スキャン後、中身を通常は削除してよい場所がここに表示されます。",
     'cleanup_none': 'このスキャンでは何も示唆されません。',
@@ -1965,8 +1967,8 @@ JA: dict[str, str] = {
     'largest_focus': '表示のみ: {what}',
     'largest_show_all': 'すべて表示',
     'list_files_tip': '行をダブルクリックすると、その最大のファイルが一覧表示されます',
-    'tab_problems': '問題点',
-    'tab_problems_count': '問題点 ({count})',
+    'tab_problems': '読み取れない項目',
+    'tab_problems_count': '読み取れない項目 ({count})',
     'column_name': '名前',
     'column_size': 'サイズ',
     'column_allocated': 'ディスク使用量',
@@ -2034,7 +2036,7 @@ JA: dict[str, str] = {
     'protected_profile': 'ユーザーのプロファイルフォルダー',
     'trash_confirm': '「{name}」({size}) をごみ箱に移動しますか?\n\nそこから復元できます。',
     'trash_failed': '「{name}」をごみ箱に移動できませんでした。使用中または読み取り専用である可能性があります。',
-    'trash_done': '「{name}」をごみ箱に移動しました: {size} は解放されました。',
+    'trash_done': '「{name}」をごみ箱に移動しました ({size})。',
     'action_trash_many': '{count} 個の項目をごみ箱に移動',
     'trash_confirm_many': (
         'これらの {count} アイテム (合計 {size}) をごみ箱に移動しますか?\n\n{names}\n\nそこから復元できます。'
@@ -2044,7 +2046,7 @@ JA: dict[str, str] = {
         '{count} 個のアイテムをごみ箱に移動できませんでした。これらは使用中または読み取り専用である可能性があ'
         'ります:\n\n{names}'
     ),
-    'trash_done_many': '{count} 個のアイテムをごみ箱に移動しました: {size} が解放されました。',
+    'trash_done_many': '{count} 個のアイテムをごみ箱に移動しました ({size})。',
     'permanent_delete': '完全に削除',
     'permanent_delete_tip': (
         '選択したファイルとフォルダーをごみ箱を使わずに完全に削除します'

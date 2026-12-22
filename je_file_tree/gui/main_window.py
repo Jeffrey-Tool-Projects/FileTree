@@ -28,6 +28,7 @@ from je_file_tree.core.protected import Protection, protected_places, protection
 from je_file_tree.core.savings import Savings
 from je_file_tree.core.system_files import ordinary_children, system_file
 from je_file_tree.gui import elevation, file_actions, notices, shell_integration
+from je_file_tree.gui.announce import announce
 from je_file_tree.gui.bin_dialog import BinDialog
 from je_file_tree.gui.bin_labels import BinLabels
 from je_file_tree.gui.busy_notice import show_busy, show_notice
@@ -39,10 +40,11 @@ from je_file_tree.gui.clipboard_copy import copy_selected
 from je_file_tree.gui.compression import CompressionDialog
 from je_file_tree.gui.copy_dialog import CopyDialog
 from je_file_tree.gui.duplicate_link_dialog import DuplicateLinksDialog
-from je_file_tree.gui.entry_move_prompt import confirm_entry_move
+from je_file_tree.gui.entry_move_prompt import confirm_entry_move, name_answers
 from je_file_tree.gui.entry_report import EntryReportDialog
 from je_file_tree.gui.failed_dialog import FailedEntriesDialog
 from je_file_tree.gui.folder_validation import FolderDrops
+from je_file_tree.gui.elided_label import StatusLabel
 from je_file_tree.gui.i18n import current_language, set_language, tr
 from je_file_tree.gui.lazy_details import set_lazy_details
 from je_file_tree.gui.live_refresh import LiveRefresh
@@ -109,9 +111,10 @@ _WAIT_FOR_SCAN = frozenset({
     "export_chart_svg", "print_view", "export_view_pdf", "export_report_html", "export_report_xlsx", "trash",
     "permanent_delete", "find", "compare", "special_files", "problem_files", "dev_tools", "live_compare",
     "git_history", "history",
-    "recurring", "scan_presets", "projects", "programs", "leftovers", "virtual_disks", "file_times", "volumes", "disks",
+    "recurring", "scan_presets", "projects", "programs", "leftovers", "virtual_disks", "file_times",
     "bins", "cleanup_policy", "media_distribution",
 })
+# Drive overview and Physical disks read the operating system, not the scan: they open during a scan too.
 # These start a scan or a restart themselves, so only a running source operation makes them wait.
 _WAIT_FOR_OPERATION = frozenset({"open", "multi_scan", "elevate"})
 _CHART_SETTINGS = ("chart_mode", "treemap_levels", "treemap_colours", "tree_orientation")
@@ -196,8 +199,10 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         # Several removals may run together, on entries that do not overlap (``_already_removing``).
         self._trash_workers: list[TrashWorker] = []
         self._delete_workers: list[PermanentDeleteWorker] = []
+        self.selection_status = StatusLabel(self)  # the selection, beside (not instead of) status messages
+        self.statusBar().addWidget(self.selection_status, 1)
         self._progress = OperationProgress(self)  # a running move or delete, with its Stop button
-        self._progress.stop_requested.connect(self.stop_scan)
+        self._progress.stop_requested.connect(self.stop_operations)
         self.statusBar().addPermanentWidget(self._progress)
         self._unreported: list[Callable[[], object]] = []  # noticed while closing, shown before the window goes
 
@@ -348,7 +353,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                 self._add_queue_entry(menu, movable)
             text = tr("action_trash") if len(movable) == 1 else tr("action_trash_many",
                                                                     count=format_count(len(movable)))
-            menu.addAction(text).triggered.connect(lambda: self.move_to_trash(movable))
+            review = self.results.in_suggestions()
+            menu.addAction(text).triggered.connect(lambda: self.move_to_trash(movable, review=review))
             if not self.results.in_suggestions():  # never from FileTree's Clean up or duplicate suggestions
                 text = tr("permanent_delete") if len(movable) == 1 else tr("permanent_menu_many",
                                                                             count=format_count(len(movable)))
@@ -569,7 +575,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             lines = "\n".join(f"{node.path}: {tr(f'trash_skip_{reason}')}" for node, reason in skipped)
             text = tr("trash_skipped", names=lines)
             if len(text) <= _MAX_REFUSAL_NOTICE and "<" not in text and ">" not in text:
-                notices.warn(self, tr("trash_confirm_title"), text)
+                notices.warn(self, tr("result_skipped_title"), text)  # a result, named as one (UI plan #308)
                 return
         self._show_entry_report(SkippedEntriesDialog(skipped, self))
 
@@ -590,8 +596,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if not notices.present(dialog):  # shown modally: it has been closed already
             closed()
 
-    def move_to_trash(self, nodes: Sequence[Node], *, copies: CopyApproval | None = None,
-                      proposal: RecurringReview | None = None, staged: ReviewPlan | None = None) -> None:
+    def move_to_trash(self, nodes: Sequence[Node], *, copies: CopyApproval | None = None,  # noqa: PLR0913
+                      proposal: RecurringReview | None = None, staged: ReviewPlan | None = None,
+                      review: bool = False) -> None:
         """Ask once, then move ``nodes`` to the Recycle Bin / Trash and take them out of the results.
 
         An entry inside another of ``nodes`` goes along with its folder; the scanned folder itself is
@@ -612,8 +619,10 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             return
         reasons = self.results.cleanup.reasons_for(chosen) if proposal is None else proposal.reasons
         reviewed: list[Savings] = []
-        if chosen and (reasons or staged is not None):
-            chosen = self._review_cleanup(chosen, reasons, root, reviewed, staged)
+        # Several entries a suggestion tool chose (``review``) get the same review table as rule matches: a
+        # Yes/No naming at most 8 of them was the lightest look for the riskiest picks (UI review, U-20261219-09).
+        if chosen and (reasons or staged is not None or review and len(chosen) > 1):
+            chosen = self._review_cleanup(chosen, reasons, root, reviewed, staged, picked=review)
         if not chosen or proposal is not None and not self._proposal_current(proposal):
             return
         approvals = {node: protection_of(node.path, self._protected) for node in chosen}
@@ -648,6 +657,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         selected = set(chosen)
         audit.reasons.update((node, "duplicates") for group in decisions for node in group.files if node in selected)
         worker = TrashWorker(root, chosen, self._protected, approvals, self, decisions=decisions, audit=audit)
+        worker.whole_similar = self.results.duplicates.whole_similar_groups(chosen)
         worker.reviewed_estimate = estimate
         if self.results.outcome is not None:
             worker.summary_now = self.results.outcome.now
@@ -809,6 +819,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             shown = not (result.failed or result.refused or result.kept)
         self._report_delete(worker, result)
         self.statusBar().showMessage(report_summary(result, self._unit), STATUS_TIMEOUT_MS)
+        announce(self, report_summary(result, self._unit))
         self._update_actions()
         self._resume_following()  # the results show the removals; anything else is offered just below
         self._tell_peers(changed)
@@ -872,14 +883,17 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         items = [proof.item for proof in copies.proofs if proof.item.node in selected]
         if items:
             set_lazy_details(question, lambda: "\n\n".join(f"{item.source}\n→ {item.destination}" for item in items))
-        question.setDefaultButton(QMessageBox.StandardButton.No)
+        name_answers(question, tr("action_trash"), reversible=False)  # the originals of a verified copy
         return question.exec()
 
-    def _review_cleanup(self, nodes: list[Node], reasons: dict[Node, CleanupGroup], root: Node,
-                        reviewed: list[Savings], staged: ReviewPlan | None = None) -> list[Node]:
-        # ``nodes`` came from ``_movable`` and the managed-path filter: already outermost.
+    def _review_cleanup(self, nodes: list[Node], reasons: dict[Node, CleanupGroup], root: Node,  # noqa: PLR0913
+                        reviewed: list[Savings], staged: ReviewPlan | None = None, *, picked: bool = False
+                        ) -> list[Node]:
+        # ``nodes`` came from ``_movable`` and the managed-path filter: already outermost. Entries the user
+        # picked in a tool or queued on purpose open checked (manual-review rules stay unchecked); before,
+        # the queue opened with nothing checked and had to be chosen again (UI review, U-20261219-09).
         dialog = CleanupReview(Outermost(nodes), reasons, self._protected, self._unit, root, self,
-                               precheck=staged is None and self.results.cleanup.allow_precheck)
+                               precheck=picked or staged is not None or self.results.cleanup.allow_precheck)
         if staged is not None:
             dialog.show_queue(staged, self.review_queue.remove)
         self._path_dialogs.add(dialog)
@@ -934,6 +948,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                   failed=format_count(len(failed)), size=moved_size)
         unavailable = self._undo.offer(worker)
         self.statusBar().showMessage(done + ("\n" + unavailable if unavailable else ""), STATUS_TIMEOUT_MS)
+        announce(self, done)
         self._update_actions()
         self._resume_following()  # the results show the moves; anything else is offered just below
         self._tell_peers(changed)
@@ -969,7 +984,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                        tr("trash_failed_many", count=format_count(len(failed)), names=self._name_lines(failed)))
             text = message + self._holder_lines(result)
             if len(text) <= _MAX_REFUSAL_NOTICE and "<" not in text and ">" not in text:
-                notices.warn(self, tr("trash_confirm_title"), text)
+                notices.warn(self, tr("result_not_moved_title"), text)
                 return
         # 1k failures: the old 431k-character label took 2.10 s and omitted query errors.
         self._show_entry_report(FailedEntriesDialog(failed, result.holders, self))
@@ -1046,8 +1061,23 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
     def _trash_question(self, nodes: list[Node]) -> str:
         size = format_size(sum(node.size for node in nodes), self._unit)
         if len(nodes) == 1:
-            return tr("trash_confirm", name=nodes[0].name, size=size)
-        return tr("trash_confirm_many", count=format_count(len(nodes)), size=size, names=self._name_lines(nodes))
+            question = tr("trash_confirm", name=nodes[0].name, size=size)
+        else:
+            question = tr("trash_confirm_many", count=format_count(len(nodes)), size=size,
+                          names=self._name_lines(nodes))
+        return question + self._kept_lines(nodes)
+
+    def _kept_lines(self, nodes: list[Node]) -> str:
+        """Name the copy each moved duplicate leaves behind; the question listed only what goes (UI plan #308)."""
+        chosen = set(nodes)
+        kept = [group.kept for group in self.results.duplicates.decisions_for(nodes)
+                if group.kept is not None and group.kept not in chosen]
+        if not kept:
+            return ""
+        lines = [f"• {node.path or node.name}" for node in kept[:_LISTED_NAMES]]
+        if len(kept) > _LISTED_NAMES:
+            lines.append(tr("trash_more", count=format_count(len(kept) - _LISTED_NAMES)))
+        return "\n\n" + tr("trash_keeping") + "\n" + "\n".join(lines)
 
     def _name_lines(self, nodes: list[Node]) -> str:
         """The biggest of ``nodes`` one per line with their sizes, then how many more there are."""
@@ -1106,7 +1136,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
 
     def _trash_selected(self) -> None:
         if self.pages.currentIndex() == RESULTS_PAGE:
-            self.move_to_trash(self.results.focused_selection())
+            self.move_to_trash(self.results.focused_selection(), review=self.results.in_suggestions())
 
     def _delete_selected(self) -> None:
         if self.pages.currentIndex() != RESULTS_PAGE:
@@ -1120,20 +1150,21 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if self._worker is not None and self.results.tree_model.live:
             self._worker.focus.folder = node if node is not None and node.is_dir else None
         self._update_folder_context()
+        # The selection has its own label: as a status message it replaced "Exported…" or "Scan stopped" and was
+        # sent again on every live refresh (UI plan #307). Messages still show over it while they last.
         picked = self.results.selected_nodes()
         if len(picked) > 1:
             size = format_size(sum(entry.size for entry in outermost(picked)), self._unit)
-            self.statusBar().showMessage(tr("status_selected_many", count=format_count(len(picked)), size=size))
-            return
-        if node is None:
-            self.statusBar().clearMessage()
-            return
-        size = format_size(node.size, self._unit)
-        if node.parent is None:
-            self.statusBar().showMessage(tr("status_selected_root", name=node_name(node), size=size))
-            return
-        self.statusBar().showMessage(tr("status_selected", name=node_name(node), size=size,
-                                        share=format_share(node.share_of_parent())))
+            self.selection_status.setText(tr("status_selected_many", count=format_count(len(picked)), size=size))
+        elif node is None:
+            self.selection_status.setText("")
+        elif node.parent is None:
+            self.selection_status.setText(tr("status_selected_root", name=node_name(node),
+                                             size=format_size(node.size, self._unit)))
+        else:
+            self.selection_status.setText(tr("status_selected", name=node_name(node),
+                                             size=format_size(node.size, self._unit),
+                                             share=format_share(node.share_of_parent())))
 
     # --- export -----------------------------------------------------------
 
@@ -1195,6 +1226,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._scan_path.setToolTip(tr("overview_scan_path_tip"))
         self.welcome.retranslate()
         self.results.retranslate()
+        if (media := self.results.media_view()) is not None and hasattr(media, "retranslate"):
+            media.retranslate()  # an open media page follows the language like the other pages
         self.theme_menu.retranslate()
         self.text_size_menu.retranslate()
         self.layout_action.setText(tr("layout_manage"))
@@ -1227,7 +1260,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         if isinstance(splitter, QByteArray):
             self.results.restore_splitter(splitter)
         self._actions["hidden"].setChecked(read_flag(self.settings, "include_hidden", True))
-        self._actions["ask_admin"].setChecked(read_flag(self.settings, ASK_ADMIN_KEY, True))
+        self._actions["ask_admin"].setChecked(read_flag(self.settings, ASK_ADMIN_KEY, False))
         self._actions["gentle"].setChecked(read_flag(self.settings, "gentle_scan", False))
         self._actions["low_memory"].setChecked(read_flag(self.settings, LOW_MEMORY_KEY, False))
         self.set_low_memory(self._actions["low_memory"].isChecked())
@@ -1380,7 +1413,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.tabs.currentChanged.connect(self._clear_home_target)
         self.results.details.history_requested.connect(self.show_history)
         self.results.programs.history_requested.connect(self._program_history)
-        self.results.programs.review_requested.connect(self.move_to_trash)
+        self.results.programs.review_requested.connect(lambda nodes: self.move_to_trash(nodes, review=True))
+        self.results.programs.queue_requested.connect(lambda nodes: self.review_queue.add(nodes, Source.LEFTOVERS))
         self.results.details.budget_requested.connect(self._show_context_budget)
         self.results.completion.records_requested.connect(self.show_recent_actions)
         self.results.completion.undo_requested.connect(self._undo.undo)
@@ -1414,6 +1448,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.scan_bar.stop_requested.connect(self.stop_scan)
         self.results.scan_bar.pause_requested.connect(self.pause_scan)
         self.results.node_menu_requested.connect(self.show_menu_for)
+        self.results.rescan_requested.connect(self.rescan_folder)
+        self.results.export_list_requested.connect(self.export_list)
         self.results.chart_menu_requested.connect(lambda node, picked, point:
                                                   self.show_menu_for(node, picked, point, chart=True))
         self.results.apply_chart_settings({key: self.settings.value(key) for key in _CHART_SETTINGS

@@ -14,8 +14,10 @@ from je_file_tree.core.duplicates import DuplicateGroup
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.node import Node
 from je_file_tree.core.operation_journal import OperationJournal
+from je_file_tree.gui.dialog_cards import stack_widgets
 from je_file_tree.gui.duplicate_link_worker import LinkOperationWorker, LinkPreviewWorker
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.entry_move_prompt import name_answers
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.lazy_details import set_lazy_details
@@ -110,8 +112,8 @@ class DuplicateLinksDialog(WorkerDialog):
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
-        for widget in (hint, self.view, self.status, self.output, self.apply_button, self.stop_button, close):
-            layout.addWidget(widget, 1 if widget is self.view else 0)
+        stack_widgets(layout, (hint, self.view, self.status, self.output, self.apply_button, self.stop_button, close),
+                      self.view)
 
     def _show(self, plan: LinkPlan) -> None:
         if self._closed or self.worker.cancel.is_set():
@@ -136,7 +138,7 @@ class DuplicateLinksDialog(WorkerDialog):
         question.setText(tr("link_confirm", count=format_count(ready), skipped=format_count(len(plan.pairs) - ready)))
         set_lazy_details(question, lambda: "\n\n".join(
             f"{pair.copy_path}\n→ {pair.keeper_path}\n{link_reason(pair.reason)}" for pair in plan.pairs))
-        question.setDefaultButton(QMessageBox.StandardButton.No)
+        name_answers(question, tr("answer_link_copies"), reversible=False)
         if (question.exec() != QMessageBox.StandardButton.Yes or self._closed or self.plan is not plan
                 or self.worker.cancel.is_set()):
             return

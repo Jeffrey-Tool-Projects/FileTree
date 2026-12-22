@@ -36,6 +36,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from je_file_tree.core.analysis import category_of, extension_of
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
 from je_file_tree.core.node import Node
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.node_text import node_name, node_path
 from je_file_tree.core.treemap import Rect, Tile, layout
 from je_file_tree.gui.change_colours import ChangeColours
@@ -204,8 +205,8 @@ class TreemapWidget(QWidget):
         if self._pixmap is not None:
             painter.drawPixmap(0, 0, self._pixmap)
         selected = self._tile_of(self._selected)
-        self._outline(painter, selected, QColor("#ffffff"), 3)
-        self._outline(painter, selected, QColor("#000000"), 1)
+        self._outline(painter, selected, QColor(semantic.OUTLINE_LIGHT), 3)
+        self._outline(painter, selected, QColor(semantic.OUTLINE_DARK), 1)
         self._outline(painter, self._hover, QColor(self.palette().highlight().color()), 2)
 
     def event(self, event: QEvent) -> bool:

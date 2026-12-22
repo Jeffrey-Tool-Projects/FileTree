@@ -22,6 +22,7 @@ import sys
 
 from PySide6.QtCore import QFile, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
+from je_file_tree.core import windows_recycle
 from je_file_tree.core.operations import MoveReceipt
 
 try:
@@ -111,13 +112,28 @@ def copy_path(path: str) -> None:
     QGuiApplication.clipboard().setText(path)
 
 
+_windows_recycle = windows_recycle.recycle if windows_recycle.available() else None
+
+
 def move_to_trash(path: str) -> bool:
     """Move a file or folder to the Recycle Bin / Trash; False when the system refused."""
     return trash_receipt(path).success
 
 
 def trash_receipt(path: str) -> MoveReceipt:
-    """Move an approved path, preserving Qt's destination when the platform exposes it."""
+    """Move an approved path, preserving the destination in the Recycle Bin / Trash when the platform exposes it.
+
+    On Windows the Shell is asked through ctypes, which lets other threads and the window run while it works;
+    ``QFile.moveToTrash`` held Python's lock for the whole move (``core.windows_recycle``). Qt remains the way
+    when the Shell interface cannot be created, which happens before anything is moved.
+    """
+    if _windows_recycle is not None:
+        try:
+            moved, destination = _windows_recycle(path)
+        except OSError:
+            pass
+        else:
+            return MoveReceipt(moved, destination)
     result = QFile.moveToTrash(path)
     if isinstance(result, tuple):
         return MoveReceipt(bool(result[0]), result[1] or None)

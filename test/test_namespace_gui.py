@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QMenu, QMessageBox
 
 from test_gui import _wait
 from test_gui import window as window  # noqa: PLC0414
+from je_file_tree.gui.i18n import tr
 from je_file_tree.core import namespace_moves
 from je_file_tree.core.namespace_moves import NamespaceResult
 from je_file_tree.core.scanner import scan
@@ -117,7 +118,7 @@ def test_preview_plain_paths_decline_and_option_invalidation(window, qapp, tmp_p
 
     monkeypatch.setattr(QMessageBox, "exec", decline)
     dialog._apply()
-    assert questions[0][:2] == (Qt.TextFormat.PlainText, "&No")
+    assert questions[0][:2] == (Qt.TextFormat.PlainText, tr("answer_cancel"))
     assert str(source / "reviewed.txt") in questions[0][2] and str(target / "reviewed.txt") in questions[0][2]
     assert dialog.operation is None and not dialog.changed
     dialog.collision.setCurrentIndex(1)

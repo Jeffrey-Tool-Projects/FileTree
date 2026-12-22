@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from html import escape
 
 from PySide6.QtCore import QEvent, QItemSelectionModel, QModelIndex, QRect, QSize, Qt
 from PySide6.QtGui import QFont, QPainter, QPalette
 from PySide6.QtWidgets import (
-    QAbstractItemView, QBoxLayout, QCheckBox, QHBoxLayout, QLayout, QLineEdit, QListView, QScrollArea, QSizePolicy,
-    QStyle, QStyledItemDelegate, QStyleOptionButton, QStyleOptionViewItem, QStylePainter, QTableView, QToolTip,
-    QVBoxLayout, QWidget,
+    QAbstractButton, QAbstractItemView, QBoxLayout, QCheckBox, QHBoxLayout, QLayout, QLineEdit, QListView,
+    QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionButton, QStyleOptionViewItem,
+    QStylePainter, QTableView, QToolTip, QVBoxLayout, QWidget,
 )
 
 from je_file_tree.gui.cards import CardSwitch, TILES, paint_badge, paint_card
@@ -68,6 +69,8 @@ class DialogRow(QWidget):
         self._row.setContentsMargins(0, 0, 0, 0)
         for index, control in enumerate(controls):
             self._row.addWidget(control, int(index == stretch))
+        if stretch is None and all(isinstance(control, QAbstractButton) for control in controls):
+            self._row.addStretch(1)  # buttons as wide as their text, not as the window
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt
@@ -91,6 +94,17 @@ class DialogRow(QWidget):
             if minimum != self.minimumHeight():
                 self.setMinimumHeight(minimum)
         return super().event(event)
+
+
+def stack_widgets(layout: QVBoxLayout, widgets: Iterable[QWidget], grows: QWidget | None = None) -> None:
+    """Put ``widgets`` below each other; ``grows`` takes the spare height and a button keeps its own width.
+
+    A lone button as wide as its dialog reads as a banner, and its text sits far from the list it acts on.
+    """
+    for widget in widgets:
+        layout.addWidget(widget, 1 if widget is grows else 0)
+        if isinstance(widget, QPushButton):
+            layout.setAlignment(widget, Qt.AlignmentFlag.AlignLeft)
 
 
 def dialog_body(window: QWidget) -> QVBoxLayout:

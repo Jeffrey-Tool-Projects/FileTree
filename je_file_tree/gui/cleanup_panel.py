@@ -120,16 +120,19 @@ class CleanupPanel(QWidget):
         self.view.cleanup_checks = True
         self.actions = GroupActions(self.view, "cleanup", (self.review, self.select_group, self.select_all,
                                     self.defer, self.restore, self.exclude, self.exclude_profile, self.reclaim,
-                                    self.policy_button, self.cache_report, self.bins))
+                                    self.policy_button, self.cache_report, self.bins), inline=3)
+        self.review.setProperty("role", "primary")  # the one action the page leads with
         self.view.selectionModel().selectionChanged.connect(self._selection_actions)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
         layout.addWidget(self.actions)
         layout.addWidget(self.tools)
-        layout.addWidget(self.tools.total)
         layout.addWidget(self.status)
         layout.addWidget(self.coverage_banner)
+        # The selection total shares the Recycle Bin row: one line fewer before the first suggestion (UI plan #308).
         bin_bar = QHBoxLayout()
+        bin_bar.addWidget(self.tools.total)
+        bin_bar.addSpacing(12)
         bin_bar.addWidget(self.bin_totals, 1)
         bin_bar.addWidget(self.bin_refresh)
         layout.addLayout(bin_bar)
@@ -499,14 +502,20 @@ class CleanupPanel(QWidget):
         self._group_button()
         self.status.setText(self._status_text())
         coverage = self._coverage
-        self.coverage_banner.setVisible(coverage is not None)
+        complete = coverage is not None and coverage.complete and not self._partial
+        # A complete scan's coverage line only said "everything was read": it moves to the status tooltip and
+        # the line shows only when something was skipped, denied or pending (UI plan #308).
+        self.coverage_banner.setVisible(coverage is not None and not complete)
+        self.status.setToolTip("")
         if coverage is not None:
-            key = "coverage_complete" if coverage.complete and not self._partial else "coverage_partial"
-            self.coverage_banner.setText(tr(key, size=format_size(coverage.known_bytes, self.unit),
-                                            known=format_count(coverage.known_folders),
-                                            skipped=format_count(coverage.skipped_folders),
-                                            denied=format_count(coverage.inaccessible_folders),
-                                            pending=format_count(coverage.pending_folders)))
+            key = "coverage_complete" if complete else "coverage_partial"
+            text = tr(key, size=format_size(coverage.known_bytes, self.unit),
+                      known=format_count(coverage.known_folders), skipped=format_count(coverage.skipped_folders),
+                      denied=format_count(coverage.inaccessible_folders),
+                      pending=format_count(coverage.pending_folders))
+            self.coverage_banner.setText(text)
+            if complete:
+                self.status.setToolTip(text)
         self.summary_changed.emit()
 
     def _group_button(self) -> None:

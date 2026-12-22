@@ -248,9 +248,12 @@ class GroupTree(QTreeView):
 class GroupActions(QWidget):
     """Keep the first actions on narrow panels and move the rest to a keyboard-accessible menu."""
 
-    def __init__(self, view: GroupTree, key: str, buttons: Sequence[QPushButton]) -> None:
+    def __init__(self, view: GroupTree, key: str, buttons: Sequence[QPushButton], *, inline: int | None = None) -> None:
         super().__init__()
         self.view, self.key, self.actions = view, f"card_view/{key}", buttons
+        # At most ``inline`` buttons stay in the row; the rest always live in "…" (UI plan #308: one primary
+        # action and a short row instead of eleven buttons competing for the same width).
+        self.inline = len(buttons) if inline is None else inline
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         bar = QHBoxLayout(self)
         bar.setContentsMargins(0, 0, 0, 0)
@@ -298,10 +301,13 @@ class GroupActions(QWidget):
     def fit(self) -> None:
         room = self.width() - sum(button.sizeHint().width() + 4 for button in self.buttons.values())
         room -= self.more.sizeHint().width() + 4
-        for button in self.actions:
+        overflow = False
+        for position, button in enumerate(self.actions):
             room -= button.sizeHint().width() + 4
-            button.setVisible(room >= 0)
-        self.more.setVisible(room < 0)
+            shown = room >= 0 and position < self.inline
+            button.setVisible(shown)
+            overflow = overflow or not shown
+        self.more.setVisible(overflow)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)

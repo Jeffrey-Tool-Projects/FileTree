@@ -19,7 +19,7 @@ from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.trash_size import TrashUsage, trash_usage
 from je_file_tree.gui import forecast as forecast_view
 from je_file_tree.gui.background_settings import configuration, save_reserve, volume_reserve, volume_token
-from je_file_tree.gui.dialog_cards import DialogCards, DialogRow, dialog_body
+from je_file_tree.gui.dialog_cards import DialogCards, DialogRow, dialog_body, stack_widgets
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -131,12 +131,6 @@ class FreeSpaceDelegate(QStyledItemDelegate):
         QApplication.style().drawControl(QStyle.ControlElement.CE_ProgressBar, bar, painter)
 
 
-def _identity(storage: QStorageInfo, root: str, filesystem: str) -> str:
-    """Mounted root, OS device and filesystem: another disk mounted at the same root starts a new history."""
-    device = bytes(storage.device()).decode("utf-8", "replace")
-    return "\x1f".join((root, device, filesystem))
-
-
 def _observed(row: Volume) -> bool:
     return row.used is not None and 0 <= row.used <= row.total
 
@@ -176,7 +170,7 @@ class VolumesWorker(QThread):
                                storage.bytesAvailable() if storage.bytesAvailable() >= 0 else None,
                                allocation_unit(root),
                                trash, volume_id=volume_token(storage)))
-            identities.append(_identity(storage, root, filesystem))
+            identities.append(forecast_view.volume_identity(storage, root, filesystem))
         if self.cancel.is_set():
             return
         rows, notice = self._forecast(rows, identities)
@@ -238,8 +232,7 @@ class VolumesDialog(WorkerDialog):
         close.button(QDialogButtonBox.StandardButton.Close).setText(tr("budget_close"))
         close.rejected.connect(self.reject)
         self.body = dialog_body(self)
-        for widget in (self.hint, self.cards, self.status, self.record, self.stop_button, close):
-            self.body.addWidget(widget, 1 if widget is self.cards else 0)
+        stack_widgets(self.body, (self.hint, self.cards, self.status, self.record, self.stop_button, close), self.cards)
         self.record.setVisible(self.records_forecast)
         self.view.setColumnHidden(_FORECAST_COLUMN, not self.records_forecast)
         self.view.setColumnHidden(_RESERVE_COLUMN, not self.records_forecast)

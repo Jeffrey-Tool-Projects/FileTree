@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 from collections.abc import Sequence
 
@@ -11,11 +12,13 @@ from PySide6.QtWidgets import (
     QHeaderView, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QTableView, QVBoxLayout, QWidget,
 )
 
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.owners import OwnerInventory, OwnerStat, owner_stats
 from je_file_tree.gui.cards import CardSwitch, Tile
+from je_file_tree.gui.fold_note import FoldNote
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -23,7 +26,7 @@ from je_file_tree.gui.tables import SORT_ROLE, Column, _TableModel
 from je_file_tree.gui.text_scale import text_scaled
 
 
-USERS_TINT = "#8e6cc8"
+USERS_TINT = semantic.USERS
 
 
 class UsersModel(_TableModel[OwnerStat]):
@@ -58,6 +61,7 @@ class UsersWorker(QThread):
     """Aggregate and resolve account names outside the GUI; cancellation emits no partial inventory."""
 
     ready = Signal(object)
+    failed = Signal(str)
 
     def __init__(self, root: Node, parent: QWidget) -> None:
         super().__init__(parent)
@@ -65,10 +69,15 @@ class UsersWorker(QThread):
 
     def run(self) -> None:
         """Query recorded ownership and suppress replies canceled during the final account lookup."""
-        with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
-            if not admitted:
-                return
-            result = owner_stats(self.root, cancel=self.cancel)
+        try:
+            with INVENTORIES.slot(self.cancel, interactive=True) as admitted:
+                if not admitted:
+                    return
+                result = owner_stats(self.root, cancel=self.cancel)
+        except (OSError, ValueError, RuntimeError) as error:
+            if not self.cancel.is_set():
+                self.failed.emit(str(error) or type(error).__name__)
+            return
         if result is not None and not self.cancel.is_set():
             self.ready.emit(result)
 
@@ -90,8 +99,10 @@ class UsersPanel(QWidget):
         self.view.setColumnWidth(1, text_scaled(250))
         self.view.sortByColumn(2, Qt.SortOrder.DescendingOrder)
         install_copy(self.view)
-        self.status, self.hint = QLabel(), QLabel()
-        for label in (self.status, self.hint):
+        self.status, self.enable = QLabel(), QLabel()
+        self.enable.setProperty("role", "notice")
+        self.hint = FoldNote()
+        for label in (self.status, self.enable):
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
             label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -100,6 +111,7 @@ class UsersPanel(QWidget):
         self.stop_button.clicked.connect(self.stop)
         self._root: Node | None = None
         self._inventory: OwnerInventory | None = None
+        self._failure: str | None = None  # why the last query failed; Refresh tries again
         self._current: UsersWorker | None = None
         self._running: set[UsersWorker] = set()
         self._active = self._partial = False
@@ -109,9 +121,10 @@ class UsersPanel(QWidget):
         bar.addWidget(self.stop_button)
         layout = QVBoxLayout(self)
         layout.addLayout(bar)
-        layout.addWidget(self.hint)
+        layout.addWidget(self.enable)
         self.cards = CardSwitch(self.view, "users")
         layout.addWidget(self.cards, 1)
+        layout.addWidget(self.hint)
         self.retranslate()
 
     @property
@@ -136,12 +149,14 @@ class UsersPanel(QWidget):
         """Reaggregate recorded files; no scanned-file owner queries occur here."""
         self.stop()
         self._inventory = None
+        self._failure = None
         self.model.set_rows([])
         if self._active and self._root is not None:
             worker = UsersWorker(self._root, self)
             self._current = worker
             self._running.add(worker)
             worker.ready.connect(lambda rows: self._show(worker, rows))
+            worker.failed.connect(lambda reason: self._failed(worker, reason))
             worker.finished.connect(lambda: self._finished(worker))
             worker.finished.connect(worker.deleteLater)
             worker.start()
@@ -169,8 +184,14 @@ class UsersPanel(QWidget):
         self.stop_button.setEnabled(self.busy)
         self.refresh_button.setEnabled(self._root is not None and not self.busy)
         self.hint.setText(tr("owners_hint"))
+        self.enable.setText(tr("owners_enable"))
+        inventory = self._inventory
+        self.enable.setVisible(sys.platform == "win32" and inventory is not None and inventory.files > 0
+                               and inventory.unknown_files == inventory.files)
         if self.busy:
             self.status.setText(tr("owners_reading"))
+        elif self._failure is not None:
+            self.status.setText(tr("survey_failed", reason=self._failure))
         elif self._inventory is None:
             self.status.setText(tr("owners_unqueried"))
         else:
@@ -185,6 +206,10 @@ class UsersPanel(QWidget):
         if self._current is worker and not worker.cancel.is_set():
             self._inventory = rows
             self.model.set_rows(rows.rows)
+
+    def _failed(self, worker: UsersWorker, reason: str) -> None:
+        if self._current is worker and not worker.cancel.is_set():
+            self._failure = reason
 
     def _finished(self, worker: UsersWorker) -> None:
         self._running.discard(worker)
