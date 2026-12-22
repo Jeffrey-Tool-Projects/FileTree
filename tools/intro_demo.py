@@ -6,7 +6,7 @@ name of the machine that renders the pictures appears in them.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 import hashlib
 import random
@@ -25,7 +25,8 @@ DAY = 86_400
 DISK_TOTAL, DISK_FREE = 512 * GB, 38 * GB
 
 # folder path below the home folder -> (file name, megabytes, days since the last change)
-_FILES: dict[str, tuple[tuple[str, float, int], ...]] = {
+Folders = Mapping[str, tuple[tuple[str, float, int], ...]]
+_FILES: Folders = {
     "Videos/2026 Travel": (("harbour-4k.mp4", 14_800, 96), ("mountains-4k.mp4", 11_200, 95),
                            ("city-night.mov", 7_900, 94)),
     "Videos/Recordings": (("lecture-01.mkv", 3_400, 310), ("lecture-02.mkv", 3_100, 303),
@@ -73,8 +74,8 @@ class Demo:
         return DuplicateGroup(files[0].size, files, files[0], digest)
 
 
-def build(now: float) -> Demo:
-    """The made-up folder with dates counted back from ``now``."""
+def build(now: float, more: Folders | None = None) -> Demo:
+    """The made-up folder with dates counted back from ``now``; ``more`` adds folders and changes nothing else."""
     rng = random.Random(29)  # noqa: S311 - made-up sizes for a picture, not security
     root = Node(HOME, True, children=[])
     nodes: dict[str, Node] = {}
@@ -91,6 +92,10 @@ def build(now: float) -> Demo:
         _file(_folder(root, nodes, path.rpartition("/")[0]), nodes, path, photo.size, photo.modified)
     copy = nodes["Downloads/harbour-4k (1).mp4"]
     copy.size, copy.allocated = original.size, original.allocated
+    for folder, files in (more or {}).items():
+        parent = _folder(root, nodes, folder)
+        for name, megabytes, days in files:
+            _file(parent, nodes, f"{folder}/{name}", int(megabytes * MB), now - days * DAY)
     _add_up(root)
     return Demo(root, nodes)
 

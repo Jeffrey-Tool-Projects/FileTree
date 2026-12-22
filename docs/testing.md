@@ -20,6 +20,10 @@ python -m ruff check .
   introduction video and takes the guide's pictures again, in every language, below `Description/Intro/`. It drives the
   real window over a folder that exists only in memory, takes about five minutes with `--jobs 5` and needs
   `imageio-ffmpeg`, `numpy` and `pillow`.
+- `python tools/make_guide_video.py` films the two feature videos in Traditional Chinese (`Description/Video/`, every
+  page and dialog in 5:30, and a 1:36 short version). Each scene is one method in `tools/guide_scenes.py` and one
+  caption in `tools/guide_text.py`; both last six seconds, because the website links to the chapters by time. It needs
+  `imageio-ffmpeg` and `opencv-python`, and keeps the music of the videos it replaces.
 - Checks that need a certain system, such as Recycle Bin, APFS or shared folders, run on GitHub's own machines and only
   touch files they created.
 

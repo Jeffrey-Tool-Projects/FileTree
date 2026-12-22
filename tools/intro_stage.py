@@ -96,12 +96,17 @@ class Stage:
         for key, value in (("language", language), ("theme", "light"), (ACCENT_KEY, ACCENT), ("check_updates", False)):
             settings.setValue(key, value)
         self.now = time.time()
-        self.demo = demo.build(self.now)
+        self.errors: list[tuple[str, str]] = []  # what the scan could not read
+        self.demo = self.make_demo()
         self.workspace = create_workspace(settings)
         self.workspace.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
         self.workspace.resize(WIDTH, HEIGHT)
         self.workspace.show()
         self.wait(1.2)
+
+    def make_demo(self) -> demo.Demo:
+        """The folder the window shows; another film may bring its own and replace what its pages ask for."""
+        return demo.build(self.now)
 
     @property
     def window(self) -> main_window.MainWindow:
@@ -152,7 +157,7 @@ class Stage:
 
     def show_results(self) -> None:
         """Finish the made-up scan and wait for the clean-up suggestions."""
-        self.results.show_outcome(analyse(ScanResult(self.demo.root, [], 2.4)))
+        self.results.show_outcome(analyse(ScanResult(self.demo.root, list(self.errors), 2.4)))
         self.window.pages.setCurrentIndex(RESULTS_PAGE)
         self.window.path_edit.setText(demo.HOME)
         self.until(lambda: self.results.cleanup.proposal_summary is not None, "the clean-up suggestions")
