@@ -58,6 +58,9 @@ waiting without inventing a completion percentage or implying that an incomplete
   comparison pages stay absent from both until available. *More pages* below the list opens the pages the
   profile keeps out of it, so none is reachable by name only. Keyboard selection, menu shortcuts,
   comparison reveals and cross-view selections synchronize with the original page indexes.
+- **Clean-up and duplicates** are two entries of the sidebar on one page. The sidebar marks the part that is open,
+  however it was opened, and choosing either entry shows its part.
+- **Window titles** taken from a menu entry lose its trailing dots (`dialog_windows.py`, for every dialog).
 - **Frames:** a result page has no frame of its own; its lists and cards do. Section headers that open and
   close (Details, Scan highlights) show their arrow, not a pressed button.
 - **Last tab:** closing the last tab (its ×, Ctrl+W) leaves FileTree open on an empty start page;
@@ -255,6 +258,9 @@ waiting without inventing a completion percentage or implying that an incomplete
   results, and replacement retires workers asynchronously before installing idle inputs.
 
 ## Colour, controls and accessibility
+
+- **Sort arrow:** it stands above the column title, in the middle. Beside the title it covered right-aligned ones,
+  because the style sheet leaves no room for it there.
 
 Use Qt palette roles for card borders, surfaces, secondary text and selection, retaining the user's
 System/Light/Dark choice and native platform controls. Use restrained spacing, rounded card/selection

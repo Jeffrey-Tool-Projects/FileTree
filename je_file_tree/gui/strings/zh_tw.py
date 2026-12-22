@@ -78,7 +78,7 @@ ZH_TW: dict[str, str] = {
     "templates_save_source": "新增與更新儲存開啟此視窗時擷取的分頁與選項；不會儲存下方的預覽修改。",
     "templates_add_current": "新增開啟時分頁",
     "templates_update_current": "以開啟時分頁更新",
-    "templates_preview_hint": "載入預覽 · 路徑修改僅供此次載入，修改後請檢查。載入後按開始才掃描。",
+    "templates_preview_hint": "載入預覽 · 路徑修改僅供此次載入，修改後請檢查。載入後按「掃描路徑」才會掃描。",
     "templates_preview_modified": "已修改，僅供此次載入 · 取代分頁前請重新檢查路徑。",
     "templates_active": "作用中",
     "templates_scanning": "掃描中",
@@ -95,7 +95,7 @@ ZH_TW: dict[str, str] = {
     'templates_replace': '取代分頁',
     'templates_hint': (
         '儲存目前分頁，或選擇範本預覽。可編輯路徑，檢查後再取代分頁。取代會關閉現有掃'
-        '描與結果；載入後須按開始才會掃描。無法使用的路徑會保留，可在此修正後重新檢查'
+        '描與結果；載入後須按「掃描路徑」才會掃描。無法使用的路徑會保留，可在此修正後重新檢查'
         '。新增及更新會儲存目前工作區。'),
     'templates_invalid': (
         '範本資料無效。請使用不重複的名稱及絕對路徑。既有設定未變更。'),

@@ -1266,6 +1266,8 @@ class ResultsView(QWidget):
         self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS, settings=self._navigation_settings,
                                            launchers=LAUNCHERS)
         self.navigation.launch_requested.connect(self.open_target)
+        self.cleanup_pages.currentChanged.connect(lambda page: self.navigation.show_part(
+            CLEANUP_TAB, "duplicates" if page == DUPLICATES_PAGE else None))
         self._analysis_hint = QLabel()
         self._analysis_hint.setWordWrap(True)
         self._analysis_hint.setTextFormat(Qt.TextFormat.PlainText)
@@ -1577,6 +1579,8 @@ class ResultsView(QWidget):
             self.tabs.setCurrentIndex(_TAB_ICONS.index(key))
             if key == "media" and self.media_view() is None:
                 self.tool_requested.emit("media")  # asked for by name (an overview card): open it in one click
+            elif key == "cleanup":
+                self.cleanup_pages.setCurrentIndex(SUGGESTIONS_PAGE)
         elif key == "duplicates":
             self.tabs.setCurrentIndex(CLEANUP_TAB)
             self.cleanup_pages.setCurrentWidget(self.duplicates)

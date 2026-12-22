@@ -21,7 +21,8 @@ from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.fluent_style import tokens_for
 from je_file_tree.gui.window_settings import RESULTS_PAGE
 from je_file_tree.gui.results_view import (
-    CHANGES_TAB, CHART_TAB, CLEANUP_TAB, CONTENTS_TAB, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB,
+    CHANGES_TAB, CHART_TAB, CLEANUP_TAB, CONTENTS_TAB, DUPLICATES_PAGE, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB,
+    SUGGESTIONS_PAGE,
 )
 from je_file_tree.gui.result_overview import ResultOverview
 from je_file_tree.gui.scan_bar import ScanBar
@@ -120,6 +121,31 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
     window.resize(1240, 800)
     _wait(qapp, lambda: not navigation.compact)
     assert navigation.list.currentRow() == row(results.tabs.currentIndex())
+
+
+def test_sidebar_follows_the_duplicates_of_the_clean_up_page_both_ways(window, qapp, sample_tree):
+    """Both entries share a page: the arrow keys stopped at the duplicates, and *Clean-up* did nothing there."""
+    results = window.results
+    window.resize(1240, 800)
+    window.pages.setCurrentIndex(RESULTS_PAGE)
+    results.show_outcome(analyse(scan(sample_tree)))
+    window.show()
+    _wait(qapp, lambda: not results.navigation.compact)
+    navigation, pages = results.navigation, results.cleanup_pages
+    cleanup, duplicates, review = (navigation._pages.index(navigation._icon_names.index(key))
+                                   for key in ("cleanup", "duplicates", "review"))
+    assert (duplicates, review) == (cleanup + 1, cleanup + 2)
+    results.tabs.setCurrentIndex(CLEANUP_TAB)
+    for row, part in ((cleanup, SUGGESTIONS_PAGE), (duplicates, DUPLICATES_PAGE)):
+        assert (navigation.list.currentRow(), pages.currentIndex()) == (row, part)
+        QTest.keyClick(navigation.list, Qt.Key.Key_Down)
+    assert navigation.list.currentRow() == review and results.tabs.currentIndex() != CLEANUP_TAB
+    results.open_target("duplicates")  # from an overview card, not from the sidebar
+    assert navigation.list.currentRow() == duplicates
+    navigation.list.setCurrentRow(cleanup)
+    assert (navigation.list.currentRow(), pages.currentIndex()) == (cleanup, SUGGESTIONS_PAGE)
+    pages.setCurrentIndex(DUPLICATES_PAGE)  # with the tab inside the page
+    assert navigation.list.currentRow() == duplicates
 
 
 def test_scan_feedback_ticks_during_a_stalled_read_and_retains_the_full_plain_path(qapp, monkeypatch):
