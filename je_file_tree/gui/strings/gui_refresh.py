@@ -12,6 +12,24 @@ _LABELS = {
                      "この一覧に出ていないページです。ページを右クリックすると表示、非表示、ピン留めができます。",
                      "이 목록에 없는 페이지입니다. 페이지를 마우스 오른쪽 단추로 클릭하면 "
                      "표시, 숨김, 고정할 수 있습니다."),
+    "task_none": ("No background tasks. Scans, analyses and searches appear here while they run.",
+                  "目前沒有背景工作。掃描、分析與搜尋執行時會列在這裡。",
+                  "目前没有后台任务。扫描、分析与搜索运行时会列在这里。",
+                  "バックグラウンド作業はありません。スキャン、分析、検索の実行中はここに表示されます。",
+                  "백그라운드 작업이 없습니다. 스캔, 분석, 검색이 실행되는 동안 여기에 표시됩니다."),
+    "media_empty": ("Choose “{button}” to list pictures and videos by resolution and size.",
+                    "按「{button}」，依解析度與大小列出圖片和影片。",
+                    "点击“{button}”，按分辨率与大小列出图片和视频。",
+                    "「{button}」を選ぶと、画像と動画を解像度とサイズ別に一覧表示します。",
+                    "‘{button}’를 선택하면 사진과 동영상을 해상도와 크기별로 표시합니다."),
+    "note_how": ("How these figures come about", "這些數字怎麼來的", "这些数字怎么来的", "この数値の求め方",
+                 "이 수치가 나온 방법"),
+    "owners_enable": ("To see who owns the files, turn on Options → Capture Windows file owners and scan again.",
+                      "想知道檔案屬於誰，請開啟「選項 → 記錄 Windows 檔案擁有者」，再掃描一次。",
+                      "想知道文件属于谁，请开启“选项 → 记录 Windows 文件所有者”，再扫描一次。",
+                      "ファイルの所有者を見るには、「オプション → Windows ファイル所有者を記録」をオンにして、"
+                      "もう一度スキャンします。",
+                      "파일 소유자를 보려면 ‘옵션 → Windows 파일 소유자 기록’을 켜고 다시 스캔하세요."),
 }
 
 STRINGS = {

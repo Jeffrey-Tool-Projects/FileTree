@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.task_registry import FINISHED, Priority, Task, TaskState
 from je_file_tree.gui.dialog_cards import DialogRow
+from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.task_sources import TaskFeed, describe_estimate
 
@@ -131,6 +132,7 @@ class TaskTable(QWidget):
         self.priority.activated.connect(self._prioritize)
         self.stop_all.clicked.connect(self._stop_all)
         self.view.selectionModel().selectionChanged.connect(lambda *_: self._buttons())
+        self._empty = EmptyHint(self.view, lambda: tr("task_none"))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         title = QLabel(tr("task_all"))
@@ -139,7 +141,9 @@ class TaskTable(QWidget):
         title.setFont(font)
         layout.addWidget(title)
         layout.addWidget(self.view, 1)
-        layout.addWidget(DialogRow(self.pause, self.cancel, self.rerun, self.priority, self.stop_all, stretch=0))
+        actions = DialogRow(self.pause, self.cancel, self.rerun, self.priority, self.stop_all)
+        actions.layout().addStretch(1)
+        layout.addWidget(actions)
         layout.addWidget(self.report)
         self._buttons()
 

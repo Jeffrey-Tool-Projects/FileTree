@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 from collections.abc import Sequence
 
@@ -17,6 +18,7 @@ from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_share, 
 from je_file_tree.core.node import Node
 from je_file_tree.core.owners import OwnerInventory, OwnerStat, owner_stats
 from je_file_tree.gui.cards import CardSwitch, Tile
+from je_file_tree.gui.fold_note import FoldNote
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -97,8 +99,10 @@ class UsersPanel(QWidget):
         self.view.setColumnWidth(1, text_scaled(250))
         self.view.sortByColumn(2, Qt.SortOrder.DescendingOrder)
         install_copy(self.view)
-        self.status, self.hint = QLabel(), QLabel()
-        for label in (self.status, self.hint):
+        self.status, self.enable = QLabel(), QLabel()
+        self.enable.setProperty("role", "notice")
+        self.hint = FoldNote()
+        for label in (self.status, self.enable):
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
             label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -117,9 +121,10 @@ class UsersPanel(QWidget):
         bar.addWidget(self.stop_button)
         layout = QVBoxLayout(self)
         layout.addLayout(bar)
-        layout.addWidget(self.hint)
+        layout.addWidget(self.enable)
         self.cards = CardSwitch(self.view, "users")
         layout.addWidget(self.cards, 1)
+        layout.addWidget(self.hint)
         self.retranslate()
 
     @property
@@ -179,6 +184,10 @@ class UsersPanel(QWidget):
         self.stop_button.setEnabled(self.busy)
         self.refresh_button.setEnabled(self._root is not None and not self.busy)
         self.hint.setText(tr("owners_hint"))
+        self.enable.setText(tr("owners_enable"))
+        inventory = self._inventory
+        self.enable.setVisible(sys.platform == "win32" and inventory is not None and inventory.files > 0
+                               and inventory.unknown_files == inventory.files)
         if self.busy:
             self.status.setText(tr("owners_reading"))
         elif self._failure is not None:

@@ -155,3 +155,18 @@ def test_row_grows_for_a_check_box_caption_wrapped_beside_other_controls(qapp):
         assert row.minimumHeight() == 0 and box.heightForWidth(box.width()) == box.sizeHint().height()
     finally:
         page.close()
+
+
+def test_the_media_page_says_which_button_fills_its_empty_lists(window, sample_tree, qapp):
+    dialog = MediaDialog(scan(sample_tree).root, "auto", partial=False, parent=window)
+    try:
+        assert dialog.read.property("role") == "primary"
+        hints = [hint.label for hint in dialog._hints]
+        assert hints and all(dialog.read.text() in label.text() for label in hints)
+        dialog.read.click()
+        assert not any(label.text() for label in hints)
+        _wait(qapp, lambda: dialog.worker is None)
+        assert not any(label.text() for label in hints)
+    finally:
+        dialog.close()
+        dialog.deleteLater()

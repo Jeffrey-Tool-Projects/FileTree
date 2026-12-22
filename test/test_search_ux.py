@@ -61,9 +61,9 @@ def test_individual_removal_and_clear_preserve_saved_and_root(panel, qapp):
 
 
 @pytest.mark.parametrize('collapsed', [False, True])
-def test_reentering_search_reveals_focused_name_after_scrolling(panel, qapp, collapsed):
+def test_the_name_stays_in_sight_while_the_filters_scroll(panel, qapp, collapsed):
     panel.resize(520, 450)
-    panel.focus()
+    panel.conditions_view.edit.setChecked(True)
     qapp.processEvents()
     scroll = panel.controls_scroll
     scroll.setFixedHeight(40)
@@ -74,13 +74,23 @@ def test_reentering_search_reveals_focused_name_after_scrolling(panel, qapp, col
         panel.conditions_view.edit.setChecked(False)
         panel.conditions_view.edit.setFocus()
         QTest.keyClick(panel.focusWidget(), Qt.Key.Key_Space)
+        assert scroll.isVisible()
     else:
         panel.focus()
     qapp.processEvents()
     assert panel.focusWidget() is panel.box
-    viewport = scroll.viewport()
-    top = panel.box.mapTo(viewport, panel.box.rect().topLeft()).y()
-    assert top >= 0 and top + panel.box.height() <= viewport.height()
+    assert not scroll.isAncestorOf(panel.box) and panel.box.visibleRegion().boundingRect() == panel.box.rect()
+
+
+def test_an_empty_search_page_asks_once_and_offers_nothing_unusable(panel, qapp):
+    qapp.processEvents()
+    assert panel.box.isVisible() and not panel.controls_scroll.isVisible()
+    assert not panel.conditions_view.scroll.isVisible() and not panel.conditions_view.reset.isVisible()
+    assert not panel.export_all.isVisible() and not panel.cards.sort.isVisible()
+    assert not panel.summary.isVisible() and panel.cards.empty_hint.label.text() == panel.summary.text() != ''
+    panel.box.setText('report')
+    qapp.processEvents()
+    assert panel.conditions_view.scroll.isVisible() and panel.conditions_view.reset.isVisible()
 
 
 def test_stopping_search_cancels_pending_debounce_before_close(panel, qapp):

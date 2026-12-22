@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QLabel, QPushButto
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.review_queue import Source
+from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import tr
 
 if TYPE_CHECKING:
@@ -94,6 +95,7 @@ class ReviewPage(QWidget):
         for button in (self.review, self.remove, self.clear):
             buttons.addWidget(button)
         buttons.addStretch(1)
+        self._empty = EmptyHint(self.table, lambda: tr("review_page_empty"))
         layout = QVBoxLayout(self)
         layout.addWidget(self.summary)
         layout.addWidget(self.table, 1)
@@ -118,7 +120,9 @@ class ReviewPage(QWidget):
             size = format_size(sum(node.size for node, _sources, _changed in rows), self.model.unit)
             self.summary.setText(tr("review_page_summary", count=format_count(len(rows)), size=size))
         else:
-            self.summary.setText(tr("review_page_empty"))
+            self.summary.setText("")
+            self._empty.refresh()
+        self.summary.setVisible(bool(rows))
         self._update_buttons()
 
     def _update_buttons(self) -> None:

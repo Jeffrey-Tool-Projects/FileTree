@@ -17,6 +17,7 @@ from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.formatting import AUTO_UNIT
 from je_file_tree.core.node import Node
 from je_file_tree.gui.cards import CardSwitch
+from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -119,7 +120,8 @@ class SurveyPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.addLayout(bar)
         layout.addWidget(self.status)
-        self.cards = CardSwitch(self.view, type(self).__name__.lower())
+        self.cards = CardSwitch(self.view, type(self).__name__.lower(), empty_text=self._empty_text)
+        self._table_hint = EmptyHint(self.view, self._empty_text)
         layout.addWidget(self.cards, 1)
         self._root: Node | None = None
         self._policy = CleanupPolicy()
@@ -128,6 +130,17 @@ class SurveyPanel(QWidget):
         self._failure: str | None = None  # why the last reading failed, shown with a Try again button
         self._current: SurveyWorker | None = None
         self._running: set[SurveyWorker] = set()
+
+    def _empty_text(self) -> str:
+        """Why the list is empty: the filter hides every row, or what the status line would have said."""
+        return tr("search_none") if self.model.rowCount() else self.status.text()
+
+    def show_status(self, text: str) -> None:
+        """One place for the state: above the rows, or in the middle of the list while there are none."""
+        self.status.setText(text)
+        self.status.setVisible(self.model.rowCount() > 0)
+        self._table_hint.refresh()
+        self.cards.refresh_hint()
 
     def _build_view(self, sort_column: int, widths: Sequence[int]) -> QTableView:
         view = QTableView()

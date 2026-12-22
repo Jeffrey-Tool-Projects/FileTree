@@ -179,6 +179,13 @@ waiting without inventing a completion percentage or implying that an incomplete
   double-clicks and Enter to the table and act as its focus proxy, so menus, Delete, Ctrl+C, exports and
   confirmations are the table's own. Empty-list hints appear on both. Clean up and Duplicates use a shared
   grouped view that switches rendering while retaining row identity and expansion.
+- **Explanations and empty lists:** long definitions wait behind *How these figures come about*
+  (`fold_note.FoldNote`) below the list they explain; a notice stays only when there is something to do
+  (turn on owner capture). An empty list says why in its middle (`empty_hint.EmptyHint`), once: the status
+  line above it hides, and so does the tile order, which has nothing to sort. Rows of buttons keep the
+  width of their text (`DialogRow`), and the share column takes a summary table's spare width.
+- **Cards keep their height:** the style sheet's least height for push buttons is lower than a card and
+  Qt lets it win over the size policy, so `IconTile` sets its own after every polish.
 - **Result lists:** folder columns in Largest files, Search, type locations, Clean up and Duplicates
   elide from the left so the nearest folders stay visible; names keep middle elision to retain their
   extension, and full paths remain in tooltips. Share bars use a more opaque highlight on dark surfaces.
@@ -266,9 +273,9 @@ fixture. Native Windows review also checks welcome/results/live compact views ac
 themes without displaying windows. Offscreen widget tests do not establish real-world hanging paths
 or native macOS/Linux interaction; those existing verification items remain in `progress.md`.
 
-Search derives its removable condition summary from SearchFilters.state(), with explicit entire-scan scope. Name, each size bound, dates, type and kind have keyboard-accessible removal actions. Filter controls and long summaries scroll independently above the retained result table. Optional dates use a localized calendar with explicit acceptance; errors remain beside the input and move focus to that field. Typing immediately invalidates old results before the debounce delay. Native evidence is reproducible with tools/verify_search_ux.py; contrast is a local simulated palette.
+Search derives its removable condition summary from SearchFilters.state(), with explicit entire-scan scope. Name, each size bound, dates, type and kind have keyboard-accessible removal actions. The name box stays at the top in both states; Edit conditions opens the other filters under it. Filter controls and long summaries scroll independently above the retained result table, and the list of conditions takes no room while there are none. Export appears once there is something to export. Optional dates use a localized calendar with explicit acceptance; errors remain beside the input and move focus to that field. Typing immediately invalidates old results before the debounce delay. Native evidence is reproducible with tools/verify_search_ux.py; contrast is a local simulated palette.
 
-Budget tables use arrow keys for row selection and Tab to leave for the editor. Opening or expanding search scrolls its focused name field into view. Calendar minimum geometry includes every week under the applied stylesheet. The budget/search probes send keys only to actual focus and exercise each language/theme/desktop combination at a checked native pixel ratio; hidden-window action setup does not establish operating-system shortcut delivery or screen-reader speech.
+Budget tables use arrow keys for row selection and Tab to leave for the editor. Opening or expanding search focuses its name field, which never scrolls away. Calendar minimum geometry includes every week under the applied stylesheet. The budget/search probes send keys only to actual focus and exercise each language/theme/desktop combination at a checked native pixel ratio; hidden-window action setup does not establish operating-system shortcut delivery or screen-reader speech.
 
 Details contains a copyable target folder, growth-trend and budget buttons, and explicit unavailable
 reasons for unscanned, busy, closing, linked or combined-root selections. Actions recheck the owning

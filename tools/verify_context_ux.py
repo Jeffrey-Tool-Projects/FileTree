@@ -16,7 +16,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from PySide6.QtCore import QSettings, QTimer, Qt  # noqa: E402
+from PySide6.QtCore import QSettings, Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetObservation  # noqa: E402
@@ -39,7 +39,6 @@ from verify_keyboard import key, prepare_hidden, press, replace_text, select_all
 RULE_BYTES = 1537
 FOLDERS = 80
 SELECTED = 40
-_HISTORY_EXEC = HistoryDialog.exec
 
 
 def loaded(window, path: Path, store: ScanHistory) -> Node:
@@ -82,8 +81,6 @@ class ContextProbe:
         self.name = ''
         self.width, self.height = 1024, 768
         self.queries = 0
-        self.history_opens = 0
-        self.failures: list[RuntimeError] = []
         self.query = history.query_trend
 
     def query_spy(self, *args, **kwargs):
@@ -91,33 +88,24 @@ class ContextProbe:
         self.queries += 1
         return self.query(*args, **kwargs)
 
-    def history_exec(self, dialog: HistoryDialog) -> int:
-        """Inspect the real modal dialog from a local Qt timer, then close through Escape."""
-        prepare_hidden(dialog)
-        dialog.resize(min(990, self.width - 30), self.height - 30)
-        self.history_opens += 1
-        def inspect():
-            try:
-                wait(self.app, lambda: not dialog._running)
-                verify_scale(dialog)
-                target = self.workspace.current.folder_context().node
-                require(dialog.full_path.text() == target.path, 'History opened another folder')
-                require(dialog.trend is not None, 'History query did not complete')
-                if dialog.focusWidget() is None:
-                    dialog.folder_input.setFocus()
-                select_all(dialog, dialog.full_path, target.path)
-                require(dialog.grab().save(str(self.output / f'{self.name}-history.png')),
-                        'History screenshot failed')
-                key(dialog, Qt.Key.Key_Escape)
-            except RuntimeError as error:
-                self.failures.append(error)
-            finally:
-                dialog.reject()
-        QTimer.singleShot(0, inspect)
-        result = _HISTORY_EXEC(dialog)
-        if self.failures:
-            raise self.failures.pop()
-        return result
+    def history_journey(self) -> None:
+        """Read the history page the button opened, then return to the page it was opened from."""
+        results = self.workspace.current.results
+        dialog = results.history_view()
+        require(isinstance(dialog, HistoryDialog) and results.tabs.currentWidget() is results.history_page,
+                'Folder history did not open as a page')
+        wait(self.app, lambda: not dialog._running)
+        verify_scale(self.workspace)
+        target = self.workspace.current.folder_context().node
+        require(dialog.full_path.text() == target.path, 'History opened another folder')
+        require(dialog.trend is not None, 'History query did not complete')
+        dialog.folder_input.setFocus()
+        select_all(self.workspace, dialog.full_path, target.path)
+        require(self.workspace.grab().save(str(self.output / f'{self.name}-history.png')),
+                'History screenshot failed')
+        key(self.workspace, Qt.Key.Key_Escape)
+        self.app.processEvents()
+        require(results.tabs.currentWidget() is not results.history_page, 'Closing history kept its page')
 
     def budget_journey(self, folder: Node) -> None:
         """Locate an exact rule, retain a hidden draft and traverse temporary status filters."""
@@ -192,9 +180,10 @@ class ContextProbe:
         before = (workspace.tabs.currentIndex(), current.results.selected_node(),
                   current.results.tree.verticalScrollBar().value(), current.results.tabs.currentIndex())
         select_all(workspace, details.context_path, folder.path)
-        queries, opens = self.queries, self.history_opens
+        queries = self.queries
         press(workspace, details.history_button)
-        require(self.queries == queries + 1 and self.history_opens == opens + 1,
+        self.history_journey()
+        require(self.queries == queries + 1,
                 'One folder action did not produce exactly one history query')
         self.budget_journey(folder)
         self.count_journey()
@@ -235,8 +224,7 @@ def run(app: QApplication, args, scratch: Path) -> list[dict[str, object]]:
     themes = ('light', 'dark', 'contrast') if args.theme == 'all' else (args.theme,)
     records = []
     try:
-        with patch.object(HistoryDialog, 'exec', lambda dialog: ContextProbe.history_exec(probe, dialog)), \
-                patch.object(history, 'query_trend', probe.query_spy):
+        with patch.object(history, 'query_trend', probe.query_spy):
             for language in languages:
                 set_language(language)
                 apply_qt_translation(language)

@@ -113,7 +113,7 @@ class GitPanel(SurveyPanel):
         ))
         self.history_button.setText(tr("action_git_history"))
         self._update_buttons()
-        self.status.setText(self._status_text())
+        self.show_status(self._status_text())
 
     def _chosen(self) -> GitEntry | None:
         index = self.view.currentIndex()

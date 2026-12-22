@@ -7,9 +7,9 @@ from html import escape
 from PySide6.QtCore import QEvent, QItemSelectionModel, QModelIndex, QRect, QSize, Qt
 from PySide6.QtGui import QFont, QPainter, QPalette
 from PySide6.QtWidgets import (
-    QAbstractItemView, QBoxLayout, QCheckBox, QHBoxLayout, QLayout, QLineEdit, QListView, QScrollArea, QSizePolicy,
-    QStyle, QStyledItemDelegate, QStyleOptionButton, QStyleOptionViewItem, QStylePainter, QTableView, QToolTip,
-    QVBoxLayout, QWidget,
+    QAbstractButton, QAbstractItemView, QBoxLayout, QCheckBox, QHBoxLayout, QLayout, QLineEdit, QListView,
+    QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionButton, QStyleOptionViewItem,
+    QStylePainter, QTableView, QToolTip, QVBoxLayout, QWidget,
 )
 
 from je_file_tree.gui.cards import CardSwitch, TILES, paint_badge, paint_card
@@ -68,6 +68,8 @@ class DialogRow(QWidget):
         self._row.setContentsMargins(0, 0, 0, 0)
         for index, control in enumerate(controls):
             self._row.addWidget(control, int(index == stretch))
+        if stretch is None and all(isinstance(control, QAbstractButton) for control in controls):
+            self._row.addStretch(1)  # buttons as wide as their text, not as the window
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt
