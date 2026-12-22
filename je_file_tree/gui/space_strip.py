@@ -41,6 +41,7 @@ class SpaceStrip(QWidget):
     """A folder's largest entries side by side. ``entry_requested(node)`` asks to open one of them."""
 
     entry_requested = Signal(object)
+    recoloured = Signal()  # another palette reached the strip: ``swatch`` gives other colours now
 
     def __init__(self, parent: QWidget | None = None, *, tall: bool = False) -> None:
         super().__init__(parent)
@@ -265,3 +266,5 @@ class SpaceStrip(QWidget):
         if event.type() in (QEvent.Type.FontChange, QEvent.Type.PaletteChange):
             self.updateGeometry()
             self.update()
+        if event.type() == QEvent.Type.PaletteChange:
+            self.recoloured.emit()

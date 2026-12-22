@@ -2,7 +2,7 @@
 
 _LABELS = {
     "action_rescan_selected": ("Rescan selected folder", "重新掃描選取的資料夾", "重新扫描选中的文件夹",
-                               "選択したフォルダーを再スキャン", "선택한 폴더 다시 검사"),
+                               "選択したフォルダーを再スキャン", "선택한 폴더 다시 스캔"),
     "action_rescan_selected_tip": (
         "Read the selected folder (or the selected file's folder) again and update the totals",
         "重新讀取選取的資料夾（或選取檔案所在的資料夾）並更新總量",
@@ -25,7 +25,7 @@ _LABELS = {
         "不掃描，直接以唯讀結果顯示 WizTree 或 FileTree 匯出的檔案清單",
         "不扫描，直接以只读结果显示 WizTree 或 FileTree 导出的文件列表",
         "スキャンせずに、WizTree または FileTree が書き出したファイル一覧を読み取り専用の結果として表示します",
-        "검사하지 않고 WizTree 또는 FileTree가 내보낸 파일 목록을 읽기 전용 결과로 표시합니다",
+        "스캔하지 않고 WizTree 또는 FileTree가 내보낸 파일 목록을 읽기 전용 결과로 표시합니다",
     ),
     "csv_list_filter": ("File lists (*.csv *.tsv *.txt)", "檔案清單 (*.csv *.tsv *.txt)",
                         "文件列表 (*.csv *.tsv *.txt)", "ファイル一覧 (*.csv *.tsv *.txt)",

@@ -13,6 +13,7 @@ when the sheet has no view rules at all, so it is Qt's style-sheet wrapper itsel
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, Qt
@@ -384,27 +385,36 @@ def set_style_property(widget: QWidget, name: str, value: object) -> None:
 
 
 class FluentStyle(QProxyStyle):
-    """Fusion with Fluent close/clear glyphs drawn in the theme's secondary text colour.
+    """Fusion with Fluent close, clear and overflow glyphs drawn in the theme's text colours.
 
-    Fusion's own tab-close icon is a red square; these glyphs are painted at run time, so the
-    package needs no image files.
+    Fusion's own tab-close icon is a red square and its overflow arrows are dark in every theme; these
+    glyphs are painted at run time, so the package needs no image files.
     """
 
     def __init__(self, tokens: Tokens) -> None:
         super().__init__(QStyleFactory.create("Fusion"))
         self.tokens = tokens
-        self._cross = _cross_icon(QColor(tokens.text_secondary), QColor(tokens.text))
+        inks = QColor(tokens.text_secondary), QColor(tokens.text)
+        self._cross = _glyph_icon(_CROSS, *inks)
+        self._more = _glyph_icon(_MORE, *inks)
 
     def standardIcon(self, icon: QStyle.StandardPixmap, option: QStyleOption | None = None,  # noqa: N802
                      widget: QWidget | None = None) -> QIcon:
-        """Qt: the theme's cross for closing tabs and clearing fields; Fusion's icon otherwise."""
+        """Qt: the theme's cross for closing tabs and clearing fields, its arrows for a full tool bar."""
         if icon in (QStyle.StandardPixmap.SP_TabCloseButton, QStyle.StandardPixmap.SP_LineEditClearButton):
             return self._cross
+        if icon == QStyle.StandardPixmap.SP_ToolBarHorizontalExtensionButton:
+            return self._more
         return super().standardIcon(icon, option, widget)
 
 
-def _cross_icon(normal: QColor, active: QColor) -> QIcon:
-    """A thin, round-capped cross at 16 and 32 pixels, darker or brighter while hovered."""
+# Lines of the glyphs, in shares of their square.
+_CROSS = (((.3, .3), (.7, .7)), ((.7, .3), (.3, .7)))
+_MORE = (((.25, .28), (.47, .5), (.25, .72)), ((.53, .28), (.75, .5), (.53, .72)))
+
+
+def _glyph_icon(lines: Sequence[Sequence[tuple[float, float]]], normal: QColor, active: QColor) -> QIcon:
+    """Thin, round-capped lines at 16 and 32 pixels, darker or brighter while hovered."""
     icon = QIcon()
     for size in (16, 32):
         for mode, colour in ((QIcon.Mode.Normal, normal), (QIcon.Mode.Active, active)):
@@ -413,9 +423,8 @@ def _cross_icon(normal: QColor, active: QColor) -> QIcon:
             painter = QPainter(pixmap)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.setPen(QPen(colour, size / 10, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            inset = size * .3
-            painter.drawLine(QPointF(inset, inset), QPointF(size - inset, size - inset))
-            painter.drawLine(QPointF(size - inset, inset), QPointF(inset, size - inset))
+            for line in lines:
+                painter.drawPolyline([QPointF(x * size, y * size) for x, y in line])
             painter.end()
             icon.addPixmap(pixmap, mode)
     return icon

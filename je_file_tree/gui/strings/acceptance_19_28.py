@@ -6,7 +6,7 @@ _LABELS = {
         "跟隨變更已重新讀取整個掃描：{reason}。",
         "跟随变化已重新读取整个扫描：{reason}。",
         "変更の追跡でスキャン全体を読み直しました: {reason}。",
-        "변경 추적에서 검사 전체를 다시 읽었습니다: {reason}.",
+        "변경 추적에서 스캔 전체를 다시 읽었습니다: {reason}.",
     ),
     "follow_full_overflow": (
         "too many folders changed at once to read them one by one", "一次變更的資料夾太多，無法逐一讀取",
@@ -27,7 +27,7 @@ _LABELS = {
         "the scanned folder itself was renamed, moved or replaced", "掃描的資料夾本身被重新命名、移動或取代",
         "扫描的文件夹本身被重命名、移动或替换",
         "スキャンしたフォルダー自体の名前が変わったか、移動または置き換えられました",
-        "검사한 폴더 자체의 이름이 바뀌었거나 이동 또는 교체되었습니다"),
+        "스캔한 폴더 자체의 이름이 바뀌었거나 이동 또는 교체되었습니다"),
     "follow_full_backend_changed": (
         "the change feed switched to another source", "變更來源已切換", "变化来源已切换",
         "変更の取得元が切り替わりました", "변경 정보 출처가 바뀌었습니다"),
@@ -46,7 +46,7 @@ _LABELS = {
         "未顯示 {file}：讀取期間已開始掃描或檔案操作。",
         "未显示 {file}：读取期间已开始扫描或文件操作。",
         "{file} は表示しませんでした: 読み込み中にスキャンまたはファイル操作が始まりました。",
-        "{file}을(를) 표시하지 않았습니다: 읽는 동안 검사나 파일 작업이 시작되었습니다.",
+        "{file}을(를) 표시하지 않았습니다: 읽는 동안 스캔이나 파일 작업이 시작되었습니다.",
     ),
     "leftover_imported": (
         "Not checked: an opened file list may come from another computer, so its folders are not compared "

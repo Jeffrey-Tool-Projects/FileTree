@@ -54,7 +54,7 @@ _LABELS = {
         "Choose a period with two comparable, complete saved scans of this folder.",
         "請選擇包含兩次相同條件完整掃描的期間。", "请选择包含两次相同条件完整扫描的时间段。",
         "同条件の完全なスキャンが2件ある期間を選択してください。",
-        "같은 조건의 전체 검사 두 건이 있는 기간을 선택하세요."),
+        "같은 조건의 전체 스캔 두 건이 있는 기간을 선택하세요."),
     "storage_minimum": ("Minimum growth (MiB)", "最小增量（MiB）", "最小增量（MiB）", "最小増加量 (MiB)",
                         "최소 증가량 (MiB)"),
     "storage_increases": ("Growth only", "僅顯示增加", "仅显示增长", "増加のみ", "증가만"),
