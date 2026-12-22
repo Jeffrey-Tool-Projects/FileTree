@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-12 | 2026-12-22 | 補齊 12 月 18～22 日的繁中更新紀錄 | #docs #promo | [2026-12-c](2026-12-c.md) |
 | U-20261222-11 | 2026-12-22 | 以新介面重拍完整版與短版功能影片 | #done #docs #media #tools | [2026-12-b](2026-12-b.md) |
 | U-20261222-10 | 2026-12-22 | 修正對話框撐滿整列的按鈕、被切掉的文字與指令搜尋順序 | #done #incident #gui #ux | [2026-12-b](2026-12-b.md) |
 | U-20261222-09 | 2026-12-22 | 拍攝五種語言的介紹影片與圖片，放進 README 與使用指南 | #done #docs #readme #guide #media #tools | [2026-12-b](2026-12-b.md) |
