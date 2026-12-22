@@ -175,6 +175,7 @@ EN: dict[str, str] = {
     "action_scan_presets_tip": "Save and load named paths and scan options without starting a scan",
     "action_scan_presets": 'Scan presets…',
     "presets_empty": 'No saved presets',
+    "presets_select": 'Select a saved preset',
     "presets_hint": (
         'Add and Update save the current scan opt'
         'ions with the entered path. Load fills t'

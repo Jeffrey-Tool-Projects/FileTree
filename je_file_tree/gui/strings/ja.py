@@ -152,6 +152,7 @@ JA: dict[str, str] = {
     "action_scan_presets_tip": "名前付きのパスと設定を保存・読み込みます。スキャンは開始しません",
     "action_scan_presets": 'スキャン設定…',
     "presets_empty": '保存済み設定はありません',
+    "presets_select": '保存済み設定を選択',
     "presets_hint": (
         '追加・更新は現在のスキャン設定と入力パスを保存します。読み込み後、「パスをスキャ'
         'ン」で開始します。並列数と除外はワークスペース共通です。'

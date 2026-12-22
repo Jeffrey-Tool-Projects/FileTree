@@ -152,14 +152,14 @@ class ChangesPanel(QWidget):
             return ""
         if root is None:
             return tr("changes_waiting")
-        return tr("changes_summary", path=saved.root or tr("multi_roots"), when=_when(saved.saved),
+        return tr("changes_summary", path=saved.root or tr("multi_roots"), when=saved_time(saved.saved),
                   before=format_size(saved.size, self.model.unit), now=format_size(root.size, self.model.unit),
                   change=format_change(root.size - saved.size, self.model.unit),
                   count=format_count(self.model.rowCount()))
 
 
-def _when(saved: str) -> str:
-    """The saving time for the summary line, in the window's date format."""
+def saved_time(saved: str) -> str:
+    """When a scan was saved, in the window's date format."""
     try:
         return format_time(datetime.fromisoformat(saved).timestamp())
     except ValueError:

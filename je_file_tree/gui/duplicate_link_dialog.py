@@ -14,6 +14,7 @@ from je_file_tree.core.duplicates import DuplicateGroup
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.node import Node
 from je_file_tree.core.operation_journal import OperationJournal
+from je_file_tree.gui.dialog_cards import stack_widgets
 from je_file_tree.gui.duplicate_link_worker import LinkOperationWorker, LinkPreviewWorker
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.entry_move_prompt import name_answers
@@ -111,8 +112,8 @@ class DuplicateLinksDialog(WorkerDialog):
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
-        for widget in (hint, self.view, self.status, self.output, self.apply_button, self.stop_button, close):
-            layout.addWidget(widget, 1 if widget is self.view else 0)
+        stack_widgets(layout, (hint, self.view, self.status, self.output, self.apply_button, self.stop_button, close),
+                      self.view)
 
     def _show(self, plan: LinkPlan) -> None:
         if self._closed or self.worker.cancel.is_set():

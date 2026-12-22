@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from je_file_tree.gui.dialog_cards import stack_widgets
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.shortcuts import FIXED, WindowShortcuts
 from je_file_tree.gui.text_scale import text_scaled
@@ -88,9 +89,7 @@ class CommandPalette(QDialog):
         self.pin.setVisible(settings is not None)
         self.list.currentItemChanged.connect(self._pin_state)
         layout = QVBoxLayout(self)
-        layout.addWidget(self.box)
-        layout.addWidget(self.list, 1)
-        layout.addWidget(self.pin)
+        stack_widgets(layout, (self.box, self.list, self.pin), self.list)
         self._filter("")
 
     def _key(self) -> str | None:
@@ -117,7 +116,13 @@ class CommandPalette(QDialog):
     def _filter(self, text: str) -> None:
         words = text.casefold().split()
         self.list.clear()
-        for path, action in sorted(self._commands, key=lambda pair: self._keys.get(pair[1]) not in self._pinned):
+
+        def order(command: tuple[str, QAction]) -> tuple[bool, bool]:
+            """Pinned commands, then those with the words in their name, then those only explained with them."""
+            named = all(word in command[0].casefold() for word in words)
+            return self._keys.get(command[1]) not in self._pinned, not named
+
+        for path, action in sorted(self._commands, key=order):
             if not all(word in f"{path} {action.toolTip()}".casefold() for word in words):
                 continue
             mark = "✓ " if action.isCheckable() and action.isChecked() else ""

@@ -1,8 +1,8 @@
 """Large translated controls reflow while the user's choices and shortcuts stay intact."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QLineEdit, QPushButton, QScrollArea
+from PySide6.QtWidgets import QDialog, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout
 
 from je_file_tree.core.background import MonitorConfig
 from je_file_tree.core.cleanup_policy import CleanupPolicy
@@ -13,9 +13,11 @@ from je_file_tree.gui.media_distribution import MediaDialog
 from je_file_tree.gui.startup_state import WorkspaceState
 from je_file_tree.gui.workspace_templates_dialog import WorkspaceTemplatesDialog
 from je_file_tree.gui.background_dialog import BackgroundDialog
-from je_file_tree.gui.dialog_cards import DialogCheckBox, DialogRow, dialog_body
+from je_file_tree.gui.dialog_cards import DialogCheckBox, DialogRow, dialog_body, stack_widgets
 from je_file_tree.gui.history import HistorySettings
+from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.optional_date import OptionalDateEdit
+from je_file_tree.gui.scan_presets import ScanPreset, ScanPresetsDialog, write_presets
 from je_file_tree.gui.settings_dialog import SettingsDialog
 from test_gui import _wait, window as window  # noqa: PLC0414 - shared fixture
 
@@ -170,3 +172,30 @@ def test_the_media_page_says_which_button_fills_its_empty_lists(window, sample_t
     finally:
         dialog.close()
         dialog.deleteLater()
+
+
+def test_a_lone_button_keeps_its_own_width_below_a_list(qapp):
+    dialog = QDialog()
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    above, action = QPlainTextEdit(), QPushButton("Stop")
+    stack_widgets(QVBoxLayout(dialog), (above, action), above)
+    dialog.resize(600, 300)
+    dialog.show()
+    try:
+        _wait(qapp, lambda: above.width() > 500)
+        assert action.width() == action.sizeHint().width() and action.x() == above.x()
+        assert above.height() > 150, "the list takes the spare height"
+        action.setText("Stop reading this very long list of folders")
+        _wait(qapp, lambda: action.width() >= action.sizeHint().width())
+    finally:
+        dialog.close()
+
+
+def test_saved_scan_presets_are_announced_until_one_is_chosen(qapp, tmp_path):
+    settings = QSettings(str(tmp_path / "presets.ini"), QSettings.Format.IniFormat)
+    dialog = ScanPresetsDialog(settings, "", ScanOptions())
+    assert dialog.list.placeholderText() == tr("presets_empty")
+    write_presets(settings, (ScanPreset("Photos", str(tmp_path), ScanOptions()),))
+    dialog = ScanPresetsDialog(settings, "", ScanOptions())
+    assert dialog.list.count() == 1 and dialog.list.currentIndex() == -1
+    assert dialog.list.placeholderText() == tr("presets_select"), "it must not say that nothing is saved"
