@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-04 | 2026-12-22 | 重寫 README 與使用指南，技術細節移到獨立文件 | #docs #readme #guide #help | [2026-12-b](2026-12-b.md) |
 | U-20261222-03 | 2026-12-22 | 修正兩種偶發中止：讀取掃描歷史時關閉視窗、測試收尾 | #done #incident #gui #history #tests | [2026-12-b](2026-12-b.md) |
 | U-20261222-02 | 2026-12-22 | 介面重作第 2 批：其餘結果頁、空清單與版面檢查工具 | #done #gui #ux #accessibility #tools | [2026-12-b](2026-12-b.md) |
 | U-20261222-01 | 2026-12-22 | 介面重作第 1 批：外框、標題列、總覽與首頁 | #gui #ux #navigation #accessibility | [2026-12-b](2026-12-b.md) |

@@ -44,7 +44,7 @@ Backspace 返回上一级，Alt+Left 与 Alt+Right 后退／前进。扫描总�
 清空回收站之后空间才会释放。</li>
 <li><b>{permanent_delete}</b>（Shift+Delete）不经过回收站，无法恢复。每次都会询问，只删除你同意的项目，
 扫描后有变动的项目会保留。FileTree 不会自己决定要删什么。</li>
-<li><b>{menu_file} → {reclaim_action}</b>：说明需要多少空间，就会按安全程度列出步骤，不会替你勾选任何项目。</li>
+<li><b>{menu_edit} → {reclaim_action}</b>：说明需要多少空间，就会按安全程度列出步骤，不会替你勾选任何项目。</li>
 <li>用 Ctrl+单击或 Shift+单击选中多个项目。在项目上点右键，可以打开、在文件管理器中显示、复制路径、移动、
 重命名，或<i>{menu_rescan_here}</i>。</li>
 <li>移动或删除后数字会直接更新，不会重新扫描；FileTree 只在你要求时才扫描。</li>
@@ -91,12 +91,12 @@ Backspace 返回上一级，Alt+Left 与 Alt+Right 后退／前进。扫描总�
 <li>文字太小或太大？用<i>{menu_view} → {menu_text_size}</i>调整；浅色或深色
 用<i>{menu_view} → {menu_theme}</i>切换。</li>
 <li>快捷方式与链接会列出来，但不会进入计算，所以不会重复计算。</li>
-<li>在 Windows 上，FileTree 启动时会请求管理员权限，受保护的文件夹也能读取。拒绝的话照常运行，
-读不到的文件夹列在<i>{tab_problems}</i>。不想每次被问，可以关掉<i>{menu_view} → {action_ask_admin}</i>。</li>
+<li>读不到的文件夹列在<i>{tab_problems}</i>。在 Windows 上，点击那里的<i>{action_elevate}</i>，
+就能读取受保护的文件夹。想在每次启动时询问，请打开<i>{menu_options} → {action_ask_admin}</i>。</li>
 <li><i>{scope_folder}</i>会让<i>{tab_largest}</i>、<i>{tab_types}</i>与<i>{tab_age}</i>改为跟着文件夹树中选中
 的文件夹。</li>
-<li>默认会计算隐藏文件，可以关掉<i>{menu_view} → {action_hidden}</i>。要让某些文件夹每次都不扫描，
-把它们加进<i>{menu_view} → {action_exclusions}</i>。</li>
+<li>默认会计算隐藏文件，可以关掉<i>{menu_options} → {action_hidden}</i>。要让某些文件夹每次都不扫描，
+把它们加进<i>{menu_options} → {action_exclusions}</i>。</li>
 <li>用<i>{menu_file} → {menu_export}</i>保存结果：CSV、JSON、Excel、HTML、PDF 或图片。</li>
 </ul>
 """)

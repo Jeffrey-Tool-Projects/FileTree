@@ -54,7 +54,7 @@ about twice. The space is free only after the bin is emptied.</li>
 <li><b>{permanent_delete}</b> (Shift+Delete) does not use the bin and cannot be undone. It asks every time,
 deletes only
 what you approved and leaves anything that changed since the scan. FileTree never chooses what to delete.</li>
-<li><b>{menu_file} → {reclaim_action}</b>: say how much you need and get ranked steps, safest first. Nothing is ticked
+<li><b>{menu_edit} → {reclaim_action}</b>: say how much you need and get ranked steps, safest first. Nothing is ticked
 for you.</li>
 <li>Pick several entries with Ctrl+click or Shift+click. Right-click an entry to open it, show it in the file manager,
 copy its path, move or rename it, or <i>{menu_rescan_here}</i>.</li>
@@ -101,14 +101,14 @@ one with it. The <b>{tab_changes}</b> tab lists every folder that grew or shrank
 <li>Text too small or too large? <i>{menu_view} → {menu_text_size}</i>. Light or dark: <i>{menu_view} →
 {menu_theme}</i>.</li>
 <li>Shortcuts and links are listed but never followed, so nothing is counted twice.</li>
-<li>On Windows, FileTree asks for administrator rights when it starts, to read protected folders too. Say no and it
-runs normally; folders it could not read are under <i>{tab_problems}</i>. Turn the question off under
-<i>{menu_view} → {action_ask_admin}</i>.</li>
+<li>Folders FileTree could not read are under <i>{tab_problems}</i>. On Windows, <i>{action_elevate}</i> there reads
+protected folders too. To be asked every time FileTree starts, turn on
+<i>{menu_options} → {action_ask_admin}</i>.</li>
 <li><i>{scope_folder}</i> makes <i>{tab_largest}</i>, <i>{tab_types}</i> and <i>{tab_age}</i> follow the folder
 selected in
 the tree.</li>
-<li>Hidden files are counted unless you turn off <i>{menu_view} → {action_hidden}</i>. To leave folders out of every
-scan, list them in <i>{menu_view} → {action_exclusions}</i>.</li>
+<li>Hidden files are counted unless you turn off <i>{menu_options} → {action_hidden}</i>. To leave folders out of every
+scan, list them in <i>{menu_options} → {action_exclusions}</i>.</li>
 <li>Save results with <i>{menu_file} → {menu_export}</i>: CSV, JSON, Excel, HTML, PDF or pictures.</li>
 </ul>
 """
