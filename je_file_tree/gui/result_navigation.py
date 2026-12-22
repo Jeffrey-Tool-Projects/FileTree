@@ -104,6 +104,7 @@ class ResultNavigation(QWidget):
         self.profile = NavigationProfile.read(mode, self._icon_names, settings)
         self._pages: tuple[int, ...] = ()
         self._open_extra: int | None = None  # a hidden page shown while it is open (``_show_open_page``)
+        self._part: tuple[int, int] | None = None  # a page and the tool entry whose part of it is open
         self.list = QListWidget()
         self.list.setIconSize(QSize(_ICON_SIZE, _ICON_SIZE))
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -369,8 +370,13 @@ class ResultNavigation(QWidget):
             found.append((tr("palette_pages") + _PATH + label, action))
         return found
 
+    def show_part(self, page: int, key: str | None) -> None:
+        """Mark the tool entry ``key`` while its part of ``page`` is open, such as the duplicates of the clean-up."""
+        self._part = (page, self._icon_names.index(key)) if key is not None else None
+        self._select(self.tabs.currentIndex())
+
     def _open(self, index: int) -> None:
-        if not self.is_launcher(index):
+        if not self.is_launcher(index) and (self._part is None or self._part[0] != index):
             self.tabs.setCurrentIndex(index)
             return
         self._select(self.tabs.currentIndex())  # the list keeps showing the open page
@@ -408,9 +414,11 @@ class ResultNavigation(QWidget):
             if index not in self._pages:
                 return
             self._show_open_page(index)
+            if self._part is not None and self._part[0] == index and self._visible(self._part[1]):
+                index = self._part[1]
             row = self._pages.index(index)
             self.list.setCurrentRow(row if not self.list.item(row).isHidden() else -1)
-            self.combo.setPlaceholderText(self.tabs.tabText(index))
+            self.combo.setPlaceholderText(self._label(index))
             self.combo.setCurrentIndex(self.combo.findData(index))
 
     def _show_open_page(self, index: int) -> None:

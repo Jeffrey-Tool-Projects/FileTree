@@ -270,6 +270,9 @@ QHeaderView::section {{
 }}
 QHeaderView::section:last {{ border-right: 0; }}
 QHeaderView::section:hover {{ background: {t.control_hover}; }}
+QHeaderView::up-arrow, QHeaderView::down-arrow {{ /* above the title: at its side it covered right-aligned ones */
+    subcontrol-origin: margin; subcontrol-position: top center; width: 9px; height: 5px;
+}}
 QTabWidget#result_pages::pane {{ border: 0; background: transparent; }}
 QTabWidget::pane {{ border: 1px solid {t.stroke}; border-radius: {CARD_RADIUS}px; background: {t.card}; top: -1px; }}
 QTabBar::tab {{

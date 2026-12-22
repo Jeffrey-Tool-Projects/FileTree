@@ -3,9 +3,9 @@
 from collections import Counter
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QAction, QColor, QFont, QPalette
-from PySide6.QtWidgets import QApplication, QLabel, QStyle, QToolButton, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QStyle, QStyleOptionHeader, QToolButton, QWidget
 
 from test_gui import window as window  # noqa: PLC0414 - explicit pytest fixture re-export
 from je_file_tree.core.scanner import scan
@@ -169,6 +169,22 @@ def _ink(icon) -> QColor:
     inks = Counter(image.pixelColor(x, y).name() for x in range(image.width()) for y in range(image.height())
                    if image.pixelColor(x, y).alpha() > 200)
     return QColor(inks.most_common(1)[0][0])
+
+
+@pytest.mark.parametrize("order", [Qt.SortOrder.AscendingOrder, Qt.SortOrder.DescendingOrder])
+def test_sort_arrow_stays_clear_of_the_column_title(window, order) -> None:
+    """It was drawn over the end of right-aligned titles such as "Size"."""
+    header = window.results.tree.header()
+    option = QStyleOptionHeader()
+    option.initFrom(header)
+    option.orientation, option.rect = Qt.Orientation.Horizontal, QRect(0, 0, 120, header.sizeHint().height())
+    option.sortIndicator = (QStyleOptionHeader.SortIndicator.SortUp if order == Qt.SortOrder.AscendingOrder
+                            else QStyleOptionHeader.SortIndicator.SortDown)
+    arrow = header.style().subElementRect(QStyle.SubElement.SE_HeaderArrow, option, header)
+    title = QRect(0, 0, 120, header.fontMetrics().height())
+    title.moveCenter(option.rect.center())
+    assert arrow.isValid() and option.rect.contains(arrow)
+    assert not arrow.intersects(title)
 
 
 def test_open_window_redraws_its_icons_for_another_theme(window, qapp, sample_tree) -> None:

@@ -88,8 +88,8 @@ EN: dict[str, str] = {
     "templates_update_current": "Update from opening tabs",
     "templates_preview_hint": (
         'Load preview · Edit paths for this loa'
-        'd only, then check them. Loaded tabs w'
-        'ait for Start.'),
+        'd only, then check them. Loaded tabs s'
+        'can only after you press Scan path.'),
     "templates_preview_modified": (
         'Modified for this load only · Check pa'
         'ths again before replacing tabs.'),
@@ -113,7 +113,7 @@ EN: dict[str, str] = {
         'plate to preview. Edit paths and check'
         ' them before replacing tabs. Replaceme'
         'nt closes existing scans and results. '
-        'Loaded tabs stay idle until Start. Una'
+        'Loaded tabs scan only after you press Scan path. Una'
         'vailable roots are retained; repair th'
         'em here and check again. Add and Updat'
         'e save the current workspace.'),

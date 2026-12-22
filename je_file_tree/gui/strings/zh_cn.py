@@ -78,7 +78,7 @@ ZH_CN: dict[str, str] = {
     "templates_save_source": "添加和更新保存打开此窗口时记录的标签页和选项；不保存下方的预览修改。",
     "templates_add_current": "添加打开时标签页",
     "templates_update_current": "用打开时标签页更新",
-    "templates_preview_hint": "加载预览 · 路径修改仅用于此次加载，修改后请检查。加载后点击开始才扫描。",
+    "templates_preview_hint": "加载预览 · 路径修改仅用于此次加载，修改后请检查。加载后点击“扫描路径”才会扫描。",
     "templates_preview_modified": "已修改，仅用于此次加载 · 替换标签页前请重新检查路径。",
     "templates_active": "活动",
     "templates_scanning": "扫描中",
@@ -95,7 +95,7 @@ ZH_CN: dict[str, str] = {
     'templates_replace': '替换标签页',
     'templates_hint': (
         '保存当前标签页，或选择模板预览。可编辑路径，检查后再替换标签页。替换会关闭现'
-        '有扫描和结果；加载后须点击开始才会扫描。不可用的路径会保留，可在此修正后重新'
+        '有扫描和结果；加载后须点击“扫描路径”才会扫描。不可用的路径会保留，可在此修正后重新'
         '检查。添加和更新会保存当前工作区。'),
     'templates_invalid': (
         '模板数据无效。请使用唯一名称和绝对路径。现有设置未更改。'),

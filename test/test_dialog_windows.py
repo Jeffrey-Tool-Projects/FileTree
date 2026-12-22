@@ -2,7 +2,7 @@
 
 import pytest
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QColorDialog, QFileDialog, QInputDialog, QMessageBox, QTextEdit
+from PySide6.QtWidgets import QColorDialog, QDialog, QFileDialog, QInputDialog, QMessageBox, QTextEdit
 
 from test_gui import window as window  # noqa: PLC0414 - shared fixture
 from je_file_tree.gui.help_dialog import HelpDialog
@@ -52,6 +52,19 @@ def test_tools_and_pickers_have_working_window_controls(window, qapp, factory):
     try:
         _check_controls(dialog, qapp)
         assert dialog.isModal()
+    finally:
+        dialog.reject()
+
+
+def test_dialogs_named_after_a_menu_entry_drop_its_dots(window, qapp):
+    dialog = QDialog(window)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    dialog.setWindowTitle("Workspace templates…")
+    dialog.show()
+    try:
+        assert dialog.windowTitle() == "Workspace templates"
+        dialog.setWindowTitle("工作區範本…")  # after a change of the language
+        assert dialog.windowTitle() == "工作區範本"
     finally:
         dialog.reject()
 

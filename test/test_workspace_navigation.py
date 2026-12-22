@@ -76,7 +76,7 @@ def test_navigation_lists_tools_and_steps_back_and_forward_between_pages(window,
     nav.list.setCurrentRow(row)
     assert results.tabs.currentIndex() == CLEANUP_TAB
     assert results.cleanup_pages.currentWidget() is results.duplicates
-    assert nav.list.currentRow() == nav._pages.index(CLEANUP_TAB), "the list shows the open page"
+    assert nav.list.currentRow() == row, "the list shows the open part of the clean-up page"
     nav.list.setCurrentRow(nav._pages.index(PAGES.index("review")))
     assert results.tabs.currentWidget() is results.review_page and not requested, "the review queue is a page"
     for key in ("history", "tasks"):  # standard keeps these tools in the page menu: show them here

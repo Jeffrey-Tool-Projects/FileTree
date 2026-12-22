@@ -27,6 +27,9 @@ class _DialogWindows(QObject):
         if not isinstance(watched, QDialog):
             return False
         kind = event.type()
+        if kind in (QEvent.Type.Polish, QEvent.Type.WindowTitleChange) and watched.windowTitle().endswith("…"):
+            # Named after the menu entry, whose dots say that a window opens; this is that window.
+            watched.setWindowTitle(watched.windowTitle().rstrip("…"))
         if kind in (QEvent.Type.Show, QEvent.Type.Hide):
             remember_dialog(watched, kind == QEvent.Type.Show)
         if kind == QEvent.Type.Polish and not watched.isVisible():
