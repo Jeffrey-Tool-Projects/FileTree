@@ -107,7 +107,10 @@ def test_dashboard_actions_and_folder_shares_follow_current_result(window, sampl
     view = window.results
     view.show_outcome(analyse(scan(sample_tree)))
     dashboard = view.dashboard
-    assert dashboard.shares[0].value() == 250  # photos occupies 250 of the root's 1,000 bytes
+    folder = dashboard.results.outcome.top_folders[0]
+    part = next(part for part in dashboard.strip.parts if part.node is folder)
+    assert part.share == .25 and "25.0 %" in dashboard.folders[0].text()  # photos: 250 of the root's 1,000 bytes
+    assert not dashboard.folders[0].icon().isNull(), "the folder carries the colour of its part of the strip"
     for index, tab in [(0, CHART_TAB), (2, LARGEST_TAB), (3, CONTENTS_TAB)]:
         dashboard.summary.values[index].click()
         assert view.tabs.currentIndex() == tab
@@ -115,7 +118,7 @@ def test_dashboard_actions_and_folder_shares_follow_current_result(window, sampl
     view.clear_capacity()
     assert not dashboard.summary.values[1].isEnabled()
     view.begin_scan()
-    assert all(bar.isHidden() for bar in dashboard.shares)
+    assert all(button.isHidden() for button in dashboard.folders) and not dashboard.strip.parts
     assert not any(button.isEnabled() for button in dashboard.summary.values)
 
 

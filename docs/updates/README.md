@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-01 | 2026-12-22 | 介面重作第 1 批：外框、標題列、總覽與首頁 | #gui #ux #navigation #accessibility | [2026-12-b](2026-12-b.md) |
 | U-20261219-10 | 2026-12-19 | 介面改進第 2 期：資訊架構收斂 | #done #gui #navigation #ux | [2026-12-b](2026-12-b.md) |
 | U-20261219-11 | 2026-12-19 | 介面改進第 3 期：審查與操作流程 | #done #gui #cleanup #ux | [2026-12-b](2026-12-b.md) |
 | U-20261220-01 | 2026-12-20 | 介面改進第 4 期：資料檢視一致性（大部分） | #gui #ux #lists | [2026-12-b](2026-12-b.md) |

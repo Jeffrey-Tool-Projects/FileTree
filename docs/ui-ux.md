@@ -96,7 +96,7 @@ waiting without inventing a completion percentage or implying that an incomplete
   answer for the tree's selection. The answer is pending until the clean-up analysis of the scan on
   screen is complete, protected and system-managed places win over clean-up rules, and lower risk
   never means safe: the column selects nothing and every move keeps its review and confirmations.
-- **Result highlights:** a keyboard-collapsible section in the details pane, below the metric cards, links the
+- **Result highlights:** a keyboard-collapsible section in the details pane, below the selection's details, links the
   three largest
   direct folders and the three largest files (each with its advice dot) to the tree, candidate cleanup
   data to Clean up, and skipped/unreadable/pending
@@ -104,7 +104,8 @@ waiting without inventing a completion percentage or implying that an incomplete
   explicit. Candidate bytes never imply free-space recovery. The section keeps its expansion and the
   tree's selection across language/unit changes, using worker-captured data without source queries.
 
-- **Welcome:** a primary folder chooser beside all-drive scanning, followed by a short workflow hint,
+- **Welcome:** a primary folder chooser beside all-drive scanning, both as wide as their text; the page's own
+  settings step back at the top right, and the three steps show with *Getting started*. Then
   cached drive cards with a drive icon, grouped drive tools, *Quick access* cards for the user's common
   folders (Home, Desktop, Documents, Downloads, Pictures, Music, Videos, each with its own icon and
   colour; the system names them, nothing is read on disk) and recent folders as icon cards. The content scrolls when many drives or
@@ -117,7 +118,22 @@ waiting without inventing a completion percentage or implying that an incomplete
   stop and help actions. Enter activates that button. Blank input and the shared source-operation
   guard disable it; typing does no filesystem validation. Replacing a running scan retains the
   existing queued worker cancellation and ownership rules.
-- **Results overview:** four cards distinguish logical size, recorded allocation, file count and
+- **One line above the pages:** the results header (`result_header.py`) names the scanned folder and shows its
+  size, state, allocation and counts, the quick actions and the switches of the two side panes. It replaces
+  the band of buttons and the totals the details pane used to repeat. Counts leave from the end when the
+  line is short; the size and the state always stay, and the actions take a second line before anything is
+  cut. On the overview the header keeps only the name and the state, because the page opens with the figures.
+- **Space strip:** `space_strip.py` draws a folder's five largest entries (1 % or more) and everything else as
+  one bar. Tall on the overview, its parts carry their names and the largest folders below are its key; thin
+  under the header, it marks the part the selection lies in. Parts take tints of the accent in size order,
+  at least 2:1 against the surface, with a two-pixel gap, a tooltip and a neutral rest. Arrow keys, Home and
+  End walk the parts and Enter opens one. It reads the folder's direct entries only.
+- **Workspace controls:** templates, budgets and *New scan tab* stand at the end of the active tab's menu bar, and
+  the tab strip appears with the second tab. Where the system draws the menu bar (macOS) both stay beside
+  the tabs. Stop takes Rescan's place on the tool bar while a scan runs, and keeps the keyboard focus.
+- **Frames:** a result page has no frame of its own; its lists and cards do. Section headers that open and
+  close (Details, Scan highlights) show their arrow, not a pressed button.
+- **Results overview:** four figures distinguish logical size, recorded allocation, file count and
   folder count. Large values support copying; captions and values have accessible names/descriptions.
   Live, finished and incomplete states remain explicit. Unreadable-entry counts link to Problems.
   Exclusions/mount boundaries remain applicable; allocation may be estimated/shared and is never
@@ -125,9 +141,9 @@ waiting without inventing a completion percentage or implying that an incomplete
 - **File-manager layout:** the results page has three panes. Left: the folder tree (files included)
   beside the navigation column. Middle: *Folder contents* first, the open folder's entries with the tree's
   columns, sizes, share bars and removal advice, under Back/Forward/Up and the clickable path; or the
-  chosen analysis view. Right: a scrolling details pane with the totals cards, highlights, summary,
-  capacity line and the selection's details. The cards no longer sit above the tree, so the tree and
-  the list keep the page's height on any window.
+  chosen analysis view. Right: a scrolling details pane with the selection's
+  details, then the highlights, the capacity line and the summary. The tree's name column fills its pane up to
+  the size, until the user drags it; the other columns follow after the size.
 - **Folder contents:** *Tiles* (the default) draws each entry as a card like a file manager's tiles
   view: a large kind icon on a tinted badge (folder yellow; files in their file-type colour; problems
   red), the name, size with folder counts or the file's last change, a share bar of its folder and the
@@ -139,7 +155,8 @@ waiting without inventing a completion percentage or implying that an incomplete
   Multi-selection in the list is what list actions act on while the list has the keyboard.
 - **Analysis navigation:** a separate collapsible column lets users toggle the tree and details independently.
   Settings can disable the fold animation. Below 1,000 logical pixels at 100% text size, a dropdown replaces the list. Hidden
-  comparison pages stay absent from both until available. Keyboard selection, menu shortcuts,
+  comparison pages stay absent from both until available. *More pages* below the list opens the pages the
+  profile keeps out of it, so none is reachable by name only. Keyboard selection, menu shortcuts,
   comparison reveals and cross-view selections synchronize with the original page indexes.
 - **Analysis workspace:** the three panes share a splitter with explicit visibility controls, initially about 24% / 54% /
   22% of its actual width unless a valid saved split is restored, the tree pane at least wide enough
@@ -206,7 +223,7 @@ waiting without inventing a completion percentage or implying that an incomplete
 - **Elevation identity:** administrator-action tips explain that Python source elevates Python/pythonw,
   so UAC identifies the interpreter. Compiled Windows FileTree embeds its own product/file descriptions;
   changing Qt titles cannot change source-mode UAC identity or establish publisher verification.
-- **Small windows:** overview cards stay in two columns in the details pane, which scrolls; highlight
+- **Small windows:** the overview's figures and cards go from four columns to two and one; highlight
   buttons end long texts with an ellipsis and keep the whole text in their tooltip. The welcome scroll
   area retains access to tools and recent sources. Existing list horizontal scrolling continues to
   expose extra columns; it does not hide or discard data.

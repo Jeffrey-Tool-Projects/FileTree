@@ -14,6 +14,7 @@ from je_file_tree.gui import advice_text
 from je_file_tree.gui.entry_tiles import FOLDER_TINT, entry_kind
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.icon_tile import IconTile
+from je_file_tree.gui.locale_font import emphasise
 
 _SHOWN = 3  # folders and files named, each on its own row
 
@@ -54,6 +55,8 @@ class ResultHighlights(QWidget):
         self.toggle.setCheckable(True)
         self.toggle.setChecked(True)
         self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.toggle.setProperty("role", "disclosure")  # its arrow says it is open; no pressed look
+        emphasise(self.toggle)
         self.body = QWidget()
         self.message = QLabel()
         self.message.setTextFormat(Qt.TextFormat.PlainText)
@@ -84,7 +87,7 @@ class ResultHighlights(QWidget):
         column.addWidget(self.problems)
         for button in (self.cleanup, self.problems):
             button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            button.setProperty("role", "list")
+            button.setProperty("role", "link")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)

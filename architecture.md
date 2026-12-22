@@ -156,7 +156,9 @@ retained on failure. This fixture cannot establish slow remote-link performance 
 The core never imports Qt or the GUI (`test/test_layers.py`).
 
 The GUI presentation follows `docs/ui-ux.md`: `result_overview.py` renders root scalar totals and
-explicit live/finished/incomplete coverage; `result_navigation.py` synchronizes a sidebar or narrow
+explicit live/finished/incomplete coverage, as one line in `result_header.py` above every page and as the
+figures that open the overview. `space_strip.py` draws the parts `core/space_parts.py` reads from a
+folder's direct entries; `result_navigation.py` synchronizes a sidebar or narrow
 dropdown with existing result-page indexes and hides unavailable comparisons. Its `AnalysisTabs`
 minimum geometry follows the active page, so inactive search controls cannot squeeze the tree.
 `text_scale.py` separates the saved text choice (automatic or a fixed percentage) from the
@@ -167,7 +169,8 @@ and reflow their own controls. Qt supplies logical geometry, so device scaling a
 
 The navigation column sits outside the splitter. Its fold preference and optional 150 ms animation
 are independent of tree and details visibility. The center keeps the same result pages. The right
-pane scrolls totals, highlights, capacity and `DetailsPanel`. Toolbar focus in either cleanup page
+pane scrolls `DetailsPanel`, highlights and capacity. `workspace.py` lends its buttons to the active
+tab's menu bar and takes them back before that tab is destroyed. Toolbar focus in either cleanup page
 cannot direct a removal shortcut to a selection in the tree.
 
 `welcome.py` arranges saved sections. `home_dashboard.py` and `activity.py` share local calendar

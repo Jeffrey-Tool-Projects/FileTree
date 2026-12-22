@@ -40,7 +40,7 @@ For running from source or building a standalone app, see the [detailed guide](d
 ## Get started
 
 1. **Choose a folder or drive**, click a Quick access card such as Downloads, or drag a folder into the window.
-2. **Wait for the scan.** It opens on an overview of where the space goes, marked step 2 of 3. Browse it like File Explorer: the folder tree is on the left, and the pages beside it show the open folder's contents, a **Chart** (bigger blocks mean more space), the largest files and more. Double-click a folder to open it. Lists that you read row by row open as tables; the button at a list's top right switches between table and cards.
+2. **Wait for the scan.** It opens on an overview: one bar shows how the largest folders share the space. Browse it like File Explorer: the folder tree is on the left, and the pages beside it show the open folder's contents, a **Chart** (bigger blocks mean more space), the largest files and more. Double-click a folder to open it. Lists that you read row by row open as tables; the button at a list's top right switches between table and cards.
 3. **Review before anything moves.** **Review suggestions** on the overview opens the clean-up review, or right-click any entry → **Move to Recycle Bin**. FileTree always asks first and shows the names and paths exactly as written.
 
 You can stop a scan at any time; what was read so far stays visible and is marked incomplete.

@@ -156,7 +156,7 @@ class WindowMenus:
         self.results.quick_actions.addAction(self.review_queue.open)
         self.results.quick_actions.addSeparator()
         self.more_tools = QMenu(self.results.quick_actions)
-        for key in ("media_distribution", "history", "compare", "rescan", "tasks", "recent_actions"):
+        for key in ("history", "compare", "tasks", "recent_actions"):
             self.results.dashboard.commands.addAction(self._actions[key])
         self.results.navigation.mode_changed.connect(self._apply_interface)
         self.results.tool_requested.connect(self._open_tool)
@@ -334,18 +334,29 @@ class WindowMenus:
         toolbar.setIconSize(QSize(18, 18))
         self._paint_action_icons()
         toolbar.addAction(self._actions["open"])
-        toolbar.addAction(self._actions["rescan"])
-        toolbar.addAction(self._actions["stop"])
-        toolbar.addSeparator()
+        toolbar.addAction(self._actions["rescan"])  # Stop takes its place while a scan runs (_show_scan_command)
+        self._toolbar = toolbar
         self.path_edit.setClearButtonEnabled(True)
         toolbar.addWidget(self.path_edit)
         self._scan_path.clicked.connect(self.start_prepared_scan)
         self.path_edit.returnPressed.connect(self._scan_path.click)
         self.path_edit.textChanged.connect(self._path_input_changed)
+        self._scan_path.setProperty("role", "primary")
         toolbar.addWidget(self._scan_path)
-        toolbar.addSeparator()
         toolbar.addAction(self._actions["help"])
         self.addToolBar(toolbar)
+
+    def _show_scan_command(self) -> None:
+        """Show Stop where Rescan was while a scan runs, and Rescan again after it; focus stays in place."""
+        running = self._worker is not None
+        shown, other = (self._actions[key] for key in (("stop", "rescan") if running else ("rescan", "stop")))
+        if shown in self._toolbar.actions():
+            return
+        focused = self._toolbar.widgetForAction(other).hasFocus()
+        self._toolbar.insertAction(other, shown)
+        self._toolbar.removeAction(other)
+        if focused:
+            self._toolbar.widgetForAction(shown).setFocus()
 
     def _paint_action_icons(self) -> None:
         """Draw the tool bar's line icons in the current palette's text colour."""
@@ -372,6 +383,7 @@ class WindowMenus:
         self.welcome.presets.setEnabled(self._actions["scan_presets"].isEnabled() and not scanning)
         self._actions["recurring"].setEnabled(self._recurring_show is not None)
         self._actions["stop"].setEnabled(self._worker is not None)  # Esc and Stop end a scan, never a removal
+        self._show_scan_command()
         for key in ("open", "multi_scan", "cleanup_policy", "live_compare", "volumes", "disks", "bins"):
             self._actions[key].setEnabled(True)
         self._actions["rescan"].setEnabled(bool(self._last_path or self._last_roots))

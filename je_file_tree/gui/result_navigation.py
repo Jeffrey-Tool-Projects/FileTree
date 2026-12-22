@@ -7,7 +7,7 @@ from collections.abc import Callable, Sequence
 from PySide6.QtCore import (QEasingCurve, QEvent, QModelIndex, QPersistentModelIndex, QRect, QSettings, QSize,
                             QSignalBlocker, Qt, QVariantAnimation, Signal)
 from PySide6.QtGui import QAction, QIcon, QKeySequence, QPainter, QPalette, QShortcut
-from PySide6.QtWidgets import (QBoxLayout, QComboBox, QHBoxLayout, QListWidget, QMenu, QStyle, QStyledItemDelegate,
+from PySide6.QtWidgets import (QBoxLayout, QComboBox, QListWidget, QMenu, QStyle, QStyledItemDelegate,
                                QStyleOptionViewItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from je_file_tree.gui.fluent_icons import palette_icon
@@ -17,13 +17,14 @@ from je_file_tree.gui.page_history import PageHistory
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
 
-_ICON_SIZE = 24
+_ICON_SIZE = 20
+_CONTROL = 32  # the page-list, Back and Forward buttons
 # Icons of the tool entries (``layout_profiles.LAUNCHERS``); page keys are their own icon names.
 _LAUNCHER_ICONS = {"duplicates": "tiles", "media": "image", "review": "details", "history": "changes",
                    "tasks": "program"}  # also the task center page, whose key is not an icon name
 _LAUNCHER_LABELS = {"duplicates": "tab_duplicates", "media": "action_media_distribution",
                     "review": "nav_review", "history": "action_history", "tasks": "action_tasks"}
-_ITEM_PADDING = 34  # the style sheet's 10 px item padding on both sides, 3 px accent bar and slack
+_ITEM_PADDING = 30  # the style sheet's 8 px item padding on both sides, 3 px accent bar and slack
 _PATH = " › "  # as ``command_palette`` joins a menu path
 SECTION_ROLE = Qt.ItemDataRole.UserRole + 41  # a section caption drawn above the first page of its section
 _GROUP_OF = {key: group for group, keys in GROUPS for key in keys}
@@ -117,22 +118,52 @@ class ResultNavigation(QWidget):
         self.combo.currentIndexChanged.connect(self._choose)
         tabs.currentChanged.connect(self._select)
         tabs.currentChanged.connect(self._visited)
-        self.column = layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.fold)
-        self.steps = QWidget()
-        steps = QHBoxLayout(self.steps)
-        steps.setContentsMargins(0, 0, 0, 0)
-        steps.addWidget(self.back)
-        steps.addWidget(self.forward)
-        layout.addWidget(self.steps)
-        layout.addWidget(self.list, 1)
-        layout.addWidget(self.combo, 1)
-        layout.addWidget(self.tree)
-        layout.addWidget(self.details)
+        self._assemble()
         self.compact = False
         self.set_compact(False)
         text_size_controller().changed.connect(self._fit_text)
+
+    def _assemble(self) -> None:
+        """One row of controls, the pages, and the entry for the pages kept out of the list."""
+        self.more = QToolButton()
+        self.more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.more.setMenu(QMenu(self.more))
+        self.more.menu().aboutToShow.connect(self._fill_more)
+        self._modes = self.mode_menu(self.more.menu())
+        self.column = layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        # One row for the list itself and the steps between pages; a folded rail stacks them.
+        self.steps = QWidget()
+        self._controls = QBoxLayout(QBoxLayout.Direction.LeftToRight, self.steps)
+        self._controls.setContentsMargins(0, 0, 0, 0)
+        self._controls.setSpacing(2)
+        self._controls.addWidget(self.fold)
+        self._controls.addStretch(1)
+        self._controls.addWidget(self.back)
+        self._controls.addWidget(self.forward)
+        layout.addWidget(self.steps)
+        layout.addWidget(self.list, 1)
+        layout.addWidget(self.more)
+        layout.addWidget(self.combo, 1)
+        self.take_switches()
+
+    def take_switches(self) -> None:
+        """Hold the pane switches beside the narrow page chooser; wide windows show them in the header."""
+        for button in (self.tree, self.details):
+            self.column.addWidget(button)
+
+    def _fill_more(self) -> None:
+        """The pages kept out of the list, then the choice of how many pages to list."""
+        menu = self.more.menu()
+        menu.clear()
+        for key in self.profile.hidden_pages():
+            index = self._icon_names.index(key)
+            if self.is_launcher(index) or self.tabs.isTabVisible(index):
+                action = menu.addAction(self._icon(index), self._label(index))
+                action.triggered.connect(lambda _checked=False, chosen=index: self._open(chosen))
+        menu.addSeparator()
+        menu.addMenu(self._modes)
 
     def refresh(self) -> None:
         """Copy labels/visibility from the fixed page registry, preserving the active view."""
@@ -179,10 +210,8 @@ class ResultNavigation(QWidget):
         self.history = PageHistory()
         self._stepping = False
         self.back, self.forward = QToolButton(), QToolButton()
-        for button, arrow, offset in ((self.back, Qt.ArrowType.LeftArrow, -1),
-                                      (self.forward, Qt.ArrowType.RightArrow, 1)):
-            button.setArrowType(arrow)
-            button.setMinimumSize(36, 36)
+        for button, offset in ((self.back, -1), (self.forward, 1)):
+            button.setMinimumSize(_CONTROL, _CONTROL)
             button.clicked.connect(lambda _checked=False, step=offset: self.step(step))
         for sequence, offset in (("Alt+Shift+Left", -1), ("Alt+Shift+Right", 1)):
             shortcut = QShortcut(QKeySequence(sequence), tabs)
@@ -213,20 +242,16 @@ class ResultNavigation(QWidget):
     def _update_steps(self) -> None:
         self.back.setEnabled(self.history.can_back)
         self.forward.setEnabled(self.history.can_forward)
-        labelled = not self.fold.isChecked()  # bare arrows read as nothing: name them while there is room
-        style = Qt.ToolButtonStyle.ToolButtonTextBesideIcon if labelled else Qt.ToolButtonStyle.ToolButtonIconOnly
         for button, key in ((self.back, "nav_back"), (self.forward, "nav_forward")):
             button.setToolTip(tr(key) + (" (Alt+Shift+Left)" if button is self.back else " (Alt+Shift+Right)"))
             button.setAccessibleName(tr(key))
-            button.setText(tr(key + "_short"))
-            button.setToolButtonStyle(style)
 
     @staticmethod
     def _pane_button() -> QToolButton:
         button = QToolButton()
         button.setCheckable(True)
         button.setChecked(True)
-        button.setMinimumSize(36, 36)
+        button.setMinimumSize(_CONTROL, _CONTROL)
         return button
 
     def _fold(self, checked: bool) -> None:
@@ -247,22 +272,26 @@ class ResultNavigation(QWidget):
             self.width_changed.emit()
 
     def _buttons(self) -> None:
-        self.fold.setArrowType(Qt.ArrowType.RightArrow if self.fold.isChecked() else Qt.ArrowType.LeftArrow)
-        self.fold.setMinimumSize(36, 36)
-        self.fold.setText(tr("overview_navigation") if not self.fold.isChecked() else "")
-        self.fold.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        folded = self.fold.isChecked()
+        self.fold.setMinimumSize(_CONTROL, _CONTROL)
         for button, name, icon in (
-            (self.fold, "rail_expand" if self.fold.isChecked() else "rail_fold", ""),
-            (self.tree, "rail_tree", "folder"), (self.details, "details_title", "document"),
+            (self.fold, "rail_expand" if folded else "rail_fold", "menu"),
+            (self.back, "", "back"), (self.forward, "", "forward"),
+            (self.tree, "rail_tree", "pane_tree"), (self.details, "details_title", "pane_details"),
+            (self.more, "nav_more", "more"),
         ):
-            button.setToolTip(tr(name))
-            button.setAccessibleName(tr(name))
-            if icon:
-                button.setIcon(palette_icon(icon, self.palette()))
-                button.setText(tr(name))
-                style = Qt.ToolButtonStyle
-                button.setToolButtonStyle(style.ToolButtonIconOnly if self.compact or self.fold.isChecked()
-                                          else style.ToolButtonTextBesideIcon)
+            button.setIcon(palette_icon(icon, self.palette()))
+            button.setIconSize(QSize(_ICON_SIZE, _ICON_SIZE))
+            if name:
+                button.setToolTip(tr(name))
+                button.setAccessibleName(tr(name))
+        self.more.setText(tr("nav_more"))
+        self.more.setToolTip(tr("nav_more") + "\n" + tr("nav_more_tip"))
+        style = Qt.ToolButtonStyle
+        self.more.setToolButtonStyle(style.ToolButtonIconOnly if folded else style.ToolButtonTextBesideIcon)
+        self.more.setVisible(not self.compact and bool(self.profile.hidden))
+        direction = QBoxLayout.Direction
+        self._controls.setDirection(direction.TopToBottom if folded else direction.LeftToRight)
 
     def set_compact(self, compact: bool) -> None:
         """Use a horizontal chooser on narrow windows without losing the user's sidebar preference."""
@@ -271,12 +300,11 @@ class ResultNavigation(QWidget):
         self.column.setDirection(QBoxLayout.Direction.LeftToRight if compact else QBoxLayout.Direction.TopToBottom)
         self.list.setVisible(not compact)
         self.combo.setVisible(compact)
-        self.fold.setVisible(not compact)
         self._buttons()
         self.steps.setVisible(not compact)
         self._update_steps()
         folded = self.fold.isChecked()
-        width = text_scaled(200)
+        width = text_scaled(188)
         with QSignalBlocker(self.list):
             for index in range(self.list.count()):
                 item = self.list.item(index)
@@ -288,7 +316,7 @@ class ResultNavigation(QWidget):
             self.setMinimumWidth(0)
             self.setMaximumWidth(16_777_215)
         else:
-            self.setFixedWidth(text_scaled(64) if folded else min(width, text_scaled(240)))
+            self.setFixedWidth(text_scaled(52) if folded else min(width, text_scaled(240)))
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt's name
         """Qt: repaint the page icons in the new palette's text colour (themes, high contrast)."""

@@ -33,6 +33,24 @@ def readable_ink(background: QColor) -> QColor:
     return black if contrast(black, background) >= contrast(white, background) else white
 
 
+def tonal_ramp(colour: QColor, surface: QColor, count: int, faintest: float = 2.0) -> list[QColor]:
+    """``count`` tints of one hue over ``surface``, from ``colour`` down to a contrast of ``faintest``.
+
+    The steps are even in contrast, not in opacity, so neighbours stay apart on light and dark surfaces and
+    with any accent the user chose. For parts in order (largest first), never for unrelated categories.
+    """
+    strongest = contrast(colour, surface)
+    ramp = []
+    for step in range(count):
+        wanted = strongest * (faintest / strongest) ** (step / max(count - 1, 1))
+        low, high = 0.0, 1.0
+        for _halving in range(12):  # contrast grows with the amount of ``colour`` laid over the surface
+            middle = (low + high) / 2
+            low, high = (middle, high) if contrast(blend(colour, surface, middle), surface) < wanted else (low, middle)
+        ramp.append(blend(colour, surface, high))
+    return ramp
+
+
 def high_contrast() -> bool:
     """Whether the platform asks for high contrast (Qt 6.10+; older Qt cannot tell and answers no).
 

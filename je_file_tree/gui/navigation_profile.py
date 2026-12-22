@@ -81,6 +81,10 @@ class NavigationProfile:
         """Stable partition into pinned and unpinned pages."""
         return tuple(sorted(self.order, key=lambda key: key not in self.pinned))
 
+    def hidden_pages(self) -> tuple[str, ...]:
+        """The pages kept out of the list, in their order."""
+        return tuple(key for key in self.order if key in self.hidden)
+
     def toggle_pin(self, key: str) -> NavigationProfile:
         """Pinning also unhides a page."""
         return replace(self, pinned=self.pinned ^ {key}, hidden=self.hidden - {key})

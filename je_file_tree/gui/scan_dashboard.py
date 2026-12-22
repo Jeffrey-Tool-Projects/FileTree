@@ -5,22 +5,41 @@ from __future__ import annotations
 from html import escape
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtGui import QIcon, QResizeEvent
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QToolBar, QToolButton, QVBoxLayout, QWidget,
+    QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QToolBar, QToolButton,
+    QVBoxLayout, QWidget,
 )
 
 from je_file_tree.core.formatting import format_change, format_count, format_share, format_size
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.result_highlights import ElidedButton
 from je_file_tree.gui.insight_cards import InsightCards
+from je_file_tree.gui.locale_font import emphasise
 from je_file_tree.gui.overview_insights import InsightSources
 from je_file_tree.gui.result_overview import ResultOverview
+from je_file_tree.gui.space_strip import SpaceStrip
+from je_file_tree.gui.text_scale import text_scaled
 
 if TYPE_CHECKING:
     from je_file_tree.core.node import Node
     from je_file_tree.gui.main_window import MainWindow
     from je_file_tree.gui.results_view import ResultsView
+
+
+_BAR = 6  # the height of the disk usage bar
+_ROWS_WIDTH = 560  # unscaled page width from which the three largest folders stand side by side
+
+
+def _strip_of(text: QLabel, button: QPushButton) -> QWidget:
+    """A sentence with its button at the end of the line."""
+    line = QWidget()
+    row = QHBoxLayout(line)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.addWidget(text, 1)
+    row.addWidget(button)
+    return line
 
 
 def _label() -> QLabel:
@@ -32,7 +51,10 @@ def _label() -> QLabel:
 
 
 class ScanDashboard(QWidget):
-    """Bounded snapshots, with explicit partial and unavailable states."""
+    """The overview: how much space, made of what, then what can be done about it.
+
+    Bounded snapshots, with explicit partial and unavailable states.
+    """
 
     folder_requested = Signal(object)
 
@@ -40,20 +62,22 @@ class ScanDashboard(QWidget):
         super().__init__()
         self.results = results
         self.summary = ResultOverview(interactive=True)
+        self.strip = SpaceStrip(tall=True)
+        self.strip.entry_requested.connect(self.folder_requested)
         self.next_step = _label()  # the home page's three steps carry on here (UI plan #312)
         self.next_step.setProperty("role", "caption")
         self.review_step = QPushButton()
+        self.review_step.setProperty("role", "primary")
         self.review_step.clicked.connect(lambda: self.results.open_target("cleanup"))
-        self.steps = QWidget()
-        steps = QHBoxLayout(self.steps)
-        steps.setContentsMargins(0, 0, 0, 0)
-        steps.addWidget(self.next_step, 1)
-        steps.addWidget(self.review_step)
+        self.steps = _strip_of(self.next_step, self.review_step)
         self.steps.hide()
         self.cards = InsightCards()
         self.disk = _label()
+        self.disk.setProperty("role", "caption")
         self.usage = QProgressBar()
         self.usage.setRange(0, 100)
+        self.usage.setTextVisible(False)
+        self.usage.setMaximumHeight(_BAR)
         self.hint = _label()
         self.hint.setProperty("role", "notice")
         self.commands = QToolBar()
@@ -62,27 +86,55 @@ class ScanDashboard(QWidget):
         self.title.setProperty("role", "caption")
         self.growth = _label()
         self.trends = _label()
-        self.trends.setProperty("role", "caption")
+        emphasise(self.trends)
         self.diagnostics = _label()
         self.folders = [ElidedButton() for _ in range(3)]
-        self.shares = [QProgressBar() for _ in self.folders]
+        self._assemble()
+
+    def _assemble(self) -> None:
+        """One surface for the space itself; the cards and the growth below stand on the page."""
+        self.hero = QFrame()
+        self.hero.setProperty("role", "card")
+        column = QVBoxLayout(self.hero)
+        column.setContentsMargins(6, 12, 6, 10)
+        column.setSpacing(8)
+        for widget in (self.summary, self.strip, self.title):
+            column.addWidget(widget)
+        self._rows = QGridLayout()
+        self._rows.setHorizontalSpacing(8)
+        self._rows.setVerticalSpacing(2)
         for index, button in enumerate(self.folders):
             button.clicked.connect(lambda _checked=False, row=index: self._locate(row))
             button.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
             button.setProperty("role", "list")
+        column.addLayout(self._rows)
+        column.addWidget(self.disk)
+        column.addWidget(self.usage)
         layout = QVBoxLayout(self)
-        for widget in (self.summary, self.steps, self.cards, self.disk, self.usage, self.hint, self.commands,
-                       self.title):
-            layout.addWidget(widget)
-        for button, bar in zip(self.folders, self.shares, strict=True):
-            bar.setRange(0, 1000)
-            bar.setMaximumHeight(6)
-            bar.setTextVisible(False)
-            layout.addWidget(button)
-            layout.addWidget(bar)
-        for widget in (self.trends, self.growth, self.diagnostics):
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        for widget in (self.hint, self.hero, self.cards, self.steps, self.trends, self.growth, self.diagnostics,
+                       self.commands):
             layout.addWidget(widget)
         layout.addStretch(1)
+        self._columns = 0
+        self._arrange()
+
+    def _arrange(self) -> None:
+        """The largest folders side by side while three fit, else one under another."""
+        columns = len(self.folders) if self.width() >= text_scaled(_ROWS_WIDTH) else 1
+        if columns == self._columns:
+            return
+        self._columns = columns
+        for index, button in enumerate(self.folders):
+            self._rows.addWidget(button, index // columns, index % columns)
+        for column in range(len(self.folders)):
+            self._rows.setColumnStretch(column, int(column < columns))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: rearrange the largest folders for the new width."""
+        super().resizeEvent(event)
+        self._arrange()
 
     def _locate(self, index: int) -> None:
         outcome = self.results.outcome
@@ -105,6 +157,9 @@ class ScanDashboard(QWidget):
         state = ("partial" if errors or outcome.partial else "complete") if outcome else "live"
         unit = self.summary.unit = view.overview.unit
         self.summary.show_totals(root, state, errors)
+        self.strip.unit = unit
+        self.strip.set_root(root)
+        self.strip.retranslate()
         self._show_steps(root)
         targets = ("tab_chart", "capacity_details", "tab_largest", "tab_contents")
         for button, target in zip(self.summary.values, targets, strict=True):
@@ -114,40 +169,57 @@ class ScanDashboard(QWidget):
         self.commands.setAccessibleName(tr("interface_overview"))
         self.commands.setVisible(outcome is not None)
         self._capacity(unit)
-        hint = ""
-        if errors:
-            hint = tr("interface_retry")
-        elif outcome is None:
-            hint = tr("overview_live_hint")
-        elif outcome.partial:
-            hint = tr("highlights_partial")
-        elif not root.file_count:
-            hint = tr("interface_empty")
+        hint = self._hint_text(errors)
         self.hint.setText(hint)
         self.hint.setVisible(bool(hint))
+        self._show_folders(unit)
+        self._growth(unit)
+        self._details(unit)
+
+    def _hint_text(self, errors: int) -> str:
+        """What to know before reading the figures: unread folders, a running or an empty scan."""
+        outcome = self.results.outcome
+        if errors:
+            return tr("interface_retry")
+        if outcome is None:
+            return tr("overview_live_hint")
+        if outcome.partial:
+            return tr("highlights_partial")
+        return "" if outcome.result.root.file_count else tr("interface_empty")
+
+    def _show_folders(self, unit: str) -> None:
+        """The three largest folders of the scanned one: the strip's key, with the same colours."""
+        outcome = self.results.outcome
+        root = outcome.result.root if outcome else None
         self.title.setText(tr("highlights_folders_label"))
         folders = outcome.top_folders if outcome and outcome.top_folders else ()
         self.title.setVisible(any(f.parent is root for f in folders[:len(self.folders)]))
         for i, button in enumerate(self.folders):
             folder = folders[i] if i < len(folders) else None
-            bar = self.shares[i]
             if folder is None or folder.parent is not root:
                 button.hide()
-                bar.hide()
                 continue
             text = tr("highlights_folder", name=folder.name, size=format_size(folder.size, unit))
-            bar.setVisible(root.size > 0)
             if root.size > 0:
-                share = folder.size / root.size
-                text += f"   ·   {format_share(share)}"
-                bar.setValue(round(1000 * share))
-                bar.setAccessibleName(text)
+                text += f"   {format_share(folder.size / root.size)}"
             button.setText(text.replace("&", "&&"))
             button.setAccessibleName(text)
             button.setToolTip(f"<span>{escape(text)}</span>")
             button.show()
-        self._growth(unit)
-        self._details(unit)
+        self._paint_key()
+
+    def _paint_key(self) -> None:
+        """Mark each listed folder with the colour of its part of the strip."""
+        outcome = self.results.outcome
+        shown = [part.node for part in self.strip.parts]
+        for button, folder in zip(self.folders, (outcome.top_folders or ()) if outcome else (), strict=False):
+            button.setIcon(self.strip.swatch(shown.index(folder)) if folder in shown else QIcon())
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: another theme or accent colours the strip and its key anew."""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and hasattr(self, "_rows"):
+            self._paint_key()
 
     def _details(self, unit: str) -> None:
         view = self.results

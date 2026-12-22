@@ -62,7 +62,7 @@ _SHORTCUTS = (
 
 _DRIVE_COLUMNS = 2
 _NEARLY_FULL_COLOUR = semantic.DANGER  # readable on light and dark surfaces
-_TILE_COLUMNS = 3
+_TILE_COLUMNS = 4
 _DRIVE_TINT = semantic.DRIVE
 _BADGE = 44
 # Common places: (translation key, standard location, icon, tint). Tints follow the file-type colours of
@@ -244,7 +244,7 @@ class WelcomePage(QWidget):
         self.guide_text.setWordWrap(True)
         self.guide_text.setProperty("role", "card")
         self.guide_text.setMargin(8)
-        self.guide.toggled.connect(self.guide_text.setVisible)
+        self.guide.toggled.connect(self._show_guide)
         self.guide.clicked.connect(self._save_guide)
         self._active_scans = 0
         self.activity = QLabel()
@@ -373,7 +373,12 @@ class WelcomePage(QWidget):
         if self.settings is not None:
             visible = self.settings.value("home/guide", visible, type=bool)
         self.guide.setChecked(visible)
+        self._show_guide(visible)
+
+    def _show_guide(self, visible: bool) -> None:
+        """The steps and what they do, together: only for those who ask."""
         self.guide_text.setVisible(visible)
+        self._workflow.setVisible(visible)
 
     def _save_guide(self, checked: bool) -> None:
         if self.settings is not None:
@@ -602,8 +607,10 @@ class WelcomePage(QWidget):
     def _decorate(self) -> None:
         emphasise(self._title, DISPLAY)
         self._subtitle.setWordWrap(True)
-        self._choose.setMinimumHeight(44)
-        self.scan_all.setMinimumHeight(44)  # both ways to start sit on one line, at one height
+        for button in (self._choose, self.scan_all):  # both ways to start sit on one line, at one height
+            button.setMinimumHeight(40)
+        for button in (self.guide, self.pin, self.refresh, self.customize):
+            button.setProperty("role", "quiet")  # the page's own settings step back behind the two ways to start
         self._choose.setDefault(True)
         self._choose.setProperty("role", "primary")
         self._choose.clicked.connect(self.choose_folder_requested)
@@ -631,16 +638,16 @@ class WelcomePage(QWidget):
         self._header.addWidget(self._title, 1)
         self._header.addLayout(self._header_tools)
         column.addLayout(self._header)
-        for widget in (self._subtitle, self.guide_text, self.activity):
+        for widget in (self._subtitle, self.guide_text, self._workflow, self.activity):
             column.addWidget(widget)
         self._actions = QHBoxLayout()
-        self._actions.addWidget(self._choose, 2)
-        self._actions.addWidget(self.scan_all, 1)
+        self._actions.addWidget(self._choose)
+        self._actions.addWidget(self.scan_all)
+        self._actions.addStretch(1)
         column.addLayout(self._actions)
         column.addWidget(self._shortcut_label)
         column.addLayout(self._shortcuts)
         column.addLayout(self._pinned)
-        column.addWidget(self._workflow)
         column.addLayout(self._sections)
         self._section("welcome_drives", self._drives_title, self._drives)
         self.sections["welcome_drives"].layout().addLayout(self._tools)
@@ -755,7 +762,7 @@ class WelcomePage(QWidget):
             self._shown_places = list(self._place_paths)
             _clear(self._places)
             for number, (_key, path, name, tint) in enumerate(self._place_paths):
-                tile = IconTile(name, tint, "")
+                tile = IconTile(name, tint, "", compact=True)
                 tile.clicked.connect(lambda _checked=False, target=path: self.scan_requested.emit(target))
                 self._places.addWidget(tile, number // self._tile_columns, number % self._tile_columns)
             reflow_grid(self._places, self._tile_columns, _TILE_COLUMNS)
@@ -780,7 +787,7 @@ class WelcomePage(QWidget):
         _clear(self._recent_box)
         for number, folder in enumerate(self._recent):
             name = os.path.basename(folder.rstrip("\\/")) or folder
-            tile = IconTile("folder", FOLDER_TINT, name, folder)
+            tile = IconTile("folder", FOLDER_TINT, name, folder, compact=True)
             tile.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             tile.setAccessibleName(folder)
             tile.setToolTip(tr("welcome_drive_tip", path=folder))
@@ -809,7 +816,7 @@ class DriveCard(QFrame):
         super().__init__()
         self.setProperty("role", "card")
         self.button, self.bar, self.free = button, bar, free
-        button.setProperty("role", "list")  # a left-aligned title that still scans the drive on click
+        button.setProperty("role", "heading")  # the card's title, which still scans the drive on click
         button.setFlat(True)
         emphasise(button)
         free.setProperty("role", "caption")
@@ -821,15 +828,15 @@ class DriveCard(QFrame):
         self.badge = Badge("drive", _DRIVE_TINT)
         self.usage = usage
         layout = QGridLayout(self)
-        layout.setContentsMargins(12, 8, 12, 10)
-        layout.setHorizontalSpacing(8)
-        layout.setVerticalSpacing(6)
-        layout.addWidget(self.badge, 0, 0, 5, 1, Qt.AlignmentFlag.AlignVCenter)
-        layout.addWidget(button, 0, 1)
-        layout.addWidget(free, 1, 1)
-        layout.addWidget(bar, 2, 1)
-        layout.addWidget(self.usage, 3, 1)
-        layout.addWidget(self.bin_label, 4, 1)
+        layout.setContentsMargins(12, 8, 14, 10)
+        layout.setHorizontalSpacing(12)
+        layout.setVerticalSpacing(4)
+        layout.addWidget(self.badge, 0, 0, 4, 1, Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(button, 0, 1, 1, 2)
+        layout.addWidget(bar, 1, 1, 1, 2)
+        layout.addWidget(free, 2, 1)  # what is left at the left, how full it is at the right end of the bar
+        layout.addWidget(self.usage, 2, 2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.bin_label, 3, 1, 1, 2)
         layout.setColumnStretch(1, 1)
 
 

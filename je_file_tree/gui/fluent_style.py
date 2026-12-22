@@ -170,6 +170,14 @@ QToolButton:pressed {{ background: {t.control_pressed}; }}
 QToolButton:checked {{ background: {t.selection}; border-color: {t.accent}; }}
 QToolButton:disabled {{ color: {t.text_disabled}; }}
 QToolButton:focus {{ border: {FOCUS}px solid {t.text}; }}
+QToolButton[role="disclosure"]:checked {{ background: transparent; border-color: transparent; }}
+QToolButton[role="disclosure"]:checked:focus {{ border-color: {t.text}; }}
+QToolButton[popupMode="2"] {{ padding-right: 20px; }}
+QToolButton[popupMode="0"]::menu-indicator {{ image: none; }}
+QToolButton[popupMode="2"]::menu-indicator {{
+    image: {glyph_url("down", _ink(t.text))}; width: 10px; height: 10px;
+    subcontrol-origin: padding; subcontrol-position: center right; right: 6px;
+}}
 QProgressBar {{ background: {t.stroke}; border: 0; border-radius: 3px; text-align: center; color: {t.text}; }}
 QProgressBar::chunk {{ background: palette(highlight); border-radius: 3px; }}
 """
@@ -260,6 +268,7 @@ QHeaderView::section {{
 }}
 QHeaderView::section:last {{ border-right: 0; }}
 QHeaderView::section:hover {{ background: {t.control_hover}; }}
+QTabWidget#result_pages::pane {{ border: 0; background: transparent; }}
 QTabWidget::pane {{ border: 1px solid {t.stroke}; border-radius: {CARD_RADIUS}px; background: {t.card}; top: -1px; }}
 QTabBar::tab {{
     background: transparent; color: {t.text_secondary}; border: 0; border-bottom: 2px solid transparent;
@@ -323,19 +332,41 @@ QLabel[role="chip"][tone="success"] {{ color: {t.success}; }}
 QLabel[role="chip"][tone="caution"] {{ color: {t.caution}; }}
 QLabel[role="chip"][tone="accent"] {{ color: {t.link}; }}
 QLabel[role="title"] {{ color: {t.text}; }}
-QPushButton[role="list"] {{ text-align: left; padding: 5px 10px; }}
+QPushButton[role="link"] {{
+    text-align: left; padding: 3px 1px; min-height: 0; background: transparent; border: 1px solid transparent;
+    color: {t.link};
+}}
+QPushButton[role="link"]:hover {{ text-decoration: underline; }}
+QPushButton[role="link"]:disabled {{ color: {t.text_disabled}; }}
+QPushButton[role="link"]:focus {{ border: {FOCUS}px solid {t.text}; padding: 2px 0; }}
+QPushButton[role="heading"] {{
+    text-align: left; padding: 3px 0; min-height: 0; background: transparent; border: 1px solid transparent;
+}}
+QPushButton[role="heading"]:hover {{ color: {t.link}; }}
+QPushButton[role="heading"]:focus {{ border: {FOCUS}px solid {t.text}; padding: 2px 4px; }}
+QPushButton[role="list"] {{
+    text-align: left; padding: 5px 10px; background: transparent; border: 1px solid transparent;
+}}
+QPushButton[role="list"]:hover {{ background: {t.control_hover}; }}
+QPushButton[role="list"]:pressed {{ background: {t.control_pressed}; }}
+QPushButton[role="list"]:disabled {{ background: transparent; border-color: transparent; }}
+QPushButton[role="list"]:focus {{ border: {FOCUS}px solid {t.text}; padding: 4px 9px; }}
+QPushButton[role="quiet"] {{ background: transparent; border: 1px solid transparent; padding: 5px 10px; }}
+QPushButton[role="quiet"]:hover, QPushButton[role="quiet"]:checked {{ background: {t.control_hover}; }}
+QPushButton[role="quiet"]:pressed {{ background: {t.control_pressed}; }}
+QPushButton[role="quiet"]:focus {{ border: {FOCUS}px solid {t.text}; padding: 4px 9px; }}
 QFrame#scan_metric, QFrame[role="card"] {{
     background: {t.card}; border: 1px solid {t.stroke}; border-radius: {CARD_RADIUS}px;
 }}
 QLabel#metric_caption {{ color: {t.text_secondary}; }}
 QListWidget#result_navigation {{ background: transparent; border: 0; outline: 0; }}
 QListWidget#result_navigation::item {{
-    padding: 4px 10px; margin: 0; border-radius: {RADIUS}px; color: {t.text};
+    padding: 3px 8px; margin: 0; border-radius: {RADIUS}px; color: {t.text};
     border-left: 3px solid transparent;
 }}
 QListWidget#result_navigation::item:hover {{ background: {t.control_hover}; }}
 QListWidget#result_navigation::item:selected {{
-    background: {t.selection}; color: {t.text}; border-left: 3px solid {t.accent};
+    background: {t.card}; color: {t.text}; border-left: 3px solid {t.accent};
 }}
 """
 
