@@ -7,7 +7,7 @@ import sys
 import pytest
 from PySide6 import QtCore
 from PySide6.QtCore import QEvent, QThread
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QMainWindow, QMenu, QWidget
 from shiboken6 import isValid
 
 from conftest import _orderly_shutdown
@@ -63,3 +63,24 @@ def test_session_waits_for_owned_thread_before_destroying_window(qapp, monkeypat
         if isValid(window):
             window.deleteLater()
             qapp.sendPostedEvents(window, QEvent.Type.DeferredDelete)
+
+
+def test_owned_menus_are_deleted_with_their_window_never_before_it(qapp, monkeypatch):
+    """A tool bar keeps a bare pointer to its overflow menu and uses it again while its other actions go."""
+    window = QMainWindow()
+    menu = QMenu("Actions", window)
+    bar = window.addToolBar("Tools")
+    for number in range(12):
+        bar.addAction(menu.addAction(f"A long action name {number}"))
+    window.resize(200, 200)
+    window.show()
+    qapp.processEvents()
+    overflow = next(widget for widget in QApplication.topLevelWidgets()
+                    if isinstance(widget, QMenu) and widget is not menu and window.isAncestorOf(widget.parent()))
+    gone = []
+    for name, widget in (("overflow", overflow), ("menu", menu), ("window", window)):
+        widget.destroyed.connect(lambda _object=None, name=name: gone.append(name))
+    monkeypatch.setattr(QApplication, "topLevelWidgets", lambda: [overflow, menu, window])
+    _orderly_shutdown()
+    assert gone[0] == "window"
+    assert sorted(gone) == ["menu", "overflow", "window"]

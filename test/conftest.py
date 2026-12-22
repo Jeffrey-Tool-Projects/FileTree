@@ -243,6 +243,10 @@ def _orderly_shutdown() -> None:
     The Linux CI job crashed after pytest finished and Qt warned "shared QObject was deleted directly"
     (2026-12-16, run 49852148525). Its native stack is unknown. Join a window's running threads first. Should Qt
     warn again here, the window being deleted and the Python stack are written out to find the owner.
+
+    Only windows without an owner are deleted. Qt also counts every menu and popup as top-level (58 of the 59 in one
+    FileTree window), and a tool bar keeps a bare pointer to its overflow menu: deleting that menu by itself made the
+    tool bar read freed memory when its next action went, an access violation in 1 of 15 runs (2026-12-22).
     """
     import faulthandler
     import gc
@@ -266,6 +270,8 @@ def _orderly_shutdown() -> None:
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         for widget in QApplication.topLevelWidgets():
             if not shiboken6.isValid(widget):  # deleted with a window earlier in this loop
+                continue
+            if widget.parent() is not None:  # a menu, popup or dialog: it goes with the widget that owns it
                 continue
             current[0] = f"{type(widget).__module__}.{type(widget).__name__}"
             for thread in widget.findChildren(QThread):

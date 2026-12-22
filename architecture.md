@@ -1493,7 +1493,9 @@ nothing can hang on it. Emergency/destruction joins go through `scan_worker.wait
 gate first. Normal whole-root scan replacement uses `worker_lifecycle.ThreadFence`: GUI-owned timers poll
 `QThread.wait(0)` until owned scans/watchers/gentle work have fully joined, then dispatch only the latest
 request. Pending replacements retain the ordinary scan/source-operation exclusion and Stop discards them.
-Old workers stay owned until joining; no thread is terminated. Background receipts are finalized before
+Old workers stay owned until joining; no thread is terminated. A page or dialog taken away while its reader may
+still run is deleted through `worker_lifecycle.retire_widget`, after that thread has joined: Qt ends the whole
+program when a running QThread is destroyed. Background receipts are finalized before
 foreground dispatch. Folder validation runs in ScanWorker. Welcome DriveWorker discovers volumes once
 per coalesced request, first when the page is shown (never from its constructor), and publishes immutable scalar DriveSnapshot values; language/unit/action updates
 render the cache without storage I/O. Tab destruction still cancels/joins these owned workers.
