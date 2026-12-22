@@ -46,3 +46,7 @@
 
 - **#47**（第二優先）[受阻] 須設定使用者的 Azure Artifact Signing Public Trust 帳戶、設定檔及 OIDC 環境識別資訊，以啟用自選的版本簽署流程，詳見 `docs/windows-signing.md`。接著驗證實際含時間戳記的 EXE 與 MSI 簽章，以及下載成品的雜湊值。目前沒有可用的簽署憑證或服務環境。macOS Developer ID 簽署與公證也需要使用者尚未提供的憑證，未簽署的建置無法證明簽署流程或 SmartScreen 信譽。
 - **#48**（第三優先）[受阻] 須針對確切的已發布版本成品，提交審查過的 winget、Scoop 與 Chocolatey 草稿，並驗證實際套件平台的安裝與升級。使用者目前尚未提供發布所需的權杖或帳戶。
+
+### 教學素材
+
+- **#318** [待決定] `Description/Promo` 的 21 張繁中教學圖片，以及使用這些圖片的 `introduction_zh_TW.html`、`introduction_zh_TW.txt` 和圖片壓縮檔，仍是 2026-12-22 介面重作前的畫面。網站的 `guide/` 頁面也使用這些圖片。是否以新介面重拍，由使用者決定；影片已重拍（U-20261222-11）。
