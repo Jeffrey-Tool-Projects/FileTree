@@ -1398,8 +1398,13 @@ class ResultsView(QWidget):
             QWidget.setTabOrder(previous, widget)
             previous = widget
 
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt's name
+        """Qt: another theme draws the clean-up icon in its own text colour."""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and hasattr(self, "smart_cleanup"):
+            self.smart_cleanup.setIcon(palette_icon("cleanup", self.palette()))
+
     def _palette_changed(self, _name: str) -> None:
-        self.smart_cleanup.setIcon(palette_icon("cleanup", self.palette()))
         self.charts.invalidate()
         self._show_legend()
 

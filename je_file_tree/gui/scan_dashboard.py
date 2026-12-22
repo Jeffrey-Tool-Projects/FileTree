@@ -5,7 +5,7 @@ from __future__ import annotations
 from html import escape
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QResizeEvent
 from PySide6.QtWidgets import (
     QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QToolBar, QToolButton,
@@ -64,6 +64,8 @@ class ScanDashboard(QWidget):
         self.summary = ResultOverview(interactive=True)
         self.strip = SpaceStrip(tall=True)
         self.strip.entry_requested.connect(self.folder_requested)
+        # The strip's own palette counts: this page hears of a new theme while the strip still has the old one.
+        self.strip.recoloured.connect(self._paint_key)
         self.next_step = _label()  # the home page's three steps carry on here (UI plan #312)
         self.next_step.setProperty("role", "caption")
         self.review_step = QPushButton()
@@ -214,12 +216,6 @@ class ScanDashboard(QWidget):
         shown = [part.node for part in self.strip.parts]
         for button, folder in zip(self.folders, (outcome.top_folders or ()) if outcome else (), strict=False):
             button.setIcon(self.strip.swatch(shown.index(folder)) if folder in shown else QIcon())
-
-    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt's name
-        """Qt: another theme or accent colours the strip and its key anew."""
-        super().changeEvent(event)
-        if event.type() == QEvent.Type.PaletteChange and hasattr(self, "_rows"):
-            self._paint_key()
 
     def _details(self, unit: str) -> None:
         view = self.results

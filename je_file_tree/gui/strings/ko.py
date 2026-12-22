@@ -84,12 +84,12 @@ KO: dict[str, str] = {
     "templates_update_current": "열 때의 탭으로 업데이트",
     "templates_preview_hint": (
         '불러오기 미리 보기 · 경로 변경은 이번 불러오기에만 적용됩니다. 확'
-        '인 후 교체하고 시작을 눌러 검사하세요.'),
+        '인 후 교체하고 시작을 눌러 스캔하세요.'),
     "templates_preview_modified": "이번 불러오기만 수정됨 · 탭 교체 전에 경로를 다시 확인하세요.",
     "templates_active": "활성",
-    "templates_scanning": "검사 중",
+    "templates_scanning": "스캔 중",
     "templates_impact": (
-        '교체하면 탭 {tabs}개를 닫고 검사 {scans}개를 중지하며 결'
+        '교체하면 탭 {tabs}개를 닫고 스캔 {scans}개를 중지하며 결'
         '과 {results}개를 닫습니다. 미리 보기의 사용할 수 없는 경로'
         ': {unavailable}.'),
     "templates_saved": '저장한 템플릿',
@@ -102,8 +102,8 @@ KO: dict[str, str] = {
     'templates_replace': '탭 교체',
     'templates_hint': (
         '현재 탭을 저장하거나 템플릿을 선택하여 미리 봅니다. 경로를 편집하고'
-        ' 확인한 다음 탭을 교체하세요. 교체하면 기존 검사와 결과가 닫힙니다'
-        '. 불러온 탭은 시작을 누를 때까지 검사하지 않습니다. 사용할 수 없'
+        ' 확인한 다음 탭을 교체하세요. 교체하면 기존 스캔과 결과가 닫힙니다'
+        '. 불러온 탭은 시작을 누를 때까지 스캔하지 않습니다. 사용할 수 없'
         '는 경로도 유지됩니다. 여기서 수정하고 다시 확인하세요. 추가와 업데'
         '이트는 현재 작업 공간을 저장합니다.'),
     'templates_invalid': (
@@ -291,7 +291,7 @@ KO: dict[str, str] = {
     'overview_scan_elapsed': '경과 {time}',
     'recurring_review': '다시 스캔하고 현재 후보 항목 검토…',
     'recurring_validating': '전체 신규 스캔 및 현재 소스 메타데이터에 대해 날짜가 지정된 제안을 검증하는 중…',
-    'recurring_refused': '제안을 계속할 수 없습니다: {status}. 현재 관찰을 준비하려면 새로운 예약 검사를 실행하세요.',
+    'recurring_refused': '제안을 계속할 수 없습니다: {status}. 현재 관찰을 준비하려면 새로운 예약 스캔을 실행하세요.',
     'recurring_tabs_full': '16개의 스캔 탭이 모두 사용 중입니다. 예정된 제안을 검토하기 전에 탭을 닫으세요.',
     'trash_skip_proposal_changed': (
         '원본 경로 또는 후보 보고서 설정·기록이 변경되었거나 확인할 수 없습니다. 원본을 유지했습니다.'
@@ -358,8 +358,8 @@ KO: dict[str, str] = {
         "프로그램 등록은 하지 않습니다."
     ),
     'background_threshold': '사용 가능한 공간 아래에 경고',
-    'background_interval': '검사 간격(시간)',
-    'background_roots': '예약된 검사 폴더',
+    'background_interval': '스캔 간격(시간)',
+    'background_roots': '예약된 스캔 폴더',
     'background_add': '스캔 폴더 추가…',
     'background_remove': '선택한 폴더 제거',
     'background_limit': '최대 32개의 예약 폴더를 선택하세요.',
@@ -371,8 +371,8 @@ KO: dict[str, str] = {
         "중지됩니다."
     ),
     'background_error': '백그라운드 모니터링: {detail}',
-    'background_history_disabled': '예약된 검사를 실행하기 전에 로컬 검사 기록을 활성화하십시오.',
-    'background_scanning': '예약된 검사: {detail}',
+    'background_history_disabled': '예약된 스캔을 실행하기 전에 로컬 스캔 기록을 활성화하십시오.',
+    'background_scanning': '예약된 스캔: {detail}',
     'background_saved': '저장된 예약 내역: {detail}',
     'background_saved_partial': '읽지 않은 범위와 함께 저장된 예약 내역: {detail}',
     'background_not_saved': '예약 스캔이 끝났지만 내역을 저장하지 않았습니다: {detail}',
@@ -404,7 +404,7 @@ KO: dict[str, str] = {
     'multi_choose': '여러 폴더 스캔',
     'multi_add': '폴더 추가…',
     'multi_remove': '선택한 루트 제거',
-    'scan_all_drives': '모든 드라이브 검사',
+    'scan_all_drives': '모든 드라이브 스캔',
     'multi_hint': (
         "선택한 루트를 최대 256개까지 결합합니다. 결과는 읽기 전용이며, 파일 작업을 하려면 소스를 "
         "따로 스캔하세요. OS 용량은 볼륨별로 표시됩니다."
@@ -740,7 +740,7 @@ KO: dict[str, str] = {
     ),
     'bin_labels_refresh': "휴지통 합계 새로 고침",
     'bin_labels_hint': (
-        '최대 256개의 준비된 드라이브에 대한 읽기 전용 스냅샷으로, 검사된 드라이브의 우선 순위를 지정합니다. '
+        '최대 256개의 준비된 드라이브에 대한 읽기 전용 스냅샷으로, 스캔된 드라이브의 우선 순위를 지정합니다. '
         'POSIX 총계는 논리적 페이로드 바이트입니다. 사용할 수 없거나 부분 합계는 0을 의미하지 않습니다. 범위'
         '는 겹칠 수 있습니다. 합산하지 마십시오. 쿼리하려면 새로고침하세요. 이는 정리 작업을 준비하지 않습니'
         '다.'
@@ -820,7 +820,7 @@ KO: dict[str, str] = {
     'action_history_tip': '시간이 지남에 따라 이 루트의 크기를 검토하고 이전 스캔과 비교합니다.',
     'action_history_settings': '스캔 기록 설정…',
     'action_history_settings_tip': '로컬 스캔 메타데이터를 활성화하고 전역 보존 제한을 설정합니다.',
-    'history_enable': '완료된 전체 검사를 로컬에 보관',
+    'history_enable': '완료된 전체 스캔을 로컬에 보관',
     'history_settings_hint': (
         "기록에는 폴더 이름, 경로, 합계와 기록 범위만 저장되며 파일 내용은 저장되지 않습니다."
         " 기본값: 사용, 모든 루트를 합해 1 GiB. 기록으로 인식된 메타데이터만 오래된 것부터 제거합니다."
@@ -868,7 +868,7 @@ KO: dict[str, str] = {
     'trend_tab_sources': '직계 기여 항목',
     'trend_tab_compare': '전체 루트 비교',
     'history_compare': '선택한 스캔을 현재 결과와 비교',
-    'history_reading': '로컬 검사 기록을 읽는 중…',
+    'history_reading': '로컬 스캔 기록을 읽는 중…',
     'history_hint': (
         "이 루트에 대해 보관된 최근 전체 스캔 1,000개입니다. 중지된 스캔과 분기 다시 스캔은 저장되지 "
         "않습니다. 불완전한 스캔은 알려진 데이터만 설명하므로, 폴더가 없다고 해서 삭제되었다는 "
@@ -885,7 +885,7 @@ KO: dict[str, str] = {
         "빨라질 수 있지만, 동시 작업이 너무 많으면 디스크/서버에 과부하가 걸릴 수 있습니다. 이미 "
         "실행 중인 스캔은 기존 작업자 수를 유지합니다. 실제 UNC 성능은 공유 위치에 따라 다릅니다."
     ),
-    "action_auto_cpu": "드라이브 종류와 CPU 부하에 따라 검사 스레드 조정",
+    "action_auto_cpu": "드라이브 종류와 CPU 부하에 따라 스캔 스레드 조정",
     "action_auto_cpu_tip": "드라이브 종류에 따라 동시에 읽는 폴더 수를 제한하고 CPU 부하가 높으면 더 줄입니다",
     'action_mft_scan': 'NTFS 드라이브를 파일 테이블에서 읽기',
     'action_mft_scan_tip': (
@@ -1162,7 +1162,7 @@ KO: dict[str, str] = {
         " 결과는 이 스캔/검증 시점 기준입니다. 복사, 이동, 동기화는 하지 않습니다. Ctrl+C는 행을 "
         "복사하며, CSV는 표시된 행만 최대 10,000개까지 내보냅니다."
     ),
-    'compare_reading': '두 폴더를 모두 검사하는 중…',
+    'compare_reading': '두 폴더를 모두 스캔하는 중…',
     'compare_error': '비교 또는 내보내기 실패: {reason}',
     'compare_hashing': '선택한 파일 쌍을 확인하는 중…',
     'compare_verify': '선택한 내용을 확인하세요',
@@ -1547,7 +1547,7 @@ KO: dict[str, str] = {
     'size_unknown': '알 수 없음',
     'trash_running': '승인된 항목을 재검증하고 이동하는 중... 중지를 누르면 나머지 항목이 취소됩니다.',
     'trash_batch_done': '{moved} 이동, {skipped} 건너뛰기, {failed} 실패; {size}이(가) 휴지통으로 이동되었습니다.',
-    'trash_skipped': '이 항목은 건너뛰었습니다. 다시 시도하기 전에 폴더를 다시 검사하세요.\n{names}',
+    'trash_skipped': '이 항목은 건너뛰었습니다. 다시 시도하기 전에 폴더를 다시 스캔하세요.\n{names}',
     'trash_skip_outside': '현재 스캔 외부',
     'trash_skip_unverified': '확인된 스캔 ID 없음',
     'trash_skip_incomplete': '불완전한 스캔 범위',
@@ -1566,7 +1566,7 @@ KO: dict[str, str] = {
     'coverage_partial': (
         '불완전한 적용 범위: {size}은 {known} 폴더에 알려져 있습니다. {skipped}을 건너뛰고, {denied}에 액세스'
         '할 수 없으며, {pending} 보류 중입니다. 생략된 바이트를 알 수 없습니다. 정리하기 전에 불완전한 가지를'
-        ' 다시 검사하십시오. 모두 선택이 비활성화됩니다.'
+        ' 다시 스캔하십시오. 모두 선택이 비활성화됩니다.'
     ),
     'problem_hidden_omitted': '숨겨진 항목은 생략되었습니다. 그들의 크기는 알려져 있지 않습니다.',
     'problem_partial_folder': '일부 항목을 읽을 수 없습니다. 이 폴더는 불완전합니다.',
@@ -1586,7 +1586,7 @@ KO: dict[str, str] = {
     'action_rescan': '다시 스캔',
     'action_rescan_tip': '변경 사항을 적용하려면 동일한 폴더를 다시 스캔하세요.',
     'action_stop': '중지',
-    'action_stop_tip': '실행 중인 검사를 중지합니다.',
+    'action_stop_tip': '실행 중인 스캔을 중지합니다.',
     'action_export_folders': '폴더 목록(CSV)…',
     'action_export_folders_tip': 'Excel 또는 기타 스프레드시트용으로 모든 폴더를 크기와 함께 저장하세요.',
     'action_export_largest': '가장 큰 파일(CSV)…',
@@ -1614,7 +1614,7 @@ KO: dict[str, str] = {
     'exclusions_name_prompt': '폴더 이름, * 및 ? 허용됨:',
     'exclusions_saved': '{count} 제외 항목이 저장되었습니다. 다음 스캔부터 적용됩니다.',
     'tooltip_excluded': "{path}\n건너뜀: “옵션 → 스캔 중 건너뛰기” 목록에 있습니다",
-    'action_hidden_tip': '숨겨진 파일 및 폴더 수 계산(다음 검사에 적용)',
+    'action_hidden_tip': '숨겨진 파일 및 폴더 수 계산(다음 스캔에 적용)',
     'action_help': '사용 방법',
     'action_help_tip': 'FileTree에 대한 간략한 가이드',
     'action_about': 'FileTree 정보',
@@ -1677,7 +1677,7 @@ KO: dict[str, str] = {
     'summary_live': '<b>{path}</b> — 지금까지 {files} 파일 및 {folders} 폴더의 {size}(디스크의 {allocated})',
     'summary_partial': (
         '<b>{path}</b> — {files} 파일 및 {folders} 폴더의 {size}(디스크의 {allocated}) · <b>불완전</b>: {time'
-        '} 이후 검사가 중지되었습니다.'
+        '} 이후 스캔이 중지되었습니다.'
     ),
     'tab_chart': '차트',
     'tab_contents': '폴더 내용',
@@ -1883,7 +1883,7 @@ KO: dict[str, str] = {
     'problem_access_denied': '액세스가 거부되었습니다.',
     'problem_not_found': '더 이상 거기엔 없어',
     'problem_path_too_long': '경로가 너무 깁니다.',
-    'problem_not_scanned': '검사되지 않음: 검사가 먼저 중지되었습니다.',
+    'problem_not_scanned': '스캔되지 않음: 스캔이 먼저 중지되었습니다.',
     'no_extension': '(확장자 없음)',
     'tooltip_unreadable': '{path}\n읽을 수 없습니다: {reason}',
     'tooltip_link': '{path}\n링크: 표시되었지만 팔로우되지 않음',
@@ -2030,7 +2030,7 @@ KO: dict[str, str] = {
     "budget_save_error": "폴더 예산을 저장할 수 없습니다: {reason}",
     "budget_unknown_reason": "알 수 없음: {reason}", "budget_reason_missing": "스캔에서 폴더를 찾을 수 없음",
     "budget_reason_linked": "링크된 폴더", "budget_reason_not_folder": "폴더가 아님",
-    "budget_reason_incomplete": "검사 범위가 불완전함",
+    "budget_reason_incomplete": "스캔 범위가 불완전함",
     "budget_invalid_input": "유효한 이름, 절대 경로와 정확한 한도를 입력하세요",
     "budget_invalid_data": "저장된 예산 데이터가 올바르지 않습니다",
     "budget_duplicate_path": "이 경로에는 이미 예산이 있습니다",

@@ -6,7 +6,7 @@ import re
 
 from PySide6.QtCore import QObject, QSettings, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QPalette, QStyleHints
-from PySide6.QtWidgets import QApplication, QColorDialog, QMenu
+from PySide6.QtWidgets import QApplication, QColorDialog, QLineEdit, QMenu, QStyle, QToolButton
 
 from je_file_tree.gui.chart_palette import COLOUR_BLIND, PALETTE_KEY, STANDARD, palette_controller
 from je_file_tree.gui.fluent_style import CONTRAST_ACCENT, FluentStyle, style_sheet, tokens_for
@@ -16,6 +16,9 @@ THEMES = ('system', 'light', 'dark', 'contrast')
 SCHEMES = THEMES[1:]  # the ones with tokens of their own
 ACCENT_KEY = 'accent'
 _ACCENT = re.compile(r'#[0-9a-f]{6}')
+# Qt's object names of a field's clear button and of the arrows at the end of a full tool or menu bar.
+_CLEAR_ACTION = '_q_qlineeditclearaction'
+_OVERFLOW_BUTTONS = ('qt_toolbar_ext_button', 'qt_menubar_ext_button')
 NATIVE = 'native'  # the platform's own style and palette, used for System under high contrast
 
 
@@ -122,10 +125,23 @@ class ThemeController(QObject):
                 self.app.setStyle(self.style)
                 self.app.setPalette(theme_palette(resolved, accent))
                 self.app.setStyleSheet(style_sheet(tokens))
+                self._refresh_style_icons()
         finally:
             self._applying = False
         self.choice, self.resolved, self._applied_accent = theme, resolved, self.chosen_accent
         self.changed.emit(theme)
+
+    def _refresh_style_icons(self) -> None:
+        """Qt asks the style for these icons once, when the button is made: open windows need the new theme's."""
+        clear = self.style.standardIcon(QStyle.StandardPixmap.SP_LineEditClearButton)
+        more = self.style.standardIcon(QStyle.StandardPixmap.SP_ToolBarHorizontalExtensionButton)
+        for widget in self.app.allWidgets():
+            if isinstance(widget, QLineEdit) and widget.isClearButtonEnabled():
+                action = widget.findChild(QAction, _CLEAR_ACTION)
+                if action is not None:
+                    action.setIcon(clear)
+            elif isinstance(widget, QToolButton) and widget.objectName() in _OVERFLOW_BUTTONS:
+                widget.setIcon(more)
 
     def _follow_platform_scheme(self, theme: str) -> None:
         """Ask the platform for a matching title bar on explicit themes (Qt 6.8+); System follows it."""

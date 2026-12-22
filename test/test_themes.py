@@ -1,9 +1,11 @@
 """Light/dark palettes keep labels readable and reset cached/native rendering correctly."""
 
+from collections import Counter
+
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QPalette
-from PySide6.QtWidgets import QApplication, QLabel, QStyle, QWidget
+from PySide6.QtGui import QAction, QColor, QFont, QPalette
+from PySide6.QtWidgets import QApplication, QLabel, QStyle, QToolButton, QWidget
 
 from test_gui import window as window  # noqa: PLC0414 - explicit pytest fixture re-export
 from je_file_tree.core.scanner import scan
@@ -12,6 +14,7 @@ from je_file_tree.gui.age_colours import AGE_COLOURS, UNKNOWN_AGE_COLOUR
 from je_file_tree.gui.app import create_window
 from je_file_tree.gui.charts import BARS
 from je_file_tree.gui.colours import contrast, readable_ink
+from je_file_tree.gui.results_view import DASHBOARD_TAB
 from je_file_tree.gui.window_settings import RESULTS_PAGE
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui import themes
@@ -158,6 +161,42 @@ def test_fluent_style_draws_its_own_close_and_clear_glyphs(qapp) -> None:
         inks = {image.pixelColor(x, y).name() for x in range(16) for y in range(16)
                 if image.pixelColor(x, y).alpha() > 200}
         assert inks and all(QColor(ink).saturationF() < .1 for ink in inks)  # neutral grey, never Fusion's red
+
+
+def _ink(icon) -> QColor:
+    """The colour most of an icon's solid pixels have."""
+    image = icon.pixmap(16, 16).toImage()
+    inks = Counter(image.pixelColor(x, y).name() for x in range(image.width()) for y in range(image.height())
+                   if image.pixelColor(x, y).alpha() > 200)
+    return QColor(inks.most_common(1)[0][0])
+
+
+def test_open_window_redraws_its_icons_for_another_theme(window, qapp, sample_tree) -> None:
+    """Icons drawn once for the light theme were left dark on the dark one until the language changed."""
+    results = window.results
+    try:
+        theme_controller().apply('light')
+        results.show_outcome(analyse(scan(sample_tree)))
+        results.tabs.setCurrentIndex(DASHBOARD_TAB)
+        window.pages.setCurrentIndex(RESULTS_PAGE)
+        qapp.processEvents()
+        for theme in ('dark', 'light'):
+            theme_controller().apply(theme)
+            qapp.processEvents()
+            ground = qapp.palette().window().color()
+            clear = window.path_edit.findChild(QAction, '_q_qlineeditclearaction')
+            overflow = results.quick_actions.findChild(QToolButton, 'qt_toolbar_ext_button')
+            for icon in (results.smart_cleanup.icon(), clear.icon(), overflow.icon()):
+                assert contrast(_ink(icon), ground) >= EDGE_CONTRAST
+            page = results.dashboard
+            parts = [part.node for part in page.strip.parts]
+            named = [(button, folder) for button, folder in zip(page.folders, results.outcome.top_folders, strict=False)
+                     if not button.isHidden() and folder in parts]
+            assert named
+            for button, folder in named:
+                assert _ink(button.icon()).name() == page.strip.colours()[parts.index(folder)].name()
+    finally:
+        theme_controller().apply('system')
 
 
 def test_saved_theme_restores_before_the_window_and_unknown_values_fall_back(window, qapp) -> None:
