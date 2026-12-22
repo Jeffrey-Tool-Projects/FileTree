@@ -159,7 +159,7 @@ class Stage:
         """Finish the made-up scan and wait for the clean-up suggestions."""
         self.results.show_outcome(analyse(ScanResult(self.demo.root, list(self.errors), 2.4)))
         self.window.pages.setCurrentIndex(RESULTS_PAGE)
-        self.window.path_edit.setText(demo.HOME)
+        self.window.path_edit.setText(self.demo.root.name)
         self.until(lambda: self.results.cleanup.proposal_summary is not None, "the clean-up suggestions")
         self.wait(.4)
 

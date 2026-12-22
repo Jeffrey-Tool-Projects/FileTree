@@ -51,7 +51,7 @@ _MORE: intro_demo.Folders = {
     "AppData/Roaming/Old Notes": (("notes.db", 620, 410),),
     "AppData/Local/Paper Planes/Saves": (("slot1.sav", 42, 520), ("slot2.sav", 38, 520)),
 }
-_PROGRAMS = (("Sky Harbor", "2.4", "Harbor Games", "Steam", "Games/Sky Harbor", 0),
+PROGRAMS = (("Sky Harbor", "2.4", "Harbor Games", "Steam", "Games/Sky Harbor", 0),
              ("Pixel Farm", "1.9", "Little Barn", "Steam", "Games/Pixel Farm", 0),
              ("Studio Office", "2026", "Studio Office", "Windows", "", 5_340),
              ("Photo Tool", "8.1", "Bright Pixels", "Windows", "", 3_870),
@@ -83,14 +83,14 @@ def programs(root: Node, now: float) -> Programs:
     rows = [Program(name, version, publisher, source,
                     f"{HOME}\\{place.replace('/', chr(92))}" if place else f"C:\\Program Files\\{name}",
                     size * MB or None, found(place), bool(place))
-            for name, version, publisher, source, place, size in _PROGRAMS]
+            for name, version, publisher, source, place, size in PROGRAMS]
     return Programs(rows, len(rows), 0, find_leftovers(root, rows, now=now))
 
 
 def reported_size(location: str) -> int:
     """What measuring the folder of a program outside the scan would add up to."""
     name = location.rpartition("\\")[2]
-    return next((int(size * 1.08) * MB for title, *_rest, size in _PROGRAMS if title == name), 0)
+    return next((int(size * 1.08) * MB for title, *_rest, size in PROGRAMS if title == name), 0)
 
 
 def media(root: Node) -> Iterator[MediaFile]:
@@ -125,10 +125,10 @@ def saved_scan(demo: Demo, now: float, days: int = 28) -> SavedScan:
                 stack.append((child, below))
     top = sum(item.size for item in folders.values() if item.path and "/" not in item.path)
     folders[""] = SavedFolder("", top)
-    return SavedScan(HOME, _day(now, days).isoformat(), folders)
+    return SavedScan(HOME, day(now, days).isoformat(), folders)
 
 
-def _day(now: float, days: float) -> datetime:
+def day(now: float, days: float) -> datetime:
     """A moment on the evening of an earlier day."""
     return (datetime.fromtimestamp(now, UTC) - timedelta(days=days)).replace(hour=12, minute=30, second=0,
                                                                                       microsecond=0)
@@ -137,7 +137,7 @@ def _day(now: float, days: float) -> datetime:
 def history(now: float, root: Node) -> HistoryTrend:
     """One retained scan a week, growing faster towards the end."""
     sizes = [round(value * GB) for value in GROWTH] + [root.size]
-    entries = [HistoryEntry(Path(f"scan-{number}.json"), HOME, _day(now, 7 * (len(sizes) - 1 - number)).isoformat(),
+    entries = [HistoryEntry(Path(f"scan-{number}.json"), HOME, day(now, 7 * (len(sizes) - 1 - number)).isoformat(),
                             size, size, False, 240_000 + 900 * number) for number, size in enumerate(sizes)]
     points = tuple(TrendPoint(entry, entry.size, entry.size - before if before else None, None)
                    for entry, before in zip(entries, [0, *sizes], strict=False))
@@ -208,5 +208,5 @@ def computers(now: float) -> list[tuple[str, SavedScan]]:
         parts = dict(zip(("Downloads", "Videos", "AppData", "Projects", "Pictures"), values, strict=True))
         folders = {folder_key(name): SavedFolder(name, round(size * GB)) for name, size in parts.items()}
         folders[""] = SavedFolder("", sum(folder.size for folder in folders.values()))
-        found.append((label, SavedScan(HOME, _day(now, 1 + number).isoformat(), folders)))
+        found.append((label, SavedScan(HOME, day(now, 1 + number).isoformat(), folders)))
     return found

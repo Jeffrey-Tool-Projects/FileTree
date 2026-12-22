@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-14 | 2026-12-22 | 以新介面重拍圖文教學的 21 張圖片 | #done #docs #promo #tools | [2026-12-c](2026-12-c.md) |
 | U-20261222-13 | 2026-12-22 | 修正側邊欄的重複檔案、排序箭頭與對話框標題 | #done #incident #gui #ux | [2026-12-c](2026-12-c.md) |
 | U-20261222-12 | 2026-12-22 | 補齊 12 月 18～22 日的繁中更新紀錄 | #docs #promo | [2026-12-c](2026-12-c.md) |
 | U-20261222-11 | 2026-12-22 | 以新介面重拍完整版與短版功能影片 | #done #docs #media #tools | [2026-12-b](2026-12-b.md) |

@@ -24,6 +24,10 @@ python -m ruff check .
   page and dialog in 5:30, and a 1:36 short version). Each scene is one method in `tools/guide_scenes.py` and one
   caption in `tools/guide_text.py`; both last six seconds, because the website links to the chapters by time. It needs
   `imageio-ffmpeg` and `opencv-python`, and keeps the music of the videos it replaces.
+- `python tools/make_tutorial_pictures.py` takes the 21 pictures of the illustrated tutorial (`Description/Promo/`) in
+  half a minute and packs the two archives of `Description/` again. Its made-up game folder is
+  `tools/tutorial_demo.py`; the captions name its sizes, so change both together. After a change to a text, a subtitle or
+  a video in `Description/`, run it with `--pack`: a test compares the archives with the files.
 - Checks that need a certain system, such as Recycle Bin, APFS or shared folders, run on GitHub's own machines and only
   touch files they created.
 
