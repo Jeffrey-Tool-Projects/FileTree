@@ -21,6 +21,7 @@
     "treemap": "An example scan of a home folder: the bigger the tile, the more space the folder takes."
   },
   "screen": {
+    "tutorial": "Video guide in Traditional Chinese",
     "title": "One window, three panes",
     "lede": "It works like a file manager, with every folder and file sized by the scan.",
     "alt": "FileTree showing a scanned home folder: the folder tree on the left, the open folder's contents as cards in the middle, the scan's totals on the right.",

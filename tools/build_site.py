@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import re
 import shutil
 import stat
 import sys
@@ -151,6 +152,7 @@ def screen(text: dict[str, Any], code: str, prefix: str) -> str:
     return f"""<section class="screen" aria-labelledby="screen-title">
 <h2 id="screen-title">{_e(words["title"])}</h2>
 <p class="section-lede">{_e(words["lede"])}</p>
+<p><a href="{prefix}guide/" hreflang="zh-Hant">{_e(words["tutorial"])} · 5:30</a></p>
 <figure><img src="{prefix}assets/main_window_{code}.png" width="1200" height="800"
 alt="{_e(words["alt"])}" loading="lazy"></figure>
 <ol class="panes">{panes}</ol>
@@ -262,6 +264,17 @@ def _render(output: Path) -> list[Path]:
     assets.mkdir(parents=True)
     for name in ("style.css", "site.js", "icon.svg"):
         shutil.copyfile(SITE / name, assets / name)
+    description = ROOT / "Description"
+    tutorial = (description / "Promo/introduction_zh_TW.html").read_text(encoding="utf-8")
+    guide_dir = output / "guide"
+    (guide_dir / "images").mkdir(parents=True)
+    (output / "Video").mkdir()
+    for image in set(re.findall(r'src="images/([\w.-]+\.png)"', tutorial)):
+        shutil.copyfile(description / "Promo/images" / image, guide_dir / "images" / image)
+    for name in ("FileTree_Full_zh-TW", "FileTree_zh-TW"):
+        for ext in (".mp4", ".srt"):
+            shutil.copy(description / "Video" / (name + ext), output / "Video")
+    (guide_dir / "index.html").write_text(tutorial, encoding="utf-8")
     pages = []
     for code, folder, readme, guide in LANGUAGES:
         shutil.copyfile(ROOT / "docs" / "images" / f"main_window_{code}.png", assets / f"main_window_{code}.png")
