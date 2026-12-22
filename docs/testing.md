@@ -16,7 +16,10 @@ python -m ruff check .
 - Tests create their own files under pytest's temporary folder. A permanent delete outside that folder is refused by
   `test/conftest.py`; never run one on real data.
 - After a change to how the window looks, run `python tools/make_screenshots.py` for the README pictures and the layout
-  checks under [Layout and lists](#layout-and-lists).
+  checks under [Layout and lists](#layout-and-lists). Run `python tools/make_intro_media.py` too: it films the
+  introduction video and takes the guide's pictures again, in every language, below `Description/Intro/`. It drives the
+  real window over a folder that exists only in memory, takes about five minutes with `--jobs 5` and needs
+  `imageio-ffmpeg`, `numpy` and `pillow`.
 - Checks that need a certain system, such as Recycle Bin, APFS or shared folders, run on GitHub's own machines and only
   touch files they created.
 

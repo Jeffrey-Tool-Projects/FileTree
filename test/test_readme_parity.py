@@ -53,6 +53,12 @@ def test_every_language_is_there() -> None:
                                                    "README_zh-CN.md", "README_zh-TW.md"]
 
 
+def _readme_pictures(language: str) -> list[str]:
+    media = "Description/Intro"
+    return [f"{media}/preview_{language}.webp", f"{media}/images/{language}/05-chart.png",
+            f"docs/images/main_window_{language}.png", f"{media}/images/{language}/10-review.png"]
+
+
 def _pair_id(pair: tuple[Path, Path]) -> str:
     return pair[1].name
 
@@ -90,15 +96,27 @@ def test_shortcut_keys_preserved(translation: Path) -> None:
 
 
 @pytest.mark.parametrize("translation", _TRANSLATIONS, ids=lambda path: path.name)
-def test_a_picture_in_its_own_language(translation: Path) -> None:
-    text = _read(translation)
+def test_pictures_in_its_own_language(translation: Path) -> None:
     language = translation.stem.removeprefix("README_")
-    assert _IMAGE.findall(text) == [f"../docs/images/main_window_{language}.png"]
-    assert (_ROOT / "docs" / "images" / f"main_window_{language}.png").is_file()
+    assert _IMAGE.findall(_read(translation)) == [f"../{picture}" for picture in _readme_pictures(language)]
 
 
-def test_the_english_readme_shows_the_english_picture() -> None:
-    assert _IMAGE.findall(_read(_ENGLISH)) == ["docs/images/main_window_en.png"]
+def test_the_english_readme_shows_the_english_pictures() -> None:
+    assert _IMAGE.findall(_read(_ENGLISH)) == _readme_pictures("en")
+
+
+@pytest.mark.parametrize("path", [_GUIDE, *_GUIDE_TRANSLATIONS], ids=lambda path: path.name)
+def test_the_guide_shows_every_picture_in_its_own_language(path: Path) -> None:
+    language = path.stem.removeprefix("guide").removeprefix("_") or "en"
+    english = [picture.replace("/en/", f"/{language}/") for picture in _IMAGE.findall(_read(_GUIDE))]
+    assert _IMAGE.findall(_read(path)) == english
+    folder = _ROOT / "Description" / "Intro" / "images" / language
+    assert {picture.rpartition("/")[2] for picture in english} == {picture.name for picture in folder.glob("*.png")}
+
+
+@pytest.mark.parametrize("path", [_ENGLISH, *_TRANSLATIONS, _GUIDE, *_GUIDE_TRANSLATIONS], ids=lambda path: path.name)
+def test_every_picture_is_described(path: Path) -> None:
+    assert all(words.strip() for words in re.findall(r"!\[([^\]]*)\]\(", _read(path)))
 
 
 def _anchors(path: Path) -> set[str]:

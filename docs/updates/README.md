@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-09 | 2026-12-22 | 拍攝五種語言的介紹影片與圖片，放進 README 與使用指南 | #done #docs #readme #guide #media #tools | [2026-12-b](2026-12-b.md) |
 | U-20261222-08 | 2026-12-22 | 修正切換主題後的圖示顏色，並統一韓文的「掃描」用詞 | #done #incident #gui #themes #i18n | [2026-12-b](2026-12-b.md) |
 | U-20261222-07 | 2026-12-22 | 修正匯出設定的預設值、macOS 測試映像檔退出失敗與待審清單名稱 | #done #incident #gui #ci #macos | [2026-12-b](2026-12-b.md) |
 | U-20261222-06 | 2026-12-22 | 重寫編譯指南，並重新整理核心 API、介面設計與測試文件 | #done #docs #nuitka #api | [2026-12-b](2026-12-b.md) |

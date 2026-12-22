@@ -10,7 +10,9 @@ FileTree는 폴더나 드라이브 전체를 스캔해 모든 파일의 크기�
 
 [웹사이트](https://jeffrey-tool-projects.github.io/FileTree/ko/) | [사용 가이드](../docs/guide_ko.md) | [다운로드](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-![스캔을 마친 FileTree: 사이드바의 페이지 목록, 그 옆의 폴더 트리, 가장 큰 폴더와 정리할 수 있는 항목을 보여 주는 스캔 개요](../docs/images/main_window_ko.png)
+[![FileTree 동작 화면: 진행 중인 스캔, 스캔 개요, 트리맵, 정리 제안, 옮기기 전의 확인](../Description/Intro/preview_ko.webp)](../Description/Intro/FileTree_intro_ko.mp4)
+
+[전체 소개 영상 보기](../Description/Intro/FileTree_intro_ko.mp4): 73초, 자막 있음, 소리 없음. GitHub에서는 내려받아 재생합니다(5 MB).
 
 ## 할 수 있는 일
 
@@ -23,6 +25,8 @@ FileTree는 폴더나 드라이브 전체를 스캔해 모든 파일의 크기�
 - **드라이브와 앱 점검**: 디스크 상태, 드라이브가 가득 찰 시점, 설치된 앱, 삭제한 앱이 남긴 데이터.
 - **파일 정리**: 이름 바꾸기, 이동, 복사, ZIP 보관. 실행하기 전에 모든 경로를 미리 볼 수 있습니다.
 - **보고서 저장**: 창이나 명령줄에서 CSV, JSON, Excel, HTML, PDF, 그림으로 내보냅니다.
+
+![트리맵: 파일마다 사각형 하나, 색은 파일 형식](../Description/Intro/images/ko/05-chart.png)
 
 화면은 영어, 중국어 번체와 간체, 일본어, 한국어를 지원하며 밝은 테마, 어두운 테마, 고대비 테마가 있습니다.
 
@@ -60,11 +64,15 @@ Windows에서는 `python` 대신 `py -3`를 쓸 수 있습니다. 소스에서 �
 
 스캔은 언제든 중지할 수 있습니다. 읽은 부분은 화면에 남고 불완전한 것으로 표시됩니다.
 
+![스캔을 마친 FileTree: 사이드바의 페이지 목록, 그 옆의 폴더 트리, 가장 큰 폴더와 정리할 수 있는 항목을 보여 주는 스캔 개요](../docs/images/main_window_ko.png)
+
 ## 안전하게 공간 확보하기
 
 1. **스마트 정리**에서 제안을 살펴보거나, **공간 확보**에서 필요한 용량을 입력합니다.
 2. 지워도 되는 항목을 선택하고 검토 표를 확인합니다. 각 경로와 크기, 이유, 위험이 표시됩니다.
 3. 확인하면 항목이 휴지통으로 이동합니다.
+
+![검토 표: 경로마다 위험과 크기, 선택한 항목의 세부 정보](../Description/Intro/images/ko/10-review.png)
 
 - **휴지통을 비운 뒤에야** 공간이 확보됩니다.
 - **Delete**는 항상 먼저 묻습니다. 시스템 폴더와 프로그램 폴더는 두 번 묻고, Windows가 관리하는 파일은 거부합니다.

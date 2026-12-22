@@ -10,7 +10,9 @@ Nothing is removed unless you ask for it and confirm it.
 
 [Website](https://jeffrey-tool-projects.github.io/FileTree/) | [Guide](docs/guide.md) | [Downloads](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-![FileTree after a scan: pages in the sidebar, the folder tree next to it, and the scan dashboard with the largest folders and what can be cleaned](docs/images/main_window_en.png)
+[![FileTree in motion: a scan filling in, the dashboard, the treemap, clean-up suggestions and the question before anything moves](Description/Intro/preview_en.webp)](Description/Intro/FileTree_intro_en.mp4)
+
+[Watch the whole introduction](Description/Intro/FileTree_intro_en.mp4): 73 seconds with captions, no sound. GitHub offers it as a download (5 MB).
 
 ## What you can do
 
@@ -23,6 +25,8 @@ Nothing is removed unless you ask for it and confirm it.
 - **Check drives and programs**: disk health, when a drive will be full, installed programs and what removed ones left behind.
 - **Organise files**: rename, move, copy or archive to ZIP, with a preview of every path first.
 - **Save reports**: CSV, JSON, Excel, HTML, PDF and pictures, from the window or the command line.
+
+![The treemap, with every file as a rectangle coloured by file type](Description/Intro/images/en/05-chart.png)
 
 The window speaks English, Traditional Chinese, Simplified Chinese, Japanese and Korean, and has light, dark and high-contrast themes.
 
@@ -60,11 +64,15 @@ On Windows you can type `py -3` instead of `python`. The [guide](docs/guide.md#i
 
 You can stop a scan at any time. What was read so far stays on screen, marked as incomplete.
 
+![FileTree after a scan: pages in the sidebar, the folder tree next to it, and the scan dashboard with the largest folders and what can be cleaned](docs/images/main_window_en.png)
+
 ## Free up space safely
 
 1. Open **Smart cleanup** to go through the suggestions, or **Free up space** to say how much you need.
 2. Tick what may go, then check the review table: it shows each path, its size, the reason and the risk.
 3. Confirm. The entries go to the Recycle Bin, or the Trash on macOS and Linux.
+
+![The review table: every path with its risk and size, and the details of the selected entry](Description/Intro/images/en/10-review.png)
 
 - The space comes back only **after you empty the bin**.
 - **Delete** always asks first. System and program folders are asked about twice, and files that Windows manages are refused.
