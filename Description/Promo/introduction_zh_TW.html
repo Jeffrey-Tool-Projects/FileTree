@@ -12,21 +12,21 @@ nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:8p
 <h2>01　開始使用</h2>
 <p>到 <a href="https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest">下載頁</a> 的 Assets，下載檔名結尾為 <strong>windows-standalone.zip</strong> 的檔案。</p>
 <p>完整解壓縮後執行 <strong>FileTree.exe</strong>，不用安裝 Python。</p>
-<p>按 <strong>Ctrl+O</strong>，選擇要掃描的磁碟或資料夾，例如 D:\Games，再按「開始」。</p>
+<p>按 <strong>Ctrl+O</strong>，選擇要掃描的磁碟或資料夾，例如 D:\Games，選好就會開始掃描。</p>
 <p>第一次掃描完成後，從「掃描總覽」查看磁碟剩餘空間和最大的資料夾。</p>
 <figure><a href="images/01-overview.png"><img loading="lazy" src="images/01-overview.png" alt="這個範例的 D 槽剩下 46 GB，Games 資料夾占用 142 GB。"></a><figcaption>圖 1　這個範例的 D 槽剩下 46 GB，Games 資料夾占用 142 GB。</figcaption></figure>
-<p>在左側選擇資料夾，右側會列出裡面的檔案和大小。</p>
-<p>遇到讀取錯誤或中途停止掃描，統計可能不完整，請先查看「問題」頁。</p>
+<p>開啟「資料夾內容」，在資料夾樹選擇資料夾，就會列出裡面的檔案和大小。</p>
+<p>遇到讀取錯誤或中途停止掃描，統計可能不完整，請先查看「無法讀取」頁。</p>
 <figure><a href="images/02-downloads.png"><img loading="lazy" src="images/02-downloads.png" alt="下載資料夾裡有兩個舊安裝包和一個地圖包。"></a><figcaption>圖 2　下載資料夾裡有兩個舊安裝包和一個地圖包。</figcaption></figure>
 <h2>02　找出大檔案</h2>
 <p>開啟「圖表」選擇「方塊圖」，方塊越大，代表檔案占用的空間越多。</p>
 <figure><a href="images/03-chart.png"><img loading="lazy" src="images/03-chart.png" alt="選擇依檔案類型上色，就能分辨遊戲資料和壓縮檔。"></a><figcaption>圖 3　選擇依檔案類型上色，就能分辨遊戲資料和壓縮檔。</figcaption></figure>
 <p>在「最大的檔案」依大小排序，核對路徑和「可否刪除」欄。</p>
-<p>如果不確定檔案用途，可以在詳細資訊預覽圖片、文字或壓縮檔內容。</p>
+<p>如果不確定檔案用途，可以在「詳細資訊」預覽圖片、文字或壓縮檔內容。</p>
 <figure><a href="images/04-largest.png"><img loading="lazy" src="images/04-largest.png" alt="最大的兩個檔案是遊戲需要的資料，請保留。"></a><figcaption>圖 4　最大的兩個檔案是遊戲需要的資料，請保留。</figcaption></figure>
-<p>「檔案類型」依副檔名統計容量，也可以用最後修改時間找出長期未更新的檔案。</p>
+<p>「檔案類型」依副檔名統計容量，「更多頁面」裡的「檔案新舊」則用最後修改時間找出長期未更新的檔案。</p>
 <figure><a href="images/05-types.png"><img loading="lazy" src="images/05-types.png" alt="圓環圖和下方表格列出各類檔案的容量與占比。"></a><figcaption>圖 5　圓環圖和下方表格列出各類檔案的容量與占比。</figcaption></figure>
-<p>按 <strong>Ctrl+F</strong>，貼上以下條件，再按 Enter。</p>
+<p>按 <strong>Ctrl+F</strong>，貼上以下條件，結果會自動更新。</p>
 <pre>size:&gt;5GB ext:zip,7z</pre>
 <p>這會找出大於 5 GB 的 ZIP 和 7z 檔案。</p>
 <p>要找最近 30 天改過的大型影片，可以輸入 <strong>size:&gt;1GB ext:mp4,mkv modified:30d</strong>。</p>
@@ -35,22 +35,23 @@ nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:8p
 <h2>03　比對重複檔案與分析媒體</h2>
 <p>開啟「重複檔案」，選擇搜尋範圍和比對方式後開始分析。</p>
 <p>展開結果，檢查每份檔案的位置和用途，再選擇要保留的版本。</p>
-<figure><a href="images/07-match.png"><img loading="lazy" src="images/07-match.png" alt="同一個安裝包可能同時出現在下載和備份資料夾。"></a><figcaption>圖 7　同一個安裝包可能同時出現在下載和備份資料夾。</figcaption></figure>
+<figure><a href="images/07-match.png"><img loading="lazy" src="images/07-match.png" alt="同一個地圖包同時出現在下載和備份資料夾。"></a><figcaption>圖 7　同一個地圖包同時出現在下載和備份資料夾。</figcaption></figure>
 <p>也能比對相似照片、音訊、影片和資料夾，影片比對需要 FFmpeg。</p>
 <p>相似的內容仍可能有差異，請先預覽。</p>
 <p>在「圖片與影片大小」讀取媒體資訊，依解析度、片長或編碼分組。</p>
 <figure><a href="images/08-media.png"><img loading="lazy" src="images/08-media.png" alt="選取一組再按「查看檔案」，就能查看個別影片。"></a><figcaption>圖 8　選取一組再按「查看檔案」，就能查看個別影片。</figcaption></figure>
-<p>要重新掃描或操作檔案時，請先關閉媒體分析頁。</p>
+<p>要重新掃描或操作檔案時，請先按「關閉此頁」。</p>
 <h2>04　檢查應用程式與開發工具</h2>
-<p>Windows 的「應用程式」頁會列出已安裝的程式和 Steam、Epic 遊戲。</p>
+<p>側邊欄沒有列出的頁面，都在最下方的「更多頁面」。</p>
+<p>在 Windows 上，「應用程式」頁會列出已安裝的程式和 Steam、Epic 遊戲。</p>
 <p>依磁碟機篩選後，可以查看各程式的用量，需要解除安裝時請使用 Windows。</p>
 <figure><a href="images/09-programs.png"><img loading="lazy" src="images/09-programs.png" alt="應用程式清單可依磁碟機或名稱篩選。"></a><figcaption>圖 9　應用程式清單可依磁碟機或名稱篩選。</figcaption></figure>
-<p>「可能的殘留資料」會列出找不到對應程式的舊資料夾，請先確認是否含有存檔或共用資料。</p>
-<p>「AI 工具」用來查看本機模型、工作目錄和快取。</p>
-<p>「Git」會整理儲存庫、工作樹和子模組，移除前請確認有沒有尚未提交的修改。</p>
-<p>「開發工具」可檢查 Docker、pip、npm 等工具的用量，並提供管理指令供你參考。</p>
+<p>「可能的殘留資料」分頁會列出找不到對應程式的舊資料夾，請先確認是否含有存檔或共用資料。</p>
+<p>「AI 工具」頁用來查看本機模型、工作目錄和快取。</p>
+<p>「Git」頁會整理儲存庫、工作樹和子模組，移除前請確認有沒有尚未提交的修改。</p>
+<p>「工具 → 開發工具」可檢查 Docker、pip、npm 等工具的用量，並提供管理指令供你參考。</p>
 <h2>05　規劃與確認清理</h2>
-<p>「智慧清理」會把暫存檔和快取分組，你可以依風險等級篩選，再核對檔名和位置。</p>
+<p>點「智慧清理」，暫存檔和快取會依種類分組，你可以依風險等級篩選，再核對檔名和位置。</p>
 <figure><a href="images/10-cache.png"><img loading="lazy" src="images/10-cache.png" alt="不確定用途的檔案先不要勾選。"></a><figcaption>圖 10　不確定用途的檔案先不要勾選。</figcaption></figure>
 <p>假設更新需要 70 GB，磁碟剩下 46 GB，還差 24 GB。</p>
 <p>點「釋放空間」，選「自訂大小」，輸入 <strong>24 GB</strong>。</p>
@@ -71,27 +72,27 @@ nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:8p
 <p>選「檔案 → 匯出 → 資料夾樹（JSON）」，將紀錄存到掃描範圍外。</p>
 <p>下次掃描相同資料夾後，從總覽點「與先前儲存的掃描比較」，選擇上次的 JSON 檔。</p>
 <figure><a href="images/15-compare.png"><img loading="lazy" src="images/15-compare.png" alt="Downloads 由 4 GB 增加到 31 GB，上層 Games 已經包含這 27 GB。"></a><figcaption>圖 15　Downloads 由 4 GB 增加到 31 GB，上層 Games 已經包含這 27 GB。</figcaption></figure>
-<p>在「掃描歷史」選擇資料夾和時間範圍，可以追蹤用量變化。</p>
+<p>從總覽開啟「掃描歷史」，選擇資料夾和時間範圍，可以追蹤用量變化。</p>
 <figure><a href="images/16-history.png"><img loading="lazy" src="images/16-history.png" alt="設定起訖日期，查看指定期間的紀錄。"></a><figcaption>圖 16　設定起訖日期，查看指定期間的紀錄。</figcaption></figure>
 <p>要整理數字可以匯出 CSV 或 Excel，要分享結果則可匯出 HTML 報表。</p>
 <p>按 <strong>Shift+F3</strong> 可以開啟支援的 CSV 清單，不必重新掃描。</p>
 <figure><a href="images/17-export.png"><img loading="lazy" src="images/17-export.png" alt="按 Ctrl+K 搜尋「匯出」，可查看所有匯出選項。"></a><figcaption>圖 17　按 Ctrl+K 搜尋「匯出」，可查看所有匯出選項。</figcaption></figure>
 <h2>07　監控磁碟與設定排程</h2>
-<p>「磁碟總覽」顯示每個磁碟的用量，累積足夠的紀錄後可預估何時會滿。</p>
+<p>「檢視 → 磁碟總覽」顯示每個磁碟的用量，累積足夠的紀錄後可預估何時會滿。</p>
 <p>選「檢視 → 實體磁碟」查看分割區和健康狀態，溫度和耗損資料取決於裝置支援。</p>
 <figure><a href="images/18-disks.png"><img loading="lazy" src="images/18-disks.png" alt="實體磁碟頁面提供唯讀資訊。"></a><figcaption>圖 18　實體磁碟頁面提供唯讀資訊。</figcaption></figure>
-<p>開啟「資料夾容量預算」，設定路徑和用量上限。</p>
+<p>點右上角的「資料夾容量預算」，設定路徑和用量上限。</p>
 <figure><a href="images/19-budget.png"><img loading="lazy" src="images/19-budget.png" alt="超出上限時會提醒你，不會阻止下載。"></a><figcaption>圖 19　超出上限時會提醒你，不會阻止下載。</figcaption></figure>
-<p>「背景掃描排程」最多可設定八組，選擇資料夾、時間和報表格式後儲存。</p>
+<p>「選項 → 背景監視器」最多可設定八組掃描排程，選擇資料夾、時間和報表格式後儲存。</p>
 <p>排程只會掃描和產生報表，不會自動刪檔。</p>
 <figure><a href="images/20-schedule.png"><img loading="lazy" src="images/20-schedule.png" alt="設定掃描間隔和執行時段，可在「背景工作」查看進度。"></a><figcaption>圖 20　設定掃描間隔和執行時段，可在「背景工作」查看進度。</figcaption></figure>
 <p>有遠端資料夾的讀取權限時，可透過 SSH 唯讀掃描，也能匯入多台電腦的掃描紀錄並排比較。</p>
 <h2>08　自訂工作區</h2>
-<p>將常用路徑和選項存成掃描設定，下次載入後按「開始」即可掃描。</p>
-<p>要保留多個分頁，請使用「工作區範本」，載入前會預覽哪些分頁將被取代。</p>
+<p>用「選項 → 常用掃描設定」儲存常用的路徑和選項，下次載入後按「掃描路徑」即可掃描。</p>
+<p>要保留多個分頁，請使用右上角的「工作區範本」，載入前會預覽哪些分頁將被取代。</p>
 <figure><a href="images/21-templates.png"><img loading="lazy" src="images/21-templates.png" alt="先核對分頁和路徑，再套用範本。"></a><figcaption>圖 21　先核對分頁和路徑，再套用範本。</figcaption></figure>
 <p>按 <strong>Ctrl+,</strong> 開啟設定，調整語言、主題、文字大小和掃描效能。</p>
-<p>記憶體不足時，可以啟用低記憶體模式。</p>
+<p>記憶體不足時，可以啟用「選項 → 低記憶體模式」。</p>
 <p>「檢視 → 介面配置與快捷工具」可以儲存最多 12 組配置。</p>
 <p>按 <strong>Ctrl+K</strong> 搜尋功能名稱，按 <strong>F1</strong> 開啟說明。</p>
 <p><a href="https://github.com/Jeffrey-Tool-Projects/FileTree/releases/latest">下載 FileTree</a>　｜　<a href="https://jeffrey-tool-projects.github.io/FileTree/zh-TW/">繁體中文官網</a>　｜　<a href="https://github.com/Jeffrey-Tool-Projects/FileTree">GitHub 原始碼</a></p></article></body></html>

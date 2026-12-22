@@ -11,6 +11,7 @@ from collections.abc import Callable
 import math
 from pathlib import Path
 import random
+from types import ModuleType
 
 from PySide6.QtCore import QBuffer, QEvent, QIODevice, QObject, QPoint, QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPolygonF
@@ -103,6 +104,8 @@ def _read_preview(node: Node, *_unused: object) -> Preview:
 class GuideStage(Stage):
     """The window with every page filled, and the means to film its dialogs and menus."""
 
+    data: ModuleType = guide_demo  # the made-up answers; another film may bring its own
+
     def __init__(self, language: str, scratch: Path) -> None:
         self.scratch = scratch
         self._filming: Callable[[QDialog], None] | None = None
@@ -112,7 +115,7 @@ class GuideStage(Stage):
         """The larger folder; from here on no page can ask this machine."""
         self._hidden = _KeepHidden()
         self.app.installEventFilter(self._hidden)
-        made = guide_demo.build(self.now)
+        made = self.data.build(self.now)
         self._replace_file_readers()
         self._replace_system_queries()
         self._replace_history(made)
@@ -121,12 +124,12 @@ class GuideStage(Stage):
 
     def _replace_file_readers(self) -> None:
         now = self.now
-        programs.installed_programs = lambda root, **_options: guide_demo.programs(root, now)
-        programs.measure_folder = lambda path, **_options: FolderMeasure(guide_demo.reported_size(path), 240, True)
+        programs.installed_programs = lambda root, **_options: self.data.programs(root, now)
+        programs.measure_folder = lambda path, **_options: FolderMeasure(self.data.reported_size(path), 240, True)
         media_distribution.refresh_video_probe = lambda: None
         media_distribution.reader_count = lambda *_arguments: 4
         media_distribution.media_distribution = lambda root, _readers, cancel, *_progress, **_options: (
-            guide_demo.media_result(root, media_core._group, cancel))
+            self.data.media_result(root, media_core._group, cancel))
         for module in (preview_pane, media_preview):
             module.read_preview = _read_preview
         duplicate_video.video_thumbnail = lambda node, *_options: encoded(node.name)
@@ -138,20 +141,20 @@ class GuideStage(Stage):
         def survey(worker: volumes.VolumesWorker) -> None:
             rows = [volumes.Volume(root, name, "NTFS", total, total - free, free, 4096, trash, volume_id=root)
                     for root, name, total, free, trash in (
-                        ("C:/", "Windows", intro_demo.DISK_TOTAL, intro_demo.DISK_FREE, guide_demo.TRASH),
+                        ("C:/", "Windows", intro_demo.DISK_TOTAL, intro_demo.DISK_FREE, self.data.TRASH),
                         ("D:/", "Data", 2000 * intro_demo.GB, 1240 * intro_demo.GB, empty),
                         ("E:/", "Backup", 4000 * intro_demo.GB, 1870 * intro_demo.GB, empty))]
-            worker.ready.emit(guide_demo.forecasts(rows, now) if worker.store is not None else rows, len(rows), None)
+            worker.ready.emit(self.data.forecasts(rows, now) if worker.store is not None else rows, len(rows), None)
 
         volumes.VolumesWorker.run = survey
-        trash_view.list_trash = lambda root, **_options: guide_demo.trash_listing(now, root)
-        bin_labels.trash_usage = lambda root, **_options: guide_demo.TRASH if root[:1] == "C" else empty
+        trash_view.list_trash = lambda root, **_options: self.data.trash_listing(now, root)
+        bin_labels.trash_usage = lambda root, **_options: self.data.TRASH if root[:1] == "C" else empty
         window_dialogs.DisksDialog = lambda unit, parent: disks_dialog.DisksDialog(unit, parent,
-                                                                                   provider=guide_demo.disks)
+                                                                                   provider=self.data.disks)
         autostart.registration = lambda: autostart.Registration(False, "")
 
         def measure(worker: remote_scan.RemoteScanWorker) -> None:
-            result = guide_demo.remote_result(self.demo.root)
+            result = self.data.remote_result(self.demo.root)
             for step in (.2, .5, .8):
                 worker.progressed.emit(RemoteProgress(*(round(value * step) for value in (
                     result.progress.folders, result.progress.files, result.progress.bytes)), 0))
@@ -161,11 +164,11 @@ class GuideStage(Stage):
         remote_scan.RemoteScanWorker.run = measure
 
     def _replace_history(self, made: intro_demo.Demo) -> None:
-        trend = guide_demo.history(self.now, made.root)
+        trend = self.data.history(self.now, made.root)
 
         def read(worker: history.HistoryWorker) -> None:
             if worker.entry is not None:
-                worker.ready.emit(guide_demo.saved_scan(made, self.now))
+                worker.ready.emit(self.data.saved_scan(made, self.now))
             elif worker.query is not None:
                 worker.ready.emit(trend)
             else:

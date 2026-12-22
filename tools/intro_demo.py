@@ -63,12 +63,13 @@ class Demo:
 
     def duplicates(self) -> DuplicateResult:
         """The duplicate files of the tree, as a finished comparison of their contents would report them."""
-        groups = [self._group("Videos/2026 Travel/harbour-4k.mp4", "Downloads/harbour-4k (1).mp4"),
-                  self._group("Pictures/Camera/IMG_0412.jpg", "Pictures/Best/IMG_0412.jpg", "Documents/IMG_0412.jpg")]
+        groups = [self.group("Videos/2026 Travel/harbour-4k.mp4", "Downloads/harbour-4k (1).mp4"),
+                  self.group("Pictures/Camera/IMG_0412.jpg", "Pictures/Best/IMG_0412.jpg", "Documents/IMG_0412.jpg")]
         size = sum(node.size for group in groups for node in group.files)
         return DuplicateResult(groups, sum(len(group.files) for group in groups), size, 0)
 
-    def _group(self, *paths: str) -> DuplicateGroup:
+    def group(self, *paths: str) -> DuplicateGroup:
+        """The files at ``paths`` as copies of each other."""
         files = [self.nodes[path] for path in paths]
         digest = hashlib.blake2b(files[0].name.encode()).digest()
         return DuplicateGroup(files[0].size, files, files[0], digest)
@@ -96,6 +97,17 @@ def build(now: float, more: Folders | None = None) -> Demo:
         parent = _folder(root, nodes, folder)
         for name, megabytes, days in files:
             _file(parent, nodes, f"{folder}/{name}", int(megabytes * MB), now - days * DAY)
+    _add_up(root)
+    return Demo(root, nodes)
+
+
+def tree(home: str, folders: Folders, now: float) -> Demo:
+    """Another made-up folder called ``home`` that holds exactly ``folders``."""
+    root, nodes = Node(home, True, children=[]), {}
+    for folder, files in folders.items():
+        parent = _folder(root, nodes, folder)
+        for name, megabytes, days in files:
+            _file(parent, nodes, f"{folder}/{name}", round(megabytes * MB), now - days * DAY)
     _add_up(root)
     return Demo(root, nodes)
 
