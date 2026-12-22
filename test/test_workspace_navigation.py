@@ -247,7 +247,7 @@ def test_overview_cards_keep_both_lines_at_any_text_size(window, qapp, tmp_path)
             text_size_controller().apply(percent)
             qapp.processEvents()
             short = {key: (button.height(), button.sizeHint().height()) for key, button in cards.buttons.items()
-                     if button.minimumHeight() < button.sizeHint().height()}
+                     if button.height() < button.sizeHint().height()}
             assert short == {}, f"two lines need their full height at {percent} %"
     finally:
         text_size_controller().apply(100)

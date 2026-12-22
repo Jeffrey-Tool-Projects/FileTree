@@ -25,6 +25,7 @@ class CapacityPanel(QWidget):
         self.summary.setProperty("role", "caption")
         self.summary.setWordWrap(True)
         self.details = QPushButton()
+        self.details.setProperty("role", "link")
         self.details.clicked.connect(self._show_details)
         layout = QVBoxLayout(self)  # the sentence over its button: the panel sits in the narrow details pane
         layout.setContentsMargins(0, 0, 0, 0)
@@ -43,8 +44,12 @@ class CapacityPanel(QWidget):
         self.details.setText(tr("capacity_details"))
         ledger = self.ledger
         if ledger is not None:
-            self.summary.setText(tr("capacity_summary", used=self._size(ledger.used), free=self._size(ledger.free),
-                                    unique=self._size(ledger.unique_allocated), status=tr("capacity_" + ledger.status)))
+            status = tr("capacity_" + ledger.status)
+            if ledger.used is None and ledger.free is None:
+                self.summary.setText(status)  # three times "unknown" says no more than the reason alone
+            else:
+                self.summary.setText(tr("capacity_summary", used=self._size(ledger.used), free=self._size(ledger.free),
+                                        unique=self._size(ledger.unique_allocated), status=status))
             self.summary.setToolTip(tr("capacity_explanation"))
 
     def _size(self, amount: int | None) -> str:

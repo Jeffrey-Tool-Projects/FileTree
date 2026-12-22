@@ -101,6 +101,7 @@ from je_file_tree.gui.refresh_notice import RefreshNotice
 from je_file_tree.gui.scan_bar import ScanBar
 from je_file_tree.gui.scan_dashboard import ScanDashboard
 from je_file_tree.gui.result_navigation import AnalysisTabs, ResultNavigation
+from je_file_tree.gui.result_header import ResultHeader
 from je_file_tree.gui.result_overview import ResultOverview
 from je_file_tree.gui.result_highlights import ResultHighlights
 from je_file_tree.gui.cleanup_completion import CleanupCompletion
@@ -128,6 +129,7 @@ from je_file_tree.gui.tree_model import (
     FILES,
     FOLDERS,
     MODIFIED,
+    NAME,
     NEWEST,
     NODE_ROLE,
     SHARE,
@@ -233,7 +235,7 @@ class ResultsView(QWidget):
         self.scan_bar = ScanBar()
         self._live_ticks = 0
         self.summary = _summary_label()
-        self.overview = ResultOverview()
+        self.overview = ResultOverview(inline=True)
         self.capacity = CapacityPanel()
         self._navigation_settings = settings
         self.tree = self._build_tree(settings)
@@ -551,6 +553,7 @@ class ResultsView(QWidget):
         self._unit = self.scan_bar.unit = unit
         self.scan_bar.retranslate()
         self.overview.unit = unit
+        self.header.strip.set_unit(unit)
         self.highlights.unit = unit
         self.completion.unit = unit
         self.completion.retranslate()
@@ -948,9 +951,8 @@ class ResultsView(QWidget):
             return True
         if watched is self.parentWidget() and event.type() == QEvent.Type.Resize:
             self._responsive_layout()
-        if event.type() == QEvent.Type.Resize and watched is not self.tree and watched is self.info_pane.viewport():
-            margins = self.info_pane.widget().layout().contentsMargins()
-            self.overview.fit_width(watched.width() - margins.left() - margins.right())
+        if watched is self.tree.viewport() and event.type() == QEvent.Type.Resize:
+            self._fit_tree_name()
         if (watched is self.tree and event.type() == QEvent.Type.KeyPress
                 and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)):
             current = self.tree.currentIndex()
@@ -958,6 +960,19 @@ class ResultsView(QWidget):
                 self._show_more_rows(current)
                 return True
         return super().eventFilter(watched, event)
+
+    def _fit_tree_name(self) -> None:
+        """Let the tree's name column fill the pane up to the size, so no column is cut in half.
+
+        Only while the column still has a width given here: one the user dragged is left alone. The other
+        columns follow after the size, as the header's menu offers them.
+        """
+        header = self.tree.header()
+        if not self.tree.isVisible() or header.sectionSize(NAME) not in (self._tree_name_width, text_scaled(250)):
+            return
+        room = self.tree.viewport().width() - (0 if header.isSectionHidden(SIZE) else header.sectionSize(SIZE))
+        self._tree_name_width = max(text_scaled(110), room)
+        header.resizeSection(NAME, self._tree_name_width)
 
     def _history_click(self, watched: QObject, button: Qt.MouseButton) -> bool:
         if button not in (Qt.MouseButton.BackButton, Qt.MouseButton.ForwardButton):
@@ -1176,12 +1191,17 @@ class ResultsView(QWidget):
             install_copy(view)  # the Programs tab installs its own
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setContentsMargins(10, 8, 10, 6)
         layout.setSpacing(8)
         layout.addWidget(self.scan_bar)
         layout.addWidget(self.refresh_notice)
         layout.addWidget(self.completion)
         self._assemble_metrics(layout)
+        self._assemble_header()
+        self._assemble_navigation(layout)
+
+    def _assemble_header(self) -> None:
+        """The line above the pages: the scan's name and totals, the quick actions and the space strip."""
         self.quick_actions = QToolBar()
         self.quick_actions.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.smart_cleanup = self.quick_actions.addAction("")
@@ -1194,8 +1214,9 @@ class ResultsView(QWidget):
         for duplicate in (self.show_duplicates, self.show_dashboard):
             duplicate.setVisible(False)
         self.quick_actions.hide()
-        layout.addWidget(self.quick_actions)
-        self._assemble_navigation(layout)
+        self.header = ResultHeader(self.overview, self.quick_actions)
+        self.header.strip.entry_requested.connect(self._strip_entry)
+        self.selection_changed.connect(self.header.strip.mark)
 
     def _assemble_dashboard(self) -> None:
         self.dashboard = ScanDashboard(self)
@@ -1236,8 +1257,33 @@ class ResultsView(QWidget):
         details) go into them last: each reparenting restyles the whole moved subtree, and building
         bottom-up moved the analysis pages three times per window.
         """
+        self.tabs.setObjectName("result_pages")  # no frame of its own: every list and card on a page has one
         self.tabs.tabBar().hide()
         self.tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._add_hosted_pages()
+        self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS, settings=self._navigation_settings,
+                                           launchers=LAUNCHERS)
+        self.navigation.launch_requested.connect(self.open_target)
+        self._analysis_hint = QLabel()
+        self._analysis_hint.setWordWrap(True)
+        self._analysis_hint.setTextFormat(Qt.TextFormat.PlainText)
+        self._analysis_hint.setProperty("role", "caption")
+        splitter = self._assemble_panes(layout)
+        self._fill_navigation_pane()
+        self._fill_info_pane()
+        for target in (self.tree.viewport(), self.contents.view.viewport(), self.contents.tiles.viewport(),
+                       self.charts.treemap, self.charts.bars, self.charts.sunburst, self.charts.tree):
+            target.installEventFilter(self)
+        self.overview.problems_requested.connect(lambda: self.tabs.setCurrentIndex(PROBLEMS_TAB))
+        self.tabs.currentChanged.connect(self._responsive_layout)
+        self.navigation.width_changed.connect(self._responsive_layout)
+        splitter.splitterMoved.connect(lambda _position, _index: self._fit_tree_name())
+        self._responsive_layout()
+        text_size_controller().changed.connect(self._responsive_layout)
+        palette_controller().changed.connect(self._palette_changed)
+
+    def _add_hosted_pages(self) -> None:
+        """The pages whose content comes from elsewhere: tasks, scan history, media and the review list."""
         self.tasks_page = QWidget()  # the window puts its task center here (``host_tasks``)
         self.tasks_page.setLayout(QVBoxLayout())
         self.tasks_page.layout().setContentsMargins(0, 0, 0, 0)
@@ -1248,18 +1294,20 @@ class ResultsView(QWidget):
         self.tabs.addTab(self.history_page, "")  # HISTORY_TAB
         self._build_media_page()  # MEDIA_TAB, then REVIEW_TAB, the last page
         self.tabs.currentChanged.connect(self._history_shown)
-        self.navigation = ResultNavigation(self.tabs, icons=_TAB_ICONS, settings=self._navigation_settings,
-                                           launchers=LAUNCHERS)
-        self.navigation.launch_requested.connect(self.open_target)
-        self._analysis_hint = QLabel()
-        self._analysis_hint.setWordWrap(True)
-        self._analysis_hint.setTextFormat(Qt.TextFormat.PlainText)
-        self._analysis_hint.setProperty("role", "caption")
+
+    def _assemble_panes(self, layout: QVBoxLayout) -> QSplitter:
+        """The page list at full height, and beside it the header over the three resizable panes."""
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self._panes = QHBoxLayout()
         layout.addLayout(self._panes, 1)
+        self._panes.setSpacing(10)
         self._panes.addWidget(self.navigation)
-        self._panes.addWidget(splitter, 1)
+        body = QVBoxLayout()
+        body.setSpacing(8)
+        body.addWidget(self.header)
+        body.addWidget(splitter, 1)
+        self._panes.addLayout(body, 1)
+        self.header.host_switches((self.navigation.tree, self.navigation.details))
         self._left = QWidget()
         center = QWidget()
         self._analysis = ScrollingPage(center)
@@ -1270,6 +1318,7 @@ class ResultsView(QWidget):
         for pane, stretch in enumerate((0, 1, 0)):  # a wider window widens the open folder's list
             splitter.setStretchFactor(pane, stretch)
         self._splitter_initialized = False
+        self._tree_name_width = 0  # the last width ``_fit_tree_name`` gave the tree's name column
         self._restored_shares: tuple[float, ...] | None = None  # a saved layout, applied at the first display
         self.splitter = splitter
         column = QVBoxLayout(center)
@@ -1277,17 +1326,7 @@ class ResultsView(QWidget):
         column.setSpacing(4)
         column.addWidget(self._scope_button, 0, Qt.AlignmentFlag.AlignRight)
         column.addWidget(self.tabs, 1)
-        self._fill_navigation_pane()
-        self._fill_info_pane()
-        for target in (self.tree.viewport(), self.contents.view.viewport(), self.contents.tiles.viewport(),
-                       self.charts.treemap, self.charts.bars, self.charts.sunburst, self.charts.tree):
-            target.installEventFilter(self)
-        self.overview.problems_requested.connect(lambda: self.tabs.setCurrentIndex(PROBLEMS_TAB))
-        self.tabs.currentChanged.connect(self._responsive_layout)
-        self.navigation.width_changed.connect(self._responsive_layout)
-        self._responsive_layout()
-        text_size_controller().changed.connect(self._responsive_layout)
-        palette_controller().changed.connect(self._palette_changed)
+        return splitter
 
     def _fill_navigation_pane(self) -> None:
         """Keep the tree and details independently available from the navigation rail."""
@@ -1324,7 +1363,10 @@ class ResultsView(QWidget):
         self._responsive_layout()
 
     def _fill_info_pane(self) -> None:
-        """The scan's totals, highlights, summary and capacity, then the selection's details; it scrolls."""
+        """The selection's details first, then what stands out in the scan and its capacity; it scrolls.
+
+        The scan's totals are in the header above every page, so the pane no longer repeats them.
+        """
         pane = self.info_pane
         pane.setWidgetResizable(True)
         pane.setFrameShape(QScrollArea.Shape.NoFrame)
@@ -1343,12 +1385,16 @@ class ResultsView(QWidget):
         self.reader_notice.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.reader_notice.setProperty("role", "notice")
         self.reader_notice.hide()
-        for widget in (self.reader_notice, self.overview, self.highlights, self.summary, self.capacity,
-                       self.details):
+        for widget in (self.reader_notice, self.details, self.highlights, self.capacity, self.summary):
             column.addWidget(widget)
         column.addWidget(self._analysis_hint)
         column.addStretch(1)
-        pane.viewport().installEventFilter(self)
+        # Tab goes down the pane in the order it is read: the selection's details, then the highlights.
+        previous: QWidget = self.tree
+        for widget in (child for child in self.details.findChildren(QWidget)
+                       if child.focusPolicy() & Qt.FocusPolicy.TabFocus):
+            QWidget.setTabOrder(previous, widget)
+            previous = widget
 
     def _palette_changed(self, _name: str) -> None:
         self.smart_cleanup.setIcon(palette_icon("cleanup", self.palette()))
@@ -1364,6 +1410,10 @@ class ResultsView(QWidget):
             direction = QHBoxLayout.Direction
             self._panes.setDirection(direction.TopToBottom if compact else direction.LeftToRight)
             self.navigation.set_compact(compact)
+            if compact:
+                self.navigation.take_switches()
+            else:
+                self.header.host_switches((self.navigation.tree, self.navigation.details))
         margins = self.layout().contentsMargins()
         room = width - margins.left() - margins.right()
         if not compact:
@@ -1380,6 +1430,7 @@ class ResultsView(QWidget):
         room -= max(minimum, self._analysis.widget().minimumSizeHint().width())
         tree_width = text_scaled(_TREE_PANE_MINIMUM) + handle
         dashboard = self.tabs.currentIndex() == DASHBOARD_TAB
+        self.header.show_figures(not dashboard)  # the overview opens with the same figures and strip, large
         tree.setChecked(self._pane_choices.get(tree, room >= tree_width and not (dashboard and compact)))
         if tree.isChecked():
             room -= tree_width
@@ -1398,6 +1449,7 @@ class ResultsView(QWidget):
         else:
             state = "live" if self.scan_bar.isVisibleTo(self) else "empty"
         self.overview.show_totals(root, state, len(outcome.result.errors) if outcome else 0)
+        self.header.show_scan(root)
         folders = outcome.top_folders if outcome is not None else None
         if root is not None and folders is not None:
             folders = tuple(node for node in folders if node.parent is root)
@@ -1520,6 +1572,14 @@ class ResultsView(QWidget):
             self.cleanup_pages.setCurrentWidget(self.duplicates)
         else:
             self.tool_requested.emit(key)
+
+    def _strip_entry(self, node: Node) -> None:
+        """A part of the space strip opens its entry where the page can show it, else in the folder's list."""
+        if self.tabs.currentIndex() == CHART_TAB:
+            self.charts.set_view_root(node if is_folder(node) else node.parent)
+        else:
+            self.tabs.setCurrentIndex(CONTENTS_TAB)
+        self.select_node(node)
 
     def _dashboard_folder(self, folder: Node) -> None:
         self.tabs.setCurrentIndex(CONTENTS_TAB)

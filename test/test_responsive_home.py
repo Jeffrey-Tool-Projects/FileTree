@@ -50,7 +50,7 @@ def test_home_reflows_without_hiding_path_or_clipping_workspace_actions(workspac
         assert drive.badge.width() == round(44 * percent / 100)
         assert drive.button.accessibleName().endswith(")") and "Name" * 60 in drive.button.toolTip()
         assert window.path_edit.text() == "Q:/preserve this path"
-        assert workspace.tabs.tabBar().width() > 0
+        assert not workspace.tabs.tabBar().isVisible(), "one tab needs no strip"
         for control in (window.path_edit, window._scan_path, toolbar.widgetForAction(window._actions["help"]),
                         home._choose, home.scan_all, home.customize, home.refresh, home.growth.start_date,
                         home.growth.end_date, workspace.templates_button, workspace.budget_button,

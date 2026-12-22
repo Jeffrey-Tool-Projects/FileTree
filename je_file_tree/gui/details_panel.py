@@ -19,6 +19,7 @@ from je_file_tree.gui.node_text import node_path
 from je_file_tree.gui import advice_text
 from je_file_tree.gui.elided_label import ElidedLabel
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.locale_font import emphasise
 from je_file_tree.gui.preview_pane import PreviewPane
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.scrolling_page import reveal_control
@@ -65,6 +66,8 @@ class DetailsPanel(QWidget):
         self.toggle = QToolButton()
         self.toggle.setCheckable(True)
         self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.toggle.setProperty("role", "disclosure")
+        emphasise(self.toggle)
         self.path_label = ElidedLabel()
         self.facts = QLabel()
         self.facts.setTextFormat(Qt.TextFormat.PlainText)

@@ -101,7 +101,9 @@ def paint_card(painter: QPainter, card: QRect, palette: QPalette, state: QStyle.
     """The card surface: lit under the pointer, tinted and edged when selected, outlined with focus."""
     base = palette.color(QPalette.ColorRole.Base)
     highlight = palette.color(QPalette.ColorRole.Highlight)
-    fill, edge = base, palette.color(QPalette.ColorRole.Mid)
+    # Card edges only group, so they take the quiet divider colour; 3:1 edges are for controls you type in or
+    # press. Under the platform's own palette (high contrast) that role is the system's strong edge instead.
+    fill, edge = base, palette.color(QPalette.ColorRole.Mid if high_contrast() else QPalette.ColorRole.Midlight)
     if state & QStyle.StateFlag.State_Selected:
         fill, edge = blend(highlight, base, .28), highlight
     elif state & QStyle.StateFlag.State_MouseOver:
@@ -164,7 +166,7 @@ def _paint_share(painter: QPainter, room: QRect, palette: QPalette, tile: Tile) 
     width = painter.fontMetrics().horizontalAdvance(label) + 6 if label else 0
     track = QRectF(room.left(), room.center().y() - 2, max(room.width() - width, 0), 4)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(palette.color(QPalette.ColorRole.Mid))
+    painter.setBrush(palette.color(QPalette.ColorRole.Midlight))
     painter.drawRoundedRect(track, 2, 2)
     filled = QRectF(track)
     filled.setWidth(track.width() * max(0.0, min(1.0, float(tile.share or 0.0))))
