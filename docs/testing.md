@@ -436,11 +436,11 @@ The original owned-image `hdiutil detach` attempts include its documented `-verb
 ([macOS hdiutil manual](https://man.freebsd.org/cgi/man.cgi?manpath=macOS+13.6.5&query=hdiutil&sektion=1)).
 Each successful attempt retains up to 64 KiB of stdout with an explicit truncation flag; failures keep
 their existing capped stdout/stderr and original exception. Output is diagnostic text, never device
-authority. Preserve the checked target, three-attempt maximum, original 0.5/1-second delays, 60-second
+authority. Preserve the checked target, six-attempt maximum with waits of 0.5, 1, 2, 4 and 8 seconds, 60-second
 command bound, complete-binding recovery checks and independent final absence verification. This
 adds evidence for the next native failure; mocked flag/output tests cannot prove the busy cause.
 
-`tools.macos_busy_observer` runs only after the third owned-image detach returns native exit 16.
+`tools.macos_busy_observer` runs only after the sixth owned-image detach returns native exit 16.
 It fences a literal-file `lsof` query with fresh image/scratch identity, complete registration and
 canonical volume/container/store checks. The original detach error, attempts, delays and cleanup
 guards remain authoritative. A ten-second native-command budget allows at most two seconds per
@@ -465,8 +465,8 @@ native output, verifies bytes/identity and records cleanup even on failure. It r
 The macOS CI job runs it after the original three APFS samples, including when an earlier step fails,
 and retains `macos-evidence/literal-open-file.json`. This verifies the native query backend without
 warming or mounting an image before those samples. A final-busy capture with a backing-image helper
-association still cannot establish the busy cause. Recovery is verified natively (U-20261017-60); the refusal no longer
-reproduces in hosted samples, and a new one is captured with its DiskArbitration `refusal_log` (U-20261018-83).
+association still cannot establish the busy cause. Recovery is verified natively (U-20261017-60); a new
+refusal is captured with its DiskArbitration `refusal_log` (U-20261018-83).
 
 The 143 hosted samples of 2026-10-16/17 (`docs/updates/apfs-cleanup-survey-20261017.json`) show the
 verbose refusal: the disk-image driver is already quiet, the APFS volume is already unmounted, and
@@ -478,3 +478,9 @@ naming the device, from two seconds before the first refusal to two seconds afte
 It runs only after the attempts end (its own 20-second bound, at most 200 parsed entries), so delays,
 attempts and outcomes are unchanged. DiskArbitration names the dissenter of a refused eject; an entry
 is an observation, not an established cause, and a missing or refused log read changes nothing.
+
+The first captured `refusal_log` (2026-12-22, run 50981897636) shows `storagekitd` reading the image's
+physical store from 0.7 seconds before the first attempt until after the second. One pass took about 1.7
+seconds and two ran back to back, longer than the 1.5 seconds the old three attempts waited. No such read
+followed the tool's own `diskutil` calls, so the tool does not cause them. The waits therefore now add up to
+15.5 seconds; the checks before every attempt are unchanged (U-20261222-07).

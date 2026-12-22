@@ -2914,9 +2914,9 @@ The initial evidence write is inside the owned cleanup lifetime, so a write erro
 mount still attempts verified scratch cleanup. Regression tests exercise the real atomic writer
 and the initial-write failure path without asserting native mount equivalence.
 
-The owned macOS image tool retries hdiutil detach exit 16 at most three times, rechecking the exact
+The owned macOS image tool tries a detach that returns exit 16 at most six times, rechecking the exact
 private image/device/mountpoint before each call. Each ordinary detach includes `-verbose` for native
-diagnostics, with the same target, three-attempt bound and 60-second per-command timeout. Successful
+diagnostics, with the same target, six-attempt bound (waits of 0.5, 1, 2, 4 and 8 seconds) and 60-second per-command timeout. Successful
 stdout is retained up to 64 KiB with explicit truncation; failures keep capped stdout/stderr. This
 human-readable output is never ownership, device-selection or cleanup authority.
 A detach that met any exit 16 then keeps `refusal_log` (DiskArbitration unified-log entries and
@@ -2949,9 +2949,10 @@ characters and device arguments at 128, with explicit unknown/truncation states;
 never used as authority. Retain the original busy error and mounted-check refusal alongside the
 fresh registration. Native image absence and normal cleanup guards remain mandatory after success.
 The captured native busy/UUID match is in `apfs-20261017-uuid-refusal.json`; recovery is verified
-natively (U-20261017-60), and the refusal no longer reproduces in hosted samples (U-20261018-83).
+natively (U-20261017-60), and the refusal returned once on 2026-12-22,
+which led to the longer waits (U-20261222-07).
 
-After the third native busy refusal only, `tools.macos_busy_observer` records read-only image/device
+After the sixth native busy refusal only, `tools.macos_busy_observer` records read-only image/device
 associations. It checks the private image/scratch identity and fresh complete registration/volume
 binding on both sides of one literal-file `lsof` query. Five native reads share a ten-second command
 budget (two seconds per call); anonymous output files bound RAM, with capped retained bytes and

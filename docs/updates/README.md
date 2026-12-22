@@ -73,6 +73,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-07 | 2026-12-22 | 修正匯出設定的預設值、macOS 測試映像檔退出失敗與待審清單名稱 | #done #incident #gui #ci #macos | [2026-12-b](2026-12-b.md) |
 | U-20261222-06 | 2026-12-22 | 重寫編譯指南，並重新整理核心 API、介面設計與測試文件 | #done #docs #nuitka #api | [2026-12-b](2026-12-b.md) |
 | U-20261222-05 | 2026-12-22 | 架構文件改為簡短概覽，細節移到設計筆記 | #docs #architecture | [2026-12-b](2026-12-b.md) |
 | U-20261222-04 | 2026-12-22 | 重寫 README 與使用指南，技術細節移到獨立文件 | #docs #readme #guide #help | [2026-12-b](2026-12-b.md) |

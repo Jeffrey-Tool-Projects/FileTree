@@ -179,7 +179,7 @@ def test_oversize_expected_uuid_is_marked_without_unbounded_proof_or_changed_ref
     assert state["reads"] == state["detaches"] == 1
 
 
-@pytest.mark.parametrize("codes", [(0,), (16, 0), (16, 16, 16), (5,)])
+@pytest.mark.parametrize("codes", [(0,), (16, 0), (16, 16, 16, 0), (16,)*6, (5,)])
 def test_verbose_detach_keeps_same_target_attempts_errors_and_bounded_success_output(tmp_path, monkeypatch, codes):
     image = object.__new__(owned.OwnedImage)
     image.image, image.root, image.device = tmp_path / "owned", tmp_path / "volume", "/dev/disk9"
@@ -217,5 +217,5 @@ def test_verbose_detach_keeps_same_target_attempts_errors_and_bounded_success_ou
         assert not image.attached and record["phase"] == "verified"
         assert record["native_stdout"] == "\ufffd" + "x"*65535 and record["native_stdout_truncated"]
     assert len(commands) == len(codes) and checks == [False]+[True]*(len(codes)-1)
-    assert delays == [.5, 1.0][:len(codes)-1]
+    assert delays == [.5, 1, 2, 4, 8][:len(codes)-1]
     assert len(observations) == (1 if codes[-1] == 16 else 0)
