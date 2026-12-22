@@ -59,7 +59,7 @@ HELP = cjk("""
 <li><b>{permanent_delete}</b>（Shift+Delete）はごみ箱を使わず、元に戻せません。毎回確認し、承認した項目だけを
 削除します。
 スキャン後に変更された項目は残します。何を削除するかを FileTree が決めることはありません。</li>
-<li><b>{menu_file} → {reclaim_action}</b>：必要な容量を指定すると、安全な順に手順を表示します。自動で選択され
+<li><b>{menu_edit} → {reclaim_action}</b>：必要な容量を指定すると、安全な順に手順を表示します。自動で選択され
 るものはありません。</li>
 <li>Ctrl+クリックや Shift+クリックで複数の項目を選べます。項目を右クリックすると、開く、ファイルマネージャーで
 表示、パスのコピー、
@@ -107,15 +107,14 @@ HELP = cjk("""
 <li>文字が小さすぎる、または大きすぎるときは<i>{menu_view} → {menu_text_size}</i>、ライトとダークの切り替え
 は<i>{menu_view} → {menu_theme}</i>を使います。</li>
 <li>ショートカットとリンクは表示しますが、たどりません。二重に数えることはありません。</li>
-<li>Windows では、保護されたフォルダーも読み取れるように、起動時に管理者権限を求めます。断っても通常どおり動作
-し、
-読み取れなかったフォルダーは<i>{tab_problems}</i>に表示されます。確認が不要な
-ら<i>{menu_view} → {action_ask_admin}</i>をオフにします。</li>
+<li>読み取れなかったフォルダーは<i>{tab_problems}</i>に表示されます。Windows では、そこで
+<i>{action_elevate}</i>を選ぶと、保護されたフォルダーも読み取れます。起動のたびに確認するには、
+<i>{menu_options} → {action_ask_admin}</i>をオンにします。</li>
 <li><i>{scope_folder}</i>を押すと、<i>{tab_largest}</i>、<i>{tab_types}</i>、<i>{tab_age}</i>がツリーで選択し
 たフォルダーだけを対象にします。</li>
-<li>隠しファイルも数えます。除くには<i>{menu_view} → {action_hidden}</i>をオフにします。いつもスキャンしないフ
+<li>隠しファイルも数えます。除くには<i>{menu_options} → {action_hidden}</i>をオフにします。いつもスキャンしないフ
 ォルダーは
-<i>{menu_view} → {action_exclusions}</i>に登録します。</li>
+<i>{menu_options} → {action_exclusions}</i>に登録します。</li>
 <li>結果は<i>{menu_file} → {menu_export}</i>で CSV、JSON、Excel、HTML、PDF、画像として保存できます。</li>
 </ul>
 """)

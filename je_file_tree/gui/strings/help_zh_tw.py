@@ -44,7 +44,7 @@ Backspace 回到上一層，Alt+Left 與 Alt+Right 上一頁／下一頁。掃�
 清空資源回收筒之後空間才會釋放。</li>
 <li><b>{permanent_delete}</b>（Shift+Delete）不經過資源回收筒，無法復原。每次都會詢問，只刪除你同意的項目，
 掃描後有變動的項目會保留。FileTree 不會自己決定要刪什麼。</li>
-<li><b>{menu_file} → {reclaim_action}</b>：說明需要多少空間，就會依安全程度列出步驟，不會替你勾選任何項目。</li>
+<li><b>{menu_edit} → {reclaim_action}</b>：說明需要多少空間，就會依安全程度列出步驟，不會替你勾選任何項目。</li>
 <li>用 Ctrl+按一下或 Shift+按一下選取好幾個項目。在項目上按右鍵，可以開啟、在檔案總管中顯示、複製路徑、移動、
 重新命名，或<i>{menu_rescan_here}</i>。</li>
 <li>移動或刪除後數字會直接更新，不會重新掃描；FileTree 只在你要求時才掃描。</li>
@@ -91,12 +91,12 @@ Backspace 回到上一層，Alt+Left 與 Alt+Right 上一頁／下一頁。掃�
 <li>文字太小或太大？用<i>{menu_view} → {menu_text_size}</i>調整；淺色或深色
 用<i>{menu_view} → {menu_theme}</i>切換。</li>
 <li>捷徑與連結會列出來，但不會跟進去計算，所以不會重複計算。</li>
-<li>在 Windows 上，FileTree 啟動時會要求系統管理員權限，受保護的資料夾也能讀取。拒絕的話照常執行，
-讀不到的資料夾列在<i>{tab_problems}</i>。不想每次被問，可以關掉<i>{menu_view} → {action_ask_admin}</i>。</li>
+<li>讀不到的資料夾列在<i>{tab_problems}</i>。在 Windows 上，按那裡的<i>{action_elevate}</i>，
+就能讀取受保護的資料夾。想在每次啟動時詢問，請開啟<i>{menu_options} → {action_ask_admin}</i>。</li>
 <li><i>{scope_folder}</i>會讓<i>{tab_largest}</i>、<i>{tab_types}</i>與<i>{tab_age}</i>改為跟著資料夾樹中選取
 的資料夾。</li>
-<li>預設會計算隱藏檔案，可以關掉<i>{menu_view} → {action_hidden}</i>。要讓某些資料夾每次都不掃描，
-把它們加進<i>{menu_view} → {action_exclusions}</i>。</li>
+<li>預設會計算隱藏檔案，可以關掉<i>{menu_options} → {action_hidden}</i>。要讓某些資料夾每次都不掃描，
+把它們加進<i>{menu_options} → {action_exclusions}</i>。</li>
 <li>用<i>{menu_file} → {menu_export}</i>儲存結果：CSV、JSON、Excel、HTML、PDF 或圖片。</li>
 </ul>
 """)
