@@ -133,6 +133,7 @@ ZH_TW: dict[str, str] = {
     "action_scan_presets_tip": "儲存及載入具名路徑與掃描選項，不會自動開始掃描",
     "action_scan_presets": '常用掃描設定…',
     "presets_empty": '尚無常用設定',
+    "presets_select": '選擇已儲存設定',
     "presets_hint": (
         '新增與更新會儲存目前的掃描選項及輸入的路徑。載入只填入設定，請按「掃描路徑」開始'
         '。執行緒數與排除規則適用於工作區。'

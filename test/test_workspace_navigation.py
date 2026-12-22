@@ -172,6 +172,7 @@ def test_review_queue_page_lists_removes_clears_and_opens_the_guarded_review(win
     window.review_queue.add([folder, other], Source.MEDIA)  # chosen by hand in pictures and videos
     assert [row[0] for row in page.model.rows] == [folder, other]
     assert page.model.index(0, 0).data() == folder.path
+    assert page.table.columnWidth(0) > 3 * page.table.columnWidth(1), "the path gets the room, not the empty state"
     assert page.model.index(0, 2).data() == tr("action_media_distribution")
     assert page.review.isEnabled() and page.clear.isEnabled() and not page.remove.isEnabled()
     # Through the selection model: ``selectRow`` reads the application's keyboard-modifier state, which

@@ -17,6 +17,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.review_queue import Source
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.text_scale import text_scaled
 
 if TYPE_CHECKING:
     from je_file_tree.gui.review_queue import ReviewController
@@ -84,6 +85,9 @@ class ReviewPage(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setTextElideMode(Qt.TextElideMode.ElideMiddle)  # both the drive and the file name stay readable
+        for column, width in enumerate((340, 90, 130)):
+            self.table.setColumnWidth(column, text_scaled(width))
         self.table.selectionModel().selectionChanged.connect(self._update_buttons)
         self.review = QPushButton()
         self.review.clicked.connect(controller.open.trigger)

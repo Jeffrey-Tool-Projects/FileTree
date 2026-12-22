@@ -191,3 +191,14 @@ def test_the_window_opens_it_without_a_scan(window, monkeypatch):
     monkeypatch.setattr(window_dialogs.ScanOverviewDialog, "exec", lambda made: opened.append(made) or 0)
     window._actions["scan_overview"].trigger()
     assert len(opened) == 1
+
+
+def test_the_time_of_each_scan_reads_like_the_other_dates(qapp, files, tmp_path):
+    plain = _save(tmp_path / "Old.json", {"Users": 10}, saved="")
+    dialog = ScanOverviewDialog("auto")
+    dialog.add_files([str(files[0]), str(plain)])
+    _wait(qapp, lambda: dialog.list.count() == 2)
+    shown = [dialog.list.item(row).text() for row in range(2)]
+    assert "2026-11-01 10:00" in shown[0] and "T10:00" not in shown[0]
+    assert i18n.tr("changes_unknown_time") in shown[1], "a scan without a time says so"
+    dialog.close()

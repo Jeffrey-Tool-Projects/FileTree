@@ -16,6 +16,7 @@ from je_file_tree.core.export import export_table_csv
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.namespace_moves import NamespaceItem, NamespacePlan, NamespaceResult
 from je_file_tree.core.node import Node
+from je_file_tree.gui.dialog_cards import stack_widgets
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.entry_move_prompt import name_answers
 from je_file_tree.gui.list_transfer import install_copy
@@ -94,9 +95,8 @@ class NamespaceDialog(WorkerDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(self.hint)
         layout.addLayout(self.fields)
-        for widget in (self.collision, self.preview_button, self.panes, self.status, self.output,
-                       self.apply_button, self.stop_button, self.close_buttons):
-            layout.addWidget(widget, 1 if widget is self.panes else 0)
+        stack_widgets(layout, (self.collision, self.preview_button, self.panes, self.status, self.output,
+                               self.apply_button, self.stop_button, self.close_buttons), self.panes)
         self.queue_label = QLabel(tr("batch_selection_hint"))
         self.queue_label.setTextFormat(Qt.TextFormat.PlainText)
         self.queue_label.setWordWrap(True)

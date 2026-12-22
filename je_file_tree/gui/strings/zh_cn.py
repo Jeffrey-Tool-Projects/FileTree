@@ -133,6 +133,7 @@ ZH_CN: dict[str, str] = {
     "action_scan_presets_tip": "保存及加载命名路径与扫描选项，不会自动开始扫描",
     "action_scan_presets": '常用扫描设置…',
     "presets_empty": '暂无常用设置',
+    "presets_select": '选择已保存设置',
     "presets_hint": (
         '新增与更新会保存当前扫描选项及输入的路径。加载只填入设置，请按“扫描路径”开始。'
         '线程数与排除规则适用于工作区。'

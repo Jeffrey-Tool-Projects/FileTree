@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QLabel, QPus
 
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.git_history import GitHistory, GitHistoryCancelledError, GitObject, git_history
+from je_file_tree.gui.dialog_cards import stack_widgets
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -90,8 +91,7 @@ class GitHistoryDialog(WorkerDialog):
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
-        for widget in (location, hint, self.view, self.status, self.advice, self.stop_button, close):
-            layout.addWidget(widget, 1 if widget is self.view else 0)
+        stack_widgets(layout, (location, hint, self.view, self.status, self.advice, self.stop_button, close), self.view)
         self.worker = GitHistoryWorker(path, self)
         self.worker.ready.connect(self._show)
         self.worker.failed.connect(self._failed)

@@ -149,6 +149,7 @@ KO: dict[str, str] = {
     "action_scan_presets_tip": "이름을 지정한 경로와 옵션을 저장하고 불러옵니다. 스캔은 시작하지 않습니다",
     "action_scan_presets": '자주 쓰는 스캔 설정…',
     "presets_empty": '저장된 설정 없음',
+    "presets_select": '저장된 설정 선택',
     "presets_hint": (
         '추가와 업데이트는 현재 스캔 옵션과 입력한 경로를 저장합니다. 불러온 후'
         ' 경로 스캔을 눌러 시작하세요. 스레드 수와 제외 규칙은 작업 공간에 적'

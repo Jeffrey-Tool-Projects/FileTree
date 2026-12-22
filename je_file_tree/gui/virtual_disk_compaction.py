@@ -14,6 +14,7 @@ from je_file_tree.core.virtual_disk_compaction import (
     CompactionOutcome, CompactionPlan, execute_compaction, prepare_compaction,
 )
 from je_file_tree.core.virtual_disks import VirtualDisk
+from je_file_tree.gui.dialog_cards import stack_widgets
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.entry_move_prompt import name_answers
 from je_file_tree.gui.scan_worker import wait_for
@@ -120,8 +121,8 @@ class VirtualDiskCompactionDialog(WorkerDialog):
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
-        for widget in (hint, self.details, self.status, self.apply_button, self.stop_button, close):
-            layout.addWidget(widget, 1 if widget is self.details else 0)
+        stack_widgets(layout, (hint, self.details, self.status, self.apply_button, self.stop_button, close),
+                      self.details)
 
     def _show(self, plan: CompactionPlan) -> None:
         if self._closed or self.worker.cancel.is_set() or plan.info.disk is not self.worker.disk:
