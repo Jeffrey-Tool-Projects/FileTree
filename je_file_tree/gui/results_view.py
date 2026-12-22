@@ -148,6 +148,7 @@ from je_file_tree.gui.ai_panel import AiPanel
 from je_file_tree.gui.git_panel import GitPanel
 from je_file_tree.gui.programs import ProgramsPanel
 from je_file_tree.gui.users_panel import UsersPanel
+from je_file_tree.gui.worker_lifecycle import retire_widget
 
 _LARGEST_SIZE_COLUMN = 1
 # Name starts at 250 px; extra columns use horizontal scrolling.
@@ -1498,13 +1499,16 @@ class ResultsView(QWidget):
         return layout.itemAt(0).widget() if layout.count() else None
 
     def clear_history(self, *, wait: bool = True) -> None:
-        """Stop and remove the hosted history (a new scan or closing the window)."""
+        """Stop and remove the hosted history (a new scan or closing the window).
+
+        Without ``wait`` its canceled reader may still be busy; the hidden view then stays until that has ended.
+        """
         view = self.history_view()
         if view is not None:
             view.shutdown(wait=wait)
             self.history_page.layout().removeWidget(view)
             view.hide()
-            view.deleteLater()
+            retire_widget(view, self)
 
     def _history_shown(self, index: int) -> None:
         if index == HISTORY_TAB and self.history_view() is None:

@@ -48,6 +48,14 @@ def retire_worker(worker: QThread, parent: QObject) -> None:
     after_threads((worker,), worker.deleteLater, parent)
 
 
+def retire_widget(widget: QWidget, parent: QObject) -> None:
+    """Delete a widget taken out of use, already canceled, only after every thread it owns has joined.
+
+    Deleting it deletes those threads, and Qt ends the whole program when one of them is still running.
+    """
+    after_threads(widget.findChildren(QThread), widget.deleteLater, parent)
+
+
 def queue_worker(worker: QThread, current: Callable[[], bool], parent: QObject,
                  discarded: Callable[[], None] | None = None, *, readers: Iterable[QThread] | None = None,
                  alongside: Iterable[QThread] = ()) -> None:
