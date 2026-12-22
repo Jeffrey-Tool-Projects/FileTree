@@ -47,6 +47,7 @@ from tools import intro_demo as demo  # noqa: E402
 from tools.intro_film import BACK, FPS, H, INK, SOFT, W, Encoder, Film, View, draw_line, ease, font, scene  # noqa: E402
 from tools.intro_stage import HEIGHT, SCALE, WIDTH, Stage  # noqa: E402
 from tools.intro_text import ADDRESS, CHAPTERS, TEXTS  # noqa: E402
+from tools.output_folder import inside_repository  # noqa: E402
 
 OUTPUT = ROOT / "Description" / "Intro"
 BAR = 32  # title bar, in window units
@@ -413,18 +414,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--languages", default=",".join(TEXTS), help="comma-separated codes (default: all)")
     parser.add_argument("--jobs", type=int, default=3, help="languages filmed at the same time (default: 3)")
-    parser.add_argument("--output", type=Path, default=OUTPUT, help="folder for the results")
+    parser.add_argument("--output", type=Path, default=OUTPUT, help="folder for the results, in this repository")
     options = parser.parse_args()
+    target = inside_repository(options.output)
     languages = [code.strip() for code in options.languages.split(",") if code.strip()]
     unknown = [code for code in languages if code not in TEXTS]
     if unknown or not languages:
         parser.error(f"unknown language: {', '.join(unknown) or 'none given'}")
     if len(languages) == 1:
-        film_language(languages[0], options.output)
+        film_language(languages[0], target)
         return 0
 
     def run(code: str) -> int:
-        return subprocess.run([sys.executable, __file__, "--languages", code, "--output", str(options.output)],  # noqa: S603
+        return subprocess.run([sys.executable, __file__, "--languages", code, "--output", str(target)],  # noqa: S603
                               check=False).returncode
 
     with ThreadPoolExecutor(max(1, options.jobs)) as pool:

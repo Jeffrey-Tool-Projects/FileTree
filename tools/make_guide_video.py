@@ -35,6 +35,7 @@ from tools.guide_film import SCENE, SECONDS, Caption, Track  # noqa: E402
 from tools.guide_scenes import Guide  # noqa: E402
 from tools.intro_film import FPS, Encoder  # noqa: E402
 from tools.intro_stage import SCALE  # noqa: E402
+from tools.output_folder import inside_repository  # noqa: E402
 
 OUTPUT = ROOT / "Description" / "Video"
 NAMES = {"full": "FileTree_Full_zh-TW", "overview": "FileTree_zh-TW"}
@@ -143,13 +144,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jobs", type=int, default=3, help="chapters filmed at the same time (default: 3)")
     parser.add_argument("--music", type=Path, default=OUTPUT, help="folder with videos whose sound is taken over")
-    parser.add_argument("--output", type=Path, default=OUTPUT, help="folder for the results")
+    parser.add_argument("--output", type=Path, default=OUTPUT, help="folder for the results, in this repository")
     parser.add_argument("--chapter", type=int, help=argparse.SUPPRESS)
     options = parser.parse_args()
+    target = inside_repository(options.output)
     if options.chapter is not None:
-        film_chapter(options.chapter, options.output)
+        film_chapter(options.chapter, target)
         return 0
-    with tempfile.TemporaryDirectory(prefix="filetree-guide-") as scratch:
+    build = ROOT / "build"  # the chapters are written by processes that take their folder from the command line
+    build.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="filetree-guide-", dir=build) as scratch:
         parts = Path(scratch)
 
         def run(chapter: int) -> int:
@@ -160,7 +164,7 @@ def main() -> int:
             if any(list(pool.map(run, range(len(text.CHAPTERS))))):
                 return 1
         for version, name in NAMES.items():
-            join(version, parts, options.music / f"{name}.mp4", options.output)
+            join(version, parts, options.music / f"{name}.mp4", target)
     return 0
 
 

@@ -28,6 +28,7 @@ python -m ruff check .
   half a minute and packs the two archives of `Description/` again. Its made-up game folder is
   `tools/tutorial_demo.py`; the captions name its sizes, so change both together. After a change to a text, a subtitle or
   a video in `Description/`, run it with `--pack`: a test compares the archives with the files.
+- These filming tools write only inside the repository; use a folder below `build/` for a draft.
 - Checks that need a certain system, such as Recycle Bin, APFS or shared folders, run on GitHub's own machines and only
   touch files they created.
 
