@@ -345,6 +345,22 @@ whole root; there is no periodic full reconciliation. The window shows `ChangeBa
 read in the status bar (`gui.change_watch.FULL_READ_REASONS`, kept in `last_full_reason`). New roots discard old data. Native failures
 remain visible without retry loops; opt-out/tab close cancel/join through wait_for.
 
+GUI Options → Follow changes is default off and persisted with `follow_changes`. Each tab owns a
+CaptureWorker (reads the tree for `captured_scope`) and a ChangeWorker (`watch_scope`, one
+lock-protected bounded batch); events never accumulate as Qt signals. The controller polls/coalesces
+for one second, defers during source reviews/operations, scan/analysis, modal questions and live
+Undo offers, then reads every reported folder's own entries again in one worker
+(`scan(path, options=ScanOptions(keep=core.refresh.kept_subfolders(node)))`, then
+`core.refresh.refill(node, result.root)`). `ChangeBatch.trees` (too many changes below one folder)
+are read whole. The feed keeps reporting during that read; when the read found, lost or replaced a
+subfolder (or listed a hard-linked file), the next feed, armed on a fresh scope, replaces it only once
+ready, a journal feed reading on `since=` the held `Position`. Source operations stop only the
+capture; the feed keeps reporting through them. `windows_watch.parse_usn(..., linked=set())` collects
+files whose names changed so `_linked_folders` can look up their names by file number instead of
+reading the whole root. Only lost events require a full-root scan; nothing reads the root on a timer. New roots discard old events; opt-out/tab close cancel and join through wait_for.
+Unsupported/incomplete scopes and native errors stay visible in plain-text status, with no automatic
+error retry loop. Notifications never grant mutation approval.
+
 Normal FollowChanges.stop/configure/adopt calls retire readers without blocking; queued rearming
 checks the current reader and cancellation state after old readers join. Shutdown accepts wait=False
 to cancel native work before the owning window's closing fence; final destruction uses wait=True only
@@ -1565,6 +1581,21 @@ An occupied copy redirect is refused without removing it. Native Windows owned-f
 confirmed button/action/hash/empty-folder/audit/rescan behavior; Native Linux CI verified normal GUI capture, exact private-bin restoration, receipt cleanup/container preservation
 and source-parent rescan on fresh fixtures.
 
+The GUI captures TrashOrigin before each actual approved Trash call, prepares frozen native plans
+on its TrashWorker after successful receipts and offers them for 8 seconds. Failed optional capture
+does not reverse or block the original approved Trash; reasons remain visible. GUI-only UndoEntry
+retains the original immutable audit record and affected parent node; native plans never depend on
+a detached Node.path. Expiry/root changes/new accepted actions/close discard offer authority.
+UndoWorker checks expiry again before durable new inverse approvals and mutation, serializes native
+restoration with scans/Trash/path dialogs and retains UndoBatch before queued delivery. Cancellation
+skips unstarted entries; close joins native calls and reports late observed results. Automatic source
+parent rescans wait for offer expiry or inverse completion; a replaced tree never receives a late
+rescan. Parent references avoid a GUI-thread tree walk.
+
+Native Linux GUI CI verified the normal capture/preparation/native-restore/receipt cleanup/container preservation/
+parent-rescan path on newly owned private fixtures. Windows GUI native proof and both nine-job CI runs
+passed; no existing user bin was emptied.
+
 ### Recycle Bins
 
 `gui.bin_dialog` extends the volume survey with explicit Windows single-drive native emptying.
@@ -1712,6 +1743,20 @@ rescan, invalidating keeper/extra snapshots, capacity and duplicate decisions. N
 CJK/ADS GUI proof verified three aliases, independent original audit identities and full-root refresh;
 native Linux CI passed the same owned workflow, audits and complete-root refresh. Native macOS CI
 verified ordinary core linking and full metadata; protected GUI approval remains #4.
+
+The Duplicates panel offers *Link the extra copies* only for idle exact-file searches with explicit
+keepers. `gui.duplicate_link_dialog` owns a frozen metadata-preview worker, lists every exact pair/
+refusal and requires default-No plain-text approval with complete Details and shared-future-edits/no
+Trash/no automatic Undo warnings. `gui.duplicate_link_worker` writes separate operation approvals
+before execution and per-outcome audits with original identities, additive linked status and reason
+duplicate_links. Approval failure prevents execution; result-audit failure retains actual success
+and stops later rows. Workers retain outcomes before signals; stop/close joins native work and shows
+late partial/retained paths in plain text. MainWindow serializes path dialogs with scan/Trash/Undo,
+expires old Undo offers, then fully rescans the unchanged current root after any attempted batch.
+Both keeper and extra snapshots, capacity and duplicate observations refresh; replaced roots cannot
+receive an old refresh. Native Windows CJK/ADS GUI evidence verified three aliases, original audit
+identities and full-root refresh. Native Linux CI passed the same fresh owned GUI/native workflow,
+audits and full-root refresh.
 
 ### Similar photos, documents, audio, video and folders
 
@@ -1994,6 +2039,26 @@ phase JSON/CJK captures. Linux's private X11 session starts an owned XEmbed tray
 notification capture; other platforms explicitly retain unavailable trays or dispatch-only evidence.
 CI never registers host login jobs, and notification calls never imply actual OS permission.
 
+`gui.background_monitor.BackgroundMonitor` belongs to ScanWorkspace. Factories are passive;
+start_services starts monitoring only when persisted background_config explicitly enables it and
+a system tray is available. Options → Background monitor reviews selected folders, threshold and
+interval and a separate opt-in current-user login entry; no automatic clean-up follows acceptance. CapacityWorker copies
+at most 256 OS capacity rows on its thread, without bin queries. Informational crossing warnings
+appear as supported system notifications and plain-text status/tray tooltips; OS preferences may
+suppress notifications. Unknown capacity never triggers a warning or falsely clears its latch.
+QLockFile serializes QSettings claims before dispatch across processes. Failed/canceled attempts
+remain throttled; bad/locked/unpersistable receipts never dispatch a source scan. ScheduledWorker
+captures the current options but forces gentle=True/workers=1, refuses linked roots and saves only
+normal bounded ScanHistory. A captured durable claim/interval and strict effective policy also prepare
+bounded recurring observations from the last bound history on that worker; saving includes the new
+baseline. Optional preparation errors retain normal saved history plus visible errors. Finished unread scopes retain incomplete history; cancellation keeps
+a canceled receipt/partial result without publishing incomplete saved data. Results never replace
+foreground tabs and never invoke source operations. Foreground scans/reviews cancel/join the gentle
+worker; explicit Quit joins capacity and scans. Close-to-tray requires explicit opt-in and an actual
+available tray; losing a tray restores a hidden workspace. Disabling restores the window and joins.
+The GUI entry accepts --background, skips elevation and hides only when enabled/native tray is ready;
+disabled/unavailable monitoring stays visible. The flag alone never enables monitoring or startup.
+
 `core.recurring` captures immutable bounded candidate metadata and whole-captured-tree fingerprints
 on workers, reusing recorded snapshots without payload/stat calls or Node fields. Effective policy
 fingerprints include built-in definitions, risk and disabled/empty-folder overrides. Optional 100-row /
@@ -2021,6 +2086,20 @@ TrashWorker revalidates the whole source before the batch and expiry/settings/re
 then applies ordinary per-item native source guards. ProposalSettings captures scalar backend/group/
 fallback location on the GUI thread and constructs distinct QSettings instances on operation threads;
 it preserves namespace fallbacks and refuses changed storage locations. Validation remains observational.
+
+File → Scheduled scan proposals opens a metadata-only current-session view of at most 32 selected roots,
+with new/current candidates and logical folder growth capped at 100 rows per list. Dates/expiry, omitted
+rows, coverage and unknown comparisons remain visible. Literal full-path tooltips and Ctrl+C copy never
+open recorded sources. OperationGroup guards the modal view across tabs. Status refresh checks bounded
+settings/receipts only. Explicit review scans the same root in a new foreground tab and compares captured
+fingerprints, coverage and the whole actual no-follow tree on a joinable guarded worker. Current effective
+rules resolve displayed scalar rows to current actual scan Nodes only. Cancel/failure/replacement/owner
+close discards the intent. The ordinary CleanupReview queue and protected/Trash questions remain required.
+Metadata changes during review refuse dispatch; the operation worker rechecks the whole native tree
+before a proposal batch and date/rules/schedule/receipt per item with thread-local QSettings instances.
+Scalar settings capture preserves explicit backend/group and namespace fallback contracts, rejecting a
+different reopened location. Observational validation never grants a filesystem transaction. Baselines persist under
+normal history retention; reports appear after a scheduled scan in the current session.
 
 The GUI entry point accepts `--background` for an explicitly enabled monitor. It skips elevation
 and hides the workspace only when the saved opt-in configuration and native system tray are usable.
@@ -2209,6 +2288,55 @@ privileged guest-data preservation remains #59.
 Unsupported formats need their own backend rather than passing them
 to VHD-only Windows tools.
 
+Native read-only Windows discovery observed two existing WSL/Docker backing files with no guest
+launches/commands. A 100,000-candidate in-memory fixture retained 1,000 rows in 2.853 seconds with
+544,072 additional peak traced bytes; no filesystem or guest was accessed.
+
+`gui.virtual_disks` opens from View on a completed/partial recorded result. Its bounded numeric,
+sortable/copyable read-only table separates backing length/allocation, native capacity/provider bytes
+and unknown guest usage. Original scanned nodes may activate the tree; external providers cannot.
+Inventory reads no headers; the explicit selected-header button owns a separate Windows query worker.
+Unknown/unsupported/error/omitted coverage stays visible. Plain-text status includes literal paths.
+Stop/close cancels replies and joins current calls; MainWindow tracks the owned modal dialog and
+serializes scans/file operations. Six GUI tests cover no automatic queries, separated observations,
+external/error behavior, both worker lifetimes and routing/serialization. Native fresh owned CJK VHDX
+GUI evidence verified its UUID and unchanged complete file hash/snapshot without attachment/elevation.
+`virtual_disk_compaction.prepare_compaction(disk, *, cancel=None)` adds a read-only frozen
+CompactionPlan(info, runtime) for a detached dynamic VHD/VHDX with an exact UUID. It refuses
+fixed/differencing/unsupported, changed/linked/cloud/protected/system/read-only/compressed/encrypted
+files and nonlocal/non-NTFS backing volumes. Extended local drive paths are pinned; UNC/device
+paths never grant local authority. `virtual_disk_runtime.stopped_runtime` uses bounded native
+Toolhelp process snapshots and, when current-user WSL registrations exist, fixed System32 wsl.exe
+--list --running --quiet with bounded output/timeout. Incomplete registrations, known guest/Docker
+workers, running WSL guests or failed metadata queries refuse execution. It never launches/stops a
+guest. Conservative observations are not a lock against a machine starting; the user must confirm
+the owning machine remains stopped. Docker backend/service processes must be absent even for
+custom files found by scanning. Runtime registration signatures must remain unchanged.
+
+View → Virtual disks → Compact selected VHD owns a separate read-only preview and explicit
+default-No stopped-machine approval showing the complete literal path, UUID/capacity and native
+zero-block backend. Its operation worker durably records original frozen path/identity approval
+before invoking the core executor, then stores actual completion/allocation/error before queued
+delivery. Approval write failure blocks execution; later audit failure cannot hide native success.
+The journal supports compacted outcomes and an explicit virtual_disk_compaction reason; Recent
+actions translates both, retaining unknown crash outcomes. Stop/close joins preparation/execution,
+suppresses stale reviews and reports unobserved actual results before dismissal. The inventory owns
+the child dialog, so MainWindow close joins it too. Every attempted writable operation clears stale
+native information and disables another header/compaction review until a full captured-root rescan
+after closing. Source mutations remain serialized; prior Trash Undo expires on execution request.
+Permission errors use the existing explicit administrator restart only after closing; plans are not
+transferred and require a new scan/review. Seven GUI cases cover approval/audit barriers,
+late success/unknown observations, joined preview/native closure, stale authority and full-root
+refresh. Native CJK GUI proof used a fresh known unassigned blank VHDX, isolated unrelated host
+runtimes only for that owned fixture, and verified default-No review, zero-saving completion, durable
+compacted audit, exact UUID/capacity and detachment without attachment/elevation. Populated owned
+privileged guest-data preservation remains #59.
+The fixed native backend follows [CompactVirtualDisk requirements](https://learn.microsoft.com/en-us/windows/win32/api/virtdisk/nf-virtdisk-compactvirtualdisk).
+DiskPart and Optimize-VHD apply to supported VHD formats,
+not VMDK/VDI/QCOW2:
+[DiskPart requirements](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/compact-vdisk),
+[Optimize-VHD requirements](https://learn.microsoft.com/en-us/powershell/module/hyper-v/optimize-vhd).
+
 Read-only virtual-disk matching canonicalizes extended Windows UNC/drive registrations while
 retaining the original captured row. Unknown device/volume-GUID prefixes remain explicit; no
 network path is queried again when a registration matches a recorded file, and no authority changes.
@@ -2280,7 +2408,60 @@ guards locked installs, the producer's backend, publisher token isolation and co
 The source distribution carries no tests (`MANIFEST.in`,
 `test/test_sdist_manifest.py`).
 
+Every release PR merged into `main` automatically runs GitHub Actions on Windows to compile one complete program folder from the new version tag. The release provides `FileTree-<version>-windows-standalone.zip` and an MSI built from the same folder. Extract the whole ZIP and run its `FileTree.exe`; keep all libraries, plugins and translations beside it. The GitHub release stays a draft until all required files are uploaded and their names, sizes and upload state are verified. PyPI uploads run independently: a missing token or upload failure is reported but does not block the Windows release. A failed upload can be resumed by rerunning the failed `publish-release` job; already public releases are never overwritten.
+
+Windows release signing can be explicitly enabled through Azure Artifact Signing with OIDC; missing enabled configuration or invalid signature/timestamp/publisher stops Windows artifact and GitHub release publication. The version commit/tag is created first; PyPI upload and Windows compilation then run independently. A later Windows failure does not roll back the version or a successful PyPI upload. The standalone executable is verified before packaging, and the MSI before upload and manifest hashing. Development builds stay unsigned. Account setup and native successful signing remain unavailable; see [Windows signing setup](windows-signing.md).
+
+### What a compiled program contains
+
+Windows builds explicitly embed `--product-name=FileTree` and `--file-description=FileTree`, with `--product-version` and `--file-version` taken from the package version. Elevation relaunches that actual executable. Python source instead elevates Python/pythonw and UAC identifies that interpreter; changing a window title cannot change it. These resource settings do not establish a verified publisher or a signed build.
+
+The chart SVG exporter imports PySide6.QtSvg; Nuitka follows this import and includes the Qt SVG library. It uses the same PySide6 dependency as the window.
+
+Printing and view PDF export import PySide6.QtPrintSupport, collected by the existing PySide6 plugin. Native printing needs the system printer service; PDF output uses Qt's PDF engine.
+
+Excel reports import `openpyxl` outside the stdlib-only core. Install `requirements.txt` before compiling; Nuitka follows this import and its `et-xmlfile` dependency. The executable release installs the universal wheels at verified hashes from `.github/requirements/reports.txt`, independently of the publishing job's tooling lock. HTML embeds Qt-encoded PNGs and needs no browser or image dependency.
+
+Archive previews lazily import `py7zr` and `rarfile` outside the stdlib-only core. Install `requirements.txt` before compiling; Nuitka follows the adapter imports and their decoder dependencies. Native Windows/Linux/macOS Python 3.12 release wheels are pinned with verified hashes in `.github/requirements/archives.txt`. External RAR tools are not bundled: `unrar` or `bsdtar` must be on PATH; previews never run them or extract files.
+
+Similar-photo search imports `Pillow` only when requested, outside the stdlib-only core. Nuitka follows the image adapter and its native decoders. The native Windows/Linux/macOS Python 3.12 build pins its verified binary wheels in `.github/requirements/photos.txt`; install `requirements.txt` before local compilation. No external image programs or model assets are bundled.
+
+Regenerate compiler runtime hashes with py -3 tools/lock_compiler_wheels.py: every exact dependency version is retained, published wheel hashes cover native platforms, and source/yanked distributions are excluded. This does not change the isolated PyPI publishing lock.
+
+On Windows FileTree scans faster with its small C++ module `je_file_tree._native` (80,000 small files with four threads: 2.70 s in Python, 0.93 s with the module). Nuitka does not compile it; it copies the built module when one lies next to the package. Build it before compiling, with the compiler of section 1.2 of the build guide:
+
+The last command stops with an error when the module is missing or does not agree with this Python. Without these steps the build works all the same and scans with the Python reader, with the same results. The module needs no Visual C++ redistributable on the user's machine: it carries its C++ runtime and loads only `python3.dll` and `KERNEL32.dll`. The release workflow runs these steps and then `python -m tools.require_native_reader --compiled build/standalone/start_file_tree.dist`, which stops the release when the build folder lacks the module.
+
+On Windows, `tools/build_nuitka.py` loads `tools/filetree.nuitka-package.config.yml` for both folder and one-file builds. It includes the stable ABI library `python3.dll` from the build interpreter's base installation at the distribution root. A versioned library such as `python312.dll` alone cannot satisfy the reader's import. The compiled check requires both the reader and the stable ABI library.
+
+The program gets FileTree's own icon on Windows, Linux and macOS (the script draws it into `build/`). Any other
+option is passed on to Nuitka unchanged, for example a different icon:
+`python tools/build_nuitka.py --windows-icon-from-ico=icon.ico` (Windows), `--linux-icon=icon.png` or
+`--macos-app-icon=icon.icns`. The script generates a native multi-size ICNS for macOS using Qt's
+PNG encoder, avoiding Nuitka's optional PNG conversion dependency.
+
 ### Windows installer and package drafts
+
+This writes `FileTree-0.1.0-windows-standalone.zip` in the repository root, containing a versioned folder with the EXE, all libraries, plugins and translation catalogues. It requires exactly one completed `.dist` folder with `FileTree.exe` under `build/standalone`, rejects links/junctions and writes the archive atomically. The release workflow compiles this folder once and uses it for both the standalone ZIP and MSI.
+
+This writes `FileTree-0.1.0-windows-x64.msi`. The compiler version is checked; payload links,
+unsupported MSI versions, changed runtime inventories and failed builds refuse publication. WiX
+validation remains enabled. The per-machine package includes all runtime files and a Start-menu
+shortcut, supports major upgrades, and uses no custom actions/startup registration. Its installer
+requires administrator approval. Before replacing an existing MSI, the builder uses WiX to unpack
+the new cabinet into temporary storage. It checks each installation path and SHA-256 digest against
+the standalone files without starting Windows Installer. A mismatch leaves the previous MSI intact.
+The release workflow attaches it from
+the same tag. The Desktop builds workflow shares the release's pinned tooling through
+`tools/install_compiler.py`; it compiles a standalone program and retains its ZIP/MSI plus native
+install/upgrade/removal evidence. Package-version upgrade validation copies the compiled payload
+to fresh runner scratch and adds only an owned marker; the original output is preserved and never
+launched. Native install/upgrade/removal checks passed for all 104 upgraded files; these checks do
+not prove GUI launch or OS consent. The draft command requires the matching MSI and standalone ZIP
+in the current directory. It creates a fresh `package-drafts` folder with actual hashes/ProductCode,
+winget manifests, a Scoop manifest and a Chocolatey package source. Read-only MSI inspection never
+installs anything. Native winget validation passed; no store is submitted. CI retains the drafts and
+release attaches their ZIP. Store accounts and matching published release URLs remain required.
 
 `tools/build_msi.py` compiles one complete Windows standalone `.dist` inventory with pinned WiX
 6.0.2 into an atomic versioned x64 MSI. `tools/installer/FileTree.wxs` fixes the upgrade identity,
@@ -2333,6 +2514,22 @@ Windows folder and one-file builds load tools/filetree.nuitka-package.config.yml
 
 ### Linux and macOS packages
 
+The compiler bundle is `build/app/start_file_tree.app`; packaging stages a separate `FileTree.app` in the ZIP and verifies its complete content before and after extraction. The package command writes its complete ZIP and proof into
+a fresh `desktop-package` folder. Native ditto extraction must preserve every ordinary file and
+internal framework link. Bundle identity/version/executable are checked; external links are refused.
+
+Use the actual sole `.dist` folder from your build if its name differs. Native x86_64 Linux packaging
+preserves the whole Qt runtime and translations in the AppDir, with a literal AppRun launcher and
+generated icon. Packaging tool 1.9.1 and runtime 20251108 are SHA-256 pinned; the runtime is supplied
+explicitly instead of downloading latest. No FUSE mount is needed during packaging. Native image
+extraction must reproduce the complete runtime, and source hashes/identities must remain unchanged.
+The AppImage and proof publish together into a fresh `desktop-package`; existing arrivals are refused.
+
+Desktop builds CI uses Ubuntu 22.04 x86_64 and macOS 15 arm64 and retains these development artifacts
+for seven days without a release token or application launch. Release builds both packages from the version
+tag and requires them alongside the Windows build. Packaging does not include Developer ID signing,
+notarization or verification of Finder permissions. AppImage login registration uses its original executable outside the mount.
+
 `tools/package_posix.py` packages completed native compiler outputs without launching FileTree.
 `gui/icon.icns_bytes` supplies native ICNS with Qt-encoded PNG blocks at 128/256/512/1024 pixels;
 build_nuitka passes that file directly on macOS, avoiding optional external PNG conversion.
@@ -2357,6 +2554,8 @@ Native macOS arm64 Desktop build 37788683269 at 763182a compiled the actual bund
 preserved all 167 source entries and verified canonical FileTree.app extraction. Reviewed proof
 CRC/size is retained in docs/updates/desktop-20261008-macos.json. The app was not launched/published;
 Finder consent, signing/notarization and the POSIX release gate remain external requirements.
+
+Native macOS arm64 compilation and bundle packaging passed Desktop builds run [37788683269](https://github.com/Jeffrey-Tool-Projects/FileTree/actions/runs/37788683269): all 167 source entries were preserved and extraction matched. This proves compilation/packaging of that checked commit; the app was neither launched nor published. Finder/consent validation and Developer ID/notarization remain unavailable, so the POSIX release gate stays disabled.
 
 ## Continuous integration and validation tools
 
@@ -2456,6 +2655,63 @@ step so PowerShell cannot mask earlier failure. After setup/detachment, the orig
 identity is queried read-only and its current UUID becomes the fresh review baseline; creation UUID
 is retained separately as evidence. Production frozen UUID/snapshot checks remain unchanged.
 Guest usage/guaranteed recovery remain unknown.
+
+Validation tooling is separate from the supported library API. An already elevated disposable Windows
+runner can run `py -3 tools/validate_windows_volume.py --output windows-volume.json`; its native result
+passed on the administrator Windows CI runner. It accepts no image/disk/bin selector, creates only a new owned VHDX/UUID, validates the
+live native physical mapping and formats only an empty RAW nonboot/non-system virtual disk through
+a fixed script. The OS assigns its drive letter; device and volume GUID are rechecked before fixture
+mutations. It compares OS capacity, FILE_STANDARD_INFO allocation, hard-link/sparse/compressed savings
+and the private-bin allocation subset. The native bin proof confines surveys and explicit fixture
+responses to that drive while actual Shell query/Trash/emptying, approval recheck and GUI worker
+lifetime/refresh remain native. No real user bin is queried or emptied. Detachment failure retains
+the scratch image; successful cleanup checks captured directory/image identities. Actual provider
+placeholders, shared extents, independent reserved bytes and APFS remain unmeasured. Phase JSON is
+saved before later native checks; only complete evidence confirms detachment/cleanup. Fixture Trash
+uses the application's bool/tuple-compatible Qt receipt adapter.
+Validation ledger JSON retains scalar coverage counts and the unsafe-folder count, preserving unknown
+buckets without deep-copying or serializing Node authorization graphs.
+Native evidence confirmed exact OS capacity, one/all hard-link bounds, compressed/sparse allocation,
+No preservation, refusal of an arrival between approvals, two literal drive questions, one scoped
+Shell empty call, active close refusal, joined refresh and confirmed owned detach/cleanup. An access
+denied System Volume Information branch correctly retained incomplete coverage/null remainder.
+Bin payload/metadata is a subset of allocation, not an extra total; after emptying, 136 observed
+metadata bytes remained with zero OS items. Actual per-case hard-link/compression/sparse free recovery,
+cloud providers, independently reserved/shared bytes and APFS remain separate validation scope.
+
+`validate_windows_volume.py --kind vhd --output windows-volume-vhd.json` selects only a fresh owned
+VHD fixture; the default remains VHDX and no existing image/device/drive selector is accepted. The
+populated compaction stage passed native CI for both VHD and VHDX with complete guest data and
+confirmed cleanup; observed backing allocation reductions were 31,518,720 bytes and zero. After
+owned setup, the original pinned stopped backing file is queried read-only for its fresh review UUID.
+Creation/review UUIDs are separately retained; production execution checks remain unchanged. It captures complete main/ADS hashes and
+guest namespace/identities/lengths/link counts for fresh files, including a hard link and written then
+zeroed blocks. After successful body/detachment/handle-close, an owned callback rechecks and pins the
+original scratch/image identities before production preview/runtime/native compaction and durable
+approval/outcome. Only the exact owned UUID is reattached read-only/NO_DRIVE_LETTER without formatting,
+and every guest record is compared through the recorded volume GUID root. Guest usage stays unknown.
+Hook or read-only detach failure retains the image; failed bodies never enter the hook. A created
+handle now closes even if initial image stat fails. Phase JSON precedes later native stages; confirmed
+cleanup is written only after successful callback/detach and captured cleanup. The Windows CI job
+runs both fresh formats and preserves their separate JSON evidence for seven days.
+
+`windows_recovery_probe` adds per-case one/last/all hard-link names, compressed and sparse private
+NTFS measurements through production savings, native Trash and reviewed native bin emptying.
+It records OS free before Trash, after Trash and after emptying, exact remaining alias identity/full
+hash/link counts, and per-case phase evidence. Raw free deltas include unmeasured directory/bin
+metadata and are not a guaranteed file-data recovery bound. Native one/last/all hard-link, compressed and 8 MiB sparse recovery passed on both fresh formats
+with confirmed cleanup; observed sparse net/empty recovery was 65,536 bytes.
+
+`tools.windows_sparse_trash_probe` compares fresh sparse logical lengths of 8/16/32/48/64/96 MiB
+on only the verified private NTFS volume. It captures complete source SHA-256/snapshots, Qt receipts,
+native bin counts/bytes, bounded read-only private-bin inventory, OS free deltas and observed
+per-volume registry preferences. Missing native items stay unknown and never authorize emptying;
+only the single expected native item gets the existing two-question owned-bin workflow. Pending
+JSON precedes approval, and settings are never interpreted as effective quota or changed.
+The normal validator retains 512 MiB VHD/VHDX fixtures; validate_windows_sparse_trash.py adds only
+a fresh fixed 2 GiB VHDX for comparison. Creation and RAW/private formatting accept exactly these
+two capacities and prove the selected size; no existing disk/image/drive selector is available.
+Native size-boundary conclusions require CI artifacts; mocked tests do not establish OS behavior.
 
 The Windows owned SMB job creates a fresh loopback share with read access limited to the runner's
 current account and one nonpersistent unused drive mapping. `validate_windows_share.ps1` refuses
@@ -2593,6 +2849,19 @@ Same-volume source proofs do not establish cross-volume behavior, Finder consent
 Reviewed macOS 15.7.9 arm64 / Qt 6.11.2 cocoa artifacts confirm these scoped same-volume
 copy/link/CJK/source-preservation checks, with complete owned-fixture cleanup.
 
+`tools/validate_macos_sources.py --evidence DIRECTORY` requires native macOS and a non-overridden
+cocoa Qt platform. It accepts no source, image, volume or bin selector: every source is a newly owned
+temporary fixture. Production copy_folders/verify_copy and prepare_links/execute_links must preserve
+complete main/resource-fork/xattr bytes and expected native identities. Length-only attributes fail
+the proof. A separate GUI scan renders zh-TW/all chart modes and must leave the source proof unchanged.
+Phase JSON is written even after failure; only complete plus owned_fixture_cleanup=true confirms the
+scoped native proof. No Trash/Finder operations, cross-volume proof or APFS recovery is implied.
+
+Native macOS 15.7.9 arm64 / Qt 6.11.2 cocoa CI evidence confirms the production same-volume
+copy and duplicate-link APIs on owned fixtures, including complete resource-fork/xattr hashes,
+keeper identity, empty folders and unchanged GUI sources across zh-TW/all four chart modes.
+Cross-volume copies, Finder interaction/Trash and protected GUI link approval remain unverified.
+
 `tools/macos_owned_image.py` creates one UUID-named APFS sparse image in a fresh private directory;
 it accepts no image/device/volume selector. Native partition-map entries identify the image disk,
 separately from the synthesized APFS container. Before each phase/detach it checks image and scratch
@@ -2719,6 +2988,22 @@ fresh Cocoa widget-review attempts with real No, unchanged sources, joined worke
 both APFS validators also completed verified cleanup. The two Tests runs passed all 14 jobs.
 `docs/updates/background-20261009-native-widget.json` retains run/job/artifact/JSON hashes and
 the scoped confirmation result; OS-native alert interaction and owner login/display remain #38.
+
+`tools/validate_background.py` requires actual windows/cocoa/xcb/wayland rendering and owns fresh
+literal CJK sources plus private settings/history. Phase evidence retains native capacity, completed
+history, unchanged source identity/hash and foreground tabs, close/restore/explicit-Quit joins, or the
+visible paused unavailable-tray state. Notification opt-in is explicit in the probe; Linux's isolated
+XEmbed desktop additionally requires a visible native QBalloonTip screenshot. Dispatch alone never
+claims notification permission or successful user login. No startup registration or bin/source action
+is invoked by this proof. Windows/macOS artifacts retain unavailable states without claiming support.
+
+`tools/validate_change_watch.py --output PATH` accepts only an evidence destination and creates
+fresh owned sources. It records the actual backend, native notification, cancellation/join and
+unchanged keeper identity/SHA-256. Linux/readable-USN additionally write through an owned outside hard-link
+alias. Complete JSON plus owned_fixture_cleanup=true is required for success; failed native lifetime
+checks retain fixtures. Reviewed CI JSON confirms ordinary/external-alias events on both Windows
+existing USN and Linux inotify, with source preservation and joined cancellation. Local Windows evidence used
+recursive directory notifications. No journals are created.
 
 The optional tools.measure_workspace_soak harness runs the application workspace offscreen with private settings. Each cycle checks the published scan totals and candidate paths against a controlled mutation and records process samples with psutil. Successful shutdown emits the final completion record.
 
