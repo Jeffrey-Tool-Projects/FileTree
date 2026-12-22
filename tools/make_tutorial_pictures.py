@@ -41,6 +41,7 @@ from tools.intro_demo import Demo, GB  # noqa: E402
 from tools.intro_film import scene  # noqa: E402
 from tools.intro_stage import HEIGHT, SCALE, WIDTH  # noqa: E402
 from tools.make_intro_media import BAR  # noqa: E402
+from tools.output_folder import inside_repository  # noqa: E402
 
 FOLDER = ROOT / "Description"
 PICTURES = ("overview", "downloads", "chart", "largest", "types", "search", "match", "media", "programs", "cache",
@@ -356,7 +357,7 @@ def main() -> int:
     options = parser.parse_args()
     names = tuple(name for name in PICTURES if not options.pictures or name in options.pictures)
     if not options.pack:
-        images = options.draft or FOLDER / "Promo" / "images"
+        images = inside_repository(options.draft or FOLDER / "Promo" / "images")
         shoot(images, names)
         if options.draft:
             return 0
