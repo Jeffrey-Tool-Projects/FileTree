@@ -5,6 +5,8 @@ For a short introduction, see the [README](../README.md).
 
 [English](guide.md) | [繁體中文](guide_zh-TW.md) | [简体中文](guide_zh-CN.md) | [日本語](guide_ja.md) | [한국어](guide_ko.md)
 
+**In a hurry?** The [introduction video](../Description/Intro/FileTree_intro_en.mp4) goes through the main pages in 73 seconds. It has captions and no sound; GitHub offers it as a download. The pictures below come from the same made-up folder.
+
 **Contents**
 
 - [Install and update](#install-and-update)
@@ -80,9 +82,15 @@ Pick a place to scan in any of these ways:
 - choose **File → Scan several folders…**, or **Scan all drives** on the home page, to see several places as one result;
 - start FileTree with a folder: `je-file-tree D:\Projects`.
 
+![The home page: common tasks, drives with their free space, and Quick access folders](../Description/Intro/images/en/01-home.png)
+
 **While it scans**, the tree fills in with the biggest folders first. **Pause** and **Resume** hold the scan, and **Stop** (Esc) ends it and keeps what was read, marked as incomplete. Select a waiting folder in the tree to have it read next. Commands that must wait for the scan say so in the status bar.
 
+![A scan in progress: the folders found so far, with their sizes still growing](../Description/Intro/images/en/02-scan.png)
+
 **When it finishes**, the scan dashboard opens. The result is a snapshot: FileTree does not scan again until you press **Rescan** (F5), rescan one folder (Ctrl+F5), or turn on [Follow changes](#see-what-changed). After you move or delete something, the numbers are updated without a new scan where possible, and **Rescan changed folders** is offered for the rest.
+
+![The scan dashboard: totals, one bar with the largest folders, and cards for what to look at next](../Description/Intro/images/en/03-overview.png)
 
 **Several scans at once.** Ctrl+T opens a new scan tab and Ctrl+W closes one; up to 16 tabs can be open. Closing the last tab leaves an empty start page unless you turn on **Options → Close FileTree with its last tab**.
 
@@ -129,6 +137,8 @@ In a narrow window the sidebar becomes a list at the top, and the tree and detai
 
 **Appearance.** Under **View** you can choose the theme (System, Light, Dark or High contrast), an accent colour, chart colours for colour-blind viewers, the text size (90% to 200%, or following the window), the table spacing, the size unit and the language.
 
+![The scan dashboard in the dark theme](../Description/Intro/images/en/12-dark.png)
+
 **Tables and cards.** Most lists can be shown either way with the two buttons at their top right, and remember your choice. Right-click a table's header to choose its columns. Ctrl+C copies the selected rows with their headings.
 
 ## Read the results
@@ -143,6 +153,8 @@ ZIP, 7z and RAR files can be opened in the tree to see what they hold. Nothing i
 
 Shows the open folder as **Tiles** or **Details**. Double-click or press Enter to open a folder, Backspace to go up, and Alt+Left or Alt+Right to go back and forward. You can drag entries to File Explorer or Finder to copy them there.
 
+![Folder contents as tiles: each folder with its size and share, details on the right](../Description/Intro/images/en/04-contents.png)
+
 ### Chart
 
 | View | Good for |
@@ -154,9 +166,13 @@ Shows the open folder as **Tiles** or **Details**. Double-click or press Enter t
 
 Click an entry to select it in the folder tree, double-click a folder to go into it, and use **Up** or the path to go back. **Colours** paints the treemap and sunburst by file type, folder, size, age, or change since a compared scan.
 
+![The treemap, with every file as a rectangle coloured by file type](../Description/Intro/images/en/05-chart.png)
+
 ### Largest files, file types and age
 
 These pages cover the whole scan. Turn on **Selected folder only** to limit them to the folder selected in the tree. Double-click a file type or an age to list its largest files and the folders that hold them. The age page has a heat map of bytes changed per day; click a day to list its files.
+
+![The largest files, each with its size, removal advice and folder](../Description/Intro/images/en/06-largest.png)
 
 ### Users
 
@@ -165,6 +181,8 @@ Shows space per file owner. On Windows, owners are only known if you turned on *
 ### Details
 
 Shows the selected entry's sizes, dates and contents by type and age. **Preview contents** shows a picture, the start of a text file or the contents of an archive.
+
+![Search results for a name, with the conditions above and the largest matches first](../Description/Intro/images/en/07-search.png)
 
 ## Search
 
@@ -206,6 +224,8 @@ The **Removal advice** column in the tree, Largest files and Search answers whet
 
 **Smart cleanup** lists what can usually go, in groups. Each group says why it was found, the risk, and what happens when it goes. Filter by path, rule or risk, tick entries, then choose **Review selection…** for what you ticked or **Review all…** for everything shown.
 
+![Clean-up suggestions in groups, each with its size and reason](../Description/Intro/images/en/09-cleanup.png)
+
 | Suggestion | Left alone for | Risk |
 |---|---|---|
 | Browser, application, thumbnail and graphics shader caches | 7 days | Lower |
@@ -232,6 +252,8 @@ From the same page you can:
 
 The review table lists every path with its size, rule, reason, risk and consequence. Untick what you want to keep, then choose **Continue to confirmation**.
 
+![The review table: every path with its risk and size, and the details of the selected entry](../Description/Intro/images/en/10-review.png)
+
 ### Move to the Recycle Bin
 
 Press Delete, or right-click and choose **Move to Recycle Bin**. FileTree then:
@@ -239,6 +261,8 @@ Press Delete, or right-click and choose **Move to Recycle Bin**. FileTree then:
 1. asks first, naming the entries and their size, and asks a second time for system and program folders;
 2. compares every entry with the scan and leaves out anything that changed, saying so and offering **Rescan and try again**;
 3. moves the rest while you keep working. A progress bar with **Stop** is at the bottom of the window.
+
+![The question before moving six entries to the Recycle Bin, with their names and sizes](../Description/Intro/images/en/11-question.png)
 
 Space comes back only when the bin is emptied. If a move fails, FileTree names programs that have the file open where the system can tell.
 
@@ -261,6 +285,8 @@ Shift+Delete removes the selected entries without the Recycle Bin. **This cannot
 ## Duplicates and similar files
 
 Open **Duplicates**, choose a kind and the smallest size to compare, and start the search. Identical files are compared by content, never by name alone.
+
+![Two groups of identical files, with the kept copy ticked](../Description/Intro/images/en/08-duplicates.png)
 
 To remove extra copies:
 

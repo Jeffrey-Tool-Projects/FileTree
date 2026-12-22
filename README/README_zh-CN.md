@@ -10,7 +10,9 @@ FileTree 会扫描文件夹或整个磁盘，汇总每个文件的大小，把�
 
 [网站](https://jeffrey-tool-projects.github.io/FileTree/zh-CN/) | [使用指南](../docs/guide_zh-CN.md) | [下载](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-![扫描后的 FileTree：侧边栏列出各页面，旁边是文件夹树，右侧的扫描概览显示最大的文件夹与可清理的项目](../docs/images/main_window_zh-CN.png)
+[![FileTree 操作动画：扫描逐步完成、扫描概览、方块图、清理建议，以及移动前的询问](../Description/Intro/preview_zh-CN.webp)](../Description/Intro/FileTree_intro_zh-CN.mp4)
+
+[看完整的介绍视频](../Description/Intro/FileTree_intro_zh-CN.mp4)：73 秒，附字幕、没有声音。在 GitHub 上需要下载后播放（5 MB）。
 
 ## 可以做什么
 
@@ -23,6 +25,8 @@ FileTree 会扫描文件夹或整个磁盘，汇总每个文件的大小，把�
 - **检查磁盘与应用程序**：磁盘健康状态、预计何时会满、已安装的应用程序，以及卸载程序后的残留数据。
 - **整理文件**：重命名、移动、复制或归档成 ZIP，执行前都能预览每一个路径。
 - **保存报告**：从窗口或命令行导出 CSV、JSON、Excel、HTML、PDF 和图片。
+
+![方块图：每个文件是一个方块，颜色代表文件类型](../Description/Intro/images/zh-CN/05-chart.png)
 
 界面支持英文、繁体中文、简体中文、日文和韩文，并提供浅色、深色和高对比度主题。
 
@@ -60,11 +64,15 @@ Windows 可以用 `py -3` 代替 `python`。从源代码运行请看[使用指�
 
 扫描可以随时停止，已读取的部分会留在画面上，并标记为不完整。
 
+![扫描后的 FileTree：侧边栏列出各页面，旁边是文件夹树，右侧的扫描概览显示最大的文件夹与可清理的项目](../docs/images/main_window_zh-CN.png)
+
 ## 安全地释放空间
 
 1. 打开**智能清理**逐项查看建议，或用**释放空间**输入需要多少容量。
 2. 勾选可以移除的项目，再查看审核表：上面列出每个路径、大小、理由和风险。
 3. 确认后，项目会移到回收站（macOS 和 Linux 是废纸篓）。
+
+![审核表：每个路径的风险和大小，以及所选项目的详细说明](../Description/Intro/images/zh-CN/10-review.png)
 
 - **清空回收站之后**，空间才会真正释放。
 - 按 **Delete** 一定会先询问。系统和程序文件夹会询问两次，由 Windows 管理的文件则会拒绝处理。

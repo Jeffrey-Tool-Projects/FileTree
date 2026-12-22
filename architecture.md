@@ -142,8 +142,9 @@ the thread has ended, because Qt ends the whole program when a running thread ob
 ## 5. Extension points
 
 - **A language**: a module in `je_file_tree/gui/strings/`, an entry in `i18n.LANGUAGES`, a Qt catalogue in
-  `qt_translation.CATALOGUES`, translations of the README, guide and build guide, and a screenshot
-  (`tools/make_screenshots.py`).
+  `qt_translation.CATALOGUES`, translations of the README, guide and build guide, a screenshot
+  (`tools/make_screenshots.py`), and the captions in `tools/intro_text.py` for the introduction video
+  (`tools/make_intro_media.py`).
 - **A file-type group**: `analysis.CATEGORY_EXTENSIONS`, a colour in `chart_palette.CATEGORY_COLOURS` and a
   `category_<name>` text in every language.
 - **A clean-up rule**: an entry in `core/cleanup_catalog.py` with its reason, risk and age, and its texts in
