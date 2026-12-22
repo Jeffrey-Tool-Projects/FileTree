@@ -96,7 +96,7 @@ def test_narrow_trend_filters_remain_separate_and_cards_follow_the_chart(trend_d
     dialog.trend_cards.set_mode('tiles')
     qapp.processEvents()
     fields = [dialog.folder_input, dialog.full_path, dialog.period, dialog.start_input, dialog.end_input,
-              dialog.apply_button]
+              dialog.apply_button.parentWidget()]
     assert dialog.width() == 480 and dialog.height() == 420
     assert all(a.geometry().bottom() < b.geometry().top() for a, b in zip(fields, fields[1:], strict=False))
     dialog.select_point(3)

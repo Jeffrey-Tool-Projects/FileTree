@@ -108,7 +108,7 @@ class AiPanel(SurveyPanel):
         ))
         self.review_button.setEnabled(
             self._summary is not None and self._summary.reviewable_count > 0 and self._current is None)
-        self.status.setText(self._status_text())
+        self.show_status(self._status_text())
 
     def _status_text(self) -> str:
         if self._current is not None:

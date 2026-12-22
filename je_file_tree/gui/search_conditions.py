@@ -18,6 +18,7 @@ from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.search_ranges import MAX_BYTES
 
 
+_TALLEST, _NARROW = 132, 60  # pixels for the list of conditions, alone and below the open filters
 CONDITIONS = ("text", "min_size", "max_size", "changed", "category", "kind", "exclude", "owner", "depth")
 
 
@@ -71,6 +72,7 @@ class SearchConditions(QWidget):
         super().__init__(parent)
         self.scope = QLineEdit()
         self.scope.setReadOnly(True)
+        self._narrow = False  # the filters are open above: fewer conditions show without scrolling
         self.reset = QPushButton()
         self.reset.clicked.connect(self.reset_requested)
         self.edit = QToolButton()
@@ -99,17 +101,26 @@ class SearchConditions(QWidget):
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.scroll.setMaximumHeight(132)
-        self.scroll.setMinimumHeight(132)
+        self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         self.scroll.setWidget(content)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         scope_row = QHBoxLayout()
         scope_row.addWidget(self.scope, 1)
-        scope_row.addWidget(self.edit)
         scope_row.addWidget(self.reset)
         layout.addLayout(scope_row)
         layout.addWidget(self.scroll)
+
+    def set_room(self, *, narrow: bool) -> None:
+        """Leave the results their height while the filters are open above."""
+        self._narrow = narrow
+        self._fit()
+
+    def _fit(self) -> None:
+        """As tall as the conditions there are, up to a limit; none take no room at all."""
+        content = self.scroll.widget()
+        self.scroll.setVisible(any(not label.isHidden() for label in self.labels.values()))
+        self.scroll.setFixedHeight(min(content.sizeHint().height(), _NARROW if self._narrow else _TALLEST))
 
     def update_conditions(self, text: str, state: Mapping[str, Any], root: Node | None, unit: str) -> None:
         """Redraw descriptions from the authoritative input and actual search root."""
@@ -125,7 +136,7 @@ class SearchConditions(QWidget):
         self.edit.setAccessibleName(tr("search_edit_conditions"))
         self.reset.setEnabled(root is not None and bool(items))
         self.empty.setText(tr("search_no_conditions"))
-        self.empty.setVisible(not items)
+        self.empty.hide()  # the summary below asks for a name or a condition; once is enough
         for key in CONDITIONS:
             label, button = self.labels[key], self.buttons[key]
             label.setText(items.get(key, ""))
@@ -137,3 +148,5 @@ class SearchConditions(QWidget):
             button.setEnabled(root is not None)
             label.setVisible(key in items)
             button.setVisible(key in items)
+        self.reset.setVisible(bool(items))
+        self._fit()

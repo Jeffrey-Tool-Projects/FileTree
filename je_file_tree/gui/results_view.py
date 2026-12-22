@@ -1080,7 +1080,7 @@ class ResultsView(QWidget):
         proxy.setSourceModel(self.age_model)
         proxy.setSortRole(SORT_ROLE)
         table = _table(proxy)
-        table.setItemDelegateForColumn(_AGE_SHARE_COLUMN, ShareBarDelegate(table))
+        _stretch_share(table, _AGE_SHARE_COLUMN)
         table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
         table.customContextMenuRequested.connect(lambda point: show_summary_menu(
             table, point, open_key="summary_open_age",
@@ -1092,7 +1092,7 @@ class ResultsView(QWidget):
         self._types_proxy.setSourceModel(self.types_model)
         self._types_proxy.setSortRole(SORT_ROLE)
         table = _table(self._types_proxy)
-        table.setItemDelegateForColumn(_TYPES_SHARE_COLUMN, ShareBarDelegate(table))
+        _stretch_share(table, _TYPES_SHARE_COLUMN)
         table.sortByColumn(2, Qt.SortOrder.DescendingOrder)
         table.customContextMenuRequested.connect(lambda point: show_summary_menu(
             table, point, open_key="summary_open_type", open_row=lambda: self._type_activated(table.currentIndex()),
@@ -1245,6 +1245,7 @@ class ResultsView(QWidget):
         """The tabs that read only while shown: Users, Programs, AI and Git."""
         for index, panel in ((USERS_TAB, self.users), (PROGRAMS_TAB, self.programs),
                              (AI_TAB, self.ai), (GIT_TAB, self.git)):
+            panel.layout().setContentsMargins(0, 0, 0, 0)  # every page starts at the same edge
             self.tabs.addTab(panel, "")
             self.tabs.currentChanged.connect(lambda current, tab=index, widget=panel: widget.set_active(current == tab))
         for view in (self.ai.view, self.git.view):
@@ -2229,6 +2230,14 @@ def _shape_columns(view: QTreeView) -> None:
     header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
     view.setColumnWidth(0, text_scaled(250))
     header.moveSection(header.visualIndex(ADVICE), 2)
+
+
+def _stretch_share(table: QTableView, column: int) -> None:
+    """Draw ``column`` as share bars and give it the spare width, which a count at the end only leaves empty."""
+    table.setItemDelegateForColumn(column, ShareBarDelegate(table))
+    header = table.horizontalHeader()
+    header.setStretchLastSection(False)
+    header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
 
 
 def _pane_count(state: QByteArray) -> int:

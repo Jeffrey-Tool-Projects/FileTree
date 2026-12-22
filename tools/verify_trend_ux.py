@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QDialogButtonBox, QWidget  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QScrollArea, QWidget  # noqa: E402
 
 from je_file_tree.core.history import ScanHistory  # noqa: E402
 from je_file_tree.core.node import Node  # noqa: E402
@@ -76,6 +76,8 @@ def fixture(path: Path) -> tuple[ScanHistory, Node]:
 
 def exercise(app: QApplication, dialog: HistoryDialog) -> None:
     """Drive invalid input, calendar cancel, presets, loaded navigation and point selection."""
+    for cards in (dialog.trend_cards, dialog.children_cards, dialog.compare_cards):
+        cards.set_mode('details')  # the tiles share the rows and the selection
     dialog.folder_input.setFocus()
     type_text(dialog, dialog.start_input.edit, 'invalid-date')
     press(dialog, dialog.apply_button)
@@ -91,7 +93,8 @@ def exercise(app: QApplication, dialog: HistoryDialog) -> None:
     require(dialog.start_input.text() == 'invalid-date', 'Calendar cancellation changed the draft')
     tab_to(dialog, dialog.period)
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Home)
-    QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Down)
+    for _ in range(dialog.period.findData('30')):
+        QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Down)
     require(dialog.start_input.text() == (date.today() - timedelta(days=29)).isoformat(), '30-day preset is wrong')
     press(dialog, dialog.apply_button)
     wait(app, lambda: not dialog._running)
@@ -176,7 +179,7 @@ def compare_root(app: QApplication, dialog: HistoryDialog) -> None:
     tab_to(dialog, dialog.tabs.tabBar())
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Right)
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Right)
-    require(dialog.tabs.currentWidget() is dialog.view, 'Comparison tab was not reached')
+    require(dialog.tabs.currentWidget() is dialog.compare_cards, 'Comparison tab was not reached')
     tab_to(dialog, dialog.view)
     QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Home, Qt.KeyboardModifier.ControlModifier)
     require(dialog.view.currentIndex().row() == 0, 'Comparison did not select the first retained scan')
@@ -202,8 +205,11 @@ def capture(app: QApplication, dialog: HistoryDialog, language: str, args) -> li
             for widget in (dialog.folder_input, dialog.choose_folder_button, dialog.root_button, dialog.full_path,
                            dialog.period, dialog.start_input, dialog.end_input, dialog.apply_button, dialog.chart,
                            dialog.point_details, dialog.net_label, dialog.tabs, dialog.status, dialog.stop_button):
-                require(dialog.rect().contains(widget.mapTo(dialog, widget.rect().bottomRight())),
-                        f'{type(widget).__name__} extends outside history dialog')
+                # The page scrolls: every control must be inside its content, and nothing may need scrolling sideways.
+                body = dialog.findChild(QScrollArea)
+                corner = widget.mapTo(body.widget(), widget.rect().bottomRight())
+                require(body.widget().rect().contains(corner) and corner.x() < body.viewport().width(),
+                        f'{type(widget).__name__} extends outside the history page')
             require(dialog.trend_view.horizontalScrollBar().maximum() == 0,
                     'Trend columns require horizontal scrolling')
             for column in range(dialog.trend_view.columnCount()):

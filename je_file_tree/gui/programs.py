@@ -26,6 +26,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.programs import (FolderMeasure, Program, Programs, drive_of, installed_programs,
                                         measurable, measure_folder)
 from je_file_tree.gui.cards import CardSwitch, Tile
+from je_file_tree.gui.fold_note import FoldNote
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.leftovers import LeftoversPage
 from je_file_tree.gui.list_transfer import install_copy
@@ -222,11 +223,10 @@ class ProgramsPanel(QWidget):
         self.filter.setClearButtonEnabled(True)
         self.filter.textChanged.connect(self.proxy.setFilterFixedString)
         self.leftovers = self._leftovers_page()
-        self.status, self.hint = QLabel(), QLabel()
-        for label in (self.status, self.hint):
-            label.setTextFormat(Qt.TextFormat.PlainText)
-            label.setWordWrap(True)
-            label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.status, self.hint = QLabel(), FoldNote()
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.status.setWordWrap(True)
+        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.refresh_button, self.stop_button, self.os_button = QPushButton(), QPushButton(), QPushButton()
         self.refresh_button.clicked.connect(self.reload)
         self.stop_button.clicked.connect(self.stop)

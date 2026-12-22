@@ -344,6 +344,17 @@ class CardSwitch(QWidget):
             return
         tiles.setModel(model)
         tiles.setSelectionModel(selection)  # one selection: menus and actions read the table's
+        for signal in (model.modelReset, model.rowsInserted, model.rowsRemoved, model.layoutChanged):
+            signal.connect(self._show_sort)
+        self._show_sort()
+
+    def _show_sort(self, *_args: object) -> None:
+        """Offer the order only beside tiles there are; nothing is counted but the rows themselves."""
+        model = self.table.model()
+        wanted = self._mode == TILES and self.sort.available() and model.rowCount() > 0
+        if wanted and self.sort.isHidden():
+            self.sort.refresh()
+        self.sort.setVisible(wanted)
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt's name
         """Qt: build the tiles the first time they come on screen; bind a table that got its model late."""
@@ -382,9 +393,7 @@ class CardSwitch(QWidget):
         if hidden is not None:
             hidden.hide()
         view.show()
-        self.sort.setVisible(tiles and self.sort.available())
-        if self.sort.isVisible():
-            self.sort.refresh()
+        self._show_sort()
         self.table.setFocusProxy(view if tiles else None)
         self.buttons[self._mode].setChecked(True)
         if focused:

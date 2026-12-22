@@ -3,7 +3,7 @@ places and drives."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPalette
 from PySide6.QtWidgets import QPushButton, QSizePolicy, QStyle, QWidget
 
@@ -41,7 +41,20 @@ class IconTile(QPushButton):
         self.setText(" — ".join(part for part in (title, caption) if part).replace("&", "&&"))
         self.setAccessibleName(title)
         self.setAccessibleDescription(caption)
+        self._keep_height()
         self.update()
+
+    def event(self, event: QEvent) -> bool:
+        """Qt: take the card's own height back after every polish, another theme or another text size."""
+        handled = super().event(event)
+        if event.type() in (QEvent.Type.Polish, QEvent.Type.StyleChange, QEvent.Type.FontChange):
+            self._keep_height()
+        return handled
+
+    def _keep_height(self) -> None:
+        """The style sheet gives every push button the least height of a text button (36 px), and Qt lets that
+        win over the size policy: a short window squeezed the cards until their two lines met."""
+        self.setMinimumHeight(self.sizeHint().height())
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt's name
         """Qt: one card height at the chosen text size."""

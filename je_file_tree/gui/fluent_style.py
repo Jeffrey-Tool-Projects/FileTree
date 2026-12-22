@@ -194,6 +194,7 @@ def _inputs(t: Tokens) -> str:
 }}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QDateTimeEdit, QTimeEdit {{ min-height: 20px; }}
 {focused} {{ border-bottom: {FOCUS}px solid {t.accent}; background: {t.card}; }}
+QLineEdit:read-only {{ background: transparent; border-color: {t.stroke}; }}
 QLineEdit:disabled, QComboBox:disabled {{ color: {t.text_disabled}; background: {t.subtle}; }}
 QComboBox QAbstractItemView {{
     background: {t.card}; border: 1px solid {t.stroke_strong}; selection-background-color: {t.selection};

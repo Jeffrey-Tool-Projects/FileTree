@@ -67,11 +67,15 @@ def _wait(app, ready, limit: float = 30.0) -> None:
 
 
 def _clipped_cards(cards) -> list[str]:
+    from PySide6.QtGui import QFont, QFontMetrics  # noqa: PLC0415
+
     clipped = []
     for key, button in cards.buttons.items():
-        metrics = button.fontMetrics()
-        widest = max(metrics.horizontalAdvance(line) for line in button.text().replace("&&", "&").split("\n"))
-        if widest + 12 > button.width() or button.height() < button.sizeHint().height():  # padding; both lines
+        bold = QFont(button.font())
+        bold.setBold(True)
+        # The figure must fit beside the badge; a caption may be shortened, its tooltip has the whole text.
+        room = button.width() - button.sizeHint().height() - 20
+        if QFontMetrics(bold).horizontalAdvance(button.title) > room or button.height() < button.sizeHint().height():
             clipped.append(key)
     return clipped
 
@@ -93,8 +97,9 @@ def _check(app, workspace, scale: float, width: int, height: int) -> dict:
     results.dashboard.render()
     problems = []
     controls = (nav.combo,) if nav.compact else (nav.list, nav.back, nav.forward)
-    for widget in (*controls, nav.tree, nav.details):
-        if not widget.isVisible() or not nav.rect().contains(widget.geometry()):
+    for widget, column in (*((control, nav) for control in controls), (nav.tree, results), (nav.details, results)):
+        place = widget.rect().translated(widget.mapTo(column, widget.rect().topLeft()))
+        if not widget.isVisible() or not column.rect().contains(place):  # the pane switches are in the header
             problems.append(f"navigation control outside its column: {widget.accessibleName()}")
     if clipped := _clipped_cards(results.dashboard.cards):
         problems.append("cut-off overview cards: " + ", ".join(clipped))
