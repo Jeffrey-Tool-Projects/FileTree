@@ -65,6 +65,8 @@ EN: dict[str, str] = {
     "trend_folder_page": "Folders {first}–{last} of {total}. Only loaded folders are listed.",
     "trend_period": "Period",
     "trend_period_all": "All retained history",
+    "trend_period_1": "Today",
+    "trend_period_7": "Last 7 days",
     "trend_period_30": "Last 30 days",
     "trend_period_90": "Last 90 days",
     "trend_period_custom": "Custom dates",
@@ -86,8 +88,8 @@ EN: dict[str, str] = {
     "templates_update_current": "Update from opening tabs",
     "templates_preview_hint": (
         'Load preview · Edit paths for this loa'
-        'd only, then check them. Loaded tabs w'
-        'ait for Start.'),
+        'd only, then check them. Loaded tabs s'
+        'can only after you press Scan path.'),
     "templates_preview_modified": (
         'Modified for this load only · Check pa'
         'ths again before replacing tabs.'),
@@ -111,7 +113,7 @@ EN: dict[str, str] = {
         'plate to preview. Edit paths and check'
         ' them before replacing tabs. Replaceme'
         'nt closes existing scans and results. '
-        'Loaded tabs stay idle until Start. Una'
+        'Loaded tabs scan only after you press Scan path. Una'
         'vailable roots are retained; repair th'
         'em here and check again. Add and Updat'
         'e save the current workspace.'),
@@ -128,7 +130,7 @@ EN: dict[str, str] = {
         'tart stays disabled for tabs with erro'
         'rs.'),
     'templates_not_folder': 'Not a folder',
-    "completion_title": 'Last cleanup result',
+    "completion_title": 'Last Recycle Bin move',
     "completion_undo": 'Undo available moves',
     "completion_rescan": 'Rescan original folder',
     "completion_dismiss": 'Dismiss summary',
@@ -173,6 +175,7 @@ EN: dict[str, str] = {
     "action_scan_presets_tip": "Save and load named paths and scan options without starting a scan",
     "action_scan_presets": 'Scan presets…',
     "presets_empty": 'No saved presets',
+    "presets_select": 'Select a saved preset',
     "presets_hint": (
         'Add and Update save the current scan opt'
         'ions with the entered path. Load fills t'
@@ -298,8 +301,8 @@ EN: dict[str, str] = {
     'overview_live': 'Scan in progress · totals are still growing',
     'overview_complete': 'Scan finished',
     'overview_partial': 'Incomplete results · some entries were not read',
-    'overview_size': 'Logical size',
-    'overview_allocated': 'Recorded allocation',
+    'overview_size': 'Size',
+    'overview_allocated': 'On disk',
     'overview_files': 'Files',
     'overview_folders': 'Folders',
     'overview_problems': 'Review unreadable entries ({count})',
@@ -1329,7 +1332,7 @@ EN: dict[str, str] = {
     "trash_skip_duplicate_unverified": "no verified hash for this group; rescan and search again",
     "trash_skip_duplicate_hard_links": "a copy has hard-link aliases; the group was left untouched; rescan",
     "trash_skip_duplicate_content": "group contents changed or could not be rehashed; rescan and search again",
-    "menu_options": "Options",
+    "menu_options": "&Options",
     "action_cleanup_policy": "Clean-up policy…",
     "action_cleanup_policy_tip": "Enable rules, change minimum ages and exclude paths from clean-up suggestions",
     "policy_enabled": "Enabled",
@@ -1361,7 +1364,7 @@ EN: dict[str, str] = {
     "cleanup_category_build": "project build output",
     "cleanup_category_downloads": "user downloads",
     "cleanup_risk_low": "lower risk; verify before moving",
-    "cleanup_risk_manual": "manual review; starts unchecked",
+    "cleanup_risk_manual": "needs a closer look; starts unchecked",
     "cleanup_rebuild_temp": "Close the owning application; temporary data cannot necessarily be recreated.",
     "cleanup_rebuild_browser_cache": ("Close the browser; it downloads cached pages again. "
                                       "Profiles and bookmarks are excluded."),
@@ -1431,7 +1434,7 @@ EN: dict[str, str] = {
     'review_logical_size': 'Logical size',
     'review_risk': 'Risk',
     'review_risk_low': 'Lower risk',
-    'review_risk_manual': 'Review manually',
+    'review_risk_manual': 'Needs a closer look',
     'review_details_label': 'Entry details',
     'review_scope': 'Scan scope',
     'review_details': (
@@ -1522,7 +1525,7 @@ EN: dict[str, str] = {
     "exclusions_remove": "Remove",
     "exclusions_name_prompt": "Folder name, * and ? allowed:",
     "exclusions_saved": "{count} exclusions saved; they apply from the next scan.",
-    "tooltip_excluded": "{path}\nSkipped: it is in View → Skip while scanning",
+    "tooltip_excluded": "{path}\nSkipped: it is in Options → Skip while scanning",
     "action_hidden_tip": "Count hidden files and folders (applies to the next scan)",
     "action_help": "How to use",
     "action_help_tip": "Short guide to FileTree",
@@ -1559,9 +1562,9 @@ EN: dict[str, str] = {
     'place_pictures': 'Pictures',
     'place_music': 'Music',
     'place_videos': 'Videos',
-    "welcome_tip": "Tip: you can also drag a folder from your file manager onto this window. Paste an absolute "
-                   "UNC share path on Windows (\\\\server\\share); access uses your current account. Scan workers "
-                   "can be adjusted in Options. Denied/disconnected branches remain incomplete, not empty.",
+    "welcome_tip": "Tip: you can also drag a folder from your file manager onto this window, or paste a network "
+                   "share such as \\\\server\\share into the path box; it is read with your own account. A folder "
+                   "that cannot be read counts as incomplete, never as empty.",
     # scanning
     "scan_starting": "Starting…",
     "scan_progress": "Scanning… {files} files in {folders} folders · {size} · {time}",
@@ -1653,7 +1656,7 @@ EN: dict[str, str] = {
     "tab_cleanup": "Clean up",
     "cleanup_suggestions": "Suggestions",
     "cleanup_select_all": "Select all",
-    "cleanup_select_group": "Select this group",
+    "cleanup_select_group": "Review this group…",
     "cleanup_running": "Looking for things to clean up…",
     "cleanup_hint": "Places whose contents can usually go appear here after a scan.",
     "cleanup_none": "Nothing to suggest in this scan.",
@@ -1757,8 +1760,8 @@ EN: dict[str, str] = {
     "largest_focus": "Showing only: {what}",
     "largest_show_all": "Show all",
     "list_files_tip": "Double-click a row to list its largest files",
-    "tab_problems": "Problems",
-    "tab_problems_count": "Problems ({count})",
+    "tab_problems": "Unreadable",
+    "tab_problems_count": "Unreadable ({count})",
     "column_name": "Name",
     "column_size": "Size",
     "column_allocated": "On disk",
@@ -1822,14 +1825,14 @@ EN: dict[str, str] = {
     "protected_profile": "a user's profile folder",
     "trash_confirm": "Move “{name}” ({size}) to the Recycle Bin?\n\nYou can restore it from there.",
     "trash_failed": "“{name}” could not be moved to the Recycle Bin. It may be in use or read-only.",
-    "trash_done": "Moved “{name}” to the Recycle Bin: {size} freed.",
+    "trash_done": "Moved “{name}” to the Recycle Bin ({size}).",
     "action_trash_many": "Move {count} items to Recycle Bin",
     "trash_confirm_many": ("Move these {count} items ({size} in total) to the Recycle Bin?\n\n{names}\n\n"
                            "You can restore them from there."),
     "trash_more": "…and {count} more",
     "trash_failed_many": ("{count} items could not be moved to the Recycle Bin. "
                           "They may be in use or read-only:\n\n{names}"),
-    "trash_done_many": "Moved {count} items to the Recycle Bin: {size} freed.",
+    "trash_done_many": "Moved {count} items to the Recycle Bin ({size}).",
     "permanent_delete": "Delete permanently",
     "permanent_delete_tip": ("Delete the selected files and folders permanently, without the Recycle Bin "
                              "(you are asked first; it cannot be undone)"),

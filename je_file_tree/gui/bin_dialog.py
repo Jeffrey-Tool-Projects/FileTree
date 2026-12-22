@@ -13,7 +13,9 @@ from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.bin_empty import BinEmptyPlan, empty_posix_bin, prepare_bin_empty
 from je_file_tree.core.finder_bin import (MAX_ROOTS, FinderEmptyPlan, empty_finder_bin, prepare_finder_empty)
 from je_file_tree.core.trash_size import TrashUsage, empty_windows_bin
+from je_file_tree.gui.dialog_cards import DialogRow
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.entry_move_prompt import name_answers
 from je_file_tree.gui.trash_view import TrashContentsDialog
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker, retire_worker
@@ -26,6 +28,8 @@ def ask_bin(parent: QWidget | None, title: str, message: str, buttons: QMessageB
     box = QMessageBox(QMessageBox.Icon.Question, title, message, buttons, parent)
     box.setTextFormat(Qt.TextFormat.PlainText)
     box.setDefaultButton(default)
+    if buttons == QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No:
+        name_answers(box, tr("answer_empty_bin"), reversible=False)
     return box.exec()
 
 
@@ -113,11 +117,10 @@ class BinDialog(VolumesDialog):
         self.empty_button.setEnabled(False)
         self.empty_button.setVisible(sys.platform in ("win32", "darwin") or sys.platform.startswith("linux"))
         self.empty_button.clicked.connect(self.empty_selected)
-        self.body.insertWidget(self.body.count() - 1, self.empty_button)
         self.contents_button = QPushButton(tr("trash_view_show"))
         self.contents_button.setToolTip(tr("trash_view_show_tip"))
         self.contents_button.clicked.connect(self.show_contents)
-        self.body.insertWidget(self.body.count() - 1, self.contents_button)
+        self.body.insertWidget(self.body.count() - 1, DialogRow(self.contents_button, self.empty_button))
         self.contents: TrashContentsDialog | None = None
         self.view.selectionModel().currentChanged.connect(self._buttons)
 

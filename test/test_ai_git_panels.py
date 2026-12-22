@@ -101,3 +101,25 @@ def test_sidebar_ai_and_git_tabs_load_lazily_filter_and_navigate(window, qapp, a
     selected = results.selected_node()
     assert selected is not None
     assert selected.name in stale_names
+
+
+def test_a_failed_reading_says_why_and_offers_try_again(window, qapp, tmp_path):
+    from je_file_tree.gui.i18n import tr
+    (tmp_path / "a.txt").write_bytes(b"a")
+    window.results.show_outcome(analyse(scan(tmp_path)))
+    panel = window.results.ai
+    calls = []
+
+    def broken(root, *, policy, partial, cancel):
+        calls.append(root)
+        if len(calls) == 1:
+            raise OSError("the disk went away")
+        return ai_usage(root, policy=policy, partial=partial, cancel=cancel)
+
+    panel._survey_fn = broken
+    window.results.tabs.setCurrentIndex(AI_TAB)  # showing the tab starts the (first, failing) reading
+    _wait(qapp, lambda: not panel.busy and panel.retry_button.isVisibleTo(panel))
+    assert panel.status.text() == tr("survey_failed", reason="the disk went away")
+    panel.retry_button.click()
+    _wait(qapp, lambda: not panel.busy and len(calls) == 2)
+    assert not panel.retry_button.isVisibleTo(panel) and "the disk went away" not in panel.status.text()

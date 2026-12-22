@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QMainWindow,
+    QMenuBar,
     QMessageBox,
     QTabWidget,
     QToolButton,
@@ -38,6 +39,8 @@ from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.welcome import OpenReview
 from je_file_tree.gui.window_settings import CLOSE_WITH_LAST_TAB_KEY, WELCOME_PAGE, read_flag
 
+_MENU_PADDING = 22  # the style sheet's 10 px on both sides of a menu's title, and its spacing
+
 
 class ScanWorkspace(QMainWindow):
     """Keep each tab's tree, worker, filters and history separate; serialize source mutations."""
@@ -48,6 +51,8 @@ class ScanWorkspace(QMainWindow):
         self.operations = OperationGroup()
         self._scan_defaults: ScanDefaults | None = None
         self.tabs = QTabWidget(self)
+        self.tabs.setObjectName("workspace_tabs")
+        self.tabs.setDocumentMode(True)  # the tabs are the window: no frame around it
         self.tabs.setMinimumWidth(320)
         self.tabs.setTabsClosable(True)
         self.tabs.setMovable(True)
@@ -69,14 +74,7 @@ class ScanWorkspace(QMainWindow):
         self.templates_action.triggered.connect(self.show_templates)
         self.templates_button = QToolButton(self)
         self.templates_button.setDefaultAction(self.templates_action)
-        self._corner_icons()
-        corner = QWidget(self)
-        controls = QHBoxLayout(corner)
-        controls.setContentsMargins(0, 0, 0, 0)
-        controls.addWidget(self.templates_button)
-        controls.addWidget(self.budget_button)
-        controls.addWidget(self.new_button)
-        self.tabs.setCornerWidget(corner, Qt.Corner.TopRightCorner)
+        self._build_corner()
         text_size_controller().changed.connect(self._fit_controls)
         self.new_action = QAction(self)
         self.new_action.setShortcut(QKeySequence("Ctrl+T"))
@@ -92,11 +90,63 @@ class ScanWorkspace(QMainWindow):
             self.restoreGeometry(geometry)
         self._insert(first)
         self.retranslate()
-        self._budget_status()
+        self._dock_status()
+        self._dock_controls()
+
+    def _build_corner(self) -> None:
+        """The workspace's own buttons in one row, wherever ``_dock_controls`` puts them."""
+        self._corner_icons()
+        self.corner = QWidget(self)
+        controls = QHBoxLayout(self.corner)
+        controls.setContentsMargins(0, 0, 6, 0)
+        controls.setSpacing(2)
+        for button in (self.templates_button, self.budget_button, self.new_button):
+            controls.addWidget(button)
+        self._corner_bar: QMenuBar | None = None  # the active tab's menu bar, while it holds the controls
+
+    def _dock_controls(self) -> None:
+        """Keep the workspace's buttons at the end of the active tab's menu bar, and hide a lone tab.
+
+        A strip with one tab and three buttons cost a whole line above the menus (2026-12-22). A menu bar
+        the system draws itself (macOS, some Linux desktops) has no room for widgets: there the buttons stay
+        beside the tabs and the strip stays shown.
+        """
+        if not self.tabs.count():
+            return
+        bar = self.current.menuBar()
+        native = bar.isNativeMenuBar()
+        self.tabs.setTabBarAutoHide(not native)
+        # A hidden strip must not take the keyboard focus: Tab stopped there and never went on.
+        strip = native or self.tabs.count() > 1
+        self.tabs.setFocusPolicy(Qt.FocusPolicy.TabFocus if strip else Qt.FocusPolicy.NoFocus)
+        if native:
+            if self.tabs.cornerWidget(Qt.Corner.TopRightCorner) is not self.corner:
+                self.tabs.setCornerWidget(self.corner, Qt.Corner.TopRightCorner)
+        elif bar is not self._corner_bar:
+            self._release_controls()
+            bar.setCornerWidget(self.corner, Qt.Corner.TopRightCorner)
+            self._corner_bar = bar
+        self.corner.show()
+        self._fit_controls()
+
+    def _release_controls(self) -> None:
+        """Take the buttons back from the menu bar that holds them, before its tab goes away."""
+        if self._corner_bar is not None:
+            self._corner_bar.setCornerWidget(None, Qt.Corner.TopRightCorner)
+            self._corner_bar = None
+            self.corner.setParent(self)
+
+    def _menus_width(self) -> int:
+        """The room the active tab's menus take in the bar the controls share with them."""
+        if self._corner_bar is None:
+            return max(180, self.tabs.tabBar().minimumSizeHint().width())
+        metrics = self._corner_bar.fontMetrics()
+        return 12 + sum(metrics.horizontalAdvance(action.text().replace("&", "")) + _MENU_PADDING
+                        for action in self._corner_bar.actions() if action.isVisible())
 
     def _fit_controls(self) -> None:
         buttons = (self.templates_button, self.budget_button)
-        space = self.width() - max(180, self.tabs.tabBar().minimumSizeHint().width())
+        space = self.width() - self._menus_width()
         new = self.new_action.text()
         new_width = self.new_button.fontMetrics().horizontalAdvance(new) + 24
         size = min(28, text_scaled(18))
@@ -117,7 +167,7 @@ class ScanWorkspace(QMainWindow):
 
     def _corner_icons(self) -> None:
         self.templates_action.setIcon(palette_icon("tiles", self.palette()))
-        self.budget_action.setIcon(palette_icon("types", self.palette()))
+        self.budget_action.setIcon(palette_icon("budget", self.palette()))
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
@@ -131,14 +181,15 @@ class ScanWorkspace(QMainWindow):
     def _init_budgets(self, settings: QSettings) -> None:
         self.budgets = FolderBudgetStore(settings, self)
         self._budget_dialog: FolderBudgetDialog | None = None
+        # One status bar: the budget counts sit in the active tab's own bar (``_dock_status``), and the
+        # workspace's second bar below it is hidden (UI plan #307).
+        self.statusBar().hide()
         self.budget_label = StatusLabel(self)
-        self.statusBar().addPermanentWidget(self.budget_label)
         self.budget_over = QToolButton(self)
         self.budget_unknown = QToolButton(self)
         for button, status in ((self.budget_over, "over"), (self.budget_unknown, "unknown")):
             button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             button.clicked.connect(lambda _checked=False, chosen=status: self.show_budgets(status_filter=chosen))
-            self.statusBar().addPermanentWidget(button)
         self.budgets.changed.connect(self._budget_status)
         self.budget_action = QAction(self)
         self.budget_action.triggered.connect(lambda _checked=False: self.show_budgets())
@@ -151,8 +202,14 @@ class ScanWorkspace(QMainWindow):
         return self.tabs.currentWidget()
 
     def _insert(self, window: MainWindow) -> None:
-        window._menus["menu_file"].addAction(self.templates_action)
-        window._menus["menu_file"].addAction(self.background.activity_action)
+        window_menu = window._menus["menu_window"]
+        for action in (self.new_action, self.close_action, None, self.templates_action,
+                       self.background.activity_action):
+            if action is None:
+                window_menu.addSeparator()
+            else:
+                window_menu.addAction(action)
+        window_menu.menuAction().setVisible(True)
         window._budget_store = self.budgets
         window._budget_show = self.show_budgets
         window._actions["folder_budgets"].setEnabled(True)
@@ -219,7 +276,19 @@ class ScanWorkspace(QMainWindow):
         self.tabs.setTabToolTip(index, "\n".join(scope) if isinstance(scope, tuple) else path)
         self._refresh_template_impact()
 
+    def _dock_status(self) -> None:
+        """Move the budget counts into the active tab's status bar, the only one shown."""
+        if not self.tabs.count():
+            return
+        bar = self.current.statusBar()
+        for widget in (self.budget_label, self.budget_over, self.budget_unknown):
+            if widget.parent() is not bar:
+                bar.addPermanentWidget(widget)
+        self._budget_status()
+
     def _activated(self, _index: int) -> None:
+        self._dock_status()
+        self._dock_controls()
         if self.tabs.count() and not self._closing and self._replacement is None:
             self.current._update_actions()
             self._budget_unit()
@@ -279,7 +348,10 @@ class ScanWorkspace(QMainWindow):
         index = self.tabs.indexOf(window)
         if index < 0 or not window._close_ready:
             return
+        if self._corner_bar is window.menuBar():
+            self._release_controls()  # the next active tab takes them; the last one must not destroy them
         self.tabs.removeTab(index)
+        self._dock_controls()
         self.operations.windows.remove(window)
         self._refresh_home_reviews()
         self._refresh_template_impact()
@@ -352,6 +424,8 @@ class ScanWorkspace(QMainWindow):
         self.budget_label.setToolTip(self.budget_label.text())
         over = sum(row.status == "over" for row in self.budgets.rows)
         unknown = sum(row.status in ("unknown", "waiting") for row in self.budgets.rows)
+        for button in (self.budget_over, self.budget_unknown):
+            button.setVisible(bool(self.budgets.rows))  # "0 over limit · 0 unknown" without budgets was noise
         for button, status, count in ((self.budget_over, "over", over), (self.budget_unknown, "unknown", unknown)):
             button.setAccessibleName(tr("budget_count_" + status, count=count))
             button.setProperty("short_count", f"{'!' if status == 'over' else '?'} {count}")
@@ -466,7 +540,8 @@ class ScanWorkspace(QMainWindow):
         if self._budget_dialog is not None:
             self._budget_dialog.reject()
         self.setEnabled(False)
-        self.statusBar().showMessage(tr("closing_workers"))
+        if self.tabs.count():
+            self.current.statusBar().showMessage(tr("closing_workers"))
         self.background.shutdown(wait=False)
         for window in tuple(self.operations.windows):
             window.close()

@@ -59,7 +59,7 @@ class TrashRetry:
         lines = [f"• {path}" for path in paths[:LISTED]]
         if len(paths) > LISTED:
             lines.append(tr("trash_more", count=format_count(len(paths) - LISTED)))
-        box = QMessageBox(QMessageBox.Icon.Information, tr("trash_confirm_title"), "",
+        box = QMessageBox(QMessageBox.Icon.Information, tr("result_changed_title"), "",
                           QMessageBox.StandardButton.Close, self.window)
         box.setTextFormat(Qt.TextFormat.PlainText)
         box.setText(tr("trash_changed_retry", count=format_count(len(paths)), names="\n".join(lines)))

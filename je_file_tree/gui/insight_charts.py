@@ -16,19 +16,21 @@ from PySide6.QtGui import QColor, QContextMenuEvent, QImage, QKeyEvent, QMouseEv
 from PySide6.QtSvg import QSvgGenerator
 from PySide6.QtWidgets import QFileDialog, QMenu, QMessageBox, QToolTip, QWidget
 
+from je_file_tree.core.formatting import format_share
+from je_file_tree.gui import semantic_colours as semantic
+from je_file_tree.gui.colours import blend
 from je_file_tree.gui.graphics_export import save_graphic
 from je_file_tree.gui.i18n import tr
 
 _LABEL_WIDTH = 140
 _HEADER = 18
-_POSITIVE, _NEGATIVE = QColor("#d55e00"), QColor("#5b95c9")  # the change colours used elsewhere
+_POSITIVE, _NEGATIVE = QColor(semantic.CHANGE_UP), QColor(semantic.CHANGE_DOWN)  # the change colours used elsewhere
 
 
-def _blend(low: QColor, high: QColor, amount: float) -> QColor:
-    amount = max(0.0, min(1.0, amount))
-    return QColor(round(low.red() + (high.red() - low.red()) * amount),
-                  round(low.green() + (high.green() - low.green()) * amount),
-                  round(low.blue() + (high.blue() - low.blue()) * amount))
+def _say_empty(painter: QPainter, size: QSize, widget: QWidget) -> None:
+    """Write the chart's empty sentence where its picture would be."""
+    painter.setPen(widget.palette().placeholderText().color())
+    painter.drawText(QRect(QPoint(), size), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, tr("chart_empty"))
 
 
 class _Exportable(QWidget):
@@ -145,14 +147,15 @@ class HeatmapWidget(_Exportable):
             return self.palette().mid().color()
         peak = max((abs(v) for row in self.data.values for v in row if v is not None), default=0) or 1
         if self.data.diverging:
-            return _blend(base, _POSITIVE if value > 0 else _NEGATIVE, abs(value) / peak)
-        return _blend(base, self.palette().highlight().color(), value / peak)
+            return blend(_POSITIVE if value > 0 else _NEGATIVE, base, max(0.0, min(1.0, abs(value) / peak)))
+        return blend(self.palette().highlight().color(), base, max(0.0, min(1.0, value / peak)))
 
     def draw(self, painter: QPainter, size: QSize) -> None:
         """Paint labels and cells."""
         painter.fillRect(QRect(QPoint(), size), self.palette().window())
         data = self.data
         if data is None:
+            _say_empty(painter, size, self)
             return
         width, height = self._grid(size)
         painter.setPen(self.palette().text().color())
@@ -179,7 +182,7 @@ class HeatmapWidget(_Exportable):
         text = self.data.describe(row, column, value)
         total = self.total()
         if value is not None and total:
-            text += " · " + tr("chart_share", share=f"{abs(value) / total:.1%}")
+            text += " · " + tr("chart_share", share=format_share(abs(value) / total))
         return text
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
@@ -265,6 +268,7 @@ class RingChart(_Exportable):
         painter.fillRect(QRect(QPoint(), size), self.palette().window())
         total = sum(part.value for part in self.slices)
         if not total:
+            _say_empty(painter, size, self)  # a blank square read as a chart still loading (UI plan #309)
             return
         ring = self._ring(size)
         start = 90 * 16
@@ -300,7 +304,7 @@ class RingChart(_Exportable):
         """The slice's description and its share."""
         part = self.slices[index]
         total = sum(other.value for other in self.slices)
-        return f"{self.describe(part)} · {tr('chart_share', share=f'{part.value / total:.1%}')}"
+        return f"{self.describe(part)} · {tr('chart_share', share=format_share(part.value / total))}"
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         """Qt: show the hovered slice."""

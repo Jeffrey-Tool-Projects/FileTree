@@ -55,7 +55,7 @@ Enter를 누르면 폴더가 열리고, Backspace는 상위 폴더로, Alt+Left�
 <li><b>{permanent_delete}</b>(Shift+Delete)는 휴지통을 거치지 않으며 되돌릴 수 없습니다. 매번 확인하고 승인한
 항목만 삭제하며,
 스캔 이후 바뀐 항목은 남겨 둡니다. FileTree가 스스로 삭제할 것을 고르지 않습니다.</li>
-<li><b>{menu_file} → {reclaim_action}</b>: 필요한 공간을 입력하면 안전한 순서대로 단계를 보여 줍니다. 미리
+<li><b>{menu_edit} → {reclaim_action}</b>: 필요한 공간을 입력하면 안전한 순서대로 단계를 보여 줍니다. 미리
 선택되는 항목은 없습니다.</li>
 <li>Ctrl+클릭이나 Shift+클릭으로 여러 항목을 고릅니다. 항목을 오른쪽 클릭하면 열기, 파일 관리자에서 보기, 경로
 복사, 이동,
@@ -104,14 +104,13 @@ Enter를 누르면 폴더가 열리고, Backspace는 상위 폴더로, Alt+Left�
 <li>글자가 너무 작거나 크면 <i>{menu_view} → {menu_text_size}</i>, 밝은 테마와 어두운 테마는 <i>{menu_view} →
 {menu_theme}</i>에서 바꿉니다.</li>
 <li>바로 가기와 링크는 표시하지만 따라가지 않으므로 두 번 합산되지 않습니다.</li>
-<li>Windows에서는 보호된 폴더도 읽을 수 있도록 시작할 때 관리자 권한을 요청합니다. 거절해도 정상적으로
-실행되며, 읽지 못한
-폴더는 <i>{tab_problems}</i>에 표시됩니다. 묻지 않게 하려면 <i>{menu_view} → {action_ask_admin}</i>을
-끄세요.</li>
+<li>읽지 못한 폴더는 <i>{tab_problems}</i>에 표시됩니다. Windows에서는 그곳에서 <i>{action_elevate}</i>을 누르면
+보호된 폴더도 읽을 수 있습니다. 시작할 때마다 묻게 하려면
+<i>{menu_options} → {action_ask_admin}</i>을 켜세요.</li>
 <li><i>{scope_folder}</i>을 누르면 <i>{tab_largest}</i>, <i>{tab_types}</i>, <i>{tab_age}</i>이 트리에서
 선택한 폴더만 다룹니다.</li>
-<li>숨김 파일도 합산합니다. 제외하려면 <i>{menu_view} → {action_hidden}</i>을 끄세요. 항상 스캔하지 않을 폴더는
-<i>{menu_view} → {action_exclusions}</i>에 등록합니다.</li>
+<li>숨김 파일도 합산합니다. 제외하려면 <i>{menu_options} → {action_hidden}</i>을 끄세요. 항상 스캔하지 않을 폴더는
+<i>{menu_options} → {action_exclusions}</i>에 등록합니다.</li>
 <li><i>{menu_file} → {menu_export}</i>로 결과를 CSV, JSON, Excel, HTML, PDF, 그림으로 저장합니다.</li>
 </ul>
 """

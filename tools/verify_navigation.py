@@ -52,7 +52,8 @@ def _check(app: QApplication, settings: QSettings, scale: float) -> None:
         results.show_outcome(analyse(ScanResult(demo_tree(), [], 2.4)))
         window.pages.setCurrentIndex(RESULTS_PAGE)
         _wait(app, lambda: results.cleanup.proposal_summary is not None)
-        nav.list.setCurrentRow(LARGEST_TAB)
+        row = nav._pages.index(LARGEST_TAB)  # the list has group titles between its pages
+        nav.list.setCurrentRow(row)
         nav.fold.click()
         baseline = app.font().pointSizeF()
         for width, height, expected, compact in ((1320, 760, 100, False), (640, 480, 90, True),
@@ -65,20 +66,22 @@ def _check(app: QApplication, settings: QSettings, scale: float) -> None:
                 app.processEvents()
             visible = nav.combo if compact else nav.list
             if (not visible.isVisible() or nav.compact != compact or results.tabs.currentIndex() != LARGEST_TAB
-                    or not nav.list.item(LARGEST_TAB).data(Qt.ItemDataRole.AccessibleTextRole)):
+                    or not nav.list.item(row).data(Qt.ItemDataRole.AccessibleTextRole)):
                 raise RuntimeError(f"Navigation state lost at {workspace.width()} px")
-            for widget in (visible, nav.tree, nav.details):
-                if not widget.accessibleName() or not nav.rect().contains(widget.geometry()):
-                    raise RuntimeError(f"Navigation control clipped at {width} px: {widget.geometry()}")
+            for widget in (visible, nav.tree, nav.details):  # the pane switches sit in the results header
+                place = widget.rect().translated(widget.mapTo(workspace, widget.rect().topLeft()))
+                if not widget.accessibleName() or not workspace.rect().contains(place):
+                    raise RuntimeError(f"Navigation control clipped at {width} px: {place}")
             if workspace.grab().isNull():
                 raise RuntimeError("Could not render workspace")
         for button, pane in ((nav.tree, results.tree), (nav.details, results.info_pane)):
+            shown = pane.isVisible()  # the details start closed on most pages
             button.click()
-            if pane.isVisible():
-                raise RuntimeError("Pane did not collapse")
+            if pane.isVisible() == shown:
+                raise RuntimeError("The switch did not change its pane")
             button.click()
-            if not pane.isVisible():
-                raise RuntimeError("Pane did not reopen")
+            if pane.isVisible() != shown:
+                raise RuntimeError("The switch did not bring its pane back")
     finally:
         workspace.quit_application()
         _wait(app, lambda: workspace._close_ready)
@@ -89,10 +92,12 @@ def _check(app: QApplication, settings: QSettings, scale: float) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scale", type=float, required=True)
+    parser.add_argument("--language", choices=("all", *LANGUAGES), default="all",
+                        help="one language, so several can be checked at the same time")
     args = parser.parse_args()
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory() as scratch:
-        for language in LANGUAGES:
+        for language in LANGUAGES if args.language == "all" else (args.language,):
             for theme in ("system", "light", "dark", "contrast"):
                 path = Path(scratch) / f"{language}-{theme}.ini"
                 settings = QSettings(str(path), QSettings.Format.IniFormat)

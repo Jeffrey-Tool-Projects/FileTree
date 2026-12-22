@@ -143,7 +143,7 @@ def test_only_fresh_cleanup_nodes_can_leave_storage_report(tmp_path, window, qap
     _wait(qapp, lambda: not panel.busy)
     candidate = panel.groups[0].nodes[0]
     requests = []
-    monkeypatch.setattr(window, "move_to_trash", requests.append)
+    monkeypatch.setattr(window, "move_to_trash", lambda nodes, **_options: requests.append(nodes))
     monkeypatch.setattr(cache_report, "configured_history", lambda _settings: store)
 
     def inspect(dialog):

@@ -165,7 +165,7 @@ class DialogActions:
         elif dialog.requested and not panel.busy:
             visible = {node for group in panel.groups for node in group.nodes}
             if all(node in visible and node.is_in(outcome.result.root) for node in dialog.requested):
-                self.move_to_trash(dialog.requested)
+                self.move_to_trash(dialog.requested, review=True)
 
     def show_media_distribution(self) -> None:
         """Keep the scanned tree stable until the opt-in header reader has stopped."""
@@ -220,7 +220,7 @@ class DialogActions:
 
         # Release the source reader before the normal protection review and confirmation.
         if accepted and dialog.requested_trash and not self._closing and self.results.tree_model.root is dialog.root:
-            self.move_to_trash(dialog.requested_trash)
+            self.move_to_trash(dialog.requested_trash, review=True)
 
     def show_file_times(self) -> None:
         """Query optional recorded file dates on an owned worker, without opening scanned payloads."""
@@ -337,7 +337,9 @@ class DialogActions:
 
     def show_palette(self) -> None:
         """Find a menu command by typing and run it exactly as its menu entry would."""
-        dialog = CommandPalette(self.menuBar(), self, settings=self.settings, actions=self._actions)
+        pages = (self.results.navigation.page_commands(lambda: self.pages.setCurrentIndex(RESULTS_PAGE))
+                 if self.results.outcome is not None else [])
+        dialog = CommandPalette(self.menuBar(), self, settings=self.settings, actions=self._actions, extra=pages)
         try:
             chosen = dialog.chosen if dialog.exec() == QDialog.DialogCode.Accepted else None
         finally:
@@ -487,7 +489,7 @@ class DialogActions:
         dialog = ProjectsDialog(outcome.result.root, self._unit, self._cleanup_policy,
                                 partial=outcome.partial, parent=self)
         dialog.selected.connect(self.results.select_node)
-        dialog.review_requested.connect(self.move_to_trash)
+        dialog.review_requested.connect(lambda nodes: self.move_to_trash(nodes, review=True))
         try:
             dialog.exec()
         finally:
@@ -501,7 +503,7 @@ class DialogActions:
             return
         dialog = ReclaimDialog(sources, self._unit, self)
         dialog.selected.connect(self.results.select_node)
-        dialog.review_requested.connect(self.move_to_trash)
+        dialog.review_requested.connect(lambda nodes: self.move_to_trash(nodes, review=True))
 
         def refresh() -> None:
             dialog.update_sources(reclaim_sources(self.results))
@@ -514,12 +516,20 @@ class DialogActions:
             dialog.deleteLater()
 
     def show_help(self) -> None:
-        """Open the how-to-use window."""
-        dialog = HelpDialog(self, self.text_size_menu)
-        try:
-            dialog.exec()
-        finally:
-            dialog.deleteLater()
+        """Open the how-to-use window beside the main window, without blocking it (UI plan #307).
+
+        Read-only tools and help do not block the window; reviews that change files stay modal. A second
+        request raises the open help window instead of opening another.
+        """
+        dialog = getattr(self, "_help_dialog", None)
+        if dialog is None:
+            dialog = HelpDialog(self, self.text_size_menu)
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            dialog.destroyed.connect(lambda _object=None: setattr(self, "_help_dialog", None))
+            self._help_dialog = dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
 
     def show_recent_actions(self) -> None:
         """Show retained results. Only an explicit request goes back to the guarded operation path."""

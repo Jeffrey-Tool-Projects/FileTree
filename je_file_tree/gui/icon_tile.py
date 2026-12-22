@@ -3,14 +3,14 @@ places and drives."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRect, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPalette
-from PySide6.QtWidgets import QPushButton, QSizePolicy, QWidget
+from PySide6.QtWidgets import QPushButton, QSizePolicy, QStyle, QWidget
 
-from je_file_tree.gui.cards import blend, paint_badge
+from je_file_tree.gui.cards import paint_badge, paint_card
 from je_file_tree.gui.text_scale import text_scaled
 
-_HEIGHT, _MINIMUM_WIDTH, _BADGE, _RADIUS = 64, 180, 40, 8
+_HEIGHT, _MINIMUM_WIDTH, _BADGE = 64, 180, 40
 _COMPACT_HEIGHT, _COMPACT_BADGE = 50, 32
 
 
@@ -41,7 +41,20 @@ class IconTile(QPushButton):
         self.setText(" — ".join(part for part in (title, caption) if part).replace("&", "&&"))
         self.setAccessibleName(title)
         self.setAccessibleDescription(caption)
+        self._keep_height()
         self.update()
+
+    def event(self, event: QEvent) -> bool:
+        """Qt: take the card's own height back after every polish, another theme or another text size."""
+        handled = super().event(event)
+        if event.type() in (QEvent.Type.Polish, QEvent.Type.StyleChange, QEvent.Type.FontChange):
+            self._keep_height()
+        return handled
+
+    def _keep_height(self) -> None:
+        """The style sheet gives every push button the least height of a text button (36 px), and Qt lets that
+        win over the size policy: a short window squeezed the cards until their two lines met."""
+        self.setMinimumHeight(self.sizeHint().height())
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt's name
         """Qt: one card height at the chosen text size."""
@@ -58,16 +71,15 @@ class IconTile(QPushButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         palette = self.palette()
-        base = palette.color(QPalette.ColorRole.Base)
-        fill = base
+        # The same card as every list tile (``cards.paint_card``): one fill, edge, radius and focus ring.
+        state = QStyle.StateFlag.State_None
         if self.isDown():
-            fill = blend(base, palette.color(QPalette.ColorRole.Highlight), .28)
+            state |= QStyle.StateFlag.State_Selected
         elif self.underMouse():
-            fill = blend(base, palette.color(QPalette.ColorRole.Text), .06)
-        edge = palette.color(QPalette.ColorRole.Text) if self.hasFocus() else palette.color(QPalette.ColorRole.Mid)
-        painter.setPen(edge)
-        painter.setBrush(fill)
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), _RADIUS, _RADIUS)
+            state |= QStyle.StateFlag.State_MouseOver
+        if self.hasFocus():
+            state |= QStyle.StateFlag.State_HasFocus
+        paint_card(painter, self.rect(), palette, state)
         side = text_scaled(self._badge)
         badge = QRect(10, (self.height() - side) // 2, side, side)
         left, right = 10, self.width() - 10

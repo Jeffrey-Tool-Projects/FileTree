@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -12,9 +13,15 @@ _ENGLISH = _ROOT / "README.md"
 _TRANSLATIONS = sorted((_ROOT / "README").glob("README_*.md"))
 _NUITKA = _ROOT / "nuitka.md"
 _NUITKA_TRANSLATIONS = [_ROOT / f"nuitka.{language}.md" for language in ("zh-TW", "zh-CN", "ja", "ko")]
-_PAIRS = [(_ENGLISH, path) for path in _TRANSLATIONS] + [(_NUITKA, path) for path in _NUITKA_TRANSLATIONS]
+_GUIDE = _ROOT / "docs" / "guide.md"
+_GUIDE_TRANSLATIONS = [_ROOT / "docs" / f"guide_{language}.md" for language in ("zh-TW", "zh-CN", "ja", "ko")]
+_PAIRS = [(english, path) for english, translations in (
+    (_ENGLISH, _TRANSLATIONS), (_NUITKA, _NUITKA_TRANSLATIONS), (_GUIDE, _GUIDE_TRANSLATIONS)) for path in translations]
+_LINKED = [_ENGLISH, *_TRANSLATIONS, _GUIDE, *_GUIDE_TRANSLATIONS, _NUITKA, *_NUITKA_TRANSLATIONS,
+           _ROOT / "architecture.md", *(_ROOT / "docs").glob("*.md")]
 _CODE_BLOCK = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 _IMAGE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
+_LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
 def _read(path: Path) -> str:
@@ -44,6 +51,12 @@ def _table_cells(text: str) -> list[list[str]]:
 def test_every_language_is_there() -> None:
     assert [path.name for path in _TRANSLATIONS] == ["README_ja.md", "README_ko.md",
                                                    "README_zh-CN.md", "README_zh-TW.md"]
+
+
+def _readme_pictures(language: str) -> list[str]:
+    media = "Description/Intro"
+    return [f"{media}/preview_{language}.webp", f"{media}/images/{language}/05-chart.png",
+            f"docs/images/main_window_{language}.png", f"{media}/images/{language}/10-review.png"]
 
 
 def _pair_id(pair: tuple[Path, Path]) -> str:
@@ -83,12 +96,50 @@ def test_shortcut_keys_preserved(translation: Path) -> None:
 
 
 @pytest.mark.parametrize("translation", _TRANSLATIONS, ids=lambda path: path.name)
-def test_a_picture_in_its_own_language(translation: Path) -> None:
-    text = _read(translation)
+def test_pictures_in_its_own_language(translation: Path) -> None:
     language = translation.stem.removeprefix("README_")
-    assert _IMAGE.findall(text) == [f"../docs/images/main_window_{language}.png"]
-    assert (_ROOT / "docs" / "images" / f"main_window_{language}.png").is_file()
+    assert _IMAGE.findall(_read(translation)) == [f"../{picture}" for picture in _readme_pictures(language)]
 
 
-def test_the_english_readme_shows_the_english_picture() -> None:
-    assert _IMAGE.findall(_read(_ENGLISH)) == ["docs/images/main_window_en.png"]
+def test_the_english_readme_shows_the_english_pictures() -> None:
+    assert _IMAGE.findall(_read(_ENGLISH)) == _readme_pictures("en")
+
+
+@pytest.mark.parametrize("path", [_GUIDE, *_GUIDE_TRANSLATIONS], ids=lambda path: path.name)
+def test_the_guide_shows_every_picture_in_its_own_language(path: Path) -> None:
+    language = path.stem.removeprefix("guide").removeprefix("_") or "en"
+    english = [picture.replace("/en/", f"/{language}/") for picture in _IMAGE.findall(_read(_GUIDE))]
+    assert _IMAGE.findall(_read(path)) == english
+    folder = _ROOT / "Description" / "Intro" / "images" / language
+    assert {picture.rpartition("/")[2] for picture in english} == {picture.name for picture in folder.glob("*.png")}
+
+
+@pytest.mark.parametrize("path", [_ENGLISH, *_TRANSLATIONS, _GUIDE, *_GUIDE_TRANSLATIONS], ids=lambda path: path.name)
+def test_every_picture_is_described(path: Path) -> None:
+    assert all(words.strip() for words in re.findall(r"!\[([^\]]*)\]\(", _read(path)))
+
+
+def _anchors(path: Path) -> set[str]:
+    """The section names GitHub gives a document's headings: letters, digits, hyphens and underscores stay."""
+    counts: dict[str, int] = {}
+    names = set()
+    for heading in re.findall(r"^#{1,6} (.+)$", _CODE_BLOCK.sub("", _read(path)), re.MULTILINE):
+        name = "".join("-" if char == " " else char for char in heading.strip().lower()
+                       if char in " -_" or unicodedata.category(char)[0] in "LMN")
+        repeated = counts.get(name, 0)
+        counts[name] = repeated + 1
+        names.add(f"{name}-{repeated}" if repeated else name)
+    return names
+
+
+@pytest.mark.parametrize("document", sorted(set(_LINKED)), ids=lambda path: path.name)
+def test_links_lead_to_an_existing_file_and_section(document: Path) -> None:
+    broken = []
+    for link in _LINK.findall(_CODE_BLOCK.sub("", _read(document))):
+        if re.match(r"[a-z]+:", link):
+            continue  # a web address
+        name, _, anchor = link.partition("#")
+        target = (document.parent / name).resolve() if name else document
+        if not target.exists() or (anchor and target.suffix == ".md" and anchor not in _anchors(target)):
+            broken.append(link)
+    assert not broken

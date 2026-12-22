@@ -15,6 +15,7 @@ class Source(StrEnum):
     MEDIA = "action_media_distribution"
     DUPLICATES = "tab_duplicates"
     RECLAIM = "reclaim_action"
+    LEFTOVERS = "programs_page_leftovers"
 
 
 @dataclass(slots=True)

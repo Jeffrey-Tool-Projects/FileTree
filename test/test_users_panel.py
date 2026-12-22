@@ -118,3 +118,14 @@ def test_recorded_owner_totals_refresh_after_forgetting_entries_and_replacing_br
     _wait(qapp, lambda: not panel.busy)
     assert panel._inventory.files == 6 and panel._inventory.size == 903
     assert (sample_tree / "notes.txt").exists()  # UI record mutation does not remove the fixture.
+
+
+def test_a_failed_owner_query_says_why_instead_of_looking_unread(window, qapp, sample_tree, monkeypatch):
+    from je_file_tree.gui.i18n import tr
+    monkeypatch.setattr(users, "owner_stats", lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("no accounts")))
+    _scanned(window, qapp, sample_tree)
+    window.results.tabs.setCurrentIndex(USERS_TAB)
+    panel = window.results.users
+    _wait(qapp, lambda: not panel.busy and "no accounts" in panel.status.text())
+    assert panel.status.text() == tr("survey_failed", reason="no accounts")
+    assert panel.refresh_button.isEnabled()

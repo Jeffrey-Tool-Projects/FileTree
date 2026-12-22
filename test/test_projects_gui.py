@@ -55,9 +55,9 @@ def test_main_window_supplies_policy_and_central_trash_handler(qapp, window, tmp
         dialog.exec = execute
         return dialog
     monkeypatch.setattr(window_dialogs, "ProjectsDialog", create)
-    monkeypatch.setattr(window, "move_to_trash", observed.append)
+    monkeypatch.setattr(window, "move_to_trash", lambda nodes, **options: observed.append((nodes, options)))
     window.show_projects()
-    assert observed == [[]]
+    assert observed == [([], {"review": True})], "a suggestion tool's batch goes through the review table"
 
 
 def test_partial_coverage_label(qapp, project_tree):

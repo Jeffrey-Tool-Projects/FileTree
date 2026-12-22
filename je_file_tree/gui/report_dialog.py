@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QDialogButtonBox, QLabel, QPushButton, QVBoxLayout
 from je_file_tree.core.analysis import AGES, CATEGORIES, Summary
 from je_file_tree.core.report import ReportCancelledError, prepare_report, write_html
 from je_file_tree.gui.charts import ChartStack
+from je_file_tree.gui.dialog_cards import stack_widgets
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.report_export import capture_report_charts, encode_charts, write_xlsx
 from je_file_tree.gui.scan_worker import ScanOutcome, wait_for
@@ -97,8 +98,7 @@ class ReportDialog(WorkerDialog):
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
-        for widget in (self.status, self.stop_button, close):
-            layout.addWidget(widget)
+        stack_widgets(layout, (self.status, self.stop_button, close))
         images = capture_report_charts(outcome.result.root, charts, unit, outcome.now) if kind == "html" else []
         self.worker = ReportWorker(ReportJob(outcome, kind, target, _labels(), images), self)
         self.worker.saved.connect(lambda count: self._finished(tr("export_done", count=count, path=target), True))

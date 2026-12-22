@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialogButtonBox, Q
 from je_file_tree.core.file_times import TimeInventory, files_older_than, folders_older_than
 from je_file_tree.core.formatting import format_count, format_size, format_time
 from je_file_tree.core.node import Node
+from je_file_tree.gui.dialog_cards import stack_widgets
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -116,8 +117,7 @@ class FileTimesDialog(WorkerDialog):
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
         layout.addLayout(controls)
-        for widget in (self.hint, self.view, self.status, self.stop_button, buttons):
-            layout.addWidget(widget, 1 if widget is self.view else 0)
+        stack_widgets(layout, (self.hint, self.view, self.status, self.stop_button, buttons), self.view)
         self.mode.currentIndexChanged.connect(self._refresh)
         self.days.valueChanged.connect(self._refresh)
         self._refresh()

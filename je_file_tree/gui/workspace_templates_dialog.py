@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
+from je_file_tree.gui.dialog_cards import DialogRow, dialog_body, stack_widgets
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_preferences import SCAN_FLAGS
 from je_file_tree.gui.startup_state import WorkspaceState
@@ -131,7 +131,7 @@ class WorkspaceTemplatesDialog(WorkerDialog):
         layout.addWidget(self.table)
         layout.addWidget(self.details)
         layout.addWidget(self.status)
-        layout.addWidget(self.check)
+        stack_widgets(layout, (self.check,))
         layout.addWidget(self.impact_summary)
         layout.addWidget(self.impact_details)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)

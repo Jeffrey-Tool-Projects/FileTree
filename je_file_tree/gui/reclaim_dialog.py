@@ -174,9 +174,15 @@ class ReclaimDialog(QDialog):
         self.review_requested.emit(nodes)
 
     def _queue_checked(self) -> None:
+        """Add the checked entries to the review queue and stay open, so a plan can be built up in steps."""
         if (queue := getattr(self.parent(), "review_queue", None)) and (nodes := self.checked_nodes()):
             queue.add(nodes, Source.RECLAIM)
-            self.reject()
+            iterator = QTreeWidgetItemIterator(self.tree)
+            while (item := iterator.value()) is not None:
+                if item.data(_ENTRY, NODE_ROLE) in nodes:
+                    item.setCheckState(_ENTRY, Qt.CheckState.Unchecked)
+                iterator += 1
+            self.status.setText(tr("queue_added", count=format_count(len(nodes))))
 
     def retranslate(self) -> None:
         """Re-read every translated text and rebuild the plan's wording."""

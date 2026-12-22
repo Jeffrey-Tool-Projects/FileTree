@@ -79,3 +79,28 @@ def test_captured_threshold_and_stop_ignore_late_photo_result(qapp, tmp_path, mo
     assert panel.model.rowCount() == 0
     assert all(not worker.isRunning() for worker in panel._search_workers)
     panel.close()
+
+
+def test_a_similar_group_selected_whole_is_refused_never_thinned(qapp, tmp_path):
+    from je_file_tree.gui.trash_worker import TrashWorker
+    root = _photos(tmp_path)
+    panel = DuplicatesPanel()
+    panel.set_root(root)
+    panel.kind.setCurrentIndex(panel.kind.findData("photos"))
+    panel.min_size.setCurrentIndex(0)
+    panel.start()
+    _wait(qapp, lambda: not panel.running)
+    try:
+        files = list(panel._photos.groups[0].files)
+        assert panel.whole_similar_groups(files) == [files]
+        assert panel.whole_similar_groups(files[1:]) == [], "a group with a file left over moves normally"
+        worker = TrashWorker(root, files, [], {})
+        worker.whole_similar = panel.whole_similar_groups(files)
+        result = worker._move_checked()  # every member is refused, so nothing reaches the Recycle Bin
+        assert sorted(node.name for node, _reason in result.skipped) == sorted(node.name for node in files)
+        assert {reason for _node, reason in result.skipped} == {"similar_whole_group"}
+        assert all((tmp_path / node.name).exists() for node in files)
+        worker.deleteLater()
+    finally:
+        panel.stop(wait=True)
+        panel.close()

@@ -19,6 +19,9 @@ pytestmark = pytest.mark.usefixtures("closed_windows_gone")
     ("ja", "win32", "Yu Gothic UI"), ("ko", "win32", "Malgun Gothic"),
     ("ja", "darwin", "Hiragino Sans"), ("ko", "darwin", "Apple SD Gothic Neo"),
     ("ja", "linux", "Noto Sans CJK JP"), ("ko", "linux", "Noto Sans CJK KR"),
+    ("zh-TW", "win32", "Microsoft JhengHei UI"), ("zh-CN", "win32", "Microsoft YaHei UI"),
+    ("zh-TW", "darwin", "PingFang TC"), ("zh-CN", "darwin", "PingFang SC"),
+    ("zh-TW", "linux", "Noto Sans CJK TC"), ("zh-CN", "linux", "Noto Sans CJK SC"),
 ])
 def test_installed_locale_family_preserves_size_style_and_the_base(qapp, monkeypatch, language, platform, family):
     base = QFont("owned base family", 11)
@@ -69,3 +72,13 @@ def test_emphasised_widgets_follow_every_language_font_change(qapp, monkeypatch)
     finally:
         monkeypatch.undo()
         locale_font.apply_language_font("en")
+
+
+def test_bold_texts_take_a_size_from_the_type_scale():
+    import re
+    from pathlib import Path
+    gui = Path(locale_font.__file__).parent
+    calls = [call for path in gui.glob("*.py")
+             for call in re.findall(r"emphasise\(([^)]*)\)", path.read_text(encoding="utf-8"))]
+    scales = [call.split(",", 1)[1].strip() for call in calls if "," in call and not call.startswith("widget")]
+    assert scales and all(scale in ("DISPLAY", "TITLE", "BODY") for scale in scales), scales

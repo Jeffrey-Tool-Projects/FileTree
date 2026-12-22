@@ -55,7 +55,10 @@ def test_pending_scope_is_canceled_and_cannot_refill_lists(window, qapp, sample_
     worker = results._scope_worker
     _wait(qapp, entered.is_set)
     try:
+        assert results._scope_button.text().startswith("Reading"), "the lists still show the previous folder"
         _transition(results, transition, new_outcome)
+        reading = results._scope_button.text().startswith("Reading")
+        assert reading == (transition == "replacement"), "only a newly chosen folder is being read"
         assert results._scope_worker is not worker
         assert worker._cancel.is_set()
         assert not results._scope_timer.isActive()

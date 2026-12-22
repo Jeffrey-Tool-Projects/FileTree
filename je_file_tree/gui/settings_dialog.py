@@ -33,6 +33,7 @@ from je_file_tree.gui.chart_palette import CATEGORY_COLOURS, COLOUR_BLIND, palet
 from je_file_tree.gui.dialog_cards import DialogCheckBox, DialogRow, dialog_body
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import LANGUAGES, current_language, tr
+from je_file_tree.gui.entry_move_prompt import name_answers
 from je_file_tree.gui.text_scale import AUTO_TEXT_SIZE, DEFAULT_TEXT_SIZE, TEXT_SIZES, text_percent, text_scaled
 from je_file_tree.gui.themes import THEMES, theme_controller
 from je_file_tree.gui.window_fit import fit_window
@@ -328,7 +329,7 @@ class SettingsDialog(QDialog):
                                tr("settings_confirm", count=len(changed)),
                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
         question.setTextFormat(Qt.TextFormat.PlainText)
-        question.setDefaultButton(QMessageBox.StandardButton.No)
+        name_answers(question, tr("answer_import_settings"), reversible=False)
         question.setDetailedText("\n".join(f"{key}: {value}" for key, value in changed.items()))
         if question.exec() == QMessageBox.StandardButton.Yes:
             apply_settings(self.window_, changed)

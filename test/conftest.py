@@ -243,6 +243,10 @@ def _orderly_shutdown() -> None:
     The Linux CI job crashed after pytest finished and Qt warned "shared QObject was deleted directly"
     (2026-12-16, run 49852148525). Its native stack is unknown. Join a window's running threads first. Should Qt
     warn again here, the window being deleted and the Python stack are written out to find the owner.
+
+    Only windows without an owner are deleted. Qt also counts every menu and popup as top-level (58 of the 59 in one
+    FileTree window), and a tool bar keeps a bare pointer to its overflow menu: deleting that menu by itself made the
+    tool bar read freed memory when its next action went, an access violation in 1 of 15 runs (2026-12-22).
     """
     import faulthandler
     import gc
@@ -267,6 +271,8 @@ def _orderly_shutdown() -> None:
         for widget in QApplication.topLevelWidgets():
             if not shiboken6.isValid(widget):  # deleted with a window earlier in this loop
                 continue
+            if widget.parent() is not None:  # a menu, popup or dialog: it goes with the widget that owns it
+                continue
             current[0] = f"{type(widget).__module__}.{type(widget).__name__}"
             for thread in widget.findChildren(QThread):
                 if thread.isRunning() and not thread.wait(5000):
@@ -287,6 +293,30 @@ def _modeled_gui_recycling(request, guards):
         from je_file_tree.gui import trash_worker
 
         guards.setattr(trash_worker, "recycle_reason", lambda _node, _cancel: None)
+
+
+@pytest.fixture(autouse=True)
+def _qt_trash_route(guards):
+    """Tests reach the Recycle Bin through ``QFile.moveToTrash``, which many of them replace with a model.
+
+    On Windows FileTree asks the Shell through ``core.windows_recycle`` instead; tests of that route call it
+    directly (``test_windows_recycle``), so a model of Qt's call never lets a made-up file into the real bin.
+    """
+    from je_file_tree.gui import file_actions
+
+    def through_qt(path):
+        result = file_actions.QFile.moveToTrash(path)
+        return (bool(result[0]), result[1] or None) if isinstance(result, tuple) else (bool(result), None)
+    guards.setattr(file_actions, "_windows_recycle", through_qt if file_actions._windows_recycle else None)
+
+
+@pytest.fixture(autouse=True)
+def _modeled_disk_health(request, guards):
+    """Background monitors in GUI tests do not survey the host's disks (it starts PowerShell on Windows)."""
+    if "qapp" in request.fixturenames:
+        from je_file_tree.gui import background_worker
+
+        guards.setattr(background_worker, "physical_disks", lambda *, cancel=None: None)
 
 
 @pytest.fixture(autouse=True)

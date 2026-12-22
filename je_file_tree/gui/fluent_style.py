@@ -13,6 +13,7 @@ when the sheet has no view rules at all, so it is Qt's style-sheet wrapper itsel
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, Qt
@@ -25,6 +26,13 @@ from je_file_tree.gui.glyphs import glyph_url, register_glyphs
 DEFAULT_ACCENT = "#0067c0"  # Windows' default blue, used when the platform reports no accent
 RADIUS = 6
 CARD_RADIUS = 10
+FOCUS = 2  # one keyboard-focus ring width for buttons, fields and check boxes (UI plan #310)
+# Lists show focus by turning their 1 px frame the text colour instead: a 2 px ring needs 1 px of room at
+# rest on each side, which widened every list by 2 px and pushed full dialogs into scrolling (CI, 2026-12-20).
+# The scroll bar keeps the 12 px it always took from a view, but its handle is 10 px instead of 4 px (an 8 px
+# slider less 2 px margins), measured 2026-12-20: easier to grab. A 16 or 20 px bar pushed near-full dialogs
+# into horizontal scrolling (test_auto_next, test_cleanup_review on CI, 2026-12-20).
+SCROLLBAR = 12
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +131,10 @@ def tokens_for(scheme: str, accent: QColor | str | None = None) -> Tokens:
                   selection=_selection(scheme, fitted, card, QColor(surfaces["text"])).name(), **surfaces)
 
 
+# The sheet's pixel sizes do not follow the text size on purpose. Re-applying it with one results window open
+# (1,334 widgets) took 1.22-1.27 s on native Windows (2026-12-20), and Automatic text size changes the size
+# as the window is resized, so a scaled sheet would stall every resize. Controls already grow with their
+# font, and tools/verify_text_fit.py finds no clipped text up to 250 %.
 def style_sheet(tokens: Tokens) -> str:
     """The application style sheet for ``tokens``."""
     register_glyphs()
@@ -141,7 +153,7 @@ QPushButton {{
 QPushButton:hover {{ background: {t.control_hover}; }}
 QPushButton:pressed {{ background: {t.control_pressed}; }}
 QPushButton:disabled {{ color: {t.text_disabled}; background: {t.subtle}; border-color: {t.stroke}; }}
-QPushButton:focus {{ border: 2px solid {t.text}; padding: 4px 13px; }}
+QPushButton:focus {{ border: {FOCUS}px solid {t.text}; padding: 4px 13px; }}
 QPushButton:flat {{ background: transparent; border: 1px solid transparent; }}
 QPushButton:flat:hover {{ background: {t.control_hover}; }}
 QPushButton[role="primary"] {{
@@ -151,14 +163,22 @@ QPushButton[role="primary"]:hover {{ background: {t.accent_hover}; }}
 QPushButton[role="primary"]:disabled {{
     background: {t.subtle}; color: {t.text_disabled}; border-color: {t.stroke};
 }}
-QPushButton[role="primary"]:focus {{ border: 2px solid {t.text}; }}
+QPushButton[role="primary"]:focus {{ border: {FOCUS}px solid {t.text}; }}
 QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: {RADIUS}px;
     padding: 3px 3px; color: {t.text}; }}
 QToolButton:hover {{ background: {t.control_hover}; }}
 QToolButton:pressed {{ background: {t.control_pressed}; }}
 QToolButton:checked {{ background: {t.selection}; border-color: {t.accent}; }}
 QToolButton:disabled {{ color: {t.text_disabled}; }}
-QToolButton:focus {{ border: 2px solid {t.text}; }}
+QToolButton:focus {{ border: {FOCUS}px solid {t.text}; }}
+QToolButton[role="disclosure"]:checked {{ background: transparent; border-color: transparent; }}
+QToolButton[role="disclosure"]:checked:focus {{ border-color: {t.text}; }}
+QToolButton[popupMode="2"] {{ padding-right: 20px; }}
+QToolButton[popupMode="0"]::menu-indicator {{ image: none; }}
+QToolButton[popupMode="2"]::menu-indicator {{
+    image: {glyph_url("down", _ink(t.text))}; width: 10px; height: 10px;
+    subcontrol-origin: padding; subcontrol-position: center right; right: 6px;
+}}
 QProgressBar {{ background: {t.stroke}; border: 0; border-radius: 3px; text-align: center; color: {t.text}; }}
 QProgressBar::chunk {{ background: palette(highlight); border-radius: 3px; }}
 """
@@ -174,7 +194,8 @@ def _inputs(t: Tokens) -> str:
     selection-background-color: {t.accent}; selection-color: {t.on_accent};
 }}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QDateTimeEdit, QTimeEdit {{ min-height: 20px; }}
-{focused} {{ border-bottom: 2px solid {t.accent}; background: {t.card}; }}
+{focused} {{ border-bottom: {FOCUS}px solid {t.accent}; background: {t.card}; }}
+QLineEdit:read-only {{ background: transparent; border-color: {t.stroke}; }}
 QLineEdit:disabled, QComboBox:disabled {{ color: {t.text_disabled}; background: {t.subtle}; }}
 QComboBox QAbstractItemView {{
     background: {t.card}; border: 1px solid {t.stroke_strong}; selection-background-color: {t.selection};
@@ -202,7 +223,7 @@ def _indicators(t: Tokens) -> str:
 }}
 QRadioButton::indicator {{ border-radius: 8px; }}
 {rule(":hover")} {{ border-color: {t.text}; }}
-{rule(":focus")} {{ border-color: {t.text}; }}
+{rule(":focus")} {{ border: {FOCUS}px solid {t.text}; }}
 {rule(":checked")}, {rule(":indeterminate")} {{ background: {t.accent}; border-color: {t.accent}; }}
 {rule(":checked", ("QCheckBox", "QGroupBox", "QAbstractItemView"))} {{ image: {glyph_url("check", on)}; }}
 {rule(":indeterminate")} {{ image: {glyph_url("dash", on)}; }}
@@ -238,6 +259,9 @@ QTreeView, QTableView, QListView, QTextEdit, QTextBrowser {{
     background: {t.card}; border: 1px solid {t.stroke}; border-radius: {CARD_RADIUS}px;
     alternate-background-color: {t.subtle};
 }}
+QTreeView:focus, QTableView:focus, QListView:focus, QTextEdit:focus, QTextBrowser:focus {{
+    border-color: {t.text};
+}}
 QAbstractItemView {{ selection-background-color: {t.selection}; selection-color: {t.text}; }}
 QHeaderView {{ background: {t.card}; border: 0; }}
 QHeaderView::section {{
@@ -246,6 +270,10 @@ QHeaderView::section {{
 }}
 QHeaderView::section:last {{ border-right: 0; }}
 QHeaderView::section:hover {{ background: {t.control_hover}; }}
+QHeaderView::up-arrow, QHeaderView::down-arrow {{ /* above the title: at its side it covered right-aligned ones */
+    subcontrol-origin: margin; subcontrol-position: top center; width: 9px; height: 5px;
+}}
+QTabWidget#result_pages::pane {{ border: 0; background: transparent; }}
 QTabWidget::pane {{ border: 1px solid {t.stroke}; border-radius: {CARD_RADIUS}px; background: {t.card}; top: -1px; }}
 QTabBar::tab {{
     background: transparent; color: {t.text_secondary}; border: 0; border-bottom: 2px solid transparent;
@@ -283,11 +311,11 @@ QMenu::separator {{ height: 1px; background: {t.stroke}; margin: 4px 8px; }}
 
 def _scrollbars(t: Tokens) -> str:
     return f"""
-QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px; }}
-QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 2px; }}
+QScrollBar:vertical {{ background: transparent; width: {SCROLLBAR}px; margin: 0; }}
+QScrollBar:horizontal {{ background: transparent; height: {SCROLLBAR}px; margin: 0; }}
 QScrollBar::handle {{ background: {t.scrollbar}; border-radius: 4px; }}
-QScrollBar::handle:vertical {{ min-height: 32px; margin: 0 2px; }}
-QScrollBar::handle:horizontal {{ min-width: 32px; margin: 2px 0; }}
+QScrollBar::handle:vertical {{ min-height: 32px; margin: 2px 1px; }}
+QScrollBar::handle:horizontal {{ min-width: 32px; margin: 1px 2px; }}
 QScrollBar::handle:hover {{ background: {t.text_secondary}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: 0; background: none; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
@@ -309,19 +337,41 @@ QLabel[role="chip"][tone="success"] {{ color: {t.success}; }}
 QLabel[role="chip"][tone="caution"] {{ color: {t.caution}; }}
 QLabel[role="chip"][tone="accent"] {{ color: {t.link}; }}
 QLabel[role="title"] {{ color: {t.text}; }}
-QPushButton[role="list"] {{ text-align: left; padding: 5px 10px; }}
+QPushButton[role="link"] {{
+    text-align: left; padding: 3px 1px; min-height: 0; background: transparent; border: 1px solid transparent;
+    color: {t.link};
+}}
+QPushButton[role="link"]:hover {{ text-decoration: underline; }}
+QPushButton[role="link"]:disabled {{ color: {t.text_disabled}; }}
+QPushButton[role="link"]:focus {{ border: {FOCUS}px solid {t.text}; padding: 2px 0; }}
+QPushButton[role="heading"] {{
+    text-align: left; padding: 3px 0; min-height: 0; background: transparent; border: 1px solid transparent;
+}}
+QPushButton[role="heading"]:hover {{ color: {t.link}; }}
+QPushButton[role="heading"]:focus {{ border: {FOCUS}px solid {t.text}; padding: 2px 4px; }}
+QPushButton[role="list"] {{
+    text-align: left; padding: 5px 10px; background: transparent; border: 1px solid transparent;
+}}
+QPushButton[role="list"]:hover {{ background: {t.control_hover}; }}
+QPushButton[role="list"]:pressed {{ background: {t.control_pressed}; }}
+QPushButton[role="list"]:disabled {{ background: transparent; border-color: transparent; }}
+QPushButton[role="list"]:focus {{ border: {FOCUS}px solid {t.text}; padding: 4px 9px; }}
+QPushButton[role="quiet"] {{ background: transparent; border: 1px solid transparent; padding: 5px 10px; }}
+QPushButton[role="quiet"]:hover, QPushButton[role="quiet"]:checked {{ background: {t.control_hover}; }}
+QPushButton[role="quiet"]:pressed {{ background: {t.control_pressed}; }}
+QPushButton[role="quiet"]:focus {{ border: {FOCUS}px solid {t.text}; padding: 4px 9px; }}
 QFrame#scan_metric, QFrame[role="card"] {{
     background: {t.card}; border: 1px solid {t.stroke}; border-radius: {CARD_RADIUS}px;
 }}
 QLabel#metric_caption {{ color: {t.text_secondary}; }}
 QListWidget#result_navigation {{ background: transparent; border: 0; outline: 0; }}
 QListWidget#result_navigation::item {{
-    padding: 4px 10px; margin: 0; border-radius: {RADIUS}px; color: {t.text};
+    padding: 3px 8px; margin: 0; border-radius: {RADIUS}px; color: {t.text};
     border-left: 3px solid transparent;
 }}
 QListWidget#result_navigation::item:hover {{ background: {t.control_hover}; }}
 QListWidget#result_navigation::item:selected {{
-    background: {t.selection}; color: {t.text}; border-left: 3px solid {t.accent};
+    background: {t.card}; color: {t.text}; border-left: 3px solid {t.accent};
 }}
 """
 
@@ -338,27 +388,36 @@ def set_style_property(widget: QWidget, name: str, value: object) -> None:
 
 
 class FluentStyle(QProxyStyle):
-    """Fusion with Fluent close/clear glyphs drawn in the theme's secondary text colour.
+    """Fusion with Fluent close, clear and overflow glyphs drawn in the theme's text colours.
 
-    Fusion's own tab-close icon is a red square; these glyphs are painted at run time, so the
-    package needs no image files.
+    Fusion's own tab-close icon is a red square and its overflow arrows are dark in every theme; these
+    glyphs are painted at run time, so the package needs no image files.
     """
 
     def __init__(self, tokens: Tokens) -> None:
         super().__init__(QStyleFactory.create("Fusion"))
         self.tokens = tokens
-        self._cross = _cross_icon(QColor(tokens.text_secondary), QColor(tokens.text))
+        inks = QColor(tokens.text_secondary), QColor(tokens.text)
+        self._cross = _glyph_icon(_CROSS, *inks)
+        self._more = _glyph_icon(_MORE, *inks)
 
     def standardIcon(self, icon: QStyle.StandardPixmap, option: QStyleOption | None = None,  # noqa: N802
                      widget: QWidget | None = None) -> QIcon:
-        """Qt: the theme's cross for closing tabs and clearing fields; Fusion's icon otherwise."""
+        """Qt: the theme's cross for closing tabs and clearing fields, its arrows for a full tool bar."""
         if icon in (QStyle.StandardPixmap.SP_TabCloseButton, QStyle.StandardPixmap.SP_LineEditClearButton):
             return self._cross
+        if icon == QStyle.StandardPixmap.SP_ToolBarHorizontalExtensionButton:
+            return self._more
         return super().standardIcon(icon, option, widget)
 
 
-def _cross_icon(normal: QColor, active: QColor) -> QIcon:
-    """A thin, round-capped cross at 16 and 32 pixels, darker or brighter while hovered."""
+# Lines of the glyphs, in shares of their square.
+_CROSS = (((.3, .3), (.7, .7)), ((.7, .3), (.3, .7)))
+_MORE = (((.25, .28), (.47, .5), (.25, .72)), ((.53, .28), (.75, .5), (.53, .72)))
+
+
+def _glyph_icon(lines: Sequence[Sequence[tuple[float, float]]], normal: QColor, active: QColor) -> QIcon:
+    """Thin, round-capped lines at 16 and 32 pixels, darker or brighter while hovered."""
     icon = QIcon()
     for size in (16, 32):
         for mode, colour in ((QIcon.Mode.Normal, normal), (QIcon.Mode.Active, active)):
@@ -367,9 +426,8 @@ def _cross_icon(normal: QColor, active: QColor) -> QIcon:
             painter = QPainter(pixmap)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.setPen(QPen(colour, size / 10, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            inset = size * .3
-            painter.drawLine(QPointF(inset, inset), QPointF(size - inset, size - inset))
-            painter.drawLine(QPointF(size - inset, inset), QPointF(inset, size - inset))
+            for line in lines:
+                painter.drawPolyline([QPointF(x * size, y * size) for x, y in line])
             painter.end()
             icon.addPixmap(pixmap, mode)
     return icon

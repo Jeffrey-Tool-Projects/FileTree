@@ -98,7 +98,6 @@ class ScanPresetsDialog(WorkerDialog):
         self.setWindowTitle(tr("action_scan_presets"))
         fit_window(self, 660, 360)
         self.list = QComboBox()
-        self.list.setPlaceholderText(tr("presets_empty"))
         self.name, self.path = QLineEdit(), QLineEdit(path)
         self.details = QLabel()
         self.details.setWordWrap(True)
@@ -142,6 +141,7 @@ class ScanPresetsDialog(WorkerDialog):
         self.list.clear()
         for preset in self.items:
             self.list.addItem(preset.name)
+        self.list.setPlaceholderText(tr("presets_select" if self.items else "presets_empty"))
         self.list.setCurrentIndex(selected)
         self.list.blockSignals(False)
         self.add.setEnabled(len(self.items) < MAX_PRESETS)

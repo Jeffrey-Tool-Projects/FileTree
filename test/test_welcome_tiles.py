@@ -63,7 +63,7 @@ def test_tab_follows_drive_order_after_refresh(window, qapp, monkeypatch):
             order.append(page.scan_all)
         order.extend(page.shortcuts.values())
         order.extend(card.button for card in page.drive_cards)
-        order.append(page._overview)
+        order.append(page.drive_tools)
         page._choose.setFocus()
         for target in order[1:]:
             QTest.keyClick(window.focusWidget(), Qt.Key.Key_Tab)

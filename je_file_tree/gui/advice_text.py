@@ -4,19 +4,32 @@ from __future__ import annotations
 
 import sys
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+import math
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import QApplication
 
 from je_file_tree.core.advice import LOW, MANAGED, PENDING, PERSONAL, PROTECTED, REVIEW, Advice
 from je_file_tree.core.formatting import format_count, format_size
+from je_file_tree.gui.chart_palette import COLOUR_BLIND, STANDARD
 from je_file_tree.gui.cleanup_text import explanation, title
 from je_file_tree.gui.i18n import tr
 
-# Mid-tone inks with at least 3:1 on the light and the dark surface; the label always says the same.
-ADVICE_COLOURS = {LOW: "#2e9e5b", REVIEW: "#bd8500", PERSONAL: "#6f7682", PROTECTED: "#d64545",
-                  MANAGED: "#8e5bd6", PENDING: "#90959e"}
+# Mid-tone inks with at least 3:1 on the light and the dark surface; the label always says the same. The
+# colour-blind set (Settings → colour-blind chart colours) follows Okabe and Ito: no red/green pair.
+ADVICE_PALETTES = {
+    STANDARD: {LOW: "#2e9e5b", REVIEW: "#bd8500", PERSONAL: "#6f7682", PROTECTED: "#d64545",
+               MANAGED: "#8e5bd6", PENDING: "#90959e"},
+    COLOUR_BLIND: {LOW: "#0f78b8", REVIEW: "#b88700", PERSONAL: "#6f7682", PROTECTED: "#d55e00",
+                   MANAGED: "#8c6bb1", PENDING: "#90959e"},
+}
+ADVICE_COLOURS = ADVICE_PALETTES[STANDARD]
+# A shape per answer, so it never rests on colour alone (UI review, U-20261219-09).
+SHAPES = {LOW: "circle", REVIEW: "triangle", PERSONAL: "square", PROTECTED: "octagon", MANAGED: "diamond",
+          PENDING: "ring"}
 _DOT, _CANVAS, _SCALE = 10, 16, 2
-_icons: dict[str, QIcon] = {}
+_icons: dict[tuple[str, str], QIcon] = {}
 
 
 def label(advice: Advice) -> str:
@@ -69,25 +82,61 @@ def tree_tooltip(advice: Advice, contained: tuple[int, int, tuple[str, ...]] | N
     return summary(advice)
 
 
+def _palette() -> str:
+    app = QApplication.instance()
+    controller = getattr(app, "_filetree_palette_controller", None) if app is not None else None
+    return controller.choice if controller is not None else STANDARD
+
+
+def colour(kind: str) -> str:
+    """The ink of ``kind`` in the chart palette in use (standard or colour-blind)."""
+    return ADVICE_PALETTES[_palette()][kind]
+
+
 def legend() -> list[tuple[str, str]]:
     """Colour and label of every answer a finished scan can give on this platform."""
     kinds = [LOW, REVIEW, PERSONAL, PROTECTED] + ([MANAGED] if sys.platform == "win32" else [])
-    return [(ADVICE_COLOURS[kind], tr(f"advice_{kind}")) for kind in kinds]
+    return [(colour(kind), tr(f"advice_{kind}")) for kind in kinds]
+
+
+def _shape(kind: str) -> QPainterPath:
+    path, box = QPainterPath(), QRectF((_CANVAS - _DOT) / 2, (_CANVAS - _DOT) / 2, _DOT, _DOT)
+    centre, radius = box.center(), _DOT / 2
+    shape = SHAPES.get(kind, "circle")
+    if shape in ("circle", "ring"):
+        path.addEllipse(box)
+    elif shape == "square":
+        path.addRoundedRect(box.adjusted(0.5, 0.5, -0.5, -0.5), 1.5, 1.5)
+    else:
+        corners = {"triangle": (3, -90.0), "diamond": (4, -90.0), "octagon": (8, -22.5)}[shape]
+        points = [QPointF(centre.x() + radius * math.cos(math.radians(corners[1] + 360 * i / corners[0])),
+                          centre.y() + radius * math.sin(math.radians(corners[1] + 360 * i / corners[0])))
+                  for i in range(corners[0])]
+        path.moveTo(points[0])
+        for point in points[1:]:
+            path.lineTo(point)
+        path.closeSubpath()
+    return path
 
 
 def dot(kind: str) -> QIcon:
-    """A round marker in the colour of ``kind`` (drawn once, at twice the size for sharp scaling)."""
-    icon = _icons.get(kind)
+    """The marker of ``kind``: its own shape in its colour (drawn once, at twice the size for sharp scaling)."""
+    key = (kind, _palette())
+    icon = _icons.get(key)
     if icon is None:
         pixmap = QPixmap(_CANVAS * _SCALE, _CANVAS * _SCALE)
         pixmap.setDevicePixelRatio(_SCALE)
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(ADVICE_COLOURS[kind]))
-        offset = (_CANVAS - _DOT) / 2
-        painter.drawEllipse(QRectF(offset, offset, _DOT, _DOT))
+        ink = QColor(colour(kind))
+        if SHAPES.get(kind) == "ring":
+            painter.setPen(QPen(ink, 2))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+        else:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(ink)
+        painter.drawPath(_shape(kind))
         painter.end()
-        icon = _icons[kind] = QIcon(pixmap)
+        icon = _icons[key] = QIcon(pixmap)
     return icon

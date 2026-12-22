@@ -14,13 +14,14 @@ from PySide6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem, QWidget
 from je_file_tree.core.analysis import category_of, extension_of
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import EXCLUDED
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.cards import Tile, paint_card, paint_tile, tile_size
 from je_file_tree.gui.chart_palette import CATEGORY_COLOURS
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.tree_model import ADVICE, FILES, FOLDERS, MODIFIED, NODE_ROLE, SHARE, SHARE_ROLE, SIZE
 
-FOLDER_TINT = "#e3a21a"  # a file manager's folder yellow, readable on light and dark cards
-WARNING_TINT = "#d13438"
+FOLDER_TINT = semantic.FOLDER
+WARNING_TINT = semantic.DANGER
 CATEGORY_ICONS = {"images": "image", "video": "video", "audio": "audio", "documents": "document",
                   "archives": "archive", "code": "code", "programs": "program"}
 

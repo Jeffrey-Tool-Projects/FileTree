@@ -56,6 +56,7 @@ class TrashWorker(QThread):
         self.removed_summary: Summary | None = None
         self.counted_plan: HardLinkPlan | None = None
         self._decisions = decisions or []
+        self.whole_similar: list[list[Node]] = []  # similar groups selected entirely: refused, never thinned
         self._audit = _AuditBatch(audit, self._cancel)
         self.copy_approval: CopyApproval | None = None
         self.proposal_context: ProposalContext | None = None
@@ -129,6 +130,12 @@ class TrashWorker(QThread):
                               parents=[node.parent for node in self._nodes if node.parent is not None])
         remaining = set(self._nodes)
         result = MoveResult()
+        for files in self.whole_similar:  # FileTree never picks which similar copy survives
+            selected = [node for node in files if node in remaining]
+            if len(selected) == len(files):
+                result.skipped.extend((node, "similar_whole_group") for node in selected)
+                result.parents.extend(node.parent for node in selected if node.parent is not None)
+                remaining.difference_update(selected)
         for group in self._decisions:
             selected = [node for node in group.files if node in remaining]
             if not selected:

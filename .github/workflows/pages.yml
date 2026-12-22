@@ -9,6 +9,10 @@ on:
   push:
     branches: [main]
     paths:
+      - "Description/Promo/introduction_zh_TW.html"
+      - "Description/Promo/images/*.png"
+      - "Description/Video/*.mp4"
+      - "Description/Video/*.srt"
       - "site/**"
       - "tools/build_site.py"
       - "docs/images/main_window_*.png"

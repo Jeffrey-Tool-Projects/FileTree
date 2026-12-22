@@ -161,7 +161,7 @@ def test_unexpected_unmounted_first_attempt_never_uses_a_captured_uuid_as_author
 
 
 @pytest.mark.parametrize("succeeds", [False, True])
-def test_unmounted_retries_share_the_existing_three_attempt_limit(captured_image, monkeypatch, succeeds):
+def test_unmounted_retries_share_the_one_attempt_limit(captured_image, monkeypatch, succeeds):
     image, state = captured_image
     original = owned.command
 
@@ -179,9 +179,10 @@ def test_unmounted_retries_share_the_existing_three_attempt_limit(captured_image
         with pytest.raises(subprocess.CalledProcessError):
             image.detach()
         assert image.attached
-    assert len(state["commands"]) == 3 and len(image.detach_attempts) == 3
+    attempts = 3 if succeeds else 6
+    assert len(state["commands"]) == len(image.detach_attempts) == attempts
     assert len(state["busy_observations"]) == int(not succeeds)
-    assert [entry[3] for entry in state["refusal_logs"]] == [3]  # after the third attempt, success or not
+    assert [entry[3] for entry in state["refusal_logs"]] == [attempts]  # after the last attempt, success or not
     assert image.detach_attempts[-1]["refusal_log"] == {"status": "modeled"}
     assert all(args == ["/usr/bin/hdiutil", "detach", "-verbose", image.device] for args in state["commands"])
 

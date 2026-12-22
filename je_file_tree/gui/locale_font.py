@@ -15,6 +15,12 @@ _FAMILIES = {
            "other": ("Noto Sans CJK JP", "Noto Sans JP")},
     "ko": {"win32": ("Malgun Gothic",), "darwin": ("Apple SD Gothic Neo", "AppleGothic"),
            "other": ("Noto Sans CJK KR", "Noto Sans KR")},
+    # Without a family of their own, Chinese texts took Qt's fallback, which can pick a Japanese face and
+    # draw Japanese shapes of shared characters (UI plan #310).
+    "zh-TW": {"win32": ("Microsoft JhengHei UI", "Microsoft JhengHei"), "darwin": ("PingFang TC",),
+              "other": ("Noto Sans CJK TC", "Noto Sans TC")},
+    "zh-CN": {"win32": ("Microsoft YaHei UI", "Microsoft YaHei"), "darwin": ("PingFang SC",),
+              "other": ("Noto Sans CJK SC", "Noto Sans SC")},
 }
 
 
@@ -35,9 +41,12 @@ def language_font(language: str, base: QFont) -> QFont:
 
 
 _EMPHASIS = "_filetree_emphasis"  # widget property: the size factor of its bold application font
+# The type scale, as factors of the application font (UI plan #310): the home title, the figures of a
+# result, and bold body text for headings and captions. Every bold text takes one of these.
+DISPLAY, TITLE, BODY = 1.8, 1.45, 1.0
 
 
-def emphasise(widget: QWidget, scale: float = 1.0) -> None:
+def emphasise(widget: QWidget, scale: float = BODY) -> None:
     """Show ``widget`` in a bold copy of the application font, ``scale`` times its size, kept in step.
 
     A widget with a font of its own does not follow later application-font changes on every platform

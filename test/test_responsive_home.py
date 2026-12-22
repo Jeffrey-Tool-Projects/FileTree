@@ -1,6 +1,7 @@
 """Resizing and scaling preserve reachable home, toolbar and workspace controls."""
 
 from datetime import datetime, timedelta, UTC
+from types import SimpleNamespace
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QToolBar
@@ -49,7 +50,7 @@ def test_home_reflows_without_hiding_path_or_clipping_workspace_actions(workspac
         assert drive.badge.width() == round(44 * percent / 100)
         assert drive.button.accessibleName().endswith(")") and "Name" * 60 in drive.button.toolTip()
         assert window.path_edit.text() == "Q:/preserve this path"
-        assert workspace.tabs.tabBar().width() > 0
+        assert not workspace.tabs.tabBar().isVisible(), "one tab needs no strip"
         for control in (window.path_edit, window._scan_path, toolbar.widgetForAction(window._actions["help"]),
                         home._choose, home.scan_all, home.customize, home.refresh, home.growth.start_date,
                         home.growth.end_date, workspace.templates_button, workspace.budget_button,
@@ -68,6 +69,8 @@ def test_long_warnings_leave_room_for_keyboard_status_actions(workspace, monkeyp
     workspace.resize(640, 520)
     workspace.show()
     workspace.budgets.error = "Long folder name " * 50
+    # The counts show only while budgets exist; they live in the current tab's status bar, the only one shown.
+    monkeypatch.setattr(workspace.budgets, "rows", (SimpleNamespace(status="over"), SimpleNamespace(status="unknown")))
     workspace._budget_status()
     workspace.background._failed("x" * 300)
     _settle(qapp)
@@ -76,7 +79,7 @@ def test_long_warnings_leave_room_for_keyboard_status_actions(workspace, monkeyp
         assert not label.grab().isNull()
     for button in (workspace.budget_over, workspace.budget_unknown):
         assert button.width() >= button.sizeHint().width()
-        assert button.accessibleName() and workspace.statusBar().rect().contains(button.geometry())
+        assert button.accessibleName() and workspace.current.statusBar().rect().contains(button.geometry())
     assert workspace.width() == 640
 
 

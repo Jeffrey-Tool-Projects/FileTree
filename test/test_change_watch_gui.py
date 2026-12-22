@@ -558,3 +558,18 @@ def test_a_whole_root_read_says_why_in_the_status_bar(window, qapp, tmp_path, mo
     known = reason if reason in following.FULL_READ_REASONS else "unknown"
     assert window.statusBar().currentMessage() == following.tr(
         "follow_full_read", reason=following.tr("follow_full_" + known))
+
+
+@pytest.mark.parametrize("mode, busy, gap", [("balanced", 3.0, 12.0), ("balanced", 0.2, following.REVIEW_SECONDS),
+                                             ("economy", 3.0, 12.0), ("live", 3.0, following.REVIEW_SECONDS)])
+def test_the_wait_after_a_refresh_grows_with_what_it_cost(window, monkeypatch, mode, busy, gap):
+    follow = window._follow
+    follow.enabled, follow.mode = True, mode
+    now = 1_000.0
+    monkeypatch.setattr(following.time, "monotonic", lambda: now)
+    follow._busy_since = now - busy  # a refresh and its analysis took ``busy`` seconds
+    follow._allow_review()
+    assert follow.last_gap == pytest.approx(gap) and follow._review_until == pytest.approx(now + gap)
+    assert follow._busy_since is None
+    follow._allow_review()  # publication without an automatic refresh (a manual scan): the minimum
+    assert follow.last_gap == following.REVIEW_SECONDS

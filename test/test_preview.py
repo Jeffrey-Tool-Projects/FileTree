@@ -158,7 +158,12 @@ def test_the_pane_shows_pictures_archives_and_failures(pane, qapp, tmp_path):
     pane.enabled.setChecked(True)
     pane.set_node(_node(picture), active=True)
     _wait(qapp, lambda: pane._preview is not None)
-    assert pane._preview.kind == IMAGE and not pane.picture.isHidden() and pane.picture.pixmap().width() == 450
+    assert pane._preview.kind == IMAGE and not pane.picture.isHidden()
+    for width, shown in ((600, 450), (300, 300), (600, 450)):  # never wider than the pane, never enlarged
+        pane.resize(width, 700)
+        pane.grab()  # lays the hidden pane out
+        assert pane.picture.pixmap().width() == shown and pane.picture.pixmap().height() == shown * 2 // 3
+    assert pane.minimumSizeHint().width() < 300, "a picture does not widen what is around it"
     pane.set_node(_node(archive), active=True)
     _wait(qapp, lambda: pane._preview is not None)
     assert "inside.txt" in pane.text.toPlainText() and pane.picture.isHidden()
@@ -209,6 +214,9 @@ def test_details_hosts_it_and_closing_joins_it(window, qapp, sample_tree):
     file = next(node for node in window.results.tree_model.root.iter_files() if node.size)
     details.set_node(file)
     _wait(qapp, lambda: details.preview._preview is not None)
+    wanted = details.path_label.fontMetrics().horizontalAdvance(file.path)
+    assert details.body.widget().minimumSizeHint().width() < wanted, \
+        "a long path is shortened instead of pushing the facts out of sight"
     details.set_node(file, live=True)
     assert details.preview._preview is None and not details.preview._timer.isActive()
     details.stop(wait=True)

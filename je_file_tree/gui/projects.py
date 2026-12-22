@@ -14,6 +14,7 @@ from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.projects import Project, Projects, projects
+from je_file_tree.gui.dialog_cards import stack_widgets
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
@@ -103,8 +104,7 @@ class ProjectsDialog(WorkerDialog):
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
-        for widget in (hint, self.view, self.status, self.review, self.stop_button, close):
-            layout.addWidget(widget, 1 if widget is self.view else 0)
+        stack_widgets(layout, (hint, self.view, self.status, self.review, self.stop_button, close), self.view)
         self.worker = ProjectsWorker(root, policy, partial, self)
         self.worker.ready.connect(self._show)
         self.worker.start()

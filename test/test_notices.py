@@ -83,7 +83,10 @@ def test_a_warning_the_user_can_repeat_is_one_message_box(window: MainWindow, qa
     from je_file_tree.gui.busy_notice import show_busy
 
     before = set(_open_boxes())
-    show_busy(window, "Rescan", scanning=True)
+    show_busy(window, "Rescan", scanning=True)  # the scan bar shows why: the status bar says it, no box
+    assert not [box for box in _open_boxes() if box not in before]
+    assert "Rescan" in window.statusBar().currentMessage()
+    show_busy(window, "Rescan", scanning=False)
     show_busy(window, "Move to Recycle Bin", scanning=False)  # pressed again while the first is open
     boxes = [box for box in _open_boxes() if box not in before]
     assert len(boxes) == 1 and isinstance(boxes[0], QMessageBox) and not boxes[0].isModal()

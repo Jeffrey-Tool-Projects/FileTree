@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QPushButton, QWidget
 
 from je_file_tree.core.formatting import format_count, format_size, format_time
 from je_file_tree.core.git_usage import ACTIVE_WORKTREE, REPOSITORY, STALE_WORKTREE, SUBMODULE, GitEntry, git_usage
+from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.cards import Tile
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.survey_panel import SurveyPanel, SurveyProxy
@@ -21,7 +22,7 @@ SIZE_COLUMN = 2
 _ALL_WORKTREES = "__worktrees__"
 
 
-_GIT_TINT, _STALE_TINT = "#f05133", "#d55e00"
+_GIT_TINT, _STALE_TINT = semantic.GIT, semantic.CHANGE_UP
 
 
 class GitModel(_TableModel[GitEntry]):
@@ -112,7 +113,7 @@ class GitPanel(SurveyPanel):
         ))
         self.history_button.setText(tr("action_git_history"))
         self._update_buttons()
-        self.status.setText(self._status_text())
+        self.show_status(self._status_text())
 
     def _chosen(self) -> GitEntry | None:
         index = self.view.currentIndex()
@@ -133,6 +134,8 @@ class GitPanel(SurveyPanel):
     def _status_text(self) -> str:
         if self._current is not None:
             return tr("git_tab_reading")
+        if (failure := self.failure_text()) is not None:
+            return failure
         if self._root is None or self._summary is None:
             return tr("git_tab_hint")
         if not self._summary.count:

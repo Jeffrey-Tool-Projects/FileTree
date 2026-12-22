@@ -21,7 +21,8 @@ from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.fluent_style import tokens_for
 from je_file_tree.gui.window_settings import RESULTS_PAGE
 from je_file_tree.gui.results_view import (
-    CHANGES_TAB, CHART_TAB, CLEANUP_TAB, CONTENTS_TAB, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB,
+    CHANGES_TAB, CHART_TAB, CLEANUP_TAB, CONTENTS_TAB, DUPLICATES_PAGE, LARGEST_TAB, PROBLEMS_TAB, SEARCH_TAB,
+    SUGGESTIONS_PAGE,
 )
 from je_file_tree.gui.result_overview import ResultOverview
 from je_file_tree.gui.scan_bar import ScanBar
@@ -80,7 +81,8 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
     _wait(qapp, lambda: not results.navigation.compact)
     navigation = results.navigation
     assert results.tabs.tabBar().isHidden()
-    assert navigation.list.item(CHANGES_TAB).isHidden()
+    row = navigation._pages.index  # list rows follow the sections, not the tab indexes
+    assert navigation.list.item(row(CHANGES_TAB)).isHidden()
     assert navigation.combo.findData(CHANGES_TAB) == -1
     results.tabs.setCurrentIndex(CONTENTS_TAB)
     active_size = results.tabs.minimumSizeHint()
@@ -95,13 +97,12 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
         search.setMinimumWidth(original_minimum)
     assert results.splitter.sizes()[0] >= results.tree.columnWidth(0) + results.tree.columnWidth(SIZE)
     assert results.tabs.currentIndex() == CONTENTS_TAB
-    QTest.keyClick(navigation.list, Qt.Key.Key_Down)
-    assert results.tabs.currentIndex() == CHART_TAB
-    QTest.keyClick(navigation.list, Qt.Key.Key_Down)
-    assert results.tabs.currentIndex() == LARGEST_TAB
+    for tab in (CHART_TAB, SEARCH_TAB, LARGEST_TAB):  # down through the sections
+        QTest.keyClick(navigation.list, Qt.Key.Key_Down)
+        assert results.tabs.currentIndex() == tab
     assert results._scope_button.isVisibleTo(results)
     results.show_search()
-    assert navigation.list.currentRow() == SEARCH_TAB
+    assert navigation.list.currentRow() == row(SEARCH_TAB)
     assert results.search.box.hasFocus()
     results.tabs.setCurrentIndex(CHART_TAB)
     window.resize(860, 720)
@@ -112,14 +113,39 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
     assert results.tabs.currentIndex() == PROBLEMS_TAB
     results._reveal_changes = True
     results._changes_shown(True)
-    assert not navigation.list.item(CHANGES_TAB).isHidden()
+    assert not navigation.list.item(row(CHANGES_TAB)).isHidden()
     assert navigation.combo.currentData() == CHANGES_TAB
     results._changes_shown(False)
     assert navigation.combo.findData(CHANGES_TAB) == -1
     assert navigation.combo.currentData() == results.tabs.currentIndex()
     window.resize(1240, 800)
     _wait(qapp, lambda: not navigation.compact)
-    assert navigation.list.currentRow() == results.tabs.currentIndex()
+    assert navigation.list.currentRow() == row(results.tabs.currentIndex())
+
+
+def test_sidebar_follows_the_duplicates_of_the_clean_up_page_both_ways(window, qapp, sample_tree):
+    """Both entries share a page: the arrow keys stopped at the duplicates, and *Clean-up* did nothing there."""
+    results = window.results
+    window.resize(1240, 800)
+    window.pages.setCurrentIndex(RESULTS_PAGE)
+    results.show_outcome(analyse(scan(sample_tree)))
+    window.show()
+    _wait(qapp, lambda: not results.navigation.compact)
+    navigation, pages = results.navigation, results.cleanup_pages
+    cleanup, duplicates, review = (navigation._pages.index(navigation._icon_names.index(key))
+                                   for key in ("cleanup", "duplicates", "review"))
+    assert (duplicates, review) == (cleanup + 1, cleanup + 2)
+    results.tabs.setCurrentIndex(CLEANUP_TAB)
+    for row, part in ((cleanup, SUGGESTIONS_PAGE), (duplicates, DUPLICATES_PAGE)):
+        assert (navigation.list.currentRow(), pages.currentIndex()) == (row, part)
+        QTest.keyClick(navigation.list, Qt.Key.Key_Down)
+    assert navigation.list.currentRow() == review and results.tabs.currentIndex() != CLEANUP_TAB
+    results.open_target("duplicates")  # from an overview card, not from the sidebar
+    assert navigation.list.currentRow() == duplicates
+    navigation.list.setCurrentRow(cleanup)
+    assert (navigation.list.currentRow(), pages.currentIndex()) == (cleanup, SUGGESTIONS_PAGE)
+    pages.setCurrentIndex(DUPLICATES_PAGE)  # with the tab inside the page
+    assert navigation.list.currentRow() == duplicates
 
 
 def test_scan_feedback_ticks_during_a_stalled_read_and_retains_the_full_plain_path(qapp, monkeypatch):
@@ -259,7 +285,7 @@ def test_theme_switch_retains_overview_values_and_analysis_selection(window, qap
         controller.apply(theme)
         qapp.processEvents()
         assert [value.text() for value in results.overview.values] == before
-        assert results.navigation.list.currentRow() == LARGEST_TAB
+        assert results.navigation.list.currentRow() == results.navigation._pages.index(LARGEST_TAB)
         assert results.navigation.combo.currentData() == LARGEST_TAB
     finally:
         controller.apply("system")
@@ -327,7 +353,7 @@ def test_drive_rows_show_native_roots_fill_and_nearly_full_warning(window, qapp,
 
 def test_empty_lists_explain_themselves_without_claiming_unfinished_coverage(window, qapp, sample_tree):
     results = window.results
-    problems, largest = results._empty_hints
+    problems, largest, _types = results._empty_hints
     results.begin_scan()
     assert problems.label.isHidden() and largest.label.isHidden()  # nothing to claim while scanning
     outcome = analyse(scan(sample_tree))
@@ -342,7 +368,7 @@ def test_empty_lists_explain_themselves_without_claiming_unfinished_coverage(win
     qapp.processEvents()
     assert largest.label.isHidden()
     results.show_outcome(dataclasses.replace(outcome, partial=True))
-    assert problems.label.isHidden()  # a stopped scan did not read everything
+    assert problems.label.text() == i18n.tr("problems_partial")  # a stopped scan says what it has not read
     outcome.result.errors.append((str(sample_tree / "unreadable"), "Access denied"))
     results.show_outcome(outcome)
     assert problems.label.isHidden()
@@ -390,23 +416,24 @@ def test_independent_navigation_panes_keep_the_active_page(window, sample_tree, 
     nav.fold.click()
     _wait(qapp, lambda: nav.width() == nav._motion.endValue())
     assert nav.width() < width and window.settings.value("navigation_folded", type=bool)
-    assert nav.list.item(LARGEST_TAB).data(Qt.ItemDataRole.AccessibleTextRole)
+    assert nav.list.item(nav._pages.index(LARGEST_TAB)).data(Qt.ItemDataRole.AccessibleTextRole)
     for button, pane in ((nav.tree, results.tree), (nav.details, results.info_pane)):
+        shown = pane.isVisibleTo(results)  # the details pane starts closed beside Largest files
         button.click()
-        assert not pane.isVisibleTo(results)
+        assert pane.isVisibleTo(results) is not shown
         button.click()
-        assert pane.isVisibleTo(results)
+        assert pane.isVisibleTo(results) is shown
     window.resize(830, 700)
     _wait(qapp, lambda: nav.compact)
     assert not nav.combo.isHidden()
     window.resize(1320, 780)
     # The text size follows the window width a moment later; the expanded width is measured in that text.
     _wait(qapp, lambda: not nav.compact and text_percent() == percent)
-    assert nav.fold.isChecked() and nav.list.currentRow() == LARGEST_TAB
+    assert nav.fold.isChecked() and nav.list.currentRow() == nav._pages.index(LARGEST_TAB)
     window.settings.setValue("navigation_motion", False)
     nav.fold.click()
     assert nav.width() == width
-    assert nav.list.item(LARGEST_TAB).text() == results.tabs.tabText(LARGEST_TAB)
+    assert nav.list.item(nav._pages.index(LARGEST_TAB)).text() == results.tabs.tabText(LARGEST_TAB)
 
 
 @pytest.mark.parametrize("index", [0, 1])

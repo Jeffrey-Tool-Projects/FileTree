@@ -36,6 +36,7 @@ from je_file_tree.gui.media_preview import MediaPreview
 from je_file_tree.gui.media_gallery import Gallery
 from je_file_tree.gui.dialog_cards import DialogCards, DialogCheckBox, DialogRow, dialog_body
 from je_file_tree.gui.elided_label import ElidedLabel
+from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import format_duration, tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import ExportWorker, wait_for
@@ -299,9 +300,10 @@ class MediaDialog(WorkerDialog):
         self._closed = False
         self.worker: MediaWorker | None = None
         self.tabs = QTabWidget()
+        self.distribution: MediaDistribution | None = None
+        self._started, self._hints = False, []
         self.resolutions = self._tab("distribution_resolution")
         self.sizes = self._tab("distribution_band")
-        self.distribution: MediaDistribution | None = None
         self._build_issues()
         self._build_formats()
         self._build_breakdown()
@@ -330,9 +332,7 @@ class MediaDialog(WorkerDialog):
         self.selection.setWordWrap(True)
         self.selection.setTextFormat(Qt.TextFormat.PlainText)
         self.hint.setTextFormat(Qt.TextFormat.PlainText)
-        self.read = QPushButton(tr("distribution_start"))
-        self.read.setAutoDefault(False)
-        self.read.clicked.connect(self._start)
+        self.read = self._read_button()
         self.stop = QPushButton(tr("action_stop"))
         self.stop.setEnabled(False)
         self.stop.clicked.connect(self._stop)
@@ -340,6 +340,11 @@ class MediaDialog(WorkerDialog):
         self.pause.clicked.connect(self._toggle_pause)
         self._layout_dialog()
         self._show_details(False)
+
+    def retranslate(self) -> None:
+        """Show the page in the current language (``media_retranslate``)."""
+        from je_file_tree.gui.media_retranslate import retranslate_media  # noqa: PLC0415 - only on a switch
+        retranslate_media(self)
 
     def _build_breakdown(self) -> None:
         self.group_worker: GroupWorker | None = None
@@ -418,6 +423,11 @@ class MediaDialog(WorkerDialog):
     def _layout_dialog(self) -> None:
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
+        # The page holds the scan while it is open; its Close is what lets new scans and file operations go
+        # on, so it says which page it closes and why (UI plan #309).
+        self.close_page = close.button(QDialogButtonBox.StandardButton.Close)
+        self.close_page.setText(tr("media_close_page"))
+        self.close_page.setToolTip(tr("media_close_page_tip"))
         layout = dialog_body(self)
         layout.addWidget(self.hint)
         layout.addWidget(self.reader_row)
@@ -463,7 +473,9 @@ class MediaDialog(WorkerDialog):
             return
         if (queue := getattr(self.owner, "review_queue", None)) and (entries := self._selected_files()):
             queue.add([entry.node for entry in entries], Source.MEDIA)
-            self.reject()
+            # Stay open: more groups can be added before reviewing (UI review, U-20261219-09).
+            self.file_table.clearSelection()
+            self.status.setText(tr("queue_added", count=format_count(len(entries))))
 
     def _build_formats(self) -> None:
         self.formats = FormatModel(self)
@@ -530,6 +542,13 @@ class MediaDialog(WorkerDialog):
         # page of the workspace (that action would only say the scan is busy).
         self.file_table.installEventFilter(self)
 
+    def _read_button(self) -> QPushButton:
+        button = QPushButton(tr("distribution_start"))
+        button.setAutoDefault(False)
+        button.setProperty("role", "primary")  # nothing on this page is known before it
+        button.clicked.connect(self._start)
+        return button
+
     def _tab(self, key: str) -> DistributionModel:
         model = DistributionModel(key, self.unit, self)
         table = QTableView()
@@ -543,10 +562,15 @@ class MediaDialog(WorkerDialog):
         install_copy(table)
         cards = DialogCards(table, key, "video", (0, 1), (2, 3, 4))
         cards.tiles.setAccessibleName(tr(key))
+        self._hints += [EmptyHint(view, self._empty_text) for view in (table, cards.tiles)]
         table.selectionModel().selectionChanged.connect(self._update_details)
         table.activated.connect(self._open_files)
         self.tabs.addTab(cards, tr(key))
         return model
+
+    def _empty_text(self) -> str:
+        """Before the first reading: which button fills the list. Later the page's own status explains it."""
+        return "" if self._started else tr("media_empty", button=tr("distribution_start"))
 
     def _group_tab(self) -> None:
         active = self.tabs.currentWidget() is self.group_page
@@ -828,6 +852,9 @@ class MediaDialog(WorkerDialog):
         self.group_stop.setEnabled(False)
         self.details.setEnabled(False)
         self.read.setEnabled(False)
+        self._started = True
+        for hint in self._hints:
+            hint.refresh()
         self.reader_row.setEnabled(False)
         self.all_files.setEnabled(False)
         self.export.setEnabled(False)

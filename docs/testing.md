@@ -1,61 +1,61 @@
-# Test diagnostics
+# Testing FileTree
 
-## Owned GUI fixture teardown
+How to run the tests and the special checks, and what their results prove.
 
-The shared window fixture waits for `_close_ready`, schedules deletion, then sends only that
-window's `DeferredDelete` event. A native offscreen check confirmed that ordinary `processEvents`
-alone left the closed C++ window valid, whereas targeted delivery destroyed it. This avoids retaining
-closed fixture trees across the suite and respects actual worker-join readiness before destruction.
-It neither flushes unrelated widgets nor changes production event processing. PowerShell deadlines,
-runtime initialization failures and retained failure evidence remain visible.
+## Everyday checks
 
-## Grouped view layout measurements
-
-Run each operation in its own process, without concurrent tests or benchmarks:
-
-```powershell
-py -3 -m tools.measure_grouped_layout noop
-py -3 -m tools.measure_grouped_layout headers
-py -3 -m tools.measure_grouped_layout language --no-counts
-py -3 -m tools.measure_grouped_layout unit --groups 3 --members 33334
+```bash
+python -m pip install -r dev_requirements.txt
+python -m pytest test/test_scanner.py
+python -m pytest
+python -m ruff check .
 ```
 
-The tool builds the production grouped view over owned in-memory Node objects. It never scans,
-opens or changes source files. All members remain exposed, including those outside the viewport.
-The default is 1,000 groups of 100 members; refuse more than 1,000 groups or 1,000,000 total members.
-`headers` isolates the production title refresh (`model.titles.retranslate()`); `language` additionally updates keeper names.
-`unit`, `labels`, `keeper` and `noop` isolate the other model updates. These are synthetic model/view
-measurements, not full-panel or whole-window interaction tests.
+- Qt tests use the offscreen platform by themselves, so no window appears.
+- Run the test files for the parts you changed. The whole suite runs on GitHub for every push.
+- Tests create their own files under pytest's temporary folder. A permanent delete outside that folder is refused by
+  `test/conftest.py`; never run one on real data.
+- After a change to how the window looks, run `python tools/make_screenshots.py` for the README pictures and the layout
+  checks under [Layout and lists](#layout-and-lists). Run `python tools/make_intro_media.py` too: it films the
+  introduction video and takes the guide's pictures again, in every language, below `Description/Intro/`. It drives the
+  real window over a folder that exists only in memory, takes about five minutes with `--jobs 5` and needs
+  `imageio-ffmpeg`, `numpy` and `pillow`.
+- `python tools/make_guide_video.py` films the two feature videos in Traditional Chinese (`Description/Video/`, every
+  page and dialog in 5:30, and a 1:36 short version). Each scene is one method in `tools/guide_scenes.py` and one
+  caption in `tools/guide_text.py`; both last six seconds, because the website links to the chapters by time. It needs
+  `imageio-ffmpeg` and `opencv-python`, and keeps the music of the videos it replaces.
+- `python tools/make_tutorial_pictures.py` takes the 21 pictures of the illustrated tutorial (`Description/Promo/`) in
+  half a minute and packs the two archives of `Description/` again. Its made-up game folder is
+  `tools/tutorial_demo.py`; the captions name its sizes, so change both together. After a change to a text, a subtitle or
+  a video in `Description/`, run it with `--pack`: a test compares the archives with the files.
+- These filming tools write only inside the repository; use a folder below `build/` for a draft.
+- Checks that need a certain system, such as Recycle Bin, APFS or shared folders, run on GitHub's own machines and only
+  touch files they created.
 
-JSON records the handler and cumulative elapsed time after each of three Qt event passes, actual
-binding/Qt/platform/model/view classes, header/data/reset notification counts and before/after geometry.
-Index/flags counters belong to the model actually passed to the production view builder. Counter
-snapshots precede state verification, so QA queries cannot inflate them. Instrumentation adds dispatch
-overhead; use `--no-counts` for ordinary model timings and retain every observation. Compare repeated
-runs only within the same runtime/platform/shape, and never interpret an event pass as a settled frame
-or an input-latency guarantee. The tool checks source identities, every row, member tuples, selection,
-current/persistent indexes, collapsed first group, name-column width and scroll clamping. It returns
-nonzero on a failed check, detaches its view and restores the previous language even if an update fails.
+**Special checks**
 
-Record native header and viewport geometry independently before/after translation. They can change
-with the translated text's native size hint; macOS has reported header height 19 → 16 with a matching
-viewport adjustment. Equal geometry is not a platform-independent invariant. Tests compare recorded
-geometry with actual native observations and deliberately resize the header to guard this case;
-they retain callback counting, complete-row/state checks and ordinary Qt layout behavior.
+- [Test runs](#test-runs)
+  - [Pytest native context](#pytest-native-context)
+  - [Owned GUI fixture teardown](#owned-gui-fixture-teardown)
+  - [Owned-child timeout fixtures](#owned-child-timeout-fixtures)
+  - [Workflow command scalars](#workflow-command-scalars)
+- [Layout and lists](#layout-and-lists)
+  - [Cut-off text and restored layout](#cut-off-text-and-restored-layout)
+  - [Workspace matrix on the native platform](#workspace-matrix-on-the-native-platform)
+  - [Grouped view layout measurements](#grouped-view-layout-measurements)
+  - [Selected-list capture responsiveness](#selected-list-capture-responsiveness)
+  - [Clipboard text preparation](#clipboard-text-preparation)
+- [Windows](#windows)
+  - [Native Recycle Bin mixed batch](#native-recycle-bin-mixed-batch)
+  - [Private native Windows clipboard](#private-native-windows-clipboard)
+  - [Windows PowerShell start-up samples](#windows-powershell-start-up-samples)
+  - [PowerShell clock evidence](#powershell-clock-evidence)
+- [macOS](#macos)
+  - [APFS final-busy observations](#apfs-final-busy-observations)
 
-Qt's native header notification can schedule a full item layout even when visible geometry stays
-unchanged: see [the Qt 6.8 connection](https://github.com/qt/qtbase/blob/6.8/src/widgets/itemviews/qabstractitemview.cpp),
-[private layout scheduling](https://github.com/qt/qtbase/blob/6.8/src/widgets/itemviews/qabstractitemview_p.h)
-and [tree layout/accessibility updates](https://github.com/qt/qtbase/blob/6.8/src/widgets/itemviews/qtreeview.cpp).
-Grouped views therefore give their header its own title model, `grouped_list.HeaderTitles`
-(U-20261017-73): the header reads and is notified of titles there, while the grouped model still
-answers `headerData` for other readers but no longer emits header notifications to its tree view.
-Natively, 100,000 grouped rows went from 609 to 3.2 ms after a title refresh and from 593 to 15.3 ms
-after a language change, with every state check passing. List captures also abort on the header
-model's notifications. This measures the model/view path; it does not establish the owner's
-original hanging path.
+## Test runs
 
-## Pytest native context
+### Pytest native context
 
 Run the full suite once with a fresh evidence directory:
 
@@ -117,7 +117,107 @@ Output is retained while the child runs and copied to the console after it exits
 can still leave partial evidence. Full Windows/Linux/macOS and Qt 6.8 jobs always upload the evidence
 directory for seven days. No memory dumps are collected or uploaded.
 
-## Selected-list capture responsiveness
+### Owned GUI fixture teardown
+
+The shared window fixture waits for `_close_ready`, schedules deletion, then sends only that
+window's `DeferredDelete` event. A native offscreen check confirmed that ordinary `processEvents`
+alone left the closed C++ window valid, whereas targeted delivery destroyed it. This avoids retaining
+closed fixture trees across the suite and respects actual worker-join readiness before destruction.
+It neither flushes unrelated widgets nor changes production event processing. PowerShell deadlines,
+runtime initialization failures and retained failure evidence remain visible.
+
+### Owned-child timeout fixtures
+
+The post-output timeout test prepares one real child and waits, for at most ten seconds, for its owned
+receipt written after both output streams are flushed. It then supplies that captured child once at
+the Popen boundary, keeping the tested 0.5-second communication deadline and 0.1-second sample point.
+It checks exact launch arguments, exact streams, one request and reaping, with cleanup even on fixture
+failure. A deliberate 0.7-second first-emission delay verifies that preparation is independent of
+the communication deadline. A separate real no-output child must retain empty streams and its timeout.
+
+This corrects an unsynchronized test assumption; empty historical stdout alone does not establish a
+startup delay or output loss. The production runner still starts its clock before Popen, launches
+once and uses the remaining deadline. Its modeled remaining-time checks and native helpers' original
+30/20-second execution bounds and five-second observation bounds remain unchanged.
+
+### Workflow command scalars
+
+Quote a complete single-line `run` value or use a block when a command contains a colon followed by
+whitespace, including `pip --only-binary :all: -r ...`. YAML interprets that separator structurally
+even when it is part of a shell argument. `test_workflow_actions.py` checks workflow/composite run
+scalars, preserving quoted/block values, URLs, times and comments. This focused guard is not a
+general YAML/schema parser; workflow creation and the actual hosted jobs still require validation.
+
+## Layout and lists
+
+### Cut-off text and restored layout
+
+`py -3 -m tools.verify_text_fit` runs, per scale in its own offscreen process, the home page and all
+result pages at a 1280×720 physical window, 100–250 % scale, five languages and four themes (120
+cases), plus one restore case per scale. A one-line label or button with less width than its text
+needs, or a wrapping `DialogCheckBox` with less height than its wrapped caption, is a problem;
+word-wrapped, rich-text and `ElidedLabel` labels fit by design. The restore case closes a workspace
+with a chosen size, an open folder-tree pane, a split and a Size column width and reopens it from the
+same settings. The offscreen screen is 800 px wide and `restoreGeometry` clamps to it, so that case
+stays within the screen. Offscreen results do not replace a native desktop check (`progress.md` #292).
+
+### Workspace matrix on the native platform
+
+`py -3 -m tools.verify_workspace_matrix` checks five languages × 100/125/150/200 % × 1280×720 to
+3840×2160 on the offscreen platform. `--native` renders the same 80 cases through the real windowing
+platform (Windows' own fonts, DPI handling and window sizing) with `WA_DontShowOnScreen`, so nothing appears
+on the desktop; each JSON row then records `platform` and the device pixel ratio Qt used. Both modes also fail
+an overview card that is shorter than its two lines need. On 2026-12-20 all 80 native cases passed on
+Windows 11 at device pixel ratios 1.0, 1.25, 1.5 and 2.0. Changing the Windows display setting itself and
+moving a window between monitors with different scales are not covered (#292).
+
+### Grouped view layout measurements
+
+Run each operation in its own process, without concurrent tests or benchmarks:
+
+```powershell
+py -3 -m tools.measure_grouped_layout noop
+py -3 -m tools.measure_grouped_layout headers
+py -3 -m tools.measure_grouped_layout language --no-counts
+py -3 -m tools.measure_grouped_layout unit --groups 3 --members 33334
+```
+
+The tool builds the production grouped view over owned in-memory Node objects. It never scans,
+opens or changes source files. All members remain exposed, including those outside the viewport.
+The default is 1,000 groups of 100 members; refuse more than 1,000 groups or 1,000,000 total members.
+`headers` isolates the production title refresh (`model.titles.retranslate()`); `language` additionally updates keeper names.
+`unit`, `labels`, `keeper` and `noop` isolate the other model updates. These are synthetic model/view
+measurements, not full-panel or whole-window interaction tests.
+
+JSON records the handler and cumulative elapsed time after each of three Qt event passes, actual
+binding/Qt/platform/model/view classes, header/data/reset notification counts and before/after geometry.
+Index/flags counters belong to the model actually passed to the production view builder. Counter
+snapshots precede state verification, so QA queries cannot inflate them. Instrumentation adds dispatch
+overhead; use `--no-counts` for ordinary model timings and retain every observation. Compare repeated
+runs only within the same runtime/platform/shape, and never interpret an event pass as a settled frame
+or an input-latency guarantee. The tool checks source identities, every row, member tuples, selection,
+current/persistent indexes, collapsed first group, name-column width and scroll clamping. It returns
+nonzero on a failed check, detaches its view and restores the previous language even if an update fails.
+
+Record native header and viewport geometry independently before/after translation. They can change
+with the translated text's native size hint; macOS has reported header height 19 → 16 with a matching
+viewport adjustment. Equal geometry is not a platform-independent invariant. Tests compare recorded
+geometry with actual native observations and deliberately resize the header to guard this case;
+they retain callback counting, complete-row/state checks and ordinary Qt layout behavior.
+
+Qt's native header notification can schedule a full item layout even when visible geometry stays
+unchanged: see [the Qt 6.8 connection](https://github.com/qt/qtbase/blob/6.8/src/widgets/itemviews/qabstractitemview.cpp),
+[private layout scheduling](https://github.com/qt/qtbase/blob/6.8/src/widgets/itemviews/qabstractitemview_p.h)
+and [tree layout/accessibility updates](https://github.com/qt/qtbase/blob/6.8/src/widgets/itemviews/qtreeview.cpp).
+Grouped views therefore give their header its own title model, `grouped_list.HeaderTitles`
+(U-20261017-73): the header reads and is notified of titles there, while the grouped model still
+answers `headerData` for other readers but no longer emits header notifications to its tree view.
+Natively, 100,000 grouped rows went from 609 to 3.2 ms after a title refresh and from 593 to 15.3 ms
+after a language change, with every state check passing. List captures also abort on the header
+model's notifications. This measures the model/view path; it does not establish the owner's
+original hanging path.
+
+### Selected-list capture responsiveness
 
 `ListCapture(selected=True)` prepares native selection ranges and ancestor order keys in the same
 cooperative 128-work-unit / 4 ms turns as row reads. A heap merges range candidates without allocating
@@ -143,56 +243,90 @@ final byte extraction or native clipboard access may still block. Native perform
 sequentially without a concurrent local full test suite, retain rejected prototypes and every sample,
 and distinguish first-turn/one-heartbeat observations from total capture and end-to-end input latency.
 
-## APFS final-busy observations
+### Clipboard text preparation
 
-The original owned-image `hdiutil detach` attempts include its documented `-verbose` diagnostic option
-([macOS hdiutil manual](https://man.freebsd.org/cgi/man.cgi?manpath=macOS+13.6.5&query=hdiutil&sektion=1)).
-Each successful attempt retains up to 64 KiB of stdout with an explicit truncation flag; failures keep
-their existing capped stdout/stderr and original exception. Output is diagnostic text, never device
-authority. Preserve the checked target, three-attempt maximum, original 0.5/1-second delays, 60-second
-command bound, complete-binding recovery checks and independent final absence verification. This
-adds evidence for the next native failure; mocked flag/output tests cannot prove the busy cause.
+`test_clipboard_copy.py` checks encoding before the last capture turn, byte-for-byte TSV equality
+with the synchronous helper (formulas, quotes, tabs, newlines and Unicode), GUI-thread publication,
+and one current request across views. Exercise stale callbacks and reentrant requests during header
+reads or clipboard publication in either observer order. Check model/selection changes, observed
+clipboard changes during row escaping and after completion, close/hide/destruction, empty selection,
+and an actual QApplication exit in a fresh child. Recording QObject sinks avoid touching the OS
+clipboard. Both Qt 6.8 compatibility jobs execute these cases.
 
-`tools.macos_busy_observer` runs only after the third owned-image detach returns native exit 16.
-It fences a literal-file `lsof` query with fresh image/scratch identity, complete registration and
-canonical volume/container/store checks. The original detach error, attempts, delays and cleanup
-guards remain authoritative. A ten-second native-command budget allows at most two seconds per
-read. Queries never retry detach, force an unmount, inspect process command lines or signal a holder.
+[QClipboard](https://doc.qt.io/qt-6/qclipboard.html) documents the application clipboard and its
+change notification; macOS external changes may only be detected on activation. Cancellation starts
+when a notification is observed, without a claim about undelivered OS changes. The pending-only
+[QObject event filter](https://doc.qt.io/qt-6/qobject.html#installEventFilter) runs on the GUI thread
+and returns false to preserve normal event delivery. Native probes measure the actual shortcut and
+capture with a recording sink; they exclude native clipboard conversion/ownership and OS interaction.
+Retain all callback durations, runtime/source hashes, validated row counts and complete text digests.
 
-The [`lsof` field format and `-f --` semantics](https://raw.githubusercontent.com/lsof-org/lsof/master/Lsof.8)
-keep selectors as literal files. Arguments contain only the owned image and registered device paths;
-the query does not walk the fixture filesystem. Output selects PID, short command, descriptor,
-type and filename fields. Retain capped NUL-separated bytes in base64, including stderr; fields
-may be incomplete or include permissions warnings. Global image inventory output is hashed rather
-than copied into proof. A stable scope and an open-file association do not establish the busy cause.
-No visible result is still incomplete, especially for other-user/kernel holders and unqueried aliases.
+## Windows
 
-On unelevated macOS, validate the literal-file backend independently:
+### Native Recycle Bin mixed batch
 
-```sh
-python -m tools.validate_macos_busy_observer --output build/literal-open-file.json
-```
+`py -3 tools/validate_windows_mixed_batch.py [--parent FOLDER]` (Windows) creates a fresh scratch
+folder, scans it in an offscreen main window with isolated settings and stages its own files from all
+four review sources: one file from two sources, a 3,000-entry folder together with its own child, a
+cleanup hit and a duplicate extra chosen in the duplicate list. It sends them through the ordinary
+review queue, `TrashWorker` and the real Recycle Bin, re-occupies one original and presses Undo. The
+re-occupied entry must be refused before any Shell call (no Windows collision question), the others
+restored with matching SHA-256; the arrival is then renamed aside and the refused entry restored on
+its own. Only FileTree's own questions are answered, and only for paths inside the scratch folder;
+every platform move is checked the same way. JSON evidence lists free space and Recycle Bin totals
+before and after each step. Nothing in the Recycle Bin is ever deleted: if an entry cannot be
+restored, the evidence names it and the scratch folder stays. Windows 11 keeps each restored entry's
+`$I` receipt, so each run leaves a few hundred bytes of orphan receipts (U-20261219-01).
 
-The probe exclusively creates and holds one temporary ordinary file, requires its own PID in the
-native output, verifies bytes/identity and records cleanup even on failure. It refuses existing proof.
-The macOS CI job runs it after the original three APFS samples, including when an earlier step fails,
-and retains `macos-evidence/literal-open-file.json`. This verifies the native query backend without
-warming or mounting an image before those samples. A final-busy capture with a backing-image helper
-association still cannot establish the busy cause. Recovery is verified natively (U-20261017-60); the refusal no longer
-reproduces in hosted samples, and a new one is captured with its DiskArbitration `refusal_log` (U-20261018-83).
+### Private native Windows clipboard
 
-The 143 hosted samples of 2026-10-16/17 (`docs/updates/apfs-cleanup-survey-20261017.json`) show the
-verbose refusal: the disk-image driver is already quiet, the APFS volume is already unmounted, and
-only the whole-disk eject reports `Resource busy`. Within the original bounds 134 samples detach on
-the first attempt and 3 recover on the second or third; 6 exhaust them, none after run 39000091134.
-`lsof` cannot see kernel or other-user holders, so any detach with a busy refusal now also keeps a
-`refusal_log` on its last attempt: `log show --style ndjson` for DiskArbitration entries and entries
-naming the device, from two seconds before the first refusal to two seconds after the last attempt.
-It runs only after the attempts end (its own 20-second bound, at most 200 parsed entries), so delays,
-attempts and outcomes are unchanged. DiskArbitration names the dissenter of a refused eject; an entry
-is an observation, not an established cause, and a missing or refused log read changes nothing.
+The `Windows private clipboard` job runs `python -m tools.measure_clipboard_tail` for 100,000
+synthetic rows with 80/512-character folder suffixes, using the existing pinned/hash-checked Qt
+requirements and native Windows backend. It creates only new station/desktop objects in a fresh
+helper before importing Qt; its protected DACL grants the owner and System access. No scan,
+source operation, elevation, desktop switch for user input, or existing-station fallback is used.
+[Window stations contain their own clipboard](https://learn.microsoft.com/en-us/windows/win32/winstation/window-stations),
+and only WinSta0 is interactive. Exact private station/desktop names and a noninteractive flag are
+required before clipboard calls. [CreateWindowStation](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createwindowstationw)
+uses CWF_CREATE_ONLY, refusing any existing name. Local named creation returns access denied and
+generated-name creation returns already-exists; neither exploratory call reaches Qt or a clipboard.
+Do not replace this gate with an interactive clipboard save/restore or reuse an unknown station.
 
-## Windows PowerShell start-up samples
+The actual view shortcut and incremental capture publish through a timed proxy over the real
+private QClipboard. A separate native reader, launched on that exact desktop with the base Python
+executable, receives only the new station/desktop handles through the supported STARTUPINFO handle
+list with close_fds enabled. It verifies their names/noninteractive flag and actual parent, then
+explicitly joins those handles before fetching CF_UNICODETEXT (at most 128 MiB). The unsupported
+Python lpDesktop attribute is not used. A desktop-metadata-only local probe verifies handle transport
+under both Python runtimes; it calls no clipboard API and is not private clipboard readback proof.
+Compare the complete text hash after Windows CRLF normalization and decode/check every quoted,
+formula-safe Unicode row against the capture. Preserve source identities/selection and all rows.
+Record every capture callback and 5 ms heartbeat interval, final UTF-8 byte extraction
+(`extract_ms`), the native `QClipboard.setMimeData` publication (`publish_ms`), consumer fetch/decode, complete elapsed time and source/runtime hashes. Both processes also record raw `perf_counter` milliseconds, which on Windows is the machine-wide QueryPerformanceCounter: the reader brackets `OpenClipboard`, `GetClipboardData` and `CloseClipboard` (`native.marks_ms`), and the GUI keeps its five longest heartbeat gaps with their start and end (`largest_gaps`), publication and reader start times, and each gap's overlap with the reader's `GetClipboardData` call (`in_get_clipboard_data_ms`), the time Qt spends rendering the text for that reader. The native
+reader's 30-second self-exit, GUI's 45-second watchdog and outer helper's 60-second owned-process
+deadline apply only to the probe and do not change production copy behavior. Keep partial output,
+return codes and cleanup failures; nonempty diagnostic stderr alone is not failure. A reader start
+that publication queued but that runs only after cleanup began is recorded as `late_consumer_start` and
+never launched, so no reader outlives the probe unreported.
+
+Stop/join only the retained reader, clear only the guarded private clipboard, destroy Qt while the
+private scope still matches, then retire the windows this thread still owns on the private desktop
+before restoring/verifying the original context and closing only created handles. SetThreadDesktop
+refuses a thread that owns windows, and Qt 6.11/6.12 keep a theme-change observer window after
+QApplication is deleted: run 39034413839 measured and verified the readback, then failed to restore
+with error 170 (ERROR_BUSY). The thread had no windows when it entered the private desktop, so each
+remaining window is on it; retirement happens only while the thread is still on that desktop. The
+system IME window retires with the last other window and is never destroyed directly. Each retired
+class, failure and residual window is recorded in `cleanup`.
+If scope cannot be verified before Qt destruction, the fresh helper reports failure and exits without
+Qt finalization or station switching; the outer driver retains that nonzero result. Reserving a new
+report path prevents overwriting old evidence. The always-run artifact step retains JSON/logs even
+on native failure; the job/step bounds remain 10/3 minutes. Hosted runs 39037318629 and 39038187983
+established all these assertions for both widths (U-20261017-53). Modeled boundary tests and
+offscreen recording tests are not native proof, interactive clipboard-manager contention, settled
+frames, or input latency.
+
+### Windows PowerShell start-up samples
 
 #99's disconnect helper and #100's first mocked case both spend their time in `powershell.exe`
 start-up before the first script statement (U-20261017-62): 2.2–9.0 s on hosted runners against
@@ -221,7 +355,7 @@ Windows PowerShell once, with the helpers' environment, before any timed helper:
 converts a literal JSON value, bounded at 120 seconds, recorded as `powershell_warmup`, never retried.
 The helpers keep their own 20/30-second deadlines, steps and ownership checks.
 
-## PowerShell clock evidence
+### PowerShell clock evidence
 
 The native disconnect helper emits `FILETREE_SMB_CLOCK`; the mocked helper harness additionally emits
 `FILETREE_TEST_CLOCK`. Each contains the actual shell PID and UTC samples immediately before/after
@@ -306,90 +440,59 @@ the retained Popen PID is the actual waiting process. A separate native comparis
 virtual-environment launcher refusal and the successful direct sibling identities. The original
 production ownership guard remains unchanged.
 
-## Owned-child timeout fixtures
+## macOS
 
-The post-output timeout test prepares one real child and waits, for at most ten seconds, for its owned
-receipt written after both output streams are flushed. It then supplies that captured child once at
-the Popen boundary, keeping the tested 0.5-second communication deadline and 0.1-second sample point.
-It checks exact launch arguments, exact streams, one request and reaping, with cleanup even on fixture
-failure. A deliberate 0.7-second first-emission delay verifies that preparation is independent of
-the communication deadline. A separate real no-output child must retain empty streams and its timeout.
+### APFS final-busy observations
 
-This corrects an unsynchronized test assumption; empty historical stdout alone does not establish a
-startup delay or output loss. The production runner still starts its clock before Popen, launches
-once and uses the remaining deadline. Its modeled remaining-time checks and native helpers' original
-30/20-second execution bounds and five-second observation bounds remain unchanged.
+The original owned-image `hdiutil detach` attempts include its documented `-verbose` diagnostic option
+([macOS hdiutil manual](https://man.freebsd.org/cgi/man.cgi?manpath=macOS+13.6.5&query=hdiutil&sektion=1)).
+Each successful attempt retains up to 64 KiB of stdout with an explicit truncation flag; failures keep
+their existing capped stdout/stderr and original exception. Output is diagnostic text, never device
+authority. Preserve the checked target, six-attempt maximum with waits of 0.5, 1, 2, 4 and 8 seconds, 60-second
+command bound, complete-binding recovery checks and independent final absence verification. This
+adds evidence for the next native failure; mocked flag/output tests cannot prove the busy cause.
 
-## Clipboard text preparation
+`tools.macos_busy_observer` runs only after the sixth owned-image detach returns native exit 16.
+It fences a literal-file `lsof` query with fresh image/scratch identity, complete registration and
+canonical volume/container/store checks. The original detach error, attempts, delays and cleanup
+guards remain authoritative. A ten-second native-command budget allows at most two seconds per
+read. Queries never retry detach, force an unmount, inspect process command lines or signal a holder.
 
-`test_clipboard_copy.py` checks encoding before the last capture turn, byte-for-byte TSV equality
-with the synchronous helper (formulas, quotes, tabs, newlines and Unicode), GUI-thread publication,
-and one current request across views. Exercise stale callbacks and reentrant requests during header
-reads or clipboard publication in either observer order. Check model/selection changes, observed
-clipboard changes during row escaping and after completion, close/hide/destruction, empty selection,
-and an actual QApplication exit in a fresh child. Recording QObject sinks avoid touching the OS
-clipboard. Both Qt 6.8 compatibility jobs execute these cases.
+The [`lsof` field format and `-f --` semantics](https://raw.githubusercontent.com/lsof-org/lsof/master/Lsof.8)
+keep selectors as literal files. Arguments contain only the owned image and registered device paths;
+the query does not walk the fixture filesystem. Output selects PID, short command, descriptor,
+type and filename fields. Retain capped NUL-separated bytes in base64, including stderr; fields
+may be incomplete or include permissions warnings. Global image inventory output is hashed rather
+than copied into proof. A stable scope and an open-file association do not establish the busy cause.
+No visible result is still incomplete, especially for other-user/kernel holders and unqueried aliases.
 
-[QClipboard](https://doc.qt.io/qt-6/qclipboard.html) documents the application clipboard and its
-change notification; macOS external changes may only be detected on activation. Cancellation starts
-when a notification is observed, without a claim about undelivered OS changes. The pending-only
-[QObject event filter](https://doc.qt.io/qt-6/qobject.html#installEventFilter) runs on the GUI thread
-and returns false to preserve normal event delivery. Native probes measure the actual shortcut and
-capture with a recording sink; they exclude native clipboard conversion/ownership and OS interaction.
-Retain all callback durations, runtime/source hashes, validated row counts and complete text digests.
+On unelevated macOS, validate the literal-file backend independently:
 
-## Private native Windows clipboard
+```sh
+python -m tools.validate_macos_busy_observer --output build/literal-open-file.json
+```
 
-The `Windows private clipboard` job runs `python -m tools.measure_clipboard_tail` for 100,000
-synthetic rows with 80/512-character folder suffixes, using the existing pinned/hash-checked Qt
-requirements and native Windows backend. It creates only new station/desktop objects in a fresh
-helper before importing Qt; its protected DACL grants the owner and System access. No scan,
-source operation, elevation, desktop switch for user input, or existing-station fallback is used.
-[Window stations contain their own clipboard](https://learn.microsoft.com/en-us/windows/win32/winstation/window-stations),
-and only WinSta0 is interactive. Exact private station/desktop names and a noninteractive flag are
-required before clipboard calls. [CreateWindowStation](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createwindowstationw)
-uses CWF_CREATE_ONLY, refusing any existing name. Local named creation returns access denied and
-generated-name creation returns already-exists; neither exploratory call reaches Qt or a clipboard.
-Do not replace this gate with an interactive clipboard save/restore or reuse an unknown station.
+The probe exclusively creates and holds one temporary ordinary file, requires its own PID in the
+native output, verifies bytes/identity and records cleanup even on failure. It refuses existing proof.
+The macOS CI job runs it after the original three APFS samples, including when an earlier step fails,
+and retains `macos-evidence/literal-open-file.json`. This verifies the native query backend without
+warming or mounting an image before those samples. A final-busy capture with a backing-image helper
+association still cannot establish the busy cause. Recovery is verified natively (U-20261017-60); a new
+refusal is captured with its DiskArbitration `refusal_log` (U-20261018-83).
 
-The actual view shortcut and incremental capture publish through a timed proxy over the real
-private QClipboard. A separate native reader, launched on that exact desktop with the base Python
-executable, receives only the new station/desktop handles through the supported STARTUPINFO handle
-list with close_fds enabled. It verifies their names/noninteractive flag and actual parent, then
-explicitly joins those handles before fetching CF_UNICODETEXT (at most 128 MiB). The unsupported
-Python lpDesktop attribute is not used. A desktop-metadata-only local probe verifies handle transport
-under both Python runtimes; it calls no clipboard API and is not private clipboard readback proof.
-Compare the complete text hash after Windows CRLF normalization and decode/check every quoted,
-formula-safe Unicode row against the capture. Preserve source identities/selection and all rows.
-Record every capture callback and 5 ms heartbeat interval, final UTF-8 byte extraction
-(`extract_ms`), the native `QClipboard.setMimeData` publication (`publish_ms`), consumer fetch/decode, complete elapsed time and source/runtime hashes. Both processes also record raw `perf_counter` milliseconds, which on Windows is the machine-wide QueryPerformanceCounter: the reader brackets `OpenClipboard`, `GetClipboardData` and `CloseClipboard` (`native.marks_ms`), and the GUI keeps its five longest heartbeat gaps with their start and end (`largest_gaps`), publication and reader start times, and each gap's overlap with the reader's `GetClipboardData` call (`in_get_clipboard_data_ms`), the time Qt spends rendering the text for that reader. The native
-reader's 30-second self-exit, GUI's 45-second watchdog and outer helper's 60-second owned-process
-deadline apply only to the probe and do not change production copy behavior. Keep partial output,
-return codes and cleanup failures; nonempty diagnostic stderr alone is not failure. A reader start
-that publication queued but that runs only after cleanup began is recorded as `late_consumer_start` and
-never launched, so no reader outlives the probe unreported.
+The 143 hosted samples of 2026-10-16/17 (`docs/updates/apfs-cleanup-survey-20261017.json`) show the
+verbose refusal: the disk-image driver is already quiet, the APFS volume is already unmounted, and
+only the whole-disk eject reports `Resource busy`. Within the original bounds 134 samples detach on
+the first attempt and 3 recover on the second or third; 6 exhaust them, none after run 39000091134.
+`lsof` cannot see kernel or other-user holders, so any detach with a busy refusal now also keeps a
+`refusal_log` on its last attempt: `log show --style ndjson` for DiskArbitration entries and entries
+naming the device, from two seconds before the first refusal to two seconds after the last attempt.
+It runs only after the attempts end (its own 20-second bound, at most 200 parsed entries), so delays,
+attempts and outcomes are unchanged. DiskArbitration names the dissenter of a refused eject; an entry
+is an observation, not an established cause, and a missing or refused log read changes nothing.
 
-Stop/join only the retained reader, clear only the guarded private clipboard, destroy Qt while the
-private scope still matches, then retire the windows this thread still owns on the private desktop
-before restoring/verifying the original context and closing only created handles. SetThreadDesktop
-refuses a thread that owns windows, and Qt 6.11/6.12 keep a theme-change observer window after
-QApplication is deleted: run 39034413839 measured and verified the readback, then failed to restore
-with error 170 (ERROR_BUSY). The thread had no windows when it entered the private desktop, so each
-remaining window is on it; retirement happens only while the thread is still on that desktop. The
-system IME window retires with the last other window and is never destroyed directly. Each retired
-class, failure and residual window is recorded in `cleanup`.
-If scope cannot be verified before Qt destruction, the fresh helper reports failure and exits without
-Qt finalization or station switching; the outer driver retains that nonzero result. Reserving a new
-report path prevents overwriting old evidence. The always-run artifact step retains JSON/logs even
-on native failure; the job/step bounds remain 10/3 minutes. Hosted runs 39037318629 and 39038187983
-established all these assertions for both widths (U-20261017-53). Modeled boundary tests and
-offscreen recording tests are not native proof, interactive clipboard-manager contention, settled
-frames, or input latency.
-
-## Workflow command scalars
-
-Quote a complete single-line `run` value or use a block when a command contains a colon followed by
-whitespace, including `pip --only-binary :all: -r ...`. YAML interprets that separator structurally
-even when it is part of a shell argument. `test_workflow_actions.py` checks workflow/composite run
-scalars, preserving quoted/block values, URLs, times and comments. This focused guard is not a
-general YAML/schema parser; workflow creation and the actual hosted jobs still require validation.
+The first captured `refusal_log` (2026-12-22, run 50981897636) shows `storagekitd` reading the image's
+physical store from 0.7 seconds before the first attempt until after the second. One pass took about 1.7
+seconds and two ran back to back, longer than the 1.5 seconds the old three attempts waited. No such read
+followed the tool's own `diskutil` calls, so the tool does not cause them. The waits therefore now add up to
+15.5 seconds; the checks before every attempt are unchanged (U-20261222-07).

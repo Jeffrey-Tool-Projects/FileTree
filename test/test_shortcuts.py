@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog
+from PySide6.QtWidgets import QDialog, QMenuBar
 
 from test_gui import window as window  # noqa: PLC0414 - explicit pytest fixture re-export
 from je_file_tree.gui import i18n, window_dialogs
@@ -172,3 +172,17 @@ def test_pinned_command_is_first_without_triggering_it(window):
         assert palette.chosen is None and action.isChecked() == before
         assert palette.list.currentItem().text().startswith("★") != expected
         palette.deleteLater()
+
+
+def test_a_command_named_like_the_words_comes_before_one_only_explained_with_them(qapp):
+    bar = QMenuBar()
+    menu = bar.addMenu("Options")
+    explained, named = menu.addAction("Low memory"), menu.addAction("Find copies")
+    explained.setToolTip("Leaves out the search for copies")
+    palette = CommandPalette(bar)
+    palette.box.setText("copies")
+    assert [palette.list.item(row).data(Qt.ItemDataRole.UserRole) for row in range(palette.list.count())] == [
+        named, explained]
+    assert palette.list.currentRow() == 0
+    palette.box.setText("")
+    assert palette.list.item(0).data(Qt.ItemDataRole.UserRole) is explained, "without words the menu order stays"

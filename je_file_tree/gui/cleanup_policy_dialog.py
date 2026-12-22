@@ -110,6 +110,7 @@ class CleanupPolicyDialog(WorkerDialog):
                                                                   "policy_last_hit")])
         for column, width in enumerate((88, 270, 155, 135, 175, 175, 200)):
             self.table.setColumnWidth(column, text_scaled(width))
+        self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setMinimumHeight(text_scaled(140))
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)

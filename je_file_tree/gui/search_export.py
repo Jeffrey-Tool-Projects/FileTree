@@ -37,6 +37,7 @@ class SearchExport(QPushButton):
         self.setText(tr("action_stop" if self.running else "search_export_all"))
         self.setToolTip(tr("search_export_tip"))
         self.setEnabled(not self._cancel.is_set() if self.running else bool(self._result and self._result.count))
+        self.setVisible(self.running or bool(self._result and self._result.count))  # nothing to export, no button
 
     def set_result(self, result: SearchResult) -> None:
         self._result = result if result.rows is not None else None

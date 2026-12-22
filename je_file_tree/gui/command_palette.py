@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt
 from PySide6.QtGui import QAction, QKeyEvent, QKeySequence
@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from je_file_tree.gui.dialog_cards import stack_widgets
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.shortcuts import FIXED, WindowShortcuts
 from je_file_tree.gui.text_scale import text_scaled
@@ -60,12 +61,12 @@ class CommandPalette(QDialog):
     """A list of commands narrowed by typing; Enter or a double-click runs the chosen one after closing."""
 
     def __init__(self, bar: QMenuBar, parent: QWidget | None = None, *, settings: QSettings | None = None,
-                 actions: Mapping[str, QAction] | None = None) -> None:
+                 actions: Mapping[str, QAction] | None = None, extra: Sequence[tuple[str, QAction]] = ()) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("palette_title"))
         fit_window(self, 620, 420)
         self.chosen: QAction | None = None
-        self._commands = list(commands(bar))
+        self._commands = [*commands(bar), *extra]  # ``extra``: the result pages (UI plan #307)
         self._settings = settings
         self._keys = {action: key for key, action in (actions or {}).items()}
         saved = settings.value("pinned_commands", []) if settings is not None else []
@@ -88,9 +89,7 @@ class CommandPalette(QDialog):
         self.pin.setVisible(settings is not None)
         self.list.currentItemChanged.connect(self._pin_state)
         layout = QVBoxLayout(self)
-        layout.addWidget(self.box)
-        layout.addWidget(self.list, 1)
-        layout.addWidget(self.pin)
+        stack_widgets(layout, (self.box, self.list, self.pin), self.list)
         self._filter("")
 
     def _key(self) -> str | None:
@@ -117,14 +116,21 @@ class CommandPalette(QDialog):
     def _filter(self, text: str) -> None:
         words = text.casefold().split()
         self.list.clear()
-        for path, action in sorted(self._commands, key=lambda pair: self._keys.get(pair[1]) not in self._pinned):
+
+        def order(command: tuple[str, QAction]) -> tuple[bool, bool]:
+            """Pinned commands, then those with the words in their name, then those only explained with them."""
+            named = all(word in command[0].casefold() for word in words)
+            return self._keys.get(command[1]) not in self._pinned, not named
+
+        for path, action in sorted(self._commands, key=order):
             if not all(word in f"{path} {action.toolTip()}".casefold() for word in words):
                 continue
             mark = "✓ " if action.isCheckable() and action.isChecked() else ""
             if self._keys.get(action) in self._pinned:
                 mark = "★ " + mark
             keys = action.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
-            item = QListWidgetItem(f"{mark}{path}" + (f"   ({keys})" if keys else ""))
+            unavailable = "" if action.isEnabled() else "   — " + tr("palette_unavailable")
+            item = QListWidgetItem(f"{mark}{path}" + (f"   ({keys})" if keys else "") + unavailable)
             item.setToolTip(action.toolTip())
             item.setData(Qt.ItemDataRole.UserRole, action)
             if not action.isEnabled():

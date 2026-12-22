@@ -14,7 +14,7 @@ from je_file_tree.core.duplicates_compare import recommend, recommend_chain
 from je_file_tree.core.node import Node
 from je_file_tree.core.formatting import format_time
 from je_file_tree.core.similar_photos import MediaQuality
-from je_file_tree.gui.dialog_cards import DialogRow
+from je_file_tree.gui.dialog_cards import DialogRow, stack_widgets
 from je_file_tree.gui.image_overlay import OverlayPanel
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.window_fit import fit_window
@@ -51,7 +51,7 @@ def _link_scroll(bars) -> None:
 
 class _ZoomPreview(PreviewPane):
     def __init__(self, thumbnail: QLabel):
-        super().__init__()
+        super().__init__(picture=QLabel())  # scaled by the zoom and scrolled, never fitted to the width
         self.thumbnail = thumbnail
         self.viewport = QScrollArea()
         self.viewport.setAlignment(Qt.AlignCenter)
@@ -123,8 +123,7 @@ class _Member(QWidget):
         self.keep.setVisible(dialog.exact)
         self.keep.clicked.connect(lambda: dialog.choose(self.index()))
         layout = QVBoxLayout(self)
-        for widget in (self.position, self.description, self.keep, self.image, self.frame_view, self.preview):
-            layout.addWidget(widget)
+        stack_widgets(layout, (self.position, self.description, self.keep, self.image, self.frame_view, self.preview))
         layout.setStretchFactor(self.preview, 1)
         layout.setStretchFactor(self.frame_view, 1)
         self.previous = self.position.value()
@@ -236,7 +235,7 @@ class CopyComparison(WorkerDialog):
         self.three = QCheckBox(tr("group_three"))
         self.three.setVisible(self.count >= _THREE_COLUMNS)
         self.overlay_check = QCheckBox(tr("overlay_title"))
-        layout.addWidget(DialogRow(self.pin, self.three, self.overlay_check))
+        layout.addWidget(DialogRow(self.zoom, self.pin, self.three, self.overlay_check))
         self.timeline = None
         self._build_members(layout, index.row())
         if len(self.quality) == self.count and all(q.video_seconds is not None for q in self.quality.values()):
@@ -381,7 +380,7 @@ class CopyComparison(WorkerDialog):
         self.zoom.setValue(100)
         self.zoom.setPrefix(tr("dupe_zoom") + " ")
         self.zoom.setSuffix("%")
-        layout.addWidget(DialogRow(self.strategy, *self.then, self.suggest, self.zoom, stretch=0))
+        layout.addWidget(DialogRow(self.strategy, *self.then, self.suggest, stretch=0))
         self.path = QLineEdit()
         self.pick = QPushButton(tr("choose_folder_title"))
         self.pick.clicked.connect(self._pick)
