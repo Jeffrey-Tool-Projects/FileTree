@@ -8,13 +8,12 @@ written, so the other console commands stay free of the window's string tables.
 from __future__ import annotations
 
 from collections.abc import Callable
-import os
+import io
 import re
-import tempfile
 import threading
 
 from je_file_tree.core.analysis import AGES, CATEGORIES
-from je_file_tree.core.export import spreadsheet_text
+from je_file_tree.core.export import spreadsheet_text, write_bytes
 from je_file_tree.core.report import Cell, Report, check_cancel
 from je_file_tree.core.report_page import PAGE_LABELS
 
@@ -64,10 +63,7 @@ def write_xlsx(report: Report, target: str, *, cancel: threading.Event | None = 
     from openpyxl import Workbook  # noqa: PLC0415 - loaded on first use
 
     cancel = cancel if cancel is not None else threading.Event()
-    handle, temporary = tempfile.mkstemp(prefix=".file-tree-", suffix=".xlsx",
-                                         dir=os.path.dirname(os.path.abspath(target)))
-    os.close(handle)
-    workbook, count = Workbook(), 0
+    workbook, count, content = Workbook(), 0, io.BytesIO()
     workbook.remove(workbook.active)
     try:
         for number, table in enumerate(report.tables, 1):
@@ -85,13 +81,11 @@ def write_xlsx(report: Report, target: str, *, cancel: threading.Event | None = 
             sheet.auto_filter.ref = f"A3:{sheet.cell(3, len(table.header)).column_letter}{sheet.max_row}"
             _style_sheet(sheet, cancel)
         check_cancel(cancel)
-        workbook.save(temporary)
+        workbook.save(content)
         check_cancel(cancel)
-        os.replace(temporary, target)
     finally:
         workbook.close()
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    write_bytes(target, content.getvalue())
     return count
 
 

@@ -332,12 +332,25 @@ _FILE_NAME = re.compile(
     r"(?<![\w.<])(?!je_file_tree\.)[\w\-()\[\]]+(?:\.[\w\-]+)*\.(?!py\b)[A-Za-z][A-Za-z0-9]{0,4}\b(?!\()")
 
 
+# The file name pattern tries every hyphen and bracket as a start: 20,000 of them in one line took 7.7 s
+# (measured 2026-12-23), 2,000 take 0.08 s. No line a report needs is longer.
+_LONGEST_LINE = 2000
+
+
 def _source(match: re.Match[str]) -> str:
     """Keep where in the program an error happened, without the folders of this computer."""
     parts = re.split(r"[\\/]", match[1])
     if _LOGGER in parts:
         return f'File "{"/".join(parts[parts.index(_LOGGER):])}"'
     return f'File "{parts[-1]}"' if len(parts) > 1 else match[0]
+
+
+def _shortened(line: str) -> str:
+    """``line`` up to ``_LONGEST_LINE`` characters, ending at a space: half a name would not be recognised."""
+    if len(line) <= _LONGEST_LINE:
+        return line
+    kept = line[:_LONGEST_LINE + 1].rpartition(" ")[0]
+    return f"{kept}… (+{len(line) - len(kept)})"
 
 
 def _personal() -> list[str]:
@@ -352,7 +365,7 @@ def redact(text: str, names: Iterable[str] | None = None) -> str:
     """Take paths, file names, and the account's and computer's names out of ``text``.
 
     It keeps program locations and error types, which is what a problem report needs. It cannot know every private
-    word, so the report is shown to the user before it is saved.
+    word, so the report is shown to the user before it is saved. Very long lines are cut.
     """
     lines: list[str] = []
     after_source = False
@@ -369,7 +382,7 @@ def redact(text: str, names: Iterable[str] | None = None) -> str:
         if head.endswith(("Error", "Exception", "Warning")) and head not in _CODE_ERRORS:
             kept = _QUOTED.sub("'…'", kept)
         kept = _WINDOWS_PATH.sub("<path>", kept)
-        lines.append(_FILE_NAME.sub("<name>", _POSIX_PATH.sub("<path>", kept)))
+        lines.append(_FILE_NAME.sub("<name>", _shortened(_POSIX_PATH.sub("<path>", kept))))
     result = "\n".join(lines)
     for name in _personal() if names is None else names:
         # Whole words only: an account called "user" must not turn UserWarning into <user>Warning.
