@@ -115,11 +115,13 @@ def _matching(pointer: ctypes.c_void_p, origin: TrashOrigin, actual: str | None,
         return None
     if not _unchanged(unpack_snapshot(origin.snapshot), unpack_snapshot(stat_snapshot(path))):
         return None
-    name = _property(pointer, "System.ItemNameDisplay", libraries)
     directory = _property(pointer, "System.Recycle.DeletedFrom", libraries)
-    if os.path.normcase(os.path.join(directory, name)) != os.path.normcase(origin.path):
-        return None
-    return path
+    # The name shown never has the ending of a shortcut (.lnk, .url), so those are matched by their file name.
+    for name in ("System.ItemNameDisplay", "System.FileName"):
+        original = os.path.join(directory, _property(pointer, name, libraries))
+        if os.path.normcase(original) == os.path.normcase(origin.path):
+            return path
+    return None
 
 
 @dataclass(frozen=True, slots=True)

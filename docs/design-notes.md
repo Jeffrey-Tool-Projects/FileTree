@@ -163,7 +163,12 @@ Outcome journal records are written in batches
 `core/trash_items.py` lists the current user's bin of one drive without touching it: Windows `$I`
 receipts in `<drive>\$Recycle.Bin\<SID>` (SID from the process token), freedesktop `.trashinfo`
 records, or the plain macOS Trash; receipts without their payload are counted as orphans.
-`gui/trash_view.py` shows it from *Recycle Bins*; `gui/trash_retry.py` rescans entries a Trash move
+`gui/trash_view.py` shows it from *Recycle Bins*. `core/bin_restore.py` puts items back that FileTree did not
+move there: the receipt names the original path, and the payload, the receipt and the original folder are
+captured before the question (`check_items`), so the restore of Undo (`windows_restore`, `trash_restore`) checks
+the same things again. A refusal carries a reason from `REASONS`; anything else is the system's own words.
+`gui/put_back.py` owns the check, both questions and the `UndoWorker` (journal reason `put_back`); an approved
+restore keeps its windows open, and `BinDialog` neither empties nor closes beside it. `gui/trash_retry.py` rescans entries a Trash move
 kept as changed and calls `MainWindow.move_to_trash` again. `gui/notices.py` opens warnings and
 reports beside the window without blocking; tests route them to the modal calls they patch.
 `cards.py` gives every flat result list one card look: a model answers `TILE_ROLE` with a `Tile`

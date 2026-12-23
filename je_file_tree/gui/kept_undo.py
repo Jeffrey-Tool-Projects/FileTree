@@ -39,6 +39,11 @@ class KeptUndo:
         for key in keys:
             self._entries.pop(key, None)
 
+    def forget_trashed(self, paths: Iterable[str]) -> None:
+        """Drop the plans of items that came back another way, by where they lay in the bin."""
+        gone = {os.path.normcase(path) for path in paths}
+        self.forget([key for key, entry in self._entries.items() if os.path.normcase(entry.plan.trashed) in gone])
+
     def get(self, keys: Iterable[str]) -> tuple[UndoEntry, ...]:
         """The kept plans among ``keys``, in the order they were moved."""
         wanted = set(keys)

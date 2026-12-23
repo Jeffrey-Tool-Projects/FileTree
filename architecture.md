@@ -46,7 +46,7 @@ Two rules hold the layers together:
 | Charts | `treemap.py`, `sunburst.py`, `tree_layout.py` | `charts.py`, `treemap_widget.py`, `bar_chart.py`, `sunburst_widget.py`, `tree_diagram.py` |
 | Search | `search.py`, `search_terms.py`, `search_logic.py`, `content_search.py` | `search_panel.py`, `search_filters.py`, `search_builder.py`, `content_search.py` |
 | Clean-up | `cleanup_catalog.py`, `cleanup.py`, `cleanup_policy.py`, `custom_rules.py`, `advice.py`, `reclaim.py` | `cleanup_panel.py`, `cleanup_review.py`, `reclaim_dialog.py`, `review_queue.py` |
-| Moving and deleting | `operations.py`, `protected.py`, `system_files.py`, `windows_recycle.py`, `permanent_delete.py`, `operation_journal.py`, `trash_restore.py` | `trash_worker.py`, `permanent_delete.py`, `recent_actions.py`, `trash_undo.py`, `bin_dialog.py` |
+| Moving and deleting | `operations.py`, `protected.py`, `system_files.py`, `windows_recycle.py`, `permanent_delete.py`, `operation_journal.py`, `trash_restore.py`, `bin_restore.py` | `trash_worker.py`, `permanent_delete.py`, `recent_actions.py`, `trash_undo.py`, `bin_dialog.py`, `put_back.py` |
 | Duplicates | `duplicates.py`, `duplicate_links.py`, `similar_*.py` | `duplicates_panel.py`, `copy_comparison.py` |
 | Media | `media_info.py`, `media_distribution.py`, `media_cache.py` | `media_distribution.py`, `media_gallery.py` |
 | Rename, move, copy, archive | `namespace_moves.py`, `rename_template.py`, `organize_rules.py`, `verified_copy.py`, `zip_archive.py`, `compression.py` | `namespace_dialog.py`, `organize_dialog.py`, `copy_dialog.py`, `zip_dialog.py`, `compression.py` |
@@ -125,6 +125,8 @@ Every request, whether from a key press, a suggestion, duplicates, the review qu
    scanned again on request.
 
 Undo, where the system allows it, restores an entry only to its exact original place and never overwrites.
+*Put back* in the Recycle Bin contents window does the same for items FileTree did not move there, after a
+question that names them; it captures an item from the bin itself and then uses the same restore.
 
 ### Permanent deletion
 

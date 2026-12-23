@@ -65,8 +65,9 @@ class UndoWorker(QThread):
     done = Signal(object)
 
     def __init__(self, entries: tuple[UndoEntry, ...], journal: OperationJournal, deadline: float,
-                 window: int, parent: QObject | None = None) -> None:
+                 window: int, parent: QObject | None = None, *, reason: str = "undo") -> None:
         super().__init__(parent)
+        self._reason = reason  # what the journal says asked for it
         self.entries, self.journal, self.deadline, self.window = entries, journal, deadline, window
         self.cancel_event = threading.Event()
         self.result: UndoBatch | None = None
@@ -79,7 +80,7 @@ class UndoWorker(QThread):
         """Persist new inverse approvals before restoring; keep original Trash audit events intact."""
         result = UndoBatch()
         batch = uuid.uuid4().hex
-        records = [replace(entry.record, id=uuid.uuid4().hex, batch=batch, reason="undo")
+        records = [replace(entry.record, id=uuid.uuid4().hex, batch=batch, reason=self._reason)
                    .finished(OperationOutcome("approved")) for entry in self.entries]
         if time.monotonic() > self.deadline or self.cancel_event.is_set():
             result.results = [RestoreResult(False, entry.plan.origin.path, entry.plan.trashed,

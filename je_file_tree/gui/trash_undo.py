@@ -8,7 +8,7 @@ import time
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, Qt, QTimer
-from PySide6.QtWidgets import QMessageBox, QPushButton
+from PySide6.QtWidgets import QMessageBox, QPushButton, QWidget
 
 from je_file_tree.core.node import Node, folder_holding
 from je_file_tree.core.windows_restore import RECEIPT_RETAINED
@@ -27,6 +27,22 @@ _OFFER_MS = OFFER_SECONDS * 1000
 
 def _folder(entry: UndoEntry) -> str:
     return os.path.dirname(entry.plan.origin.path)
+
+
+def report_restores(result: UndoBatch, parent: QWidget) -> None:
+    """Show each entry that did not come back, or came back with a problem, with its actual paths."""
+    # A restored entry whose only note is the $I receipt Windows keeps (U-20261219-01) stays in the
+    # journal; a warning for it after every undo would hide the entries that really failed.
+    lines = [tr("undo_result", source=item.source, trashed=item.trashed,
+                status=tr("journal_status_restored" if item.restored else "undo_status_failed"),
+                reason=item.error) for item in result.results
+             if item.error and not (item.restored and item.error == RECEIPT_RETAINED)]
+    lines.extend(tr("journal_write_failed", reason=reason) for reason in result.journal_errors)
+    if lines:
+        message = QMessageBox(QMessageBox.Icon.Warning, tr("undo_title"), "\n\n".join(lines),
+                              QMessageBox.StandardButton.Ok, parent)
+        message.setTextFormat(Qt.TextFormat.PlainText)
+        message.exec()
 
 
 class TrashUndo(QObject):
@@ -178,18 +194,7 @@ class TrashUndo(QObject):
         """Keep native/partial/receipt/audit failures visible with exact actual paths, including on close."""
         if result is None:
             return
-        # A restored entry whose only note is the $I receipt Windows keeps (U-20261219-01) stays in the
-        # journal; a warning for it after every undo would hide the entries that really failed.
-        lines = [tr("undo_result", source=item.source, trashed=item.trashed,
-                    status=tr("journal_status_restored" if item.restored else "undo_status_failed"),
-                    reason=item.error) for item in result.results
-                 if item.error and not (item.restored and item.error == RECEIPT_RETAINED)]
-        lines.extend(tr("journal_write_failed", reason=reason) for reason in result.journal_errors)
-        if lines:
-            message = QMessageBox(QMessageBox.Icon.Warning, tr("undo_title"), "\n\n".join(lines),
-                                 QMessageBox.StandardButton.Ok, self.window)
-            message.setTextFormat(Qt.TextFormat.PlainText)
-            message.exec()
+        report_restores(result, self.window)
 
     def shutdown(self, *, wait: bool = True) -> None:
         """Expire authority, cancel unstarted entries, join native work and report its retained result."""

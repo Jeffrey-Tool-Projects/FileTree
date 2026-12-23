@@ -270,6 +270,7 @@ def _cells(record: OperationRecord) -> tuple[str, ...]:
         reason = (_cleanup_title(record.reason)
                   if record.reason.startswith("cleanup:") else
                   tr("journal_reason_undo" if record.reason == "undo" else
+                     "journal_reason_put_back" if record.reason == "put_back" else
                      "journal_reason_duplicate_links" if record.reason == "duplicate_links" else
                      "journal_reason_compaction" if record.reason == "virtual_disk_compaction" else
                      "journal_reason_duplicates" if record.reason == "duplicates" else "review_manual"))
