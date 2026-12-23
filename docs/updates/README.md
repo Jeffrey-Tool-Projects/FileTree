@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-14 | 2026-12-23 | 發行前修正 Excel 寫檔與遮蔽過慢的問題 | #fix #security #sonar #release | [2026-12-c](2026-12-c.md) |
 | U-20261223-13 | 2026-12-23 | 在資源回收筒內容視窗把任何項目放回原位 | #done #trash #restore | [2026-12-c](2026-12-c.md) |
 | U-20261223-12 | 2026-12-23 | 獨立版的錯誤紀錄已驗證 | #done #diagnostics #nuitka | [2026-12-c](2026-12-c.md) |
 | U-20261223-11 | 2026-12-23 | 變更日誌在讀取途中被裁掉時重新讀取 | #fix #scanner #journal #tests | [2026-12-c](2026-12-c.md) |

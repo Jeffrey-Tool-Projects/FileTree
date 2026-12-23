@@ -212,3 +212,20 @@ def test_this_account_and_computer_are_left_out_without_being_told(monkeypatch) 
     monkeypatch.setattr(run_log.getpass, "getuser", lambda: "marianne")
     text = redact(f"marianne at office-12 in {os.path.expanduser('~')}")
     assert "marianne" not in text and "office" not in text and os.path.basename(os.path.expanduser("~")) not in text
+
+
+@pytest.mark.parametrize("line", ["-" * 200_000, "a-" * 100_000, "(" * 200_000, "word " * 40_000],
+                         ids=("dashes", "hyphens", "brackets", "words"))
+def test_a_very_long_line_is_cut_quickly(line: str) -> None:
+    started = time.perf_counter()
+    shown = redact(line, ())
+    assert time.perf_counter() - started < 5  # 0.08 s here; without the limit, minutes
+    assert len(shown) < 2100
+    assert "(+" in shown
+
+
+def test_cutting_a_long_line_leaves_no_half_name() -> None:
+    line = "ValueError: " + "x " * 990 + "private-letter-to-a-friend.docx 'and a quoted secret' " + "y " * 500
+    shown = redact(line, ())
+    assert "private" not in shown
+    assert "secret" not in shown
