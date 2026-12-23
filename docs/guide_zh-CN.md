@@ -392,6 +392,7 @@ Shift+Delete 会直接移除选中的项目，不经过回收站。**这个操�
 | 文件夹列表、最大的文件、当前列表（CSV） | 可以用表格软件打开的数据行。当前列表会保留你的筛选和排序。 |
 | 文件夹树（JSON） | 整个文件夹树，用于日后比较或提供给其他程序。 |
 | 扫描报告（HTML 或 Excel） | 摘要、最大的文件夹和文件、类型和新旧。HTML 报告还包含图表图片。 |
+| 可点击浏览的文件夹页面（HTML） | 单个离线网页，用任何浏览器都能打开。点击即可逐层打开文件夹，每个列表都能排序。收录最大的 100,000 个项目，并标明还有多少未收录。 |
 | 屏幕上的图表（PNG）、条形图或旭日图（SVG） | 当前看到的图表。 |
 | 当前视图（PDF） | 一页，和用 Ctrl+P 打印的结果相同。 |
 
@@ -430,21 +431,27 @@ Shift+Delete 会直接移除选中的项目，不经过回收站。**这个操�
 | `search` | 按名称、大小、时间、类型、所有者和深度查找项目。 |
 | `duplicates` | 列出内容相同的文件。 |
 | `cleanup` | 列出可清理的项目、规则和风险。 |
+| `leftovers` | 列出已卸载的程序可能留下的文件夹。 |
 | `budget` | 检查文件夹是否超过容量上限。 |
+| `disks` | 列出物理磁盘、健康状态和各卷的空间，不会扫描。 |
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
+je-file-tree-cli scan D:\ --html report.html --folder-page folders.html --excel report.xlsx
 je-file-tree-cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
+je-file-tree-cli disks
 ```
 
-下列选项适用于所有命令：
+`scan` 可以保存窗口中的三种报告：`--html`、`--folder-page` 和 `--excel`，语言用 `--language` 指定（`en`、`zh-TW`、`zh-CN`、`ja` 或 `ko`）。表格内容相同；HTML 报告只附方块图。
+
+下列选项适用于 `disks` 以外的所有命令：
 
 | 选项 | 意思 |
 |---|---|
@@ -463,7 +470,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 | 退出代码 | 意思 |
 |---|---|
 | 0 | 全部读取完成。 |
-| 1 | 有内容被排除或无法读取，或有预算文件夹的大小未知。 |
+| 1 | 有内容被排除或无法读取，有预算文件夹的大小未知，或 `leftovers` 读不到已安装程序的列表。 |
 | 2 | 参数错误。 |
 | 3 | 扫描、比较或导出失败。 |
 | 4 | 有文件夹超出预算。 |

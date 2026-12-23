@@ -23,12 +23,14 @@ class ExportActions:
     """Part of ``MainWindow``: saving, printing and reporting what the window shows."""
 
     def export_report(self, kind: str) -> None:
-        """Export a bounded whole-scan HTML or Excel report through an owned cancellable modal worker."""
+        """Export a bounded whole-scan report (``html``, ``page`` or ``xlsx``) through a cancellable modal worker."""
         outcome = self.results.outcome
         if outcome is None or self._worker is not None or self.operation_busy or self._analysers:
             return
+        suffix = "xlsx" if kind == "xlsx" else "html"
         target, _ = QFileDialog.getSaveFileName(self, tr("action_export_report_" + kind),
-                                                f"report.{kind}", tr(kind + "_filter"))
+                                                f"{'folders' if kind == 'page' else 'report'}.{suffix}",
+                                                tr(suffix + "_filter"))
         if not target:
             return
         try:

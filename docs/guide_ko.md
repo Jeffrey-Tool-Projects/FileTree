@@ -392,6 +392,7 @@ Windows에서는 **옵션 → 탐색기 통합…** 으로 파일 탐색기의 �
 | 폴더 목록, 가장 큰 파일, 현재 목록(CSV) | 스프레드시트용 행. 현재 목록은 필터와 순서를 그대로 유지합니다. |
 | 폴더 트리(JSON) | 트리 전체. 나중에 비교하거나 다른 프로그램에서 쓸 수 있습니다. |
 | 스캔 보고서(HTML 또는 Excel) | 요약, 가장 큰 폴더와 파일, 형식, 경과 기간. HTML 보고서에는 차트 그림도 들어 있습니다. |
+| 눌러서 살펴보는 폴더 페이지(HTML) | 어느 브라우저에서나 열 수 있는 오프라인 페이지 하나입니다. 눌러서 폴더를 차례로 열고 목록을 정렬할 수 있습니다. 가장 큰 항목 100,000개를 담고, 빠진 수도 알려 줍니다. |
 | 화면 위의 차트(PNG), 막대 또는 선버스트(SVG) | 화면에 보이는 차트. |
 | 현재 보기(PDF) | 한 페이지. Ctrl+P로 인쇄한 것과 같습니다. |
 
@@ -430,21 +431,27 @@ Windows에서는 **옵션 → 탐색기 통합…** 으로 파일 탐색기의 �
 | `search` | 이름, 크기, 기간, 형식, 소유자, 깊이로 항목을 찾습니다. |
 | `duplicates` | 내용이 같은 파일을 나열합니다. |
 | `cleanup` | 정리 후보를 규칙과 위험과 함께 나열합니다. |
+| `leftovers` | 제거한 프로그램이 남겼을 수 있는 폴더를 나열합니다. |
 | `budget` | 폴더가 용량 한도를 넘었는지 확인합니다. |
+| `disks` | 실제 디스크와 그 상태, 각 볼륨의 공간을 나열합니다. 스캔은 하지 않습니다. |
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
+je-file-tree-cli scan D:\ --html report.html --folder-page folders.html --excel report.xlsx
 je-file-tree-cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
+je-file-tree-cli disks
 ```
 
-다음 옵션은 모든 명령에서 쓸 수 있습니다.
+창의 세 가지 보고서는 `scan`의 `--html`, `--folder-page`, `--excel`로 저장할 수 있습니다. 언어는 `--language`(`en`, `zh-TW`, `zh-CN`, `ja`, `ko`)로 지정합니다. 표의 내용은 같고, HTML 보고서의 그림은 트리맵뿐입니다.
+
+다음 옵션은 `disks`를 제외한 모든 명령에서 쓸 수 있습니다.
 
 | 옵션 | 뜻 |
 |---|---|
@@ -463,7 +470,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 | 종료 코드 | 뜻 |
 |---|---|
 | 0 | 모두 읽었습니다. |
-| 1 | 제외했거나 읽지 못한 것이 있거나, 예산 폴더의 크기를 알 수 없습니다. |
+| 1 | 제외했거나 읽지 못한 것이 있거나, 예산 폴더의 크기를 알 수 없거나, `leftovers`가 설치된 프로그램 목록을 읽지 못했습니다. |
 | 2 | 인수가 잘못되었습니다. |
 | 3 | 스캔, 비교, 내보내기 중 하나가 실패했습니다. |
 | 4 | 예산을 넘은 폴더가 있습니다. |

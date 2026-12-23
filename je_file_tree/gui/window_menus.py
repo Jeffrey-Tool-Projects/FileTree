@@ -83,6 +83,7 @@ class WindowMenus:
             ("print_view", QKeySequence.StandardKey.Print, self.print_current_view),
             ("export_view_pdf", None, self.export_view_pdf),
             ("export_report_html", None, lambda: self.export_report("html")),
+            ("export_report_page", None, lambda: self.export_report("page")),
             ("export_report_xlsx", None, lambda: self.export_report("xlsx")),
             ("trash", QKeySequence.StandardKey.Delete, self._trash_selected),
             ("permanent_delete", "Shift+Del", self._delete_selected),
@@ -261,7 +262,7 @@ class WindowMenus:
         export_menu = file_menu.addMenu("")
         self._add_items(export_menu, ("export_folders", "export_largest", "export_json", "export_chart_png",
                                       "export_chart_svg", "export_view_pdf", "export_list", "export_report_html",
-                                      "export_report_xlsx"))
+                                      "export_report_page", "export_report_xlsx"))
         self._add_items(file_menu, ("print_view", None, "compare", "live_compare", "history", "scan_overview",
                                     "remote_scan", "recurring", None, "elevate", None, "quit"))
         edit_menu = bar.addMenu("")
@@ -405,7 +406,7 @@ class WindowMenus:
                     "virtual_disks", "file_times", "media_distribution"):
             self._actions[key].setEnabled(shown)
         self._actions["export_chart_svg"].setEnabled(shown and self.results.charts.mode in SVG_MODES)
-        for key in ("export_report_html", "export_report_xlsx"):
+        for key in ("export_report_html", "export_report_page", "export_report_xlsx"):
             self._actions[key].setEnabled(shown and not self._analysers)
         self._actions["export_list"].setEnabled(shown and self.results.current_list() is not None)
         outcome = self.results.outcome
