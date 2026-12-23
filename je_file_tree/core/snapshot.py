@@ -21,6 +21,7 @@ NO_FILE_NUMBER = bytes(16)
 _LINK_TAGS = frozenset({0xA0000003, 0xA000000C})
 _LINK_FLAG = 0x10000
 RECALL_ON_OPEN = 0x40000
+_ELSEWHERE = RECALL_ON_OPEN | 0x400000 | 0x1000  # recall on open, recall on data access, offline
 # The file table's own index flags. Measured 2026-11-15 on Windows 11 (Python 3.14): ``os.lstat`` reports
 # 0x10000010 on a new empty folder until something lists it, then 0x10, so an operation refused a folder
 # scanned just before as changed. They never describe the entry and are cleared from every record.
@@ -59,6 +60,11 @@ class Snapshot:
     def is_dir(self) -> bool:
         """Whether this entry is a directory (possibly a junction)."""
         return stat.S_ISDIR(self.mode & ~_LINK_FLAG)
+
+    @property
+    def stored_here(self) -> bool:
+        """Whether reading the file downloads nothing, as far as its attributes tell."""
+        return not self.attributes & _ELSEWHERE
 
     @property
     def identity(self) -> tuple[int, int]:

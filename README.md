@@ -21,7 +21,7 @@ Nothing is removed unless you ask for it and confirm it.
 - **Find duplicates**: identical files, and similar photos, videos, audio and documents to compare side by side.
 - **Reach a target**: say how much space you need and get ranked steps, safest first.
 - **See what grew**: compare with an earlier scan, follow a folder over time, or give a folder a size limit.
-- **Search the whole scan**: by name, size, date or type, for example `size:>1GB ext:mp4,mkv`.
+- **Search the whole scan**: by name, size, date or type, for example `size:>1GB ext:mp4,mkv`, then for text inside the files found.
 - **Check drives and programs**: disk health, when a drive will be full, installed programs and what removed ones left behind.
 - **Organise files**: rename, move, copy or archive to ZIP, with a preview of every path first.
 - **Save reports**: CSV, JSON, Excel, HTML, PDF and pictures, from the window or the command line.

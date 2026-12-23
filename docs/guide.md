@@ -204,6 +204,8 @@ Press Ctrl+F and type part of a name, or a pattern. Search always covers the who
 
 **Edit conditions** opens boxes for size, date, type and kind. **Custom ranges…** adds exact sizes and dates, a regular expression, names to leave out, an owner and folder depth. Active conditions are listed above the results, and each can be removed on its own.
 
+**Search inside files** looks for a text in the files the search found: type it below the conditions and press Enter. The list then keeps only the files that contain it; **Show all matches** brings the others back. Upper and lower case are the same. At most the first 16 MB of each file are read. Files that are not text and files kept only online are left out, so nothing is downloaded, and a line above the list says how many were left out and why. Folders among the matches are not opened: search for `*` to include every file.
+
 **Save…** keeps a search under a name. The list shows the 1,000 largest matches; **Export all matches (CSV)…** writes all of them.
 
 ## Free up space
@@ -428,7 +430,7 @@ All of these are under **File → Export**. A file is replaced only when the new
 | Command | What it does |
 |---|---|
 | `scan` | Scans, exports and compares with an earlier JSON export. |
-| `search` | Finds entries by name, size, age, type, owner and depth. |
+| `search` | Finds entries by name, size, age, type, owner and depth, and with `--contains` files by the text inside them. |
 | `duplicates` | Lists files with the same content. |
 | `cleanup` | Lists clean-up candidates with their rule and risk. |
 | `leftovers` | Lists folders that uninstalled programs may have left behind. |

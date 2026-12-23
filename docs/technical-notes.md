@@ -314,6 +314,17 @@ Dates use `YYYY-MM-DD` and local time. Both dates are included, through the midn
 
 **Search → Custom ranges** also takes conditions on names, owners and depth: read the box as a regular expression, leave out names (an excluded folder goes with everything in it), part of an owner’s name or identifier (files of scans that recorded owners) and a smallest and largest depth below the scanned folder. Each is listed above the results and can be removed on its own; saved searches keep them. Regular expressions ignore case and may match anywhere in a name; patterns that could take exponential time — repeats inside repeats, alternatives inside repeats, look-around, references, or too many open-ended parts — are refused with a message, so a search can never freeze the window.
 
+### Text inside files
+
+Below the conditions, **Search inside files** reads the files among the current matches (all of them, not only the 1,000 listed) and keeps those that contain the text. It needs a search first; folders and links among the matches are not opened. It runs on a worker, shows how many files it has read, can be stopped there or in the task centre, and stops by itself when the search changes, a scan starts or an operation on files needs them.
+
+- Each file must still be the one that was scanned: a changed, replaced or missing file and one without access is counted as not read. A file kept only online is recognised from the scan and never opened, so nothing is downloaded.
+- UTF-8, UTF-16 with a byte-order mark and the system’s own encoding (Big5 on a Traditional Chinese Windows) are read; upper and lower case are the same. A file whose first 64 KiB hold a null character or more than 2 % control characters is not text. PDF, Office and archive files are not text either.
+- At most 16 MiB of a file are read. Larger files without a match in that part are counted separately.
+- Measured on NVMe: 27,386 Python files (0.26 GB) took 12.3 s when first read and 8.6 s again; 72,145 files of all kinds (9.2 GB) 26.7 s and 23.3 s. Four files are read at a time: that took 0.43 ms a file against 1.00 ms one at a time, and eight were no faster. On the 5,061 text files among 11,353 the result equalled plainly decoding each file, for six texts: English, Chinese, Japanese and words with accented letters.
+
+While that list is shown, the same search run again (after a removal, or when changed folders were read) keeps it and says that the scan has changed; new and changed files need another search. The CSV export follows the list.
+
 ### Typed conditions and exports
 
 Combine `size:>1GB ext:mp4,mkv modified:30d` in Search, or `alloc:>1GB namelen:>100 pathlen:>=240` for space on disk and name or path length. Media, duplicate and cleanup filters need completed analyses. Copy files or move by year, month or extension after preview, then export results as CSV.
@@ -884,7 +895,9 @@ Export filenames may contain `%d` (date, YYYYMMDD) and `%t` (time, HHMMSS), as i
 
 Choose a different file for each export. Use 1 to 32 threads with `--workers` and up to 256 scan roots. Sizes must resolve to whole bytes. The minimum size or depth cannot exceed its maximum.
 
-`search`, `duplicates`, `cleanup` and `budget` scan with the same options and print one more JSON record of that kind; no option moves, deletes or changes anything. `search` takes the conditions of the Search tab (`--name`, `--regex`, `--exclude-names`, `--owner`, sizes such as `10M`, ages in days, `--type`, `--kind`, depths) and checks them before scanning. `duplicates` reads files of the same size, 1 MiB and more unless `--min-size` says otherwise. `cleanup` lists candidates with their rule and risk, with the built-in rules or a policy file. `budget` compares folders with limits: exit code **4** when one is over, **1** when a size is unknown. An interrupted scan prints no report.
+`search`, `duplicates`, `cleanup`, `leftovers` and `budget` scan with the same options and print one more JSON record of that kind; no option moves, deletes or changes anything. `search` takes the conditions of the Search tab (`--name`, `--regex`, `--contains` for text inside the matching files, `--exclude-names`, `--owner`, sizes such as `10M`, ages in days, `--type`, `--kind`, depths) and checks them before scanning. `duplicates` reads files of the same size, 1 MiB and more unless `--min-size` says otherwise. `cleanup` lists candidates with their rule and risk, with the built-in rules or a policy file. `budget` compares folders with limits: exit code **4** when one is over, **1** when a size is unknown. An interrupted scan prints no report. `leftovers` applies the rules of the window's list and exits with **1** when no installed programs could be listed, because nothing can be judged then. `disks` takes no folder and scans nothing: it prints the physical disks with their model, health, temperature and wear where the system reports them, and the space on each volume; it exits with **3** and the reason when the system gives none.
+
+`scan --html`, `--folder-page` and `--excel` write the window's three reports with the same tables and texts, in the language of `--language` (`en`, `zh-TW`, `zh-CN`, `ja`, `ko`). The HTML report shows the treemap only, in the size of `--treemap-size`; bars and sunburst are drawn by the window.
 
 Exit codes: **0** complete coverage, **1** incomplete coverage (including exclusions/unreadable entries),
 **2** invalid arguments, **3** scan/compare/export I/O or invalid saved-scan error, **130** interrupted.
