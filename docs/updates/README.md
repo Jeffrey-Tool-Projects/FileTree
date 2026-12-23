@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-11 | 2026-12-23 | 變更日誌在讀取途中被裁掉時重新讀取 | #fix #scanner #journal #tests | [2026-12-c](2026-12-c.md) |
 | U-20261223-10 | 2026-12-23 | 在搜尋結果中搜尋檔案內容 | #done #search #cli | [2026-12-c](2026-12-c.md) |
 | U-20261223-09 | 2026-12-23 | 可點選瀏覽的報表頁面與命令列報表 | #done #export #cli #security | [2026-12-c](2026-12-c.md) |
 | U-20261223-08 | 2026-12-23 | 結果頁拆成多個模組 | #done #refactor #gui | [2026-12-c](2026-12-c.md) |

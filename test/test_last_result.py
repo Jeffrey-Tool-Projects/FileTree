@@ -278,6 +278,32 @@ class TestCatchingUp:
             assert self.reopened(store, tree) is None
         assert still_held(str(tree), journal)
 
+    @pytest.mark.parametrize("times", [1, 2, 99])
+    def test_the_oldest_records_leave_while_they_are_read(self, tree, store, journal, monkeypatch, times):
+        """Reading from a place Windows no longer holds is refused by Windows itself; it once meant a full scan."""
+        opened, original = [], windows_journal._Journal.__init__
+        whole = windows_journal._Journal(str(tree))
+        whole.close()
+        if not whole.first:
+            pytest.skip("this journal still holds its first record")
+        self.save(store, tree)
+        make(tree, {"b/c/y.bin": 20_000})
+        now = journal_point(str(tree))
+
+        def outdated(this, path):
+            original(this, path)
+            opened.append(this)
+            if len(opened) <= times:
+                this.first -= 8  # as if those records had left right after the journal was opened
+        monkeypatch.setattr(windows_journal._Journal, "__init__", outdated)
+        monkeypatch.setattr(windows_journal, "_EARLIER", 1 << 60)
+        if times >= windows_journal._TRIES:
+            assert self.reopened(store, tree) is None and len(opened) == windows_journal._TRIES
+            return
+        assert self.check(store, tree).folders == 1
+        opened.clear()
+        assert earlier_point(str(tree), now, 1) is not None and len(opened) == times + 1
+
     def test_the_folder_was_replaced(self, tree, store, journal, tmp_path):
         self.save(store, tree)
         tree.rename(tmp_path / "elsewhere")

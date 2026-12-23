@@ -16,8 +16,9 @@ import struct
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from typing import TypeVar
 
 from je_file_tree.core.pacing import give_way
 
@@ -31,7 +32,11 @@ _RELINKED = 0x10000  # USN_REASON_HARD_LINK_CHANGE
 # A file kept open is recorded at its first change and again when it is closed. Records this far before the
 # point are read too, so that files still open then are listed again; a normal journal is read whole.
 _EARLIER = 64 << 20
+# Windows drops the oldest records, 8 MiB at a time here, whenever the journal is full. Reading from its start takes
+# about 0.3 s for 32 MiB, and a drop in that time refuses the next read: begin again at what is left.
+_REMOVED, _TRIES = 1181, 4  # ERROR_JOURNAL_ENTRY_DELETED
 _EPOCH, _TICKS = 11644473600, 10_000_000  # Windows file times count 100 ns from 1601
+_Read = TypeVar("_Read")
 
 
 class JournalGapError(ValueError):
@@ -104,6 +109,20 @@ def _parsed(payload: bytes) -> Iterator[tuple[int, int, int, int, int]]:
         offset += size
 
 
+def _reading(path: str, read: Callable[[_Journal], _Read]) -> _Read:
+    """``read`` with the journal opened, and again from the start when Windows dropped records it was about to read."""
+    for _attempt in range(_TRIES):
+        journal = _Journal(path)
+        try:
+            return read(journal)
+        except OSError as error:
+            if getattr(error, "winerror", None) != _REMOVED:
+                raise
+        finally:
+            journal.close()
+    raise JournalGapError("The change journal loses its records faster than they can be read")
+
+
 def journal_point(path: str) -> JournalPoint | None:
     """Where the journal of the volume holding ``path`` stands now, or None without a readable one."""
     if sys.platform != "win32":
@@ -125,11 +144,8 @@ def earlier_point(path: str, point: JournalPoint, seconds: float) -> JournalPoin
     result has to be followed from a little earlier.
     """
     wanted = int((time.time() - seconds + _EPOCH) * _TICKS)
-    try:
-        journal = _Journal(path)
-    except (OSError, ValueError):
-        return None
-    try:
+
+    def find(journal: _Journal) -> JournalPoint | None:
         if not journal.holds(point):
             return None
         first = True
@@ -138,10 +154,10 @@ def earlier_point(path: str, point: JournalPoint, seconds: float) -> JournalPoin
                 return None if first else JournalPoint(point.volume, point.journal, min(position, point.position))
             first = False
         return point
+    try:
+        return _reading(path, find)
     except (OSError, ValueError):
         return None
-    finally:
-        journal.close()
 
 
 def still_held(path: str, point: JournalPoint | None) -> bool:
@@ -180,16 +196,16 @@ def changes_since(path: str, point: JournalPoint, cancel: threading.Event | None
     :raises JournalGapError: when the journal no longer reaches back, was replaced or cannot be followed
     :raises OSError: when Windows refuses the journal
     """
-    try:
-        journal = _Journal(path)
-    except ValueError as error:
-        raise JournalGapError(str(error)) from error
-    try:
+    def read(journal: _Journal) -> JournalChanges:
         if not journal.holds(point):
             raise JournalGapError("The change journal no longer reaches back to the saved result")
         return _read(journal, point, cancel)
-    finally:
-        journal.close()
+    try:
+        return _reading(path, read)
+    except JournalGapError:
+        raise
+    except ValueError as error:
+        raise JournalGapError(str(error)) from error
 
 
 def _read(journal: _Journal, point: JournalPoint, cancel: threading.Event | None) -> JournalChanges:
