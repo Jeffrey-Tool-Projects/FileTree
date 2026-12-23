@@ -41,7 +41,7 @@ Two rules hold the layers together:
 | Changes after a scan | `change_watch.py`, `refresh.py` | `change_watch.py`, `folder_refresh.py` |
 | Kept results | `last_result.py`, `reopen.py`, `windows_journal.py` | `last_results.py`, `index_options.py` |
 | Space outside the files | `hidden_space.py`, `capacity.py` | `hidden_space_dialog.py`, `capacity_panel.py` |
-| Results | `analysis.py`, `capacity.py`, `space_parts.py` | `results_view.py`, `scan_dashboard.py`, `result_header.py`, `space_strip.py`, `result_navigation.py` |
+| Results | `analysis.py`, `capacity.py`, `space_parts.py` | `results_view.py` with `results_build.py`, `results_lists.py`, `results_panes.py`, `results_summary.py`; `scan_dashboard.py`, `result_header.py`, `space_strip.py`, `result_navigation.py` |
 | Folder tree and lists | `node.py`, `newest.py` | `tree_model.py`, `tree_filter.py`, `tables.py`, `grouped_list.py`, `entry_tiles.py` |
 | Charts | `treemap.py`, `sunburst.py`, `tree_layout.py` | `charts.py`, `treemap_widget.py`, `bar_chart.py`, `sunburst_widget.py`, `tree_diagram.py` |
 | Search | `search.py`, `search_terms.py`, `search_logic.py` | `search_panel.py`, `search_filters.py`, `search_builder.py` |

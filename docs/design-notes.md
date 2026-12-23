@@ -1031,6 +1031,10 @@ never reach anything that acts on local entries.
 `window_exports.ExportActions`, `window_dialogs.DialogActions` and `window_menus.WindowMenus`; the setting keys
 they share are in `window_settings`. Moving to the Recycle Bin, permanent deletion, the context menu, start-up and
 closing stay in `main_window.py`, where the removal tests expect the single entry points.
+`ResultsView` is assembled the same way: `results_build.ResultsBuilding`, `results_lists.ResultsLists`,
+`results_panes.ResultsPanes` and `results_summary.ResultsSummary`; page numbers, widths and small helpers they
+share are in `results_parts`. State, signals and what the window calls while a scan runs stay in
+`results_view.py`, which also exports the page numbers.
 Help texts are `strings/help_<language>.py`; their `{key}` fields are labels, filled by `help_dialog.help_text`,
 so they always name menus as the window does. `openpyxl` is imported by the first Excel export.
 `colours` selects label ink by sRGB contrast and blends colours; treemap tiles are flat (1 px gap,
