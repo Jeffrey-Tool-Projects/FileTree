@@ -64,6 +64,7 @@ from je_file_tree.core.analysis import (
 )
 from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.capacity import CapacityLedger
+from je_file_tree.core.hidden_space import can_explain
 from je_file_tree.core.hard_links import HardLinkPlan
 from je_file_tree.core.node import Node
 from je_file_tree.core.protected import protected_places
@@ -409,7 +410,7 @@ class ResultsView(QWidget):
         else:
             self.tree_model.set_root(root)
             self.tree.expand(self.tree_filter.index_for(root))
-        self.capacity.set_ledger(outcome.capacity)
+        self.capacity.set_ledger(outcome.capacity, explainable=can_explain(root, outcome.capacity))
         self.breadcrumbs.set_root(root)
         self.contents.set_root(root)
         self.tree_model.set_drive_total(outcome.capacity.total if outcome.capacity is not None else None)
@@ -518,7 +519,7 @@ class ResultsView(QWidget):
         if self._outcome is not None:
             self._outcome = dataclasses.replace(self._outcome, capacity=capacity)
             self.completion.observe(self._outcome.result.root, capacity)
-            self.capacity.set_ledger(capacity)
+            self.capacity.set_ledger(capacity, explainable=can_explain(self._outcome.result.root, capacity))
             self.tree_model.set_drive_total(capacity.total)
             self._update_overview()
 

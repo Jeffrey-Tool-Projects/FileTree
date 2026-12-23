@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-06 | 2026-12-23 | 列出磁碟中檔案以外的空間用在哪裡 | #done #capacity #windows #gui | [2026-12-c](2026-12-c.md) |
 | U-20261223-05 | 2026-12-23 | 補讀後的變更時間與重新掃描完全一致 | #fix #scanner #tests | [2026-12-c](2026-12-c.md) |
 | U-20261223-03 | 2026-12-23 | 開啟資料夾上次的結果，只重新讀取有變動的部分 | #done #scanner #journal #gui #performance | [2026-12-c](2026-12-c.md) |
 | U-20261223-02 | 2026-12-23 | 當機紀錄、沒有回應的偵測與問題報告 | #done #diagnostics #gui #privacy | [2026-12-c](2026-12-c.md) |

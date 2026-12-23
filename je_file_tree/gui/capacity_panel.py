@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFormLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
@@ -16,6 +16,8 @@ from je_file_tree.gui.window_fit import fit_window
 class CapacityPanel(QWidget):
     """Render a worker-computed ledger; changing the tree invalidates it immediately."""
 
+    explain_requested = Signal()
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.ledger: CapacityLedger | None = None
@@ -27,21 +29,31 @@ class CapacityPanel(QWidget):
         self.details = QPushButton()
         self.details.setProperty("role", "link")
         self.details.clicked.connect(self._show_details)
+        self.explain = QPushButton()
+        self.explain.setProperty("role", "link")
+        self.explain.clicked.connect(lambda _checked=False: self.explain_requested.emit())
         layout = QVBoxLayout(self)  # the sentence over its button: the panel sits in the narrow details pane
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.summary)
         layout.addWidget(self.details, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.explain, 0, Qt.AlignmentFlag.AlignLeft)
         self.set_ledger(None)
 
-    def set_ledger(self, ledger: CapacityLedger | None) -> None:
-        """Replace a ledger, or hide stale figures while waiting for a rescan."""
+    def set_ledger(self, ledger: CapacityLedger | None, *, explainable: bool = False) -> None:
+        """Replace a ledger, or hide stale figures while waiting for a rescan.
+
+        ``explainable``: the space outside the files can be looked up (``core.hidden_space.can_explain``).
+        """
         self.ledger = ledger
+        self.explain.setVisible(explainable)
         self.setVisible(ledger is not None)
         self.retranslate()
 
     def retranslate(self) -> None:
         """Refresh the language and current size unit."""
         self.details.setText(tr("capacity_details"))
+        self.explain.setText(tr("hidden_open"))
+        self.explain.setToolTip(tr("hidden_open_tip"))
         ledger = self.ledger
         if ledger is not None:
             status = tr("capacity_" + ledger.status)

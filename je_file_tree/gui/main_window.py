@@ -1412,6 +1412,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self._paint_action_icons()
 
     def _connect(self) -> None:
+        self._connect_welcome()
         self.results.tabs.currentChanged.connect(self._clear_home_target)
         self.results.details.history_requested.connect(self.show_history)
         self.results.programs.history_requested.connect(self._program_history)
@@ -1422,7 +1423,6 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.completion.undo_requested.connect(self._undo.undo)
         self.results.completion.rescan_requested.connect(self.start_scan)
         self._undo.timer.timeout.connect(self._update_actions)
-        self.welcome.drives_changed.connect(self._update_actions)
         self.results.duplicates.link_requested.connect(self.show_duplicate_links)
         self.results.duplicates.queue_requested.connect(self._queue_compared)
         self.results.cleanup.review_requested.connect(self.move_to_trash)
@@ -1431,19 +1431,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.cleanup.rules_matched.connect(self._record_cleanup_hits)
         self.results.cleanup.exclusions_requested.connect(self._edit_cleanup_exclusions)
         self.results.cleanup.cache_report_requested.connect(self.show_cache_report)
+        self.results.capacity.explain_requested.connect(self.show_hidden_space)
         self.results.ai.review_requested.connect(self.move_to_trash)
         self.results.ai.policy_requested.connect(self.edit_cleanup_policy)
         self.results.git.review_requested.connect(self.move_to_trash)
         self.results.git.policy_requested.connect(self.edit_cleanup_policy)
         self.results.git.history_requested.connect(self.show_git_history_for)
-        self.welcome.choose_folder_requested.connect(self.choose_folder)
-        self.welcome.shortcut_requested.connect(self.choose_analysis)
-        self.welcome.scan_requested.connect(self.start_scan)
-        self.welcome.presets_requested.connect(self.configure_scan_presets)
-        self.welcome.scan_all_requested.connect(self.scan_all_drives)
-        self.welcome.overview_requested.connect(self.show_volumes)
-        self.welcome.bins_requested.connect(self.show_bins)
-        self.welcome.bin_refresh_requested.connect(self.refresh_bin_labels)
         self.results.cleanup.bin_refresh_requested.connect(self.refresh_bin_labels)
         self.results.cleanup.bins_requested.connect(self.show_bins)
         self.results.refresh_notice.requested.connect(self.refresh_changed)
@@ -1466,6 +1459,17 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.charts.mode_changed.connect(lambda _mode: self._update_actions())
         self.results.tabs.currentChanged.connect(lambda _tab: self._update_actions())
         self.results.elevate_requested.connect(self.restart_as_admin)
+
+    def _connect_welcome(self) -> None:
+        self.welcome.drives_changed.connect(self._update_actions)
+        self.welcome.choose_folder_requested.connect(self.choose_folder)
+        self.welcome.shortcut_requested.connect(self.choose_analysis)
+        self.welcome.scan_requested.connect(self.start_scan)
+        self.welcome.presets_requested.connect(self.configure_scan_presets)
+        self.welcome.scan_all_requested.connect(self.scan_all_drives)
+        self.welcome.overview_requested.connect(self.show_volumes)
+        self.welcome.bins_requested.connect(self.show_bins)
+        self.welcome.bin_refresh_requested.connect(self.refresh_bin_labels)
 
     # --- dialogs ----------------------------------------------------------
 

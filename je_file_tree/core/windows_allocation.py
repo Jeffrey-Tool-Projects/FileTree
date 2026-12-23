@@ -59,6 +59,28 @@ def file_allocation(path: str, expected: os.stat_result) -> int | None:
         kernel.CloseHandle(handle)
 
 
+def allocated_bytes(path: str) -> int | None:
+    """What a file takes right now, through the same handle and refusals but without a recorded identity.
+
+    For estimates over many files only: the file may have changed since it was scanned. The data of a file
+    NTFS keeps in its file table is reported as a few bytes, less than one cluster.
+    """
+    kernel = _kernel()
+    handle = kernel.CreateFileW(path, 0x80, 7, None, 3, 0x02200000, None)
+    if handle == ctypes.c_void_p(-1).value:
+        return None
+    try:
+        identity, standard = _Identity(), _Standard()
+        if (not kernel.GetFileInformationByHandle(handle, ctypes.byref(identity))
+                or identity.attributes & (_DIRECTORY | _UNAVAILABLE)
+                or not kernel.GetFileInformationByHandleEx(handle, 1, ctypes.byref(standard), ctypes.sizeof(standard))
+                or standard.allocation < 0):
+            return None
+        return standard.allocation
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def _matches(info: _Identity, file_id: _FileID, expected: os.stat_result) -> bool:
     inode = int.from_bytes(file_id.inode, "little")
     size = (info.size_high << 32) | info.size_low
