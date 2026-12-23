@@ -6,6 +6,7 @@ import pytest
 
 from test_gui import _scanned, _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
 from je_file_tree.gui import content_search as module
+from je_file_tree.gui.content_search import ContentWorker
 from je_file_tree.gui.task_sources import feed_for
 
 
@@ -147,3 +148,11 @@ def test_a_refresh_during_the_reading_is_mentioned(window, qapp, folder, monkeyp
     release.set()
     _wait(qapp, lambda: search.contents.worker is None)
     assert _listed(search) == ["one.txt", "three.txt"] and "changed since" in search.contents.note.text()
+
+
+def test_an_error_while_reading_does_not_leave_the_page_waiting(window, qapp, folder, monkeypatch):
+    monkeypatch.setattr(ContentWorker, "run", lambda _self: None)  # ends without an answer, as after an error
+    search = _searched(window, qapp, folder)
+    _look_for(search, qapp, "needle")
+    assert len(_listed(search)) == 5 and "Stopped" in search.contents.note.text()
+    assert search.contents.button.text() == "Search inside files"

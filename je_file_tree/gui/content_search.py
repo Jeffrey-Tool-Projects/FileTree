@@ -129,7 +129,7 @@ class ContentSearch(QWidget):
         worker.base = base
         worker.progressed.connect(self._refresh)
         worker.ready.connect(lambda matches: self._ready(worker, matches))
-        worker.finished.connect(lambda: self._running.discard(worker))
+        worker.finished.connect(lambda: self._ended(worker))
         worker.finished.connect(worker.deleteLater)
         if self._found is not None:
             self._forget()
@@ -188,6 +188,12 @@ class ContentSearch(QWidget):
         self._found, self._chosen = (worker, matches), {id(node) for node in matches.files}
         self._later = worker.base is not self._base  # the tree changed while the files were read
         self.changed.emit()
+
+    def _ended(self, worker: ContentWorker) -> None:
+        self._running.discard(worker)
+        if worker is self._worker:  # it ended by an error, without an answer: do not claim to be reading
+            self._worker, self._stopped = None, True
+            self._refresh()
 
     def _refresh(self) -> None:
         reading = self._worker is not None
