@@ -14,6 +14,7 @@ from je_file_tree.gui.task_sources import feed_for
 from je_file_tree.gui.layout_dialog import manage_layouts
 from je_file_tree.gui.bin_labels import bin_key
 from je_file_tree.gui.change_watch import supported as follow_supported
+from je_file_tree.gui.diagnostics import ProblemNotice
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.graphics_export import SVG_MODES
 from je_file_tree.gui.i18n import LANGUAGES
@@ -63,6 +64,7 @@ class WindowMenus:
 
     def _build_actions(self) -> None:
         self._updates = UpdateNotice(self.settings, self)
+        self._problem_notice: ProblemNotice | None = None
         self._captures: set[ListCapture] = set()
         definitions: list[tuple[str, QKeySequence | str | None, Callable[[], object]]] = [
             ("open", QKeySequence.StandardKey.Open, self.choose_folder),
@@ -137,6 +139,7 @@ class WindowMenus:
             ("close_with_last_tab", None, lambda: self.settings.setValue(
                 CLOSE_WITH_LAST_TAB_KEY, self._actions["close_with_last_tab"].isChecked())),
             ("help", QKeySequence.StandardKey.HelpContents, self.show_help),
+            ("problem_report", None, self.show_problem_report),
             ("about", None, self.show_about),
             ("check_updates", None, lambda: None),
         ]
@@ -286,7 +289,7 @@ class WindowMenus:
             None, "ask_admin", "check_updates", "close_with_last_tab", "shell_integration"))
         window_menu = bar.addMenu("")  # the workspace adds its tab and template commands (``workspace._insert``)
         help_menu = bar.addMenu("")
-        self._add_items(help_menu, ("palette", "help", "about"))
+        self._add_items(help_menu, ("palette", "help", "problem_report", "about"))
         self._menus = {"menu_file": file_menu, "menu_export": export_menu, "menu_edit": edit_menu,
                        "menu_view": view_menu, "menu_unit": unit_menu, "menu_language": language_menu,
                        "menu_tools": tools_menu, "menu_options": options_menu, "menu_window": window_menu,

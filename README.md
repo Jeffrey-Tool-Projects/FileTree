@@ -123,6 +123,7 @@ On macOS use ⌘ instead of Ctrl, and ⌘R to scan again. You can change the key
 - **Size** and **On disk** differ: files take whole clusters, compressed files take less, and files kept only online take nothing. FileTree does not download online files.
 - **Results are a snapshot.** FileTree scans again only when you ask, or when you turn on **Options → Follow changes**.
 - **Your data stays on your computer.** The only automatic connection is a daily check for a new version on PyPI, which you can turn off under **Options**.
+- **If something goes wrong**, **Help → Problem report…** shows what FileTree recorded, with paths and names left out. Nothing is sent; you decide whether to share it.
 
 ## How FileTree compares
 

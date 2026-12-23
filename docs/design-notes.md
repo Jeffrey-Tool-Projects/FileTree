@@ -1157,6 +1157,33 @@ execution elevates Python/pythonw; its administrator-action tooltips explain thi
 Nuitka builds embed FileTree product/file descriptions and package-derived product/file versions.
 These resources do not supply a signature or establish a verified publisher.
 
+### Errors, logs and the problem report
+
+**One log per run.** `core/run_log.py` writes `logs/run-<UTC time>-<process>.log` below the application data folder
+(or the portable one). Every process has its own file, so windows and an elevated copy need no shared lock. A run
+keeps one byte far behind the text locked; `earlier_runs` and `prune` leave a file alone while that lock is held.
+The newest 10 are kept, each up to 256 KiB plus its closing line. A linked log folder is refused.
+
+**What is recorded.** Unhandled Python errors of every thread with their stack (never local variables), warnings of
+FileTree's own loggers, Qt messages from warning upwards, native crashes through `faulthandler`, and a window that
+has not answered for 10 seconds. `faulthandler` dumps the failing thread only. On Windows it is also called for
+exceptions that a system library then handles, and it reads stacks without Python's lock: dumping threads that are
+still running could itself crash a healthy program. `StallWatch` is an ordinary thread for the same reason; while a
+system call holds Python's lock its report waits until the call returns.
+
+**When a run counts as crashed.** Its closing line is missing and it recorded an unhandled error, a native crash or a
+fatal Qt message; a native crash after the closing line counts as well. A missing line alone may be a power cut or a
+forced end, so it is only mentioned in the report. The next start then shows one line in the status bar.
+
+**Start-up.** `app.main` calls `diagnostics.begin` before it creates the `QApplication`, because Qt ends the program
+inside it when no display or platform plugin is available. Windows created by other code or by tests record nothing.
+
+**The report.** `gui/problem_report.py` lists the version, system, screens and changed settings (never folder lists
+or saved layouts) and the last runs. `run_log.redact` keeps program locations and error types and takes out paths,
+file names, quoted texts of file errors, and the account's and computer's names. It cannot know every private word,
+so the text is shown and can be edited first. Nothing is sent: the button for the report page opens a fixed address
+without any content.
+
 ## Charts, exports and printing
 
 ### Charts

@@ -1238,6 +1238,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._undo.retranslate()
         self._progress.retranslate()
         self._updates.retranslate()
+        if self._problem_notice is not None:
+            self._problem_notice.retranslate()
         self._follow.retranslate()
         self._language_actions[current_language()].setChecked(True)
 

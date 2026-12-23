@@ -51,6 +51,7 @@ Two rules hold the layers together:
 | History and budgets | `history.py`, `compare.py`, `live_compare.py`, `folder_budgets.py`, `forecast.py` | `history.py`, `changes_panel.py`, `live_compare.py`, `folder_budget_store.py`, `forecast.py` |
 | Background work | `background.py`, `automation.py`, `recurring.py`, `task_registry.py` | `background_monitor.py`, `task_center.py`, `task_sources.py` |
 | Drives and programs | `disks.py`, `programs.py`, `leftovers.py`, `projects.py`, `dev_tools.py`, `virtual_disks.py` | `volumes.py`, `disks_dialog.py`, `programs.py`, `projects.py`, `virtual_disks.py` |
+| Errors and reports | `run_log.py` | `diagnostics.py`, `problem_report.py` |
 | Look and language | `formatting.py` | `themes.py`, `fluent_style.py`, `text_scale.py`, `i18n.py`, `strings/` |
 
 ## 3. Entry points and public interfaces
@@ -70,7 +71,8 @@ The functions other Python code is meant to call:
 - `core.export.export_*` write CSV and JSON.
 
 In the window, `gui.app.create_window` makes one window and `create_workspace` a window with scan tabs.
-Both are passive: only the real entry point starts the update check, the tray icon and the schedules.
+Both are passive: only the real entry point records errors (`gui.diagnostics`), starts the update check, the tray
+icon and the schedules.
 
 ## 4. Main flows
 
@@ -173,7 +175,8 @@ depends on none of them. What it promises to the outside:
   turns monitoring on.
 - **Autostart and Explorer entries.** They carry FileTree's own marker, and only entries with that marker
   are changed or removed.
-- **Network.** The only automatic request is the daily release check on PyPI (`core/updates.py`).
+- **Network.** The only automatic request is the daily release check on PyPI (`core/updates.py`). Error logs and
+  the problem report are never sent.
 - **Releases.** Merging a pull request into `main` starts `.github/workflows/release.yml`: it raises the
   version, builds every platform, publishes to PyPI and attaches the packages to a GitHub release.
 - **Website.** `tools/build_site.py` builds static pages from `site/content/`, and
