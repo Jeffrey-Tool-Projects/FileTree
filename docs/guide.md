@@ -504,7 +504,7 @@ On macOS use ⌘ instead of Ctrl, and ⌘R to scan again. Change the keys under 
 - **Links.** Symbolic links, junctions and mounted folders are listed but not followed.
 - **Hard links.** A file with several names is counted once per name unless you turn on **Count observed hard links once**.
 - **Incomplete results.** What could not be read is unknown, not zero. The scan is marked as incomplete, and incomplete folders are never suggested for clean-up as a whole.
-- **Scan and system totals differ.** The file system needs space of its own, some folders cannot be read, and files change during the scan. **Capacity details** shows the difference for a whole drive as **Unaccounted**.
+- **Scan and system totals differ.** The file system needs space of its own, some folders cannot be read, and files change during the scan. **Capacity details** shows the difference for a whole drive as **Unaccounted**. On a local NTFS drive in Windows, **Space outside the files…** below it lists what the difference is made of: restore points, space reserved by Windows, the file table and other parts, with a button for the Windows tool that manages each. Restore points need administrator rights. What cannot be read is shown as unknown.
 - **Estimates of freed space** are cautious. Hard links, compression and data shared between files can make the real gain smaller.
 
 ## Privacy and stored data

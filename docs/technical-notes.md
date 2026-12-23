@@ -19,6 +19,7 @@ Each note was written when the feature landed, so measurements carry their date.
 - [Background monitoring and reports](#background-monitoring-and-reports)
 - [Drives and tools](#drives-and-tools)
 - [Capacity accounting](#capacity-accounting)
+- [Space outside the files](#space-outside-the-files)
 - [Exports, file lists and the command line](#exports-file-lists-and-the-command-line)
 - [Network use](#network-use)
 - [Building, continuous integration and native checks](#building-continuous-integration-and-native-checks)
@@ -824,6 +825,26 @@ and after opening a directory; JSON includes source preservation and confirmed u
 The [reviewed native evidence](updates/mounts-20261009-freebsd.json) confirms all these cases and source/underlying preservation with completed cleanup. FreeBSD gives nullfs a different device ID; this case does not establish
 same-device behavior. The diagnostic refuses desktop hosts and accepts no existing mount selector.
 Phase JSON uses explicit UTF-8 atomic writes; even an initial evidence-write error enters owned cleanup.
+
+## Space outside the files
+
+**Space outside the files…** below the capacity line appears for a scan of a whole local NTFS drive in Windows
+(folders that could not be read are allowed, a stopped scan is not). Each source is read from Windows and none
+is derived from what is left over; one that cannot be read is **unknown**, and part of the unexplained rest.
+
+| Item | Source | Rights |
+|---|---|---|
+| Restore points | `Win32_ShadowStorage` / `Win32_ShadowCopy`, constant query in System32 PowerShell | administrator |
+| Reserved by Windows | `GetDiskSpaceInformationW` (Windows 10 1809 or later) | any |
+| File table | `FSCTL_GET_NTFS_VOLUME_DATA` on a handle opened for `FILE_TRAVERSE` only | any |
+| Change journal | first and next position of the journal | any |
+| Folders | recorded sizes of the scanned folders | any |
+| Small files counted too high | the real allocation of up to about 2,000 to 4,000 of the files up to 750 bytes | any |
+
+A scan as administrator can read the restore points' own files. They are then listed among the items already
+counted as files, next to the component store (files whose names are all inside it), hibernation and page files.
+Measured 2026-12-23: a system drive with a difference of 5.0 GiB was left with 1.1 GiB unexplained, a data drive
+with 6.5 GiB with less than 0.2 GiB. The core API is `hidden_space.can_explain` and `hidden_space.explain`.
 
 ## Exports, file lists and the command line
 

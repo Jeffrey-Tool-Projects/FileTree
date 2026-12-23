@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from je_file_tree import __version__
 from je_file_tree.core.formatting import format_count
+from je_file_tree.core.hidden_space import can_explain
 from je_file_tree.core.history import ScanHistory
 from je_file_tree.gui import folder_refresh, shell_integration
 from je_file_tree.core.node import Node
@@ -24,6 +25,7 @@ from je_file_tree.gui.exclusions_dialog import ExclusionsDialog
 from je_file_tree.gui.file_times import FileTimesDialog
 from je_file_tree.gui.git_history import GitHistoryDialog
 from je_file_tree.gui.help_dialog import HelpDialog
+from je_file_tree.gui.hidden_space_dialog import HiddenSpaceDialog
 from je_file_tree.gui.history import HistoryDialog, HistorySettings, history_folder, history_limit
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.live_compare import LiveCompareDialog
@@ -136,6 +138,23 @@ class DialogActions:
         finally:
             dialog.shutdown()
             self._settings_dialogs.discard(dialog)
+            self._update_actions()
+            dialog.deleteLater()
+
+    def show_hidden_space(self) -> None:
+        """Say where the space of a scanned drive went that is in no file."""
+        outcome = self.results.outcome
+        if (self._closing or self._worker is not None or self.operation_busy or outcome is None
+                or not can_explain(outcome.result.root, outcome.capacity)):
+            return
+        dialog = HiddenSpaceDialog(outcome.result.root, outcome.capacity, self._unit, self)
+        self._path_dialogs.add(dialog)
+        self._update_actions()
+        try:
+            dialog.exec()
+        finally:
+            dialog.shutdown()
+            self._path_dialogs.discard(dialog)
             self._update_actions()
             dialog.deleteLater()
 
