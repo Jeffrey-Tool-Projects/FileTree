@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from je_file_tree.gui import portable
-from PySide6.QtCore import QStandardPaths, QThread, QTimer, Qt, Signal
+from PySide6.QtCore import QStandardPaths, QThread, Qt, Signal
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog, QLabel, QMessageBox, QPushButton, QTableView, QWidget,
@@ -22,6 +22,7 @@ from je_file_tree.core.operation_journal import JournalRead, OperationJournal, O
 from je_file_tree.gui.cleanup_text import batch_space, title
 from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.kept_undo import KEPT
 from je_file_tree.gui.trash_retry import entry_at
 from je_file_tree.gui.scan_worker import ExportWorker, wait_for
 from je_file_tree.gui.text_scale import text_scaled
@@ -45,6 +46,7 @@ class JournalWorker(QThread):
 
     ready = Signal(object, object)
     failed = Signal(str)
+    restorable: frozenset[str] = frozenset()  # records whose item is still in the bin; set before ``ready``
 
     def __init__(self, journal: OperationJournal, parent: QWidget) -> None:
         super().__init__(parent)
@@ -55,6 +57,7 @@ class JournalWorker(QThread):
         try:
             read = self._journal.recent(limit=None)
             history = summarise_history(read.records)
+            self.restorable = KEPT.present()
             self.ready.emit(JournalRead(read.records[:PAGE_SIZE], read.invalid, read.unavailable), history)
         except OSError as error:
             self.failed.emit(str(error))
@@ -73,7 +76,6 @@ class RecentActions(WorkerDialog):
         self._exports: set[ExportWorker] = set()
         self.retry_request: OperationRecord | None = None
         self.undo_request: tuple[str, ...] = ()
-        self._offered: tuple[str, ...] = ()
         self._owner: MainWindow | None = None
         self.model = QStandardItemModel(self)
         self.model.setHorizontalHeaderLabels([tr(key) for key in _HEADERS])
@@ -112,10 +114,18 @@ class RecentActions(WorkerDialog):
         self.retry.setToolTip(tr("audit_history_retry_hint"))
         self.retry.setEnabled(False)
         self.retry.clicked.connect(self._retry)
-        self.restore = QPushButton()
-        self.restore.clicked.connect(self._restore)
-        self.restore.hide()
-        for button in (self.retry, self.restore, self.export_button, self.report):
+        self.restore = QPushButton(tr("audit_history_restore_one"))
+        self.restore.clicked.connect(lambda _checked=False: self._restore(self._restorable()[:1]))
+        self.restore_batch = QPushButton()
+        self.restore_batch.clicked.connect(lambda _checked=False: self._restore(self._restorable()[1:]))
+        for button in (self.restore, self.restore_batch):
+            button.setToolTip(tr("audit_history_restore_hint"))
+            button.hide()
+        self.undo_state = QLabel()
+        self.undo_state.setWordWrap(True)
+        self.undo_state.setTextFormat(Qt.TextFormat.PlainText)
+        self.undo_state.hide()
+        for button in (self.retry, self.restore, self.restore_batch, self.export_button, self.report):
             button.setAutoDefault(False)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
@@ -125,33 +135,39 @@ class RecentActions(WorkerDialog):
         layout.addWidget(self.totals)
         layout.addWidget(self.view, 1)
         layout.addWidget(self.batch)
+        layout.addWidget(self.undo_state)
         layout.addWidget(self.status)
-        layout.addWidget(DialogRow(self.retry, self.restore))
+        layout.addWidget(DialogRow(self.retry, self.restore, self.restore_batch))
         layout.addWidget(DialogRow(self.export_button, self.report, buttons, stretch=2))
 
     def enable_requests(self, window: MainWindow) -> None:
-        """Allow only explicit requests for a fresh review or this tab's existing live offer."""
+        """Allow only explicit requests: a fresh review, or putting back what FileTree moved since it started."""
         self._owner = window
-        self._offered = _offer_ids(window)
-        if self._offered:
-            self.restore.setText(tr("audit_history_restore", count=format_count(len(self._offered))))
-            self.restore.setToolTip(window._undo.button.toolTip())
-            self.restore.show()
-            timer = QTimer(self)
-            timer.timeout.connect(self._check_offer)
-            timer.start(250)
         self._describe()
 
-    def _check_offer(self) -> None:
-        if self._owner is None or self._offered != _offer_ids(self._owner):
-            self.restore.hide()
-            self._offered = ()
+    def _restorable(self) -> tuple[str, ...]:
+        """The selected record first, then its whole move; empty when the selected item cannot be put back."""
+        row = self.view.currentIndex().row()
+        if self._owner is None or not 0 <= row < len(self._records):
+            return ()
+        event = self._records[row]
+        batch = tuple(key for key in KEPT.of_batch(event.batch) if key in self._worker.restorable)
+        return (event.id, *batch) if event.id in batch else ()
 
-    def _restore(self) -> None:
-        self._check_offer()
-        if self._offered:
-            self.undo_request = self._offered
+    def _restore(self, records: tuple[str, ...]) -> None:
+        if records:
+            self.undo_request = records
             self.accept()
+
+    def _describe_undo(self, event: OperationRecord | None) -> None:
+        found = self._restorable()
+        batch = len(found) - 1
+        self.restore.setVisible(bool(found))
+        self.restore_batch.setVisible(batch > 1)
+        self.restore_batch.setText(tr("audit_history_restore", count=format_count(max(batch, 0))))
+        moved = event is not None and event.outcome.status == "moved" and self._owner is not None
+        self.undo_state.setVisible(moved)
+        self.undo_state.setText(tr("audit_history_restorable" if found else "audit_history_gone") if moved else "")
 
     def _retry(self) -> None:
         row = self.view.currentIndex().row()
@@ -200,6 +216,7 @@ class RecentActions(WorkerDialog):
         event = self._records[row] if 0 <= row < len(self._records) else None
         self.batch.setText(_batch(self._history.batches[event.batch]) if event else "")
         self.retry.setEnabled(self._owner is not None and event is not None and _can_retry(event))
+        self._describe_undo(event)
 
     def export(self) -> None:
         """Export only the currently shown records, on an atomic-writing worker."""
@@ -292,11 +309,6 @@ def _batch(batch: BatchSummary) -> str:
     return batch_space(data, moved)
 
 
-def _offer_ids(window: MainWindow) -> tuple[str, ...]:
-    undo = window._undo
-    return tuple(entry.record.id for entry in undo.entries) if undo.available else ()
-
-
 def _can_retry(event: OperationRecord) -> bool:
     return (event.retryable and event.outcome.status in ("failed", "skipped")
             and (event.reason == "manual" or event.reason.startswith("cleanup:"))
@@ -322,10 +334,10 @@ def retry_node(window: MainWindow, event: OperationRecord) -> Node | None:
 
 
 def dispatch_request(window: MainWindow, dialog: RecentActions) -> None:
-    """Recheck after closing the modal, then enter the standard confirmation or live undo path."""
-    if dialog.undo_request and dialog.undo_request == _offer_ids(window):
-        window._undo.undo()
-    elif dialog.retry_request and (node := retry_node(window, dialog.retry_request)) is not None:
+    """Recheck after closing the modal, then enter the standard confirmation or the checked undo path."""
+    if dialog.undo_request and window._undo.restore(dialog.undo_request):
+        return
+    if dialog.retry_request and (node := retry_node(window, dialog.retry_request)) is not None:
         window.move_to_trash([node])
     elif dialog.retry_request or dialog.undo_request:
         window.statusBar().showMessage(tr("audit_history_unavailable"), 8000)

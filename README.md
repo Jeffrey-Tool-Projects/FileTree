@@ -76,7 +76,7 @@ You can stop a scan at any time. What was read so far stays on screen, marked as
 
 - The space comes back only **after you empty the bin**.
 - **Delete** always asks first. System and program folders are asked about twice, and files that Windows manages are refused.
-- After a move on Windows or Linux, **Undo** stays available for 30 seconds when the items can be restored.
+- After a move on Windows or Linux, **Undo** stays available for 30 seconds when the items can be restored, and under **Edit → Recent actions…** until you close FileTree.
 - **Shift+Delete** skips the bin and cannot be undone. It asks every time, removes only what you approved and leaves anything that changed since the scan.
 - Suggestions, schedules and background monitoring never remove anything by themselves.
 

@@ -848,9 +848,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         Their readers were stopped for the operation like this tab's; without this each tab following
         changes read its whole root again afterwards, and a tab not following showed old sizes silently.
         """
+        self._tell_peers_of({path for folder in folders if (path := folder.path) is not None})
+
+    def _tell_peers_of(self, paths: Iterable[str]) -> None:
+        """The same for folders known by their paths, whether or not this tab shows them."""
         if self._operations is None:
             return
-        paths = {path for folder in folders if (path := folder.path) is not None}
         for window in self._operations.windows:
             if window is not self and not window._closing:
                 window._changed_elsewhere(paths)
