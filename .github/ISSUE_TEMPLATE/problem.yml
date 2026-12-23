@@ -1,0 +1,24 @@
+name: Report a problem
+description: Something does not work, or FileTree closed by itself. Any language is fine.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did FileTree do instead?
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Problem report
+      description: >-
+        In FileTree, open Help → Problem report…, read it, and paste it here. Paths, file names and your account
+        name are left out unless you tick the box.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: FileTree version and system
+      description: Only needed without a problem report, for example "0.2.25 on Windows 11, ZIP".

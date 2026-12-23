@@ -1,7 +1,7 @@
 """The largest-files list says it holds only the largest files and hands its filter to Search."""
 
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui import results_view
+from je_file_tree.gui import results_lists
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.results_view import LARGEST_TAB, SEARCH_TAB
 from je_file_tree.gui.scan_worker import analyse
@@ -19,7 +19,7 @@ def _show(window, tmp_path, names):
 
 
 def test_a_capped_list_says_so_and_offers_the_whole_scan(window, tmp_path, monkeypatch, qapp):
-    monkeypatch.setattr(results_view, "LARGEST_FILES_LIMIT", 2)
+    monkeypatch.setattr(results_lists, "LARGEST_FILES_LIMIT", 2)
     results = _show(window, tmp_path, ("a.txt", "b.txt", "c.txt"))
     assert results._largest_filter.placeholderText() == tr("largest_filter_capped", count="2")
     assert results._largest_search.isHidden(), "nothing typed: nothing to carry over"

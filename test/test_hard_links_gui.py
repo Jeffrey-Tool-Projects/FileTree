@@ -19,9 +19,10 @@ from je_file_tree.core.report import prepare_report
 from je_file_tree.core.scanner import ScanOptions, scan
 from je_file_tree.core.operations import MoveResult
 from je_file_tree.gui import file_actions, main_window
-from je_file_tree.gui.report_dialog import _labels
+from je_file_tree.gui.i18n import current_language, tr
 from je_file_tree.gui.scan_worker import ScanWorker, analyse
 from je_file_tree.gui.tree_model import ACCOUNTED_ALLOCATED, ACCOUNTED_SIZE, SIZE
+from je_file_tree.report_files import report_labels
 
 
 def _root(tmp_path):
@@ -75,7 +76,7 @@ def test_persisted_scan_option_is_captured_and_only_a_changed_option_rescans_the
     calls = []
     monkeypatch.setattr(window, "start_scan", lambda path, **kwargs: calls.append((path, kwargs)))
     window.rescan_folder(root.children[0], exact_allocation=True)  # the option no longer matches the scan
-    assert calls == [(root.path, {"exact_allocation": True})]
+    assert calls == [(root.path, {"exact_allocation": True, "fresh": True})]  # a saved result was counted otherwise
     assert not window._trash_rescans
     old_worker.deleteLater()
 
@@ -114,11 +115,11 @@ def test_counted_exports_preserve_named_saved_comparison_and_report_rows(tmp_pat
     assert all(row["hard_link_accounting"] == "1" for row in rows)
     with folders.open(encoding="utf-8-sig", newline="") as stream:
         assert next(csv.DictReader(stream))["accounted_size_bytes"] == "5120"
-    report = prepare_report(root, summarise(root), _labels())
+    report = prepare_report(root, summarise(root), report_labels(current_language(), tr))
     assert dict(report.tables[0].rows)["Counted size"] == 5120
     assert all(row[1] == 5120 for row in report.tables[2].rows)
     assert sum(row[-2] for row in report.tables[2].rows) == 5120
-    old_labels = _labels()
+    old_labels = report_labels(current_language(), tr)
     del old_labels["accounted_bytes"], old_labels["accounted_allocated"]
     old_report = prepare_report(root, summarise(root), old_labels)
     assert len(old_report.tables[2].header) == 7

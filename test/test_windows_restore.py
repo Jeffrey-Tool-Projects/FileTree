@@ -73,6 +73,19 @@ def test_ambiguous_shell_identity_and_cancellation_never_invoke_restore(monkeypa
     assert events[-1] == "uninit" and events.count((1, 2)) == events.count((2, 2)) == 1
 
 
+@pytest.mark.parametrize(("shown", "original", "found"), [
+    ("link", "link.lnk", True), ("letter.txt", "letter.txt", True), ("other", "link.lnk", False)])
+def test_a_shortcut_is_matched_by_its_file_name(tmp_path, monkeypatch, shown, original, found):
+    payload = tmp_path / "$Rowned"
+    payload.write_bytes(b"owned")
+    texts = {"System.ItemNameDisplay": shown, "System.Recycle.DeletedFrom": str(tmp_path),
+             "System.FileName": original if found else "other.lnk"}
+    monkeypatch.setattr(shell, "_text", lambda *_args: str(payload))
+    monkeypatch.setattr(shell, "_property", lambda _pointer, name, _libraries: texts[name])
+    origin = SimpleNamespace(path=str(tmp_path / original), snapshot=stat_snapshot(str(payload)))
+    assert shell._matching(None, origin, str(payload), (None, None, None)) == (str(payload) if found else None)
+
+
 def test_shell_strings_are_freed_even_on_hresult_failure(monkeypatch):
     buffer = ctypes.create_unicode_buffer("owned 中文 property")
     address, freed = ctypes.cast(buffer, ctypes.c_void_p).value, []

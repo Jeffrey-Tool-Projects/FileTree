@@ -19,7 +19,7 @@ from pathlib import Path
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.shell_link import MAX_BYTES, ShortcutError, local_target
-from je_file_tree.core.snapshot import RECALL_ON_OPEN, unpack_snapshot
+from je_file_tree.core.snapshot import unpack_snapshot
 
 EMPTY, DEAD_LINK, LONG_PATH, BAD_NAME = "empty", "dead_link", "long_path", "bad_name"
 KINDS = (DEAD_LINK, BAD_NAME, LONG_PATH, EMPTY)
@@ -29,7 +29,6 @@ MAX_LINKS = 20_000
 _BAD_NAME = re.compile(r"""[<>:"/\\|?*\x00-\x1f]|[ .]$"""
                        r"|^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]) *(?:\.|$)",
                        re.IGNORECASE)
-_RECALL_DATA, _OFFLINE = 0x400000, 0x1000
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,14 +111,8 @@ def _may_point(node: Node, platform: str) -> bool:
     if node.is_link:
         return True
     return (platform == "win32" and not node.is_dir and node.error is None and 0 < node.size <= MAX_BYTES
-            and node.name.casefold().endswith(".lnk") and _stored_here(node))
-
-
-def _stored_here(node: Node) -> bool:
-    """Whether reading the file downloads nothing."""
-    if node.snapshot is None:
-        return False
-    return not unpack_snapshot(node.snapshot).attributes & (RECALL_ON_OPEN | _RECALL_DATA | _OFFLINE)
+            and node.name.casefold().endswith(".lnk")
+            and node.snapshot is not None and unpack_snapshot(node.snapshot).stored_here)
 
 
 def _check_links(result: ProblemFiles, links: list[Node], limit: int, cancel: threading.Event | None) -> bool:

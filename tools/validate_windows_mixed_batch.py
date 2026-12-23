@@ -11,7 +11,10 @@ Only FileTree's own questions are answered, and only after every chosen path was
 the scratch folder; every platform move is checked the same way. Free space and the drive's Recycle
 Bin totals are read before and after each step. JSON evidence goes to standard output; the scratch
 folder is removed at the end unless an item could not be restored, in which case the evidence names
-it and nothing is removed. Run: ``py -3 tools/validate_windows_mixed_batch.py [--parent FOLDER]``.
+it and nothing is removed. Run: ``py -3 tools/validate_windows_mixed_batch.py [--parent FOLDER] [--later]``.
+
+With ``--later`` the 30-second Undo offer runs out first, and both restores go through the plans kept for
+*Recent actions* instead of the status-bar button.
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ from je_file_tree.core.windows_restore import prepare_windows_restore, restore_w
 from je_file_tree.gui import file_actions, main_window  # noqa: E402
 from je_file_tree.gui.app import create_window  # noqa: E402
 from je_file_tree.gui.cleanup_review import CleanupReview  # noqa: E402
+from je_file_tree.gui.kept_undo import KEPT  # noqa: E402
 from je_file_tree.gui.tree_model import NODE_ROLE  # noqa: E402
 
 _TIMEOUT = 600
@@ -117,12 +121,13 @@ def _child(node, name: str):
 class _Probe:
     """One run: the window, the patched questions and the evidence collected along the way."""
 
-    def __init__(self, app: QApplication, scratch: Path, evidence: dict) -> None:
-        self.app, self.scratch, self.evidence = app, scratch, evidence
+    def __init__(self, app: QApplication, scratch: Path, evidence: dict, *, later: bool = False) -> None:
+        self.app, self.scratch, self.evidence, self.later = app, scratch, evidence, later
         self.fixtures = scratch / "fixtures"
         self.patches: list[tuple[object, str, object]] = []
         self.questions: list[str] = []
         self.shell_calls: list[str] = []
+        self.moved_at = 0.0
         evidence["questions"] = self.questions
 
     def patch(self, owner: object, name: str, value: object) -> None:
@@ -206,6 +211,7 @@ class _Probe:
         controller.review()
         _wait(app, lambda: window._trash_worker is not None or not controller.queue, "the move to start")
         _wait(app, lambda: window._trash_worker is None and window._worker is None, "the move")
+        self.moved_at = time.monotonic()
         evidence["after_move"] = _volume(self.fixtures)
         records = OperationJournal(self.scratch / "journal").recent().records
         evidence["moved"] = sorted(self.relative(r.source) for r in records if r.outcome.status == "moved")
@@ -221,8 +227,15 @@ class _Probe:
         entries = {self.relative(entry.plan.origin.path): entry for entry in window._undo.entries}
         self.evidence["undo_offered"] = sorted(entries)
         (self.fixtures / "video.bin").write_bytes(b"new arrival")
+        if self.later:
+            _wait(self.app, lambda: not window._undo.entries, "the offer to run out")
+            require(not self.shell_calls, "Something was restored without a request")
         started = time.monotonic()
-        window._undo.undo()
+        if self.later:
+            self.evidence["seconds_after_move"] = round(started - self.moved_at, 1)
+            self.restore_kept(window, list(entries.values()))
+        else:
+            window._undo.undo()
         _wait(self.app, lambda: window._undo.worker is None, "the undo")
         self.evidence["undo_seconds"] = round(time.monotonic() - started, 3)
         self.evidence["after_undo"] = _volume(self.fixtures)
@@ -233,6 +246,22 @@ class _Probe:
         require((self.fixtures / "video.bin").read_bytes() == b"new arrival", "The arrival was overwritten")
         require("video.bin" not in self.shell_calls, "The Shell was asked to restore over an arrival")
         return entries
+
+    def restore_kept(self, window, entries: list) -> None:
+        """Ask for the entries as Recent actions does, once the window is idle again."""
+        _wait(self.app, lambda: not window._undo._blocked(), "the window to be idle")
+        require(window._undo.restore([entry.record.id for entry in entries]), "The kept items were refused")
+
+    def restore_refused_later(self, window, entry) -> None:
+        """Rename the arrival aside and ask for the refused item again: it must still be on offer."""
+        (self.fixtures / "video.bin").rename(self.fixtures / "arrival-kept.bin")
+        before = len(self.shell_calls)
+        self.restore_kept(window, [entry])
+        _wait(self.app, lambda: window._undo.worker is None, "the second restore")
+        require(not KEPT.get([entry.record.id]), "The restored item is still on offer")
+        self.evidence["conflict_restore"] = {"restored": (self.fixtures / "video.bin").exists(),
+                                             "shell_calls": len(self.shell_calls) - before}
+        self.evidence["after_conflict_restore"] = _volume(self.fixtures)
 
     def restore_refused(self, entry) -> None:
         """Rename the arrival aside (never delete it) and restore the refused entry on its own."""
@@ -266,7 +295,10 @@ class _Probe:
             self.stage(window, root)
             self.move(window)
             entries = self.undo_with_conflict(window)
-            self.restore_refused(entries["video.bin"])
+            if self.later:
+                self.restore_refused_later(window, entries["video.bin"])
+            else:
+                self.restore_refused(entries["video.bin"])
             self.evidence["logs_index_size"] = os.lstat(self.fixtures / "logs").st_size
             self.evidence["digests_match"] = (digests(self.fixtures) == expected
                                               and len(os.listdir(self.fixtures / "logs")) == _MANY + 2)
@@ -281,6 +313,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--parent", type=Path, default=Path(tempfile.gettempdir()),
                         help="local NTFS folder that receives the fresh scratch folder")
+    parser.add_argument("--later", action="store_true",
+                        help="let the Undo offer run out and restore through the plans kept for Recent actions")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("this probe uses the Windows Recycle Bin")
@@ -288,7 +322,7 @@ def main() -> int:
     app = QApplication(["validate_windows_mixed_batch"])
     scratch = Path(tempfile.mkdtemp(prefix="FileTree-mixed-", dir=args.parent))
     evidence: dict = {"scratch": str(scratch)}
-    probe = _Probe(app, scratch, evidence)
+    probe = _Probe(app, scratch, evidence, later=args.later)
     try:
         probe.run()
         evidence["complete"] = True

@@ -14,19 +14,23 @@ import threading
 from collections.abc import Sequence
 from typing import TextIO
 
-from je_file_tree.cli_reports import REPORTS, check_arguments
+from je_file_tree.cli_reports import REPORTS, check_arguments, survey_disks
 from je_file_tree.core import export
 from je_file_tree.core.analysis import summarise
 from je_file_tree.core.compare import SavedScan, compare, load_saved
 from je_file_tree.core.capacity import capacity_ledger
 from je_file_tree.core.coverage import Coverage, coverage_of
+from je_file_tree.core.report import prepare_report, write_html
+from je_file_tree.core.report_page import prepare_tree, write_page
 from je_file_tree.core.scanner import MAX_SCAN_WORKERS, ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.multi_scan import MAX_ROOTS, scan_roots
 from je_file_tree.core.treemap_png import DEFAULT_SIZE, MAX_SIDE, render_png
+from je_file_tree.report_files import LANGUAGES, console_labels, write_xlsx
 
 OK, INCOMPLETE, INVALID_ARGUMENTS, IO_ERROR, INTERRUPTED = 0, 1, 2, 3, 130
 _PLACEHOLDER = re.compile(r"%([%dt])")
-_EXPORTS = ("folders", "largest", "json", "treemap", "file_types")
+_REPORT_FILES = ("html", "folder_page", "excel")
+_EXPORTS = ("folders", "largest", "json", "treemap", "file_types", *_REPORT_FILES)
 
 
 def _positive(value: str) -> int:
@@ -48,6 +52,7 @@ def _parser() -> argparse.ArgumentParser:
         reporting = commands.add_parser(name, help=text)
         _add_scan_options(reporting)
         add(reporting)
+    commands.add_parser("disks", help="list the physical disks, their health and their volumes; scans nothing")
     return parser
 
 
@@ -81,6 +86,11 @@ def _add_export_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--sort", choices=tuple(export.SORTS), help="order of the --folders and --largest rows")
     parser.add_argument("--split-names", action="store_true",
                         help="add root, folder, name and extension columns to --folders and --largest")
+    parser.add_argument("--html", metavar="HTML", help="save the scan report as a page without any script")
+    parser.add_argument("--folder-page", metavar="HTML", help="save an offline page whose folders open with a click")
+    parser.add_argument("--excel", metavar="XLSX", help="save the scan report as an Excel workbook")
+    parser.add_argument("--language", choices=LANGUAGES, default=LANGUAGES[0],
+                        help="language of --html, --folder-page and --excel (default en)")
 
 
 def _add_scan_options(parser: argparse.ArgumentParser) -> None:
@@ -169,7 +179,20 @@ def _run_scan(args: argparse.Namespace, cancel: threading.Event) -> tuple[ScanRe
         return stopped.partial, True
 
 
-def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | None) -> None:
+def _write_reports(args: argparse.Namespace, result: ScanResult, interrupted: bool) -> None:
+    """The window's reports, from the same tables and texts; the HTML one shows the treemap only."""
+    labels = console_labels(args.language)
+    # A stopped scan still exports what it has, so these are not tied to the scan's cancellation.
+    report = prepare_report(result.root, summarise(result.root), labels, partial=interrupted)
+    if args.html:
+        write_html(report, [(labels["treemap"], render_png(result.root, *args.treemap_size))], args.html)
+    if args.folder_page:
+        write_page(report, prepare_tree(result.root), labels, args.folder_page)
+    if args.excel:
+        write_xlsx(report, args.excel)
+
+
+def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | None, interrupted: bool) -> None:
     if args.folders:
         export.export_folders_csv(result.root, args.folders, args.max_depth, args.sort, split=args.split_names)
     if args.largest or args.file_types:
@@ -183,6 +206,8 @@ def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | No
         export.export_json(result.root, args.json, args.max_depth)
     if args.treemap:
         export.write_bytes(args.treemap, render_png(result.root, *args.treemap_size))
+    if any(getattr(args, name) for name in _REPORT_FILES):
+        _write_reports(args, result, interrupted)
     if saved is not None:
         changes = sorted(compare(result.root, saved), key=lambda change: -abs(change.change))[:args.limit]
         _emit(sys.stdout, {"kind": "changes", "saved": saved.saved,
@@ -210,6 +235,18 @@ def _summary(result: ScanResult, coverage: Coverage, interrupted: bool) -> dict:
                          "pending_folders": coverage.pending_folders, "omitted_bytes": None}}
 
 
+def _disks(cancel: threading.Event) -> int:
+    """The one command without a scan: its record, or the reason the system gave none."""
+    document, problem = survey_disks(cancel)
+    if document is None:
+        return INTERRUPTED
+    if problem:
+        _emit(sys.stderr, {"kind": "error", "reason": problem})
+        return IO_ERROR
+    _emit(sys.stdout, document)
+    return OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the console command; return 0/1/2/3/4/130 for success/partial/arguments/I/O/over budget/interruption.
 
@@ -227,6 +264,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     previous = signal.signal(signal.SIGINT, interrupt)
     try:
+        if args.command == "disks":
+            return _disks(cancel)
         if not _usable(args):
             return INVALID_ARGUMENTS
         saved = load_saved(args.compare) if getattr(args, "compare", None) else None
@@ -237,7 +276,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             _emit(sys.stderr, {"kind": "scan_errors", "entries": result.errors})
         complete = OK if coverage.complete else INCOMPLETE
         if args.command == "scan":
-            _reports(args, result, saved)
+            _reports(args, result, saved, interrupted)
         elif not interrupted:
             complete = _report(args, result, coverage, cancel) or complete
         return INTERRUPTED if interrupted or cancel.is_set() else complete

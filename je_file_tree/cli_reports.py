@@ -1,4 +1,5 @@
-"""The read-only console reports besides ``scan``: search, duplicates, clean-up candidates and folder budgets.
+"""The read-only console reports besides ``scan``: search, duplicates, clean-up candidates, leftovers, folder
+budgets and disks.
 
 Each prints one JSON document about a finished scan. Nothing here moves, deletes or changes anything, and no
 option makes it do so; clean-up candidates are listed with their risk, not acted on.
@@ -7,7 +8,9 @@ option makes it do so; clean-up candidates are listed with their risk, not acted
 from __future__ import annotations
 
 import argparse
+import heapq
 import os
+import shutil
 import stat
 import threading
 import time
@@ -17,10 +20,13 @@ from pathlib import Path
 from je_file_tree.core.analysis import CATEGORIES
 from je_file_tree.core.cleanup_policy import CleanupPolicy, load_policy
 from je_file_tree.core.cleanup_risk import find_reviewable
+from je_file_tree.core.content_search import search_contents
 from je_file_tree.core.coverage import Coverage
+from je_file_tree.core.disks import PhysicalDisk, physical_disks
 from je_file_tree.core.duplicates import DuplicateSearchCancelledError, find_duplicates
 from je_file_tree.core.folder_budgets import BudgetRule, BudgetTicket, observe_budgets
 from je_file_tree.core.node import Node
+from je_file_tree.core.programs import installed_programs
 from je_file_tree.core.search_terms import dependencies
 from je_file_tree.core.search import KINDS, Query, accepts, search
 from je_file_tree.core.size_input import parse_bytes
@@ -78,6 +84,7 @@ def add_search(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--name", default="", metavar="TEXT", help="text or patterns, such as '*.iso;*.zip'")
     parser.add_argument("--regex", action="store_true", help="read --name as a regular expression")
     parser.add_argument("--exclude-names", default="", metavar="TEXT", help="leave matching entries out")
+    parser.add_argument("--contains", default="", metavar="TEXT", help="keep the matching files that contain TEXT")
     parser.add_argument("--owner", default="", metavar="TEXT", help="part of the owner's name (records owners)")
     parser.add_argument("--min-size", type=size_argument, metavar="SIZE")
     parser.add_argument("--max-size", type=size_argument, metavar="SIZE")
@@ -109,11 +116,26 @@ def search_query(args: argparse.Namespace) -> Query:
 def report_search(args: argparse.Namespace, root: Node, _coverage: Coverage,
                   cancel: threading.Event) -> tuple[dict, int | None]:
     """The largest matches, and the count and size of all of them."""
-    result = search(root, search_query(args), args.limit, cancel)
+    result = search(root, search_query(args), args.limit, cancel, capture=bool(args.contains))
     if result is None:
         return {}, None
+    if args.contains:
+        return _containing([node for node in result.rows.nodes if not node.is_dir and not node.is_link], args, cancel)
     return {"kind": "search", "count": result.count, "bytes": result.size, "listed": len(result.matches),
             "matches": [_entry(node) for node in result.matches]}, 0
+
+
+def _containing(files: list[Node], args: argparse.Namespace, cancel: threading.Event) -> tuple[dict, int | None]:
+    """The matching files that contain the text; files left out make the answer incomplete."""
+    found = search_contents(files, args.contains, cancel=cancel)
+    if found is None:
+        return {}, None
+    listed = heapq.nlargest(args.limit, found.files, key=lambda node: node.size)
+    contents = {"read": found.read, "not_text": found.binary, "online_only": found.online,
+                "unreadable": found.unreadable, "only_beginning_read": found.shortened}
+    return {"kind": "search", "count": len(found.files), "bytes": sum(node.size for node in found.files),
+            "listed": len(listed), "contents": contents, "matches": [_entry(node) for node in listed]
+            }, 1 if found.online or found.unreadable or found.shortened else 0
 
 
 def add_duplicates(parser: argparse.ArgumentParser) -> None:
@@ -172,6 +194,51 @@ def report_cleanup(args: argparse.Namespace, root: Node, coverage: Coverage,
             "bytes": sum(group.size for group in groups), "groups": listed}, 0
 
 
+def add_leftovers(_parser: argparse.ArgumentParser) -> None:
+    """``leftovers`` has no conditions of its own."""
+
+
+def report_leftovers(args: argparse.Namespace, root: Node, _coverage: Coverage,
+                     cancel: threading.Event) -> tuple[dict, int | None]:
+    """Folders no installed program seems to own, as the window lists them; a guess to check, not advice."""
+    programs = installed_programs(root, cancel=cancel, leftovers=True)
+    if programs is None or programs.leftovers is None:
+        return {}, None
+    found = programs.leftovers
+    listed = [_entry(row.node) | {"place": row.place, "newest": row.newest, "holds_programs": row.holds_programs,
+                                  "holds_saves": row.holds_saves} for row in found.rows[:args.limit]]
+    # Without a list of installed programs every folder would look ownerless, so nothing is judged.
+    return {"kind": "leftovers", "available": found.available, "count": found.count, "listed": len(listed),
+            "entries": listed}, 0 if found.available else 1
+
+
+def survey_disks(cancel: threading.Event) -> tuple[dict | None, str]:
+    """The physical disks with their volumes' space, or a reason; ``None`` without one when interrupted."""
+    survey = physical_disks(cancel=cancel)
+    if survey is None:
+        return None, ""
+    if survey.problem:
+        return {}, " ".join(part for part in (survey.problem, survey.detail) if part)
+    return {"format": "file-tree-cli/1", "kind": "disks", "disks": [_disk(disk) for disk in survey.disks]}, ""
+
+
+def _disk(disk: PhysicalDisk) -> dict:
+    return {"device": disk.identifier, "model": disk.model, "bus": disk.bus, "media": disk.media, "bytes": disk.size,
+            "health": disk.health, "temperature_celsius": disk.temperature, "wear_percent": disk.wear,
+            "power_on_hours": disk.power_on_hours, "counters": disk.counters,
+            "partitions": [{"index": part.index, "bytes": part.size, "kind": part.kind, "label": part.label,
+                            "filesystem": part.filesystem, "volumes": [_volume(mount) for mount in part.mounts]}
+                           for part in disk.partitions]}
+
+
+def _volume(mount: str) -> dict:
+    try:
+        usage = shutil.disk_usage(mount)
+    except OSError:  # locked, ejected or not readable by this user: unknown, not empty
+        return {"path": mount, "bytes": None, "used": None, "free": None}
+    return {"path": mount, "bytes": usage.total, "used": usage.used, "free": usage.free}
+
+
 def add_budget(parser: argparse.ArgumentParser) -> None:
     """The folders and their limits."""
     parser.add_argument("--budget", type=budget_argument, action="append", required=True, metavar="PATH=SIZE",
@@ -208,6 +275,7 @@ REPORTS: dict[str, tuple[str, Callable[[argparse.ArgumentParser], None], Report]
     "search": ("find entries by name, size, age, type, owner and depth", add_search, report_search),
     "duplicates": ("list files with the same content", add_duplicates, report_duplicates),
     "cleanup": ("list clean-up candidates and their risk", add_cleanup, report_cleanup),
+    "leftovers": ("list folders that uninstalled programs may have left behind", add_leftovers, report_leftovers),
     "budget": ("check folders against size limits", add_budget, report_budget),
 }
 

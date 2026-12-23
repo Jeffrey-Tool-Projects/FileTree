@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from html import escape
 import threading
 import time
+from typing import TextIO
 
 from je_file_tree.core.analysis import Summary, category_stats
 from je_file_tree.core.coverage import coverage_of
@@ -122,6 +123,18 @@ def prepare_report(root: Node, summary: Summary, labels: Mapping[str, str], *, p
     return Report(labels["title"], labels["note"], tuple(tables))
 
 
+def write_table(stream: TextIO, table: ReportTable, table_class: str, cancel: threading.Event) -> int:
+    """Write one escaped table in a scrolling block and return its row count."""
+    attribute = f' class="{table_class}"' if table_class else ""
+    stream.write(f'<div class="table"><table{attribute}><thead><tr>')
+    stream.write("".join(f"<th>{escape(cell)}</th>" for cell in table.header) + "</tr></thead><tbody>")
+    for row in table.rows:
+        check_cancel(cancel)
+        stream.write("<tr>" + "".join(f"<td>{escape(str(cell))}</td>" for cell in row) + "</tr>")
+    stream.write("</tbody></table></div>")
+    return len(table.rows)
+
+
 def write_html(report: Report, charts: Sequence[tuple[str, bytes]], target: str, *,
                cancel: threading.Event | None = None) -> int:
     """Write escaped scalar tables and inline PNGs atomically, with no scripts or external requests."""
@@ -143,15 +156,8 @@ def write_html(report: Report, charts: Sequence[tuple[str, bytes]], target: str,
         stream.write(f"<h1>{escape(report.title)}</h1><p>{escape(report.note)}</p>")
         for number, table in enumerate(report.tables):
             check_cancel(cancel)
-            table_class = ' class="summary"' if number == 0 else ""
-            stream.write(f"<h2>{escape(table.title)} ({len(table.rows)} / {table.count})</h2>"
-                         f'<div class="table"><table{table_class}><thead><tr>')
-            stream.write("".join(f"<th>{escape(cell)}</th>" for cell in table.header) + "</tr></thead><tbody>")
-            for row in table.rows:
-                check_cancel(cancel)
-                stream.write("<tr>" + "".join(f"<td>{escape(str(cell))}</td>" for cell in row) + "</tr>")
-                count += 1
-            stream.write("</tbody></table></div>")
+            stream.write(f"<h2>{escape(table.title)} ({len(table.rows)} / {table.count})</h2>")
+            count += write_table(stream, table, "summary" if number == 0 else "", cancel)
         for title, png in charts:
             check_cancel(cancel)
             if not png.startswith(b"\x89PNG\r\n\x1a\n"):

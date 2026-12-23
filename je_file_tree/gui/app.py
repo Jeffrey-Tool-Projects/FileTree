@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 
-from PySide6.QtCore import QLocale, QSettings, Qt
+from PySide6.QtCore import QCoreApplication, QLocale, QSettings, Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from je_file_tree import __version__
@@ -14,7 +14,8 @@ from je_file_tree.gui.chart_palette import palette_controller, saved_palette
 from je_file_tree.gui.dialog_windows import install_dialog_windows
 from je_file_tree.gui.i18n import LANGUAGES, match_language, set_language, tr
 from je_file_tree.gui.icon import app_icon, claim_taskbar_button
-from je_file_tree.gui import elevation, portable
+from je_file_tree.gui import diagnostics, elevation, portable
+from je_file_tree.gui.last_results import folder_at_start
 from je_file_tree.gui.main_window import MainWindow
 from je_file_tree.gui.window_settings import ASK_ADMIN_KEY, read_flag
 from je_file_tree.gui.qt_translation import apply_qt_translation
@@ -80,20 +81,33 @@ def create_workspace(settings: QSettings, folder: str | None = None) -> ScanWork
 def main(argv: Sequence[str]) -> int:
     """Run the window until it is closed; ``argv`` may hold one folder to scan right away."""
     claim_taskbar_button()  # before any window exists, or Windows files it under Python's button
-    app = QApplication.instance() or QApplication([sys.argv[0], *argv])
-    app.setOrganizationName(ORGANIZATION)
-    app.setApplicationName(APPLICATION)
-    app.setApplicationVersion(__version__)
-    app.setWindowIcon(app_icon())
-    folder = next((argument for argument in argv if not argument.startswith("-")), None)
-    program = None
+    QCoreApplication.setOrganizationName(ORGANIZATION)
+    QCoreApplication.setApplicationName(APPLICATION)
+    QCoreApplication.setApplicationVersion(__version__)
+    program, refused, settings = None, "", None
     try:
         if "--portable" in argv:
             program = _compiled_program(sys.argv[0]) if elevation.compiled() else __file__
         settings = portable.configure(program) or QSettings()
     except (OSError, ValueError) as error:
-        _startup_error(QSettings(), str(error))
+        refused = str(error)
+    # Before Qt starts: a missing display or platform plugin ends the program inside QApplication.
+    recording = diagnostics.begin() if settings is not None else None
+    app = QApplication.instance() or QApplication([sys.argv[0], *argv])
+    app.setWindowIcon(app_icon())
+    if settings is None:
+        _startup_error(QSettings(), refused)
         return 2
+    folder = next((argument for argument in argv if not argument.startswith("-")), None)
+    code = _open(app, argv, folder, settings, recording)
+    if recording is not None:  # an error on the way here leaves the run without its closing line
+        recording.end()
+    return code
+
+
+def _open(app: QApplication, argv: Sequence[str], folder: str | None, settings: QSettings,
+          recording: diagnostics.Diagnostics | None) -> int:
+    """Show the workspace and stay until it is closed."""
     try:
         restore = workspace_state(argv)
     except ValueError as error:
@@ -109,13 +123,12 @@ def main(argv: Sequence[str]) -> int:
     window = create_workspace(settings, folder)
     if restore is not None:
         restore.restore(window)
-    elif (not folder and not background and settings.value("index_enabled") == "yes"
-          and settings.value("index_resume") == "yes"):
-        root = settings.value("index_root")
-        if isinstance(root, str) and root:
-            window.tabs.widget(0).start_scan(root)
+    elif not folder and not background and (last := folder_at_start(settings)):
+        window.tabs.widget(0).start_scan(last)
     window.show()
     window.start_services()
+    if recording is not None:
+        recording.attach(window)
     if background and window.background.can_hide:
         window.hide()
     return app.exec()

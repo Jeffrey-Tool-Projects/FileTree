@@ -16,7 +16,9 @@ from je_file_tree.core.trash_size import TrashUsage, empty_windows_bin
 from je_file_tree.gui.dialog_cards import DialogRow
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.entry_move_prompt import name_answers
+from je_file_tree.gui.put_back import PutBackHost
 from je_file_tree.gui.trash_view import TrashContentsDialog
+from je_file_tree.gui.undo_worker import UndoBatch
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker, retire_worker
 from je_file_tree.gui.volumes import Volume, VolumesDialog
@@ -103,10 +105,12 @@ class BinDialog(VolumesDialog):
     """Current bin metadata and two-question Windows/Linux scopes or Finder-wide emptying."""
 
     emptied = Signal(str)
+    restored = Signal(object)  # the folders items of a bin came back into (``gui/put_back.py``)
     records_forecast = False
 
-    def __init__(self, unit: str, parent: QWidget | None = None) -> None:
+    def __init__(self, unit: str, parent: QWidget | None = None, *, host: PutBackHost | None = None) -> None:
         super().__init__(unit, parent)
+        self._host = host
         self._empty_worker: EmptyBinWorker | None = None
         self._approval_worker: BinApprovalWorker | None = None
         self.last_error = ""
@@ -141,21 +145,53 @@ class BinDialog(VolumesDialog):
         finder = sys.platform == "darwin"
         platform = (finder or sys.platform.startswith("linux") or sys.platform == "win32" and row is not None
                     and re.fullmatch(r"[A-Za-z]:[/\\]", row.root) is not None)
-        enabled = (platform and self._empty_worker is None and self._approval_worker is None
+        enabled = (platform and not self.emptying and not self.putting_back
                    and not self.worker.cancel.is_set()
                    and (finder or row is not None and row.trash.complete and row.trash.count > 0)
                    and not self._closed)
         self.empty_button.setEnabled(enabled)
+
+    @property
+    def emptying(self) -> bool:
+        """Whether a bin is being emptied or captured for the question about it."""
+        return self._empty_worker is not None or self._approval_worker is not None
+
+    @property
+    def putting_back(self) -> bool:
+        """Whether items are being checked or put back in the contents window."""
+        return self.contents is not None and self.contents.put_back is not None and self.contents.put_back.busy
+
+    @property
+    def unreported(self) -> UndoBatch | None:
+        """What a restore did that ended while the window was closing."""
+        return self.contents.put_back.unreported if self.contents is not None and self.contents.put_back else None
 
     def show_contents(self) -> None:
         """Open the selected drive's bin as a list beside this window (``gui/trash_view.py``)."""
         roots = [row.root for row in self.model.rows()]
         selected = self._selected()
         if self.contents is None:
-            self.contents = TrashContentsDialog(roots, selected.root if selected else None, self.model.unit, self)
+            self.contents = TrashContentsDialog(roots, selected.root if selected else None, self.model.unit, self,
+                                                 host=self._host)
+            if self.contents.put_back is not None:
+                self.contents.put_back.changed.connect(lambda _text: self._buttons())
+                self.contents.restored.connect(self._put_back)
             self.contents.finished.connect(lambda _result: setattr(self, "contents", None))
+        self.contents.setEnabled(not self.emptying)
         self.contents.show()
         self.contents.raise_()
+
+    def _put_back(self, folders: list[str]) -> None:
+        """Items left a bin: read the totals again and tell the window what came back where."""
+        self.restored.emit(folders)
+        self.refresh()
+
+    def _lock_contents(self, locked: bool) -> None:
+        """No restore beside an emptying; what was emptied is gone from the list afterwards."""
+        if self.contents is not None:
+            self.contents.setEnabled(not locked)
+            if not locked:
+                self.contents.refresh()
 
     def empty_selected(self) -> None:
         """Ask twice with the current drive/size/count and irreversibility before starting deletion."""
@@ -170,6 +206,7 @@ class BinDialog(VolumesDialog):
             worker.completed.connect(lambda plan, reason: after_threads(
                 (worker,), lambda: self._approval_finished(worker, plan, reason), self))
             self._approval_worker = worker
+            self._lock_contents(True)
             self.empty_button.setEnabled(False)
             self.stop_button.setEnabled(True)
             self.cards.setEnabled(False)
@@ -188,6 +225,7 @@ class BinDialog(VolumesDialog):
         if self._closed:
             return
         self.cards.setEnabled(True)
+        self._lock_contents(False)
         self.stop_button.setEnabled(False)
         self._buttons()
         if worker.cancel.is_set():
@@ -224,6 +262,7 @@ class BinDialog(VolumesDialog):
         self.stop_button.setEnabled(False)
         self.close_box.setEnabled(False)
         self.cards.setEnabled(False)
+        self._lock_contents(True)
         self.status.setText(tr("bin_running", root=root))
         worker = EmptyBinWorker(root, approved, self)
         worker.completed.connect(lambda reason: after_threads((worker,), lambda: self._empty_finished(reason), self))
@@ -246,6 +285,7 @@ class BinDialog(VolumesDialog):
             self.emptied.emit(worker.root)
         self.close_box.setEnabled(True)
         self.cards.setEnabled(True)
+        self._lock_contents(False)
         self.refresh()
 
     def _scan(self, index) -> None:
@@ -260,12 +300,13 @@ class BinDialog(VolumesDialog):
                 retire_worker(self._approval_worker, self)
                 self._approval_worker = None
                 self.cards.setEnabled(True)
+                self._lock_contents(False)
             super().stop()
             self.empty_button.setEnabled(False)
 
     def done(self, result: int) -> None:
-        """Wait for an active native emptying operation before permitting close."""
-        if self._empty_worker is None:
+        """Wait for an active native emptying or restoring operation before permitting close."""
+        if self._empty_worker is None and not (self.putting_back and self.contents.put_back.restoring):
             super().done(result)
 
     def shutdown(self, *, wait: bool = True) -> None:
