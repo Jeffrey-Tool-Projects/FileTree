@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-01 | 2026-12-23 | 第 39～44 階段擴充規劃與驗收條件 | #docs #plan | [2026-12-c](2026-12-c.md) |
 | U-20261222-15 | 2026-12-22 | 拍攝工具只能寫入專案資料夾 | #done #security #tools | [2026-12-c](2026-12-c.md) |
 | U-20261222-14 | 2026-12-22 | 以新介面重拍圖文教學的 21 張圖片 | #done #docs #promo #tools | [2026-12-c](2026-12-c.md) |
 | U-20261222-13 | 2026-12-22 | 修正側邊欄的重複檔案、排序箭頭與對話框標題 | #done #incident #gui #ux | [2026-12-c](2026-12-c.md) |
