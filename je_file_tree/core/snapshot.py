@@ -95,6 +95,15 @@ def unpack_snapshot(data: bytes) -> Snapshot:
                     mode, attributes, links)
 
 
+def seconds(nanoseconds: int) -> float:
+    """A recorded time as ``os.stat_result.st_mtime`` gives it, to the last bit.
+
+    Dividing by 1e9 rounds differently now and then, by 0.2 microseconds.
+    """
+    whole, rest = divmod(nanoseconds, 10**9)
+    return whole + 1e-9 * rest
+
+
 def renamed(before: Snapshot, after: Snapshot) -> bool:
     """Whether ``after`` is ``before`` with no more than the system's own rename (or new name) changed.
 
