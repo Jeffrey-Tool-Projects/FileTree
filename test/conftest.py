@@ -114,6 +114,12 @@ def no_administrator_prompt(guards: pytest.MonkeyPatch, tmp_path: Path):
 
     guards.setattr(main_window, "journal_folder", lambda: tmp_path / "journal")
     guards.setattr(history, "history_folder", lambda: tmp_path / "history")
+    from je_file_tree.gui.kept_undo import KEPT
+    KEPT.clear()  # one store for the whole program: a test must not offer another test's items
+    from je_file_tree.gui import last_results
+    guards.setattr(last_results, "results_folder", lambda: tmp_path / "last-results")
+    from je_file_tree.gui import diagnostics
+    guards.setattr(diagnostics, "begin", lambda: None)  # no hooks for the whole session, no log in the user's folder
     guards.setattr(window_dialogs, "history_folder", lambda: tmp_path / "history")
     from je_file_tree.gui import forecast as forecast_view
     guards.setattr(forecast_view, "forecast_file", lambda: tmp_path / "forecast" / "volumes.json")
@@ -125,6 +131,24 @@ def no_administrator_prompt(guards: pytest.MonkeyPatch, tmp_path: Path):
     assert not reached, f"a test brought up the real administrator prompt for {reached}"
     assert not emptied, f"a test tried to empty a real user Recycle Bin for {emptied}"
     assert not unhandled_reports, f"a test did not inspect its failed-entry report: {unhandled_reports}"
+
+
+@pytest.fixture(autouse=True)
+def no_live_undelete(guards: pytest.MonkeyPatch):
+    """Undelete reaches the Shell with whatever item it was given: a real bin holds the host user's own items."""
+    from je_file_tree.core.recycle_shell import RecycleItem
+
+    restored: list[str] = []
+    original_undelete = RecycleItem.undelete
+
+    def forbid_live_undelete(item, *, window=0):
+        if item.trashed[1:].casefold().startswith(":\\$recycle.bin"):  # a drive's own bin, not a test's folder
+            restored.append(item.trashed)
+            raise AssertionError("Tests cannot restore from a real user Recycle Bin")
+        return original_undelete(item, window=window)
+    guards.setattr(RecycleItem, "undelete", forbid_live_undelete)
+    yield
+    assert not restored, f"a test tried to restore {len(restored)} items of a real user Recycle Bin"
 
 
 @pytest.fixture(autouse=True)

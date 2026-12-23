@@ -29,6 +29,7 @@ from je_file_tree.core.search import Query, SearchResult, accepts
 from je_file_tree.core.search_logic import combine, is_expression
 from je_file_tree.core.search_terms import Observations, TermError, dependencies
 from je_file_tree.gui.cards import CardSwitch
+from je_file_tree.gui.content_search import ContentSearch
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import SearchWorker, wait_for
@@ -81,7 +82,8 @@ class SearchPanel(QWidget):
         self._root: Node | None = None
         self._current: SearchWorker | None = None
         self._running: set[SearchWorker] = set()
-        self._result: SearchResult | None = None
+        self._matches: SearchResult | None = None  # of the name and conditions, whatever the files contain
+        self._result: SearchResult | None = None  # what the list shows
         self._regex_error = False
         self._validation_error = False
         self._timer = QTimer(self)
@@ -91,6 +93,8 @@ class SearchPanel(QWidget):
         self.box.textChanged.connect(self._edited)
         self.box.returnPressed.connect(self.rerun)
         self.export_all = SearchExport()
+        self.contents = ContentSearch()
+        self.contents.changed.connect(self._show_result)
         self._build_layout()
         self.set_root(None)
 
@@ -106,6 +110,7 @@ class SearchPanel(QWidget):
         self.controls_scroll.hide()
         self.conditions_view.edit_requested.connect(self._show_controls)
         layout.addWidget(self.conditions_view)
+        layout.addWidget(self.contents)
         summary_row = QHBoxLayout()
         summary_row.addWidget(self.summary, 1)
         summary_row.addWidget(self.export_all)
@@ -183,11 +188,15 @@ class SearchPanel(QWidget):
 
     def _edited(self, _text: str) -> None:
         self.stop()
-        self._result = None
-        self.model.set_rows([])
+        self.contents.expect(None)
+        self._clear_result()
         self._validation_error = False
         self._update_summary()
         self._timer.start()
+
+    def _clear_result(self) -> None:
+        self._matches = self._result = None
+        self.model.set_rows([])
 
     @property
     def busy(self) -> bool:
@@ -198,6 +207,7 @@ class SearchPanel(QWidget):
         """Search beneath ``root`` from now on (None: there is no scan to search, the box is disabled)."""
         self.observations = Observations()
         self._root = root
+        self.contents.expect(None)
         for widget in (self.box, self.filters, self.saved, self._save_button, self._delete_button):
             widget.setEnabled(root is not None)
         self.rerun()
@@ -264,13 +274,12 @@ class SearchPanel(QWidget):
 
     def rerun(self) -> None:
         """Search for what the box holds (after typing, Enter, or a change to the tree)."""
-        self._timer.stop()
-        self.stop()
-        self._result = None
-        self.model.set_rows([])
+        self._stop_search(wait=False)
+        self._clear_result()
         self._validation_error = self._term_error = False
         try:
             query = self.query()
+            self.contents.expect(query)
             searchable = accepts(query, time.time()) is not None
         except TermError:
             self._validation_error = self._term_error = True
@@ -287,8 +296,6 @@ class SearchPanel(QWidget):
             return
         if (self._root is None or not searchable or
                 (not query.regex and any(getattr(self.observations, key) is None for key in dependencies(query.text)))):
-            self._result = None
-            self.model.set_rows([])
             self._update_summary()
             return
         worker = SearchWorker(self._root, query, self)
@@ -302,6 +309,10 @@ class SearchPanel(QWidget):
 
     def stop(self, *, wait: bool = False) -> None:
         """Cancel pending input and stop running searches; ``wait`` joins their threads."""
+        self.contents.stop(wait=wait)
+        self._stop_search(wait=wait)
+
+    def _stop_search(self, *, wait: bool) -> None:
         self._timer.stop()
         self.export_all.stop(wait=wait)
         self._current = None
@@ -319,6 +330,7 @@ class SearchPanel(QWidget):
         """Re-read every translated text (and the sizes, after a change of unit)."""
         self._fill_presets()
         self.export_all.retranslate()
+        self.contents.retranslate()
         self.box.setPlaceholderText(tr("search_placeholder"))
         self.box.setAccessibleName(tr("tab_search"))
         examples = tr("inline_examples") + "\n" + tr("logic_example")
@@ -360,7 +372,14 @@ class SearchPanel(QWidget):
         if worker is not self._current:
             return  # a newer search is running, or the panel was stopped
         self._current = None
-        self._result = result
+        self._matches = result
+        self._show_result()
+
+    def _show_result(self) -> None:
+        """List the matches, or only the files among them that contain the text looked for."""
+        if self._matches is None:
+            return
+        self._result = result = self.contents.narrowed(self._matches)
         self.export_all.set_result(result)
         self.model.set_rows(result.matches)
         self._update_summary()

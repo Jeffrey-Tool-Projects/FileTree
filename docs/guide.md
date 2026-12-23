@@ -94,6 +94,8 @@ Pick a place to scan in any of these ways:
 
 **Several scans at once.** Ctrl+T opens a new scan tab and Ctrl+W closes one; up to 16 tabs can be open. Closing the last tab leaves an empty start page unless you turn on **Options → Close FileTree with its last tab**.
 
+**Open the last result at once.** Turn on **Options → Kept results and scan index… → Keep the last result of a folder and open it at once**. A folder you open again then shows its last result, and only what changed since is read again. This needs a local NTFS drive and Windows' own record of changes, which on a busy drive reaches back only some hours. Otherwise the earlier result is shown with its date while the folder is scanned, or, when a scan takes less than 10 seconds, the folder is simply scanned. Rescan (F5) always reads everything. Changes made while the drive was used by another system are found only by a rescan.
+
 **Administrator rights (Windows).** FileTree starts without asking for them. Folders it could not read are listed under **Unreadable**, where **Restart as administrator** starts it again with more access and brings back your tabs. As administrator it can also read an NTFS drive's file table in one pass, which is much faster on large drives. To be asked at every start, turn on **Options → Ask for administrator rights at start**.
 
 **Other sources**
@@ -202,6 +204,8 @@ Press Ctrl+F and type part of a name, or a pattern. Search always covers the who
 
 **Edit conditions** opens boxes for size, date, type and kind. **Custom ranges…** adds exact sizes and dates, a regular expression, names to leave out, an owner and folder depth. Active conditions are listed above the results, and each can be removed on its own.
 
+**Search inside files** looks for a text in the files the search found: type it below the conditions and press Enter. The list then keeps only the files that contain it; **Show all matches** brings the others back. Upper and lower case are the same. At most the first 16 MB of each file are read. Files that are not text and files kept only online are left out, so nothing is downloaded, and a line above the list says how many were left out and why. Folders among the matches are not opened: search for `*` to include every file.
+
 **Save…** keeps a search under a name. The list shows the 1,000 largest matches; **Export all matches (CSV)…** writes all of them.
 
 ## Free up space
@@ -266,7 +270,7 @@ Press Delete, or right-click and choose **Move to Recycle Bin**. FileTree then:
 
 Space comes back only when the bin is emptied. If a move fails, FileTree names programs that have the file open where the system can tell.
 
-**Undo** appears for 30 seconds on Windows and Linux when the items can be restored to where they were. It never overwrites anything. **Edit → Recent actions…** lists what was moved, skipped or failed, with the reasons, and exports it as CSV.
+**Undo** appears for 30 seconds on Windows and Linux when the items can be restored to where they were. It never overwrites anything. **Edit → Recent actions…** lists what was moved, skipped or failed, with the reasons, and exports it as CSV. Until you close FileTree, you can also put items back from there: select one and choose **Undo this move**, or undo the whole move.
 
 ### Delete permanently
 
@@ -280,7 +284,7 @@ Shift+Delete removes the selected entries without the Recycle Bin. **This cannot
 
 ### Empty the Recycle Bin
 
-**View → Recycle Bins…** shows what each drive's bin holds. **Show contents…** lists the items with their original folder, and **Open the Recycle Bin** opens the system's window, where you can restore them. Emptying asks twice and names the drive, size and item count. On macOS, emptying goes through Finder and covers all mounted drives.
+**View → Recycle Bins…** shows what each drive's bin holds. **Show contents…** lists the items with their original folder. Select some and choose **Put back…** to return them to where they were deleted from, up to 100 at a time. FileTree names every item first and starts only when you confirm. It never overwrites what is there now, and it tells you which items cannot go back and why, for example because the original folder is gone. **Open the Recycle Bin** opens the system's window for those. On macOS, only the system's window can restore items. Emptying asks twice and names the drive, size and item count. On macOS, emptying goes through Finder and covers all mounted drives.
 
 ## Duplicates and similar files
 
@@ -390,6 +394,7 @@ All of these are under **File → Export**. A file is replaced only when the new
 | Folder list, Largest files, Current list (CSV) | Rows for a spreadsheet. The current list keeps your filter and order. |
 | Folder tree (JSON) | The whole tree, for comparing later or for other programs. |
 | Scan report (HTML or Excel) | Summary, largest folders and files, types and ages. The HTML report also has pictures of the charts. |
+| Folder page to click through (HTML) | One offline page for any web browser. Folders open with a click, and you can sort each list. It holds the 100,000 largest entries and says how many it leaves out. |
 | Chart on screen (PNG), Bars or sunburst (SVG) | The chart as you see it. |
 | Current view (PDF) | One page, as printed with Ctrl+P. |
 
@@ -406,6 +411,7 @@ All of these are under **File → Export**. A file is replaced only when the new
 | Gentle scanning | Off | Scans at a low priority. |
 | Low-memory mode | Off | Reads two folders at once, runs one large analysis at a time and keeps fewer thumbnails. |
 | Read NTFS drives from the file table | On | As administrator, reads large NTFS drives in one pass. |
+| Kept results and scan index… | Off | Keeps the last result of up to 5 folders to open it at once; **Open the last folder on startup** opens the latest. Also holds the local index of hashes and media headers. |
 | Count observed hard links once | Off | Adds totals that count a file with several names only once. |
 | Measure Windows per-file allocation | Off | Measures the exact space of compressed files. Slower. |
 | Capture file access/creation times; Capture Windows file owners | Off | Records more about each file, for File times and Users. |
@@ -424,24 +430,30 @@ All of these are under **File → Export**. A file is replaced only when the new
 | Command | What it does |
 |---|---|
 | `scan` | Scans, exports and compares with an earlier JSON export. |
-| `search` | Finds entries by name, size, age, type, owner and depth. |
+| `search` | Finds entries by name, size, age, type, owner and depth, and with `--contains` files by the text inside them. |
 | `duplicates` | Lists files with the same content. |
 | `cleanup` | Lists clean-up candidates with their rule and risk. |
+| `leftovers` | Lists folders that uninstalled programs may have left behind. |
 | `budget` | Checks folders against size limits. |
+| `disks` | Lists the physical disks, their health and the space on their volumes. It scans nothing. |
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
+je-file-tree-cli scan D:\ --html report.html --folder-page folders.html --excel report.xlsx
 je-file-tree-cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
+je-file-tree-cli disks
 ```
 
-These options work with every command:
+The three reports of the window can be saved with `scan`: `--html`, `--folder-page` and `--excel`, in the language given with `--language` (`en`, `zh-TW`, `zh-CN`, `ja` or `ko`). The tables are the same; the HTML report shows the treemap only.
+
+These options work with every command except `disks`:
 
 | Option | Meaning |
 |---|---|
@@ -460,7 +472,7 @@ The output is one JSON record per line, for scripts to read; errors go to standa
 | Exit code | Meaning |
 |---|---|
 | 0 | Everything was read. |
-| 1 | Something was left out or could not be read, or a budget's size is unknown. |
+| 1 | Something was left out or could not be read, a budget's size is unknown, or `leftovers` found no list of installed programs. |
 | 2 | An argument is wrong. |
 | 3 | A scan, comparison or export failed. |
 | 4 | A folder is over its budget. |
@@ -501,7 +513,7 @@ On macOS use ⌘ instead of Ctrl, and ⌘R to scan again. Change the keys under 
 - **Links.** Symbolic links, junctions and mounted folders are listed but not followed.
 - **Hard links.** A file with several names is counted once per name unless you turn on **Count observed hard links once**.
 - **Incomplete results.** What could not be read is unknown, not zero. The scan is marked as incomplete, and incomplete folders are never suggested for clean-up as a whole.
-- **Scan and system totals differ.** The file system needs space of its own, some folders cannot be read, and files change during the scan. **Capacity details** shows the difference for a whole drive as **Unaccounted**.
+- **Scan and system totals differ.** The file system needs space of its own, some folders cannot be read, and files change during the scan. **Capacity details** shows the difference for a whole drive as **Unaccounted**. On a local NTFS drive in Windows, **Space outside the files…** below it lists what the difference is made of: restore points, space reserved by Windows, the file table and other parts, with a button for the Windows tool that manages each. Restore points need administrator rights. What cannot be read is shown as unknown.
 - **Estimates of freed space** are cautious. Hard links, compression and data shared between files can make the real gain smaller.
 
 ## Privacy and stored data
@@ -510,6 +522,8 @@ On macOS use ⌘ instead of Ctrl, and ⌘R to scan again. Change the keys under 
 - FileTree connects anywhere else only when you ask it to, such as for a scan over SSH. Files kept only online are not opened or downloaded.
 - Settings are kept in the usual place for programs: on Windows, in the registry under `HKEY_CURRENT_USER\Software\JE-Chen\FileTree`. With `--portable` they are kept beside the program.
 - Scan history, the drive forecast and the list of recent actions are kept in FileTree's folder for application data. They hold paths, sizes and dates, never file contents. Recent actions are kept for 90 days or 50 MB.
+- Kept results are stored only if you turn them on. They hold the names, sizes and dates of all entries of up to 5 folders, never file contents, in FileTree's cache folder. The button beside the setting removes them.
+- Each run writes a small log of errors, warnings and freezes to the same folder. The last 10 are kept. They can hold paths and are never sent. **Help → Problem report…** shows them with paths and names left out, for you to read, copy or save.
 
 ## Troubleshooting
 
@@ -526,6 +540,7 @@ On macOS use ⌘ instead of Ctrl, and ⌘R to scan again. Change the keys under 
 | A command does nothing | The status bar says what it is waiting for, usually a running scan or the open media page. |
 | Text is too small or too large | **View → Text size**, or Ctrl++ and Ctrl+-. |
 | Some videos have no resolution | Install FFmpeg, which includes FFprobe, put it on PATH and choose **Retry failed and unknown files**. |
+| FileTree closed by itself or froze | Start it again and open **Help → Problem report…**. Read the text, then paste it into a report on GitHub. |
 
 ## More documents
 

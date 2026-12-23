@@ -125,6 +125,15 @@ tool default.
   freedesktop restoration, only that recognized, identity-checked current-user `.trashinfo` receipt
   may be removed from its anchored private OS-bin `info` scope. Changed receipts or cleanup errors
   retain metadata and remain visible; this exception never authorizes deleting recorded source paths.
+  Explicit *Put back* in the Recycle Bin contents window may likewise restore entries FileTree did not move
+  there itself (owner decision, 2026-12-23): only what the user selected and then approved in a question
+  naming the items and their original paths, only from the current user's own recognized Windows bin or
+  freedesktop Trash, and only to the exact original path in the item's receipt. Nothing is known of such an
+  entry from before it was deleted, so its payload and receipt are captured before the question and checked
+  again before each restore. It never overwrites an existing entry, creates a missing folder, chooses
+  another place or deletes payloads; entries going back into system or program folders get a second
+  question, Cancel by default. Refusals and failures remain visible, and every restore is journaled. The
+  receipt rule above applies unchanged. On macOS, where no receipt can be read, only the system restores.
   Explicit duplicate *Link the extra copies* may replace only reviewed ordinary extra files with
   hard links to their explicitly kept file on the same mounted volume. Rehash complete main data,
   every named stream and supported extended-attribute payload; refuse protected, changed, linked,

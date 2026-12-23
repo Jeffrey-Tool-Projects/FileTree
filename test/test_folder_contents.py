@@ -13,7 +13,8 @@ from je_file_tree.gui.cards import tile_size
 from je_file_tree.gui.entry_tiles import FOLDER_TINT, entry_kind
 from je_file_tree.gui.folder_contents import DETAILS, TILES, FolderContents, is_folder
 from je_file_tree.gui.main_window import MainWindow
-from je_file_tree.gui.results_view import CONTENTS_TAB, _pane_count
+from je_file_tree.gui.results_parts import _pane_count
+from je_file_tree.gui.results_view import CONTENTS_TAB
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.tree_model import NODE_ROLE, SIZE
 from je_file_tree.gui.window_settings import RESULTS_PAGE

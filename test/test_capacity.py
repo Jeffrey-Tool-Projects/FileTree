@@ -66,6 +66,7 @@ def test_missing_identity_stopped_scan_and_overestimate_are_explicit(tmp_path: P
     unknown = capacity_ledger(root)
     assert unknown.status == "identity_unknown"
     assert unknown.unique_allocated is None and unknown.hard_link_overcount is None
+    assert unknown.seen_allocated > 0  # what was seen is still known
     root.children[0].snapshot = snapshot
     _volume(monkeypatch, used=1)
     ledger = capacity_ledger(root)

@@ -14,6 +14,7 @@ from je_file_tree.gui.task_sources import feed_for
 from je_file_tree.gui.layout_dialog import manage_layouts
 from je_file_tree.gui.bin_labels import bin_key
 from je_file_tree.gui.change_watch import supported as follow_supported
+from je_file_tree.gui.diagnostics import ProblemNotice
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.graphics_export import SVG_MODES
 from je_file_tree.gui.i18n import LANGUAGES
@@ -63,6 +64,7 @@ class WindowMenus:
 
     def _build_actions(self) -> None:
         self._updates = UpdateNotice(self.settings, self)
+        self._problem_notice: ProblemNotice | None = None
         self._captures: set[ListCapture] = set()
         definitions: list[tuple[str, QKeySequence | str | None, Callable[[], object]]] = [
             ("open", QKeySequence.StandardKey.Open, self.choose_folder),
@@ -81,6 +83,7 @@ class WindowMenus:
             ("print_view", QKeySequence.StandardKey.Print, self.print_current_view),
             ("export_view_pdf", None, self.export_view_pdf),
             ("export_report_html", None, lambda: self.export_report("html")),
+            ("export_report_page", None, lambda: self.export_report("page")),
             ("export_report_xlsx", None, lambda: self.export_report("xlsx")),
             ("trash", QKeySequence.StandardKey.Delete, self._trash_selected),
             ("permanent_delete", "Shift+Del", self._delete_selected),
@@ -137,6 +140,7 @@ class WindowMenus:
             ("close_with_last_tab", None, lambda: self.settings.setValue(
                 CLOSE_WITH_LAST_TAB_KEY, self._actions["close_with_last_tab"].isChecked())),
             ("help", QKeySequence.StandardKey.HelpContents, self.show_help),
+            ("problem_report", None, self.show_problem_report),
             ("about", None, self.show_about),
             ("check_updates", None, lambda: None),
         ]
@@ -258,7 +262,7 @@ class WindowMenus:
         export_menu = file_menu.addMenu("")
         self._add_items(export_menu, ("export_folders", "export_largest", "export_json", "export_chart_png",
                                       "export_chart_svg", "export_view_pdf", "export_list", "export_report_html",
-                                      "export_report_xlsx"))
+                                      "export_report_page", "export_report_xlsx"))
         self._add_items(file_menu, ("print_view", None, "compare", "live_compare", "history", "scan_overview",
                                     "remote_scan", "recurring", None, "elevate", None, "quit"))
         edit_menu = bar.addMenu("")
@@ -286,7 +290,7 @@ class WindowMenus:
             None, "ask_admin", "check_updates", "close_with_last_tab", "shell_integration"))
         window_menu = bar.addMenu("")  # the workspace adds its tab and template commands (``workspace._insert``)
         help_menu = bar.addMenu("")
-        self._add_items(help_menu, ("palette", "help", "about"))
+        self._add_items(help_menu, ("palette", "help", "problem_report", "about"))
         self._menus = {"menu_file": file_menu, "menu_export": export_menu, "menu_edit": edit_menu,
                        "menu_view": view_menu, "menu_unit": unit_menu, "menu_language": language_menu,
                        "menu_tools": tools_menu, "menu_options": options_menu, "menu_window": window_menu,
@@ -402,7 +406,7 @@ class WindowMenus:
                     "virtual_disks", "file_times", "media_distribution"):
             self._actions[key].setEnabled(shown)
         self._actions["export_chart_svg"].setEnabled(shown and self.results.charts.mode in SVG_MODES)
-        for key in ("export_report_html", "export_report_xlsx"):
+        for key in ("export_report_html", "export_report_page", "export_report_xlsx"):
             self._actions[key].setEnabled(shown and not self._analysers)
         self._actions["export_list"].setEnabled(shown and self.results.current_list() is not None)
         outcome = self.results.outcome

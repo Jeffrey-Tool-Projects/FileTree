@@ -68,11 +68,19 @@ def read_preview(node: Node, readers: dict[str, ArchiveReader], cancel: threadin
     return Preview(TEXT, text=shown, more=cut or len(data) > TEXT_BYTES)
 
 
-def decode(data: bytes, *, whole: bool) -> str | None:
-    """Text in UTF-8, or UTF-16 with a byte-order mark; None for anything else."""
+def marked_encoding(data: bytes) -> str | None:
+    """The Unicode encoding ``data`` begins with a mark of, UTF-8 without one, or None when it is not text."""
     encoding = next((name for mark, name in _BOMS if data.startswith(mark)), "utf-8")
     if (encoding != "utf-16" and data
             and len(data) - len(data.translate(None, _CONTROL_BYTES)) > _MOST_CONTROLS * len(data)):
+        return None
+    return encoding
+
+
+def decode(data: bytes, *, whole: bool) -> str | None:
+    """Text in UTF-8, or UTF-16 with a byte-order mark; None for anything else."""
+    encoding = marked_encoding(data)
+    if encoding is None:
         return None
     try:
         # A final character cut by the limit is no reason to call a file binary.

@@ -21,7 +21,7 @@ Nothing is removed unless you ask for it and confirm it.
 - **Find duplicates**: identical files, and similar photos, videos, audio and documents to compare side by side.
 - **Reach a target**: say how much space you need and get ranked steps, safest first.
 - **See what grew**: compare with an earlier scan, follow a folder over time, or give a folder a size limit.
-- **Search the whole scan**: by name, size, date or type, for example `size:>1GB ext:mp4,mkv`.
+- **Search the whole scan**: by name, size, date or type, for example `size:>1GB ext:mp4,mkv`, then for text inside the files found.
 - **Check drives and programs**: disk health, when a drive will be full, installed programs and what removed ones left behind.
 - **Organise files**: rename, move, copy or archive to ZIP, with a preview of every path first.
 - **Save reports**: CSV, JSON, Excel, HTML, PDF and pictures, from the window or the command line.
@@ -76,7 +76,7 @@ You can stop a scan at any time. What was read so far stays on screen, marked as
 
 - The space comes back only **after you empty the bin**.
 - **Delete** always asks first. System and program folders are asked about twice, and files that Windows manages are refused.
-- After a move on Windows or Linux, **Undo** stays available for 30 seconds when the items can be restored.
+- After a move on Windows or Linux, **Undo** stays available for 30 seconds when the items can be restored, and under **Edit → Recent actions…** until you close FileTree.
 - **Shift+Delete** skips the bin and cannot be undone. It asks every time, removes only what you approved and leaves anything that changed since the scan.
 - Suggestions, schedules and background monitoring never remove anything by themselves.
 
@@ -121,8 +121,9 @@ On macOS use ⌘ instead of Ctrl, and ⌘R to scan again. You can change the key
 - **Unreadable folders** are listed on their own page and are missing from the totals. On Windows, **Restart as administrator** lets FileTree read more of them, and scans NTFS drives faster.
 - **Links** are listed but never followed, so nothing is counted twice.
 - **Size** and **On disk** differ: files take whole clusters, compressed files take less, and files kept only online take nothing. FileTree does not download online files.
-- **Results are a snapshot.** FileTree scans again only when you ask, or when you turn on **Options → Follow changes**.
+- **Results are a snapshot.** FileTree scans again only when you ask, or when you turn on **Options → Follow changes**. It can also keep the last result of a folder and read only what changed when you open it again; this is off by default.
 - **Your data stays on your computer.** The only automatic connection is a daily check for a new version on PyPI, which you can turn off under **Options**.
+- **If something goes wrong**, **Help → Problem report…** shows what FileTree recorded, with paths and names left out. Nothing is sent; you decide whether to share it.
 
 ## How FileTree compares
 

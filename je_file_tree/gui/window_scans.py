@@ -23,7 +23,7 @@ from je_file_tree.core.hard_links import HardLinkPlan
 from je_file_tree.core.low_memory import icon_budget, inventory_slots, limit_scan
 from je_file_tree.core.node import Node, outermost
 from je_file_tree.core.scanner import DEFAULT_WORKERS, ScanOptions, ScanProgress
-from je_file_tree.gui import folder_refresh
+from je_file_tree.gui import folder_refresh, last_results
 from je_file_tree.gui import portable
 from je_file_tree.gui.elevation_dialog import ElevationDialog
 from je_file_tree.gui.folder_budget_store import display_error
@@ -54,14 +54,14 @@ from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker
 class ScanControls:
     """Part of ``MainWindow``: choosing folders, starting, stopping and repeating scans, and the settings they use."""
 
-    def start_scan(self, path: str, *, exact_allocation: bool = False) -> None:
-        """Scan ``path`` (stopping a scan already running)."""
+    def start_scan(self, path: str, *, exact_allocation: bool = False, fresh: bool = False) -> None:
+        """Scan ``path`` (stopping a scan already running); ``fresh`` reads all of it even with a kept result."""
         if self.operation_busy or self._path_dialogs or self._closing:
             return
         self._undo.expire()
         self._forget_changed()
         path = os.path.abspath(os.path.expanduser(path.strip().strip('"')))
-        self._begin_scan(path, exact_allocation=exact_allocation)
+        self._begin_scan(path, exact_allocation=exact_allocation, fresh=fresh)
 
     def start_scan_roots(self, paths: tuple[str, ...], *, exact_allocation: bool = False) -> None:
         """Scan an immutable explicit root list; the virtual root never acquires source authority."""
@@ -141,7 +141,8 @@ class ScanControls:
         if roots:
             self.start_scan_roots(roots)
 
-    def _begin_scan(self, path: str | tuple[str, ...], *, exact_allocation: bool = False) -> None:
+    def _begin_scan(self, path: str | tuple[str, ...], *, exact_allocation: bool = False,
+                    fresh: bool = False) -> None:
         self._clear_home_target()
         self._folder_drops.cancel()
         if (opener := self.__dict__.get("csv_opener")) is not None:
@@ -171,25 +172,11 @@ class ScanControls:
                 ticket = self._budget_store.ticket()
             except (OSError, ValueError) as error:
                 self._scan_problem(tr("budget_save_error", reason=display_error(str(error))))
-        worker = ScanWorker(path, self._scan_options(exact_allocation=exact_allocation), self,
-                            history=configured_history(self.settings), budget_ticket=ticket)
+        options = self._scan_options(exact_allocation=exact_allocation)
+        worker = ScanWorker(path, options, self, history=configured_history(self.settings), budget_ticket=ticket)
+        worker.kept_scan = last_results.kept_scan(self.settings, path, options, fresh=fresh)
         worker.index_config = configured_index(self)
-        if worker.index_config:
-            worker.index_preview.connect(lambda data: self._is_current(worker) and self.statusBar().showMessage(
-                tr("index_preview", files=format_count(data.files), size=format_size(data.size)), STATUS_TIMEOUT_MS))
-        # Signals of a worker that was replaced (a new scan started while it was
-        # stopping) arrive late and must not touch the window any more.
-        worker.started.connect(lambda root: self._is_current(worker) and self.results.show_live_root(root))
-        worker.progressed.connect(
-            lambda progress: self._is_current(worker) and self.results.show_progress(progress))
-        self._show_taskbar(worker, path)
-        worker.succeeded.connect(lambda outcome: self._is_current(worker) and self._scan_succeeded(outcome))
-        worker.failed.connect(lambda reason: self._is_current(worker) and self._scan_failed(reason))
-        worker.cancelled.connect(lambda outcome: self._is_current(worker) and self._scan_cancelled(outcome))
-        worker.analysing.connect(lambda: self._is_current(worker) and self.results.scan_bar.analysing())
-        worker.history_failed.connect(lambda reason: self._is_current(worker) and not self._closing
-                                      and self._scan_problem(tr("history_save_failed", reason=reason)))
-        worker.finished.connect(lambda: after_threads((worker,), lambda: self._release_scan(worker), self))
+        self._connect_scan(worker, path)
         self._worker = worker
         self._pending_scan = worker
         current = self.results.outcome
@@ -201,6 +188,27 @@ class ScanControls:
         self._update_actions()
         self._live_timer.start()
         after_threads((*self._scan_workers, *background, *following), lambda: self._dispatch_scan(worker), self)
+
+    def _connect_scan(self, worker: ScanWorker, path: str | tuple[str, ...]) -> None:
+        """Show what a whole scan reports, for as long as it is this window's scan."""
+        worker.older.connect(lambda outcome: self._is_current(worker) and last_results.show_older(self, outcome))
+        if worker.index_config:
+            worker.index_preview.connect(lambda data: self._is_current(worker) and self.statusBar().showMessage(
+                tr("index_preview", files=format_count(data.files), size=format_size(data.size)), STATUS_TIMEOUT_MS))
+        # Signals of a worker that was replaced (a new scan started while it was
+        # stopping) arrive late and must not touch the window any more.
+        worker.started.connect(lambda root: self._is_current(worker) and not last_results.showing_older(self)
+                               and self.results.show_live_root(root))
+        worker.progressed.connect(
+            lambda progress: self._is_current(worker) and self.results.show_progress(progress))
+        self._show_taskbar(worker, path)
+        worker.succeeded.connect(lambda outcome: self._is_current(worker) and self._scan_succeeded(outcome))
+        worker.failed.connect(lambda reason: self._is_current(worker) and self._scan_failed(reason))
+        worker.cancelled.connect(lambda outcome: self._is_current(worker) and self._scan_cancelled(outcome))
+        worker.analysing.connect(lambda: self._is_current(worker) and self.results.scan_bar.analysing())
+        worker.history_failed.connect(lambda reason: self._is_current(worker) and not self._closing
+                                      and self._scan_problem(tr("history_save_failed", reason=reason)))
+        worker.finished.connect(lambda: after_threads((worker,), lambda: self._release_scan(worker), self))
 
     def _leave_path_box(self) -> None:
         """Move keyboard focus from the path box (or the start page) to the results of a new scan.
@@ -333,7 +341,7 @@ class ScanControls:
         if self._last_roots:
             self.start_scan_roots(self._last_roots)
         elif self._last_path:
-            self.start_scan(self._last_path)
+            self.start_scan(self._last_path, fresh=True)
 
     def _scan_succeeded(self, outcome: ScanOutcome) -> None:
         target = self._home_target
@@ -343,10 +351,12 @@ class ScanControls:
                 self._budget_store.publish(outcome.budget_batch)
             except (OSError, ValueError) as error:
                 self._scan_problem(tr("budget_save_error", reason=display_error(str(error))))
+        selected = last_results.path_to_keep(self)
         self.results.show_outcome(outcome)
         self.scan_activity_changed.emit()
         self.pages.setCurrentIndex(RESULTS_PAGE)
         root = outcome.result.root
+        last_results.select_again(self, root, selected)
         for source in root.children if root.path is None else (root,):
             if source.snapshot is not None:
                 self._remember(source.path)
@@ -376,7 +386,7 @@ class ScanControls:
     def _scan_cancelled(self, outcome: ScanOutcome | None) -> None:
         self._retry_rescanned(succeeded=False)
         self._scan_ended()
-        if outcome is None:
+        if outcome is None or last_results.showing_older(self):  # a whole earlier result beats part of a new one
             self._back_from_scan()
             self.statusBar().showMessage(tr("scan_cancelled"), STATUS_TIMEOUT_MS)
             return
@@ -423,10 +433,10 @@ class ScanControls:
             # Counting hard links was turned on or off since this scan: only a whole scan counts every name.
             root = self.results.outcome.result.root
             self._forget_changed()
-            self.start_scan(root.path, exact_allocation=exact_allocation)
+            self.start_scan(root.path, exact_allocation=exact_allocation, fresh=True)
             return
         if node.parent is None:
-            self.start_scan(node.path, exact_allocation=exact_allocation)
+            self.start_scan(node.path, exact_allocation=exact_allocation, fresh=True)
             return
         self._drop_analysis()
         # One folder of a finished scan is listed, never taken from the file table on disk, which can be
@@ -529,13 +539,16 @@ class ScanControls:
     def _show_scan_notes(self, outcome: ScanOutcome) -> None:
         """Index changes, then warnings, then failures: each later line takes the status bar from the earlier."""
         root = outcome.result.root
-        if outcome.indexed and root.path and configured_index(self):
-            if self.settings.value("index_resume") == "yes":
-                self.settings.setValue("index_root", root.path)
-            if delta := outcome.index_changes:
-                self.statusBar().showMessage(tr("index_changes", added=format_count(delta.added),
-                                                modified=format_count(delta.modified),
-                                                removed=format_count(delta.removed)), STATUS_TIMEOUT_MS)
+        kept = last_results.enabled(self.settings)
+        if root.path and self.settings.value(last_results.RESUME_KEY) == "yes" and (
+                kept or outcome.indexed and configured_index(self)):
+            self.settings.setValue(last_results.ROOT_KEY, root.path)
+        if outcome.saved is not None:
+            self.statusBar().showMessage(last_results.notice_text(outcome), STATUS_TIMEOUT_MS)
+        elif outcome.indexed and root.path and configured_index(self) and (delta := outcome.index_changes):
+            self.statusBar().showMessage(tr("index_changes", added=format_count(delta.added),
+                                            modified=format_count(delta.modified),
+                                            removed=format_count(delta.removed)), STATUS_TIMEOUT_MS)
         if outcome.result.warnings:
             self.statusBar().showMessage(tr("scan_priority_warning", reason="; ".join(
                 problem_text(reason) for reason in outcome.result.warnings)))

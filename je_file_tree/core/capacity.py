@@ -43,6 +43,7 @@ class CapacityLedger:
     metadata_bytes: int | None = None
     omitted_bytes: int | None = None
     other_volumes_bytes: int | None = None
+    seen_allocated: int = 0  # as unique_allocated, also when some entries could not be identified
 
 
 def capacity_ledger(root: Node, *, partial: bool = False) -> CapacityLedger:
@@ -62,7 +63,7 @@ def capacity_ledger(root: Node, *, partial: bool = False) -> CapacityLedger:
     return CapacityLedger(total, used, free, unavailable, counts.named, counts.unique if known else None,
                           counts.named - counts.unique if known else None, counts.bin_seen if known else None,
                           counts.bin_found and counts.bin_complete, counts.mounts, counts.foreign if known else None,
-                          coverage, status, remainder, time.time())
+                          coverage, status, remainder, time.time(), seen_allocated=counts.unique)
 
 
 def _survey(root: Node, device: int | None) -> _Counts:

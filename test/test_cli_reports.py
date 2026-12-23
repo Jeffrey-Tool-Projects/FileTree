@@ -181,7 +181,7 @@ def test_a_stopped_budget_returns_nothing(source):
 
 def test_no_option_moves_or_deletes_and_qt_is_never_imported(source):
     help_text = ""
-    for command in (*cli_reports.REPORTS, "scan"):
+    for command in (*cli_reports.REPORTS, "scan", "disks"):
         shown = subprocess.run([sys.executable, "-m", "je_file_tree.cli", command, "--help"],  # noqa: S603
                                capture_output=True, text=True, encoding="utf-8", check=True).stdout.lower()
         help_text += shown

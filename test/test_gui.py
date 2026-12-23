@@ -48,6 +48,7 @@ from je_file_tree.gui.help_dialog import HelpDialog
 from je_file_tree.gui.main_window import MainWindow, _drop_paths
 from je_file_tree.gui.window_settings import RESULTS_PAGE, WELCOME_PAGE
 from je_file_tree.gui.qt_translation import apply_qt_translation
+from je_file_tree.gui.results_parts import _selected_in
 from je_file_tree.gui.results_view import (
     CHANGES_TAB,
     CHART_TAB,
@@ -55,7 +56,6 @@ from je_file_tree.gui.results_view import (
     CONTENTS_TAB,
     LARGEST_TAB,
     SEARCH_TAB,
-    _selected_in,
 )
 from je_file_tree.gui.scan_worker import analyse, pace_workers, wait_for
 from je_file_tree.gui.tables import SORT_ROLE, FileTypesModel, LargestFilesModel

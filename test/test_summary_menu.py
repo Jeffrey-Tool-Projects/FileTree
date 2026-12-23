@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QMenu
 
 from je_file_tree.core.analysis import AGES
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui import results_view, summary_menu
+from je_file_tree.gui import results_build, summary_menu
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.results_view import CHART_TAB, LARGEST_TAB, TYPES_TAB
 from je_file_tree.gui.treemap_widget import BY_AGE, BY_SIZE
@@ -41,7 +41,8 @@ def test_type_and_age_rows_have_a_menu(window, qapp, tmp_path, monkeypatch):
     assert results.tabs.currentIndex() == LARGEST_TAB
     _wait(qapp, lambda: results._focus_worker is None)
     calls = []
-    monkeypatch.setattr(results_view, "show_summary_menu", lambda view, point, **options: calls.append((view, options)))
+    monkeypatch.setattr(results_build, "show_summary_menu",
+                        lambda view, point, **options: calls.append((view, options)))
     cards = results.age_cards
     cards.menu_requested.emit(cards.tiles, QPoint(1, 1))  # the tiles' menu is the table's
     view, options = calls[-1]

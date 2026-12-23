@@ -17,7 +17,7 @@ delete happens only on an explicit request that is always confirmed.
 |---|---|---|---|
 | Core | `je_file_tree/core/` | Standard library only | Scanning, analysis, layout, export, and the checks around every file operation |
 | Readers | `je_file_tree/*.py` | Core; Pillow, py7zr, rarfile; FFmpeg if installed | Pictures, videos, audio and archives, read from files the core has already verified |
-| Console | `je_file_tree/cli.py`, `cli_reports.py` | Core | Read-only commands without Qt |
+| Console | `je_file_tree/cli.py`, `cli_reports.py`, `report_files.py` | Core, `gui.strings` for report texts | Read-only commands without Qt |
 | Window | `je_file_tree/gui/` | PySide6, core, readers | Everything on screen, the worker threads and the settings |
 | Native module | `je_file_tree/_native.cpp` | Windows API | Optional fast folder reading and tree passes; without it the same steps run in Python |
 | Tools | `tools/` | All of the above | Builds, packaging, README pictures, measurements and native validation |
@@ -39,18 +39,22 @@ Two rules hold the layers together:
 |---|---|---|
 | Scan | `scanner.py`, `node.py`, `native_scan.py`, `mft_scan.py`, `multi_scan.py`, `exclusions.py`, `allocation.py` | `window_scans.py`, `scan_worker.py`, `scan_bar.py`, `live_refresh.py` |
 | Changes after a scan | `change_watch.py`, `refresh.py` | `change_watch.py`, `folder_refresh.py` |
-| Results | `analysis.py`, `capacity.py`, `space_parts.py` | `results_view.py`, `scan_dashboard.py`, `result_header.py`, `space_strip.py`, `result_navigation.py` |
+| Kept results | `last_result.py`, `reopen.py`, `windows_journal.py` | `last_results.py`, `index_options.py` |
+| Space outside the files | `hidden_space.py`, `capacity.py` | `hidden_space_dialog.py`, `capacity_panel.py` |
+| Results | `analysis.py`, `capacity.py`, `space_parts.py` | `results_view.py` with `results_build.py`, `results_lists.py`, `results_panes.py`, `results_summary.py`; `scan_dashboard.py`, `result_header.py`, `space_strip.py`, `result_navigation.py` |
 | Folder tree and lists | `node.py`, `newest.py` | `tree_model.py`, `tree_filter.py`, `tables.py`, `grouped_list.py`, `entry_tiles.py` |
 | Charts | `treemap.py`, `sunburst.py`, `tree_layout.py` | `charts.py`, `treemap_widget.py`, `bar_chart.py`, `sunburst_widget.py`, `tree_diagram.py` |
-| Search | `search.py`, `search_terms.py`, `search_logic.py` | `search_panel.py`, `search_filters.py`, `search_builder.py` |
+| Search | `search.py`, `search_terms.py`, `search_logic.py`, `content_search.py` | `search_panel.py`, `search_filters.py`, `search_builder.py`, `content_search.py` |
 | Clean-up | `cleanup_catalog.py`, `cleanup.py`, `cleanup_policy.py`, `custom_rules.py`, `advice.py`, `reclaim.py` | `cleanup_panel.py`, `cleanup_review.py`, `reclaim_dialog.py`, `review_queue.py` |
-| Moving and deleting | `operations.py`, `protected.py`, `system_files.py`, `windows_recycle.py`, `permanent_delete.py`, `operation_journal.py`, `trash_restore.py` | `trash_worker.py`, `permanent_delete.py`, `recent_actions.py`, `trash_undo.py`, `bin_dialog.py` |
+| Moving and deleting | `operations.py`, `protected.py`, `system_files.py`, `windows_recycle.py`, `permanent_delete.py`, `operation_journal.py`, `trash_restore.py`, `bin_restore.py` | `trash_worker.py`, `permanent_delete.py`, `recent_actions.py`, `trash_undo.py`, `bin_dialog.py`, `put_back.py` |
 | Duplicates | `duplicates.py`, `duplicate_links.py`, `similar_*.py` | `duplicates_panel.py`, `copy_comparison.py` |
 | Media | `media_info.py`, `media_distribution.py`, `media_cache.py` | `media_distribution.py`, `media_gallery.py` |
 | Rename, move, copy, archive | `namespace_moves.py`, `rename_template.py`, `organize_rules.py`, `verified_copy.py`, `zip_archive.py`, `compression.py` | `namespace_dialog.py`, `organize_dialog.py`, `copy_dialog.py`, `zip_dialog.py`, `compression.py` |
 | History and budgets | `history.py`, `compare.py`, `live_compare.py`, `folder_budgets.py`, `forecast.py` | `history.py`, `changes_panel.py`, `live_compare.py`, `folder_budget_store.py`, `forecast.py` |
 | Background work | `background.py`, `automation.py`, `recurring.py`, `task_registry.py` | `background_monitor.py`, `task_center.py`, `task_sources.py` |
 | Drives and programs | `disks.py`, `programs.py`, `leftovers.py`, `projects.py`, `dev_tools.py`, `virtual_disks.py` | `volumes.py`, `disks_dialog.py`, `programs.py`, `projects.py`, `virtual_disks.py` |
+| Scan reports | `report.py`, `report_page.py`; `report_files.py` outside the core | `report_dialog.py`, `report_export.py` |
+| Errors and problem reports | `run_log.py` | `diagnostics.py`, `problem_report.py` |
 | Look and language | `formatting.py` | `themes.py`, `fluent_style.py`, `text_scale.py`, `i18n.py`, `strings/` |
 
 ## 3. Entry points and public interfaces
@@ -70,7 +74,8 @@ The functions other Python code is meant to call:
 - `core.export.export_*` write CSV and JSON.
 
 In the window, `gui.app.create_window` makes one window and `create_workspace` a window with scan tabs.
-Both are passive: only the real entry point starts the update check, the tray icon and the schedules.
+Both are passive: only the real entry point records errors (`gui.diagnostics`), starts the update check, the tray
+icon and the schedules.
 
 ## 4. Main flows
 
@@ -120,6 +125,8 @@ Every request, whether from a key press, a suggestion, duplicates, the review qu
    scanned again on request.
 
 Undo, where the system allows it, restores an entry only to its exact original place and never overwrites.
+*Put back* in the Recycle Bin contents window does the same for items FileTree did not move there, after a
+question that names them; it captures an item from the bin itself and then uses the same restore.
 
 ### Permanent deletion
 
@@ -173,7 +180,8 @@ depends on none of them. What it promises to the outside:
   turns monitoring on.
 - **Autostart and Explorer entries.** They carry FileTree's own marker, and only entries with that marker
   are changed or removed.
-- **Network.** The only automatic request is the daily release check on PyPI (`core/updates.py`).
+- **Network.** The only automatic request is the daily release check on PyPI (`core/updates.py`). Error logs and
+  the problem report are never sent.
 - **Releases.** Merging a pull request into `main` starts `.github/workflows/release.yml`: it raises the
   version, builds every platform, publishes to PyPI and attaches the packages to a GitHub release.
 - **Website.** `tools/build_site.py` builds static pages from `site/content/`, and

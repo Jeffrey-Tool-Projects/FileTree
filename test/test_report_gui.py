@@ -98,6 +98,24 @@ def test_main_menu_excel_export_writes_six_sheets(qapp, window, sample_tree, tmp
     assert not window._actions["export_report_html"].isCheckable()
 
 
+def test_main_menu_saves_the_folder_page(qapp, window, sample_tree, tmp_path, monkeypatch):
+    _scanned(window, qapp, sample_tree)
+    target, offered = tmp_path / "folders.html", []
+    monkeypatch.setattr(main_module.QFileDialog, "getSaveFileName",
+                        lambda *args: offered.append(args[2:]) or (str(target), ""))
+    def execute(dialog):
+        _wait(qapp, lambda: not dialog.worker.isRunning())
+        assert dialog.saved
+        dialog.reject()
+        return 0
+    monkeypatch.setattr(ReportDialog, "exec", execute)
+    assert window._actions["export_report_page"].isEnabled()
+    window._actions["export_report_page"].trigger()
+    assert offered == [("folders.html", "HTML reports (*.html)")]
+    text = target.read_text(encoding="utf-8")
+    assert '"big.bin"' in text and "data:image/png" not in text
+
+
 def test_starting_the_window_does_not_load_the_excel_writer():
     code = "import sys, je_file_tree.gui.app; sys.exit('openpyxl' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0  # noqa: S603 - fixed code

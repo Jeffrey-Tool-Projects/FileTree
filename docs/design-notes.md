@@ -163,7 +163,12 @@ Outcome journal records are written in batches
 `core/trash_items.py` lists the current user's bin of one drive without touching it: Windows `$I`
 receipts in `<drive>\$Recycle.Bin\<SID>` (SID from the process token), freedesktop `.trashinfo`
 records, or the plain macOS Trash; receipts without their payload are counted as orphans.
-`gui/trash_view.py` shows it from *Recycle Bins*; `gui/trash_retry.py` rescans entries a Trash move
+`gui/trash_view.py` shows it from *Recycle Bins*. `core/bin_restore.py` puts items back that FileTree did not
+move there: the receipt names the original path, and the payload, the receipt and the original folder are
+captured before the question (`check_items`), so the restore of Undo (`windows_restore`, `trash_restore`) checks
+the same things again. A refusal carries a reason from `REASONS`; anything else is the system's own words.
+`gui/put_back.py` owns the check, both questions and the `UndoWorker` (journal reason `put_back`); an approved
+restore keeps its windows open, and `BinDialog` neither empties nor closes beside it. `gui/trash_retry.py` rescans entries a Trash move
 kept as changed and calls `MainWindow.move_to_trash` again. `gui/notices.py` opens warnings and
 reports beside the window without blocking; tests route them to the modal calls they patch.
 `cards.py` gives every flat result list one card look: a model answers `TILE_ROLE` with a `Tile`
@@ -370,6 +375,20 @@ they enable comparisons and publish captured saved scans only after termination.
 scan delivery/review validation and virtual-disk query completion use the same nonblocking join gate.
 
 Windows journal polling still validates the watched directory and journal cursor every cycle. Empty ranges skip the payload read. A monotonic two-second deadline bounds idle mount checks, with immediate validation before resolving hard links or publishing relevant changes.
+
+### Kept results
+
+Opening a folder's last result (`core/last_result.py`, `core/reopen.py`, `core/windows_journal.py`, `gui/last_results.py`). Off by default, because the file holds every name; the local index below deliberately holds none.
+
+- `ScanWorker` captures the finished tree into columns before the window gets it and writes them afterwards, so the window never waits for the disk and a later change to the tree cannot reach the file. Scans under 2 seconds are not kept.
+- The place in the NTFS change journal is taken before the first folder is read. A scan from the file table, which can lag behind, is followed from a minute earlier.
+- On opening, the journal since that place names the folders holding a changed entry. They are listed again in one pass (`scanner.list_folders`) and put into the tree before the window sees it. The result is then as current as a new scan; what changes meanwhile lies after the place the journal was read to.
+- Hard links: a record of an added or removed name carries the folder of that name; a write is recorded under one name only. Files with several names, or with a record of a changed name, are found by file number. No name is looked up on disk, which took 2.6 ms per file (11,214 files on one system drive).
+- A file held open is recorded at its first change and when it is closed. Files without a closing record are listed again each time. One opened before the journal begins can show an older size, as it does in a folder listing.
+- Any doubt means a full scan: a journal that was replaced or no longer reaches back, another volume or folder at the path, a different choice of what is scanned, other rights, more than a quarter of the folders changed, or a damaged file.
+- An earlier result that cannot be brought up to date is shown only when its scan took 10 seconds or more. It is dated above the results, removal waits for the running scan as always, and every operation still compares each entry with its recorded identity.
+- Measured on the Windows folder (337,582 entries): scan 24.8 to 43.6 s, open 1.2 s and catch up 1.3 s with five hours of changes. Compared with a fresh scan, only four files being written at that moment differed.
+- A drive written by another system leaves no record in the journal. Rescan reads everything.
 
 ### Local index
 
@@ -991,8 +1010,8 @@ holding one, and recurring proposals use `CleanupPolicy.built_in()`.
 (`core.shell_link`) and checks their targets with `lstat`, never a network or absent drive.
 `core.name_regex` prices a pattern before compiling it for search: Python's engine holds the interpreter while
 it backtracks, so anything that could grow exponentially is refused. `_Bounds` prunes excluded and too deep folders.
-`cli_reports` adds the console's read-only reports (`REPORTS`: search, duplicates, cleanup, budget) over the same
-scan. The console checks root and worker limits and distinct export paths before scanning.
+`cli_reports` adds the console's read-only reports (`REPORTS`: search, duplicates, cleanup, leftovers, budget) over
+the same scan, and `disks`, which scans nothing. Only a report file loads `gui.strings` (plain tables, no Qt). The console checks root and worker limits and distinct export paths before scanning.
 `core.size_input` converts binary units to whole bytes for both the console and the search dialog.
 Search depth starts at each physical source. Saved comparisons keep each source separate from the
 combined total, including a source named `/`.
@@ -1017,6 +1036,10 @@ never reach anything that acts on local entries.
 `window_exports.ExportActions`, `window_dialogs.DialogActions` and `window_menus.WindowMenus`; the setting keys
 they share are in `window_settings`. Moving to the Recycle Bin, permanent deletion, the context menu, start-up and
 closing stay in `main_window.py`, where the removal tests expect the single entry points.
+`ResultsView` is assembled the same way: `results_build.ResultsBuilding`, `results_lists.ResultsLists`,
+`results_panes.ResultsPanes` and `results_summary.ResultsSummary`; page numbers, widths and small helpers they
+share are in `results_parts`. State, signals and what the window calls while a scan runs stay in
+`results_view.py`, which also exports the page numbers.
 Help texts are `strings/help_<language>.py`; their `{key}` fields are labels, filled by `help_dialog.help_text`,
 so they always name menus as the window does. `openpyxl` is imported by the first Excel export.
 `colours` selects label ink by sRGB contrast and blends colours; treemap tiles are flat (1 px gap,
@@ -1157,6 +1180,33 @@ execution elevates Python/pythonw; its administrator-action tooltips explain thi
 Nuitka builds embed FileTree product/file descriptions and package-derived product/file versions.
 These resources do not supply a signature or establish a verified publisher.
 
+### Errors, logs and the problem report
+
+**One log per run.** `core/run_log.py` writes `logs/run-<UTC time>-<process>.log` below the application data folder
+(or the portable one). Every process has its own file, so windows and an elevated copy need no shared lock. A run
+keeps one byte far behind the text locked; `earlier_runs` and `prune` leave a file alone while that lock is held.
+The newest 10 are kept, each up to 256 KiB plus its closing line. A linked log folder is refused.
+
+**What is recorded.** Unhandled Python errors of every thread with their stack (never local variables), warnings of
+FileTree's own loggers, Qt messages from warning upwards, native crashes through `faulthandler`, and a window that
+has not answered for 10 seconds. `faulthandler` dumps the failing thread only. On Windows it is also called for
+exceptions that a system library then handles, and it reads stacks without Python's lock: dumping threads that are
+still running could itself crash a healthy program. `StallWatch` is an ordinary thread for the same reason; while a
+system call holds Python's lock its report waits until the call returns.
+
+**When a run counts as crashed.** Its closing line is missing and it recorded an unhandled error, a native crash or a
+fatal Qt message; a native crash after the closing line counts as well. A missing line alone may be a power cut or a
+forced end, so it is only mentioned in the report. The next start then shows one line in the status bar.
+
+**Start-up.** `app.main` calls `diagnostics.begin` before it creates the `QApplication`, because Qt ends the program
+inside it when no display or platform plugin is available. Windows created by other code or by tests record nothing.
+
+**The report.** `gui/problem_report.py` lists the version, system, screens and changed settings (never folder lists
+or saved layouts) and the last runs. `run_log.redact` keeps program locations and error types and takes out paths,
+file names, quoted texts of file errors, and the account's and computer's names. It cannot know every private word,
+so the text is shown and can be edited first. Nothing is sent: the button for the report page opens a fixed address
+without any content.
+
 ## Charts, exports and printing
 
 ### Charts
@@ -1200,7 +1250,10 @@ replaces the destination; failure preserves its existing contents and removes th
 largest-folder/file and type lists, complete counts, overlap/coverage notes and cancellable traversal.
 It writes escaped script-free HTML atomically with inline PNG bytes. GUI report adapters capture a
 separate whole-root ChartStack on the GUI thread without changing navigation, encode owned QImages on
-the worker and write Excel through openpyxl outside the stdlib-only core. A ReportDialog owns/joins its
+the worker; `report_files` holds the texts and the openpyxl writer, without Qt, for the window and the console.
+`core.report_page` picks the scan's largest entries (a folder is never smaller than its contents, so the choice
+always includes the way to them) and writes them as JSON next to the fixed script of `report_page_assets`, which
+only sets `textContent`; the policy lists the hashes of that script and style. A ReportDialog owns/joins its
 worker, rejects late replies and makes tree mutations unavailable while preparation/writing runs.
 Excel tables retain numeric bytes/counts, escape formula-like/XML-control text and preserve oversized
 integers as exact text. Every writer checks cancellation before atomic destination replacement.
@@ -1236,6 +1289,11 @@ SearchPanel owns query edits and worker identity. SearchFilters.state()/apply() 
 Search predicates are conjunctive. GUI observation predicates require completed analyses for the active root. CLI rejects unavailable predicates. Copy plans keep the source and recheck space and identity before writing.
 
 SearchWorker retains the matches already collected for ranking plus one inclusion byte per match. SearchExport writes that membership in traversal order on a separate worker and checks the row count and disjoint size before publication. New edits and source changes invalidate the export. CSV publication checks cancellation after closing the temporary file and before replacement.
+
+`core/content_search.py` narrows captured matches to files containing a text through `archives.opened`; `gui/content_search.py`
+owns its worker and keeps the chosen files (by identity) while an equal `Query` runs again. The panel keeps the plain
+matches (`_matches`) apart from what it lists (`_result`). `_quiesce_source_readers` stops the reading, since queued
+operations wait for every reader of the window.
 
 `core/search_logic.py` parses typed predicates with NOT, AND, OR precedence and a budget of 32 terms, 128 tokens and 12 nesting levels. Missing observations remain unknown under negation. `core/search_terms.py` binds predicates to the scan and local calendar dates. The preset menu and `gui/search_builder.py` group top-level alternatives before narrowing a query. The builder validates drafts before replacing the search box, which uses UTF-16 length limits.
 

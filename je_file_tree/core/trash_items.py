@@ -18,7 +18,7 @@ import stat
 import struct
 import sys
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
@@ -40,6 +40,7 @@ class TrashItem:
     original: str
     size: int | None
     deleted: float | None  # seconds since the epoch
+    payload: str = ""  # where the entry lies in the bin; empty when no receipt says where it came from
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +92,16 @@ def parse_receipt(data: bytes) -> TrashItem:
     return TrashItem(name, original, size if size >= 0 else None, deleted)
 
 
+def read_receipt(payload: str) -> TrashItem:
+    """The item whose ``$R…`` entry in a Windows bin is ``payload``, read from the receipt beside it.
+
+    :raises ValueError: when the receipt is not one
+    :raises OSError: when it cannot be read
+    """
+    folder, name = os.path.split(payload)
+    return replace(parse_receipt(_read_small(os.path.join(folder, "$I" + name[2:]))), payload=payload)
+
+
 def parse_trashinfo(text: str, name: str) -> TrashItem:
     """A freedesktop ``.trashinfo`` file for the payload ``name`` (its size is read separately)."""
     values: dict[str, str] = {}
@@ -132,7 +143,7 @@ def _windows(root: str, cancel: threading.Event | None, limit: int) -> TrashList
         if len(items) >= limit:
             return TrashListing(tuple(items), False, f"more than {limit} items", orphans)
         try:
-            items.append(parse_receipt(_read_small(entry.path)))
+            items.append(read_receipt(str(folder / ("$R" + entry.name[2:]))))
         except (OSError, ValueError):
             problems += 1
     return TrashListing(tuple(items), problems == 0, f"{problems} receipts could not be read" if problems else "",
@@ -172,7 +183,7 @@ def _freedesktop(base: Path, cancel: threading.Event | None, limit: int) -> Tras
         except OSError:
             problems += 1
             continue
-        items.append(TrashItem(item.name, item.original, _file_size(files / name), item.deleted))
+        items.append(TrashItem(item.name, item.original, _file_size(files / name), item.deleted, str(files / name)))
     return TrashListing(tuple(items), problems == 0, f"{problems} receipts could not be read" if problems else "",
                         orphans)
 

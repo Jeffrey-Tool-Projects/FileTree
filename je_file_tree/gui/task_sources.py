@@ -187,6 +187,9 @@ class TaskFeed(QObject):
         duplicates = window.results.duplicates._worker
         if duplicates is not None:
             yield "duplicates", duplicates, self._duplicates
+        contents = window.results.search.contents.worker
+        if contents is not None:
+            yield "contents", contents, self._contents
         for label in _SURVEYS:
             panel = getattr(window.results, label.removeprefix("tab_"))
             if panel.busy:
@@ -232,6 +235,10 @@ class TaskFeed(QObject):
                 controls = TaskControls(pause=worker.control.toggle,
                                         cancel=lambda: panel._worker is worker and panel.stop_button.click(),
                                         prioritize=lambda priority: thread_priority(worker, priority))
+            case "contents":
+                contents = window.results.search.contents
+                title, kind = tr("contents_find"), "tab_search"
+                controls = TaskControls(cancel=lambda: contents.worker is worker and contents.stop())
             case "follow":
                 title, kind = tr("action_follow_changes"), "action_follow_changes"
                 controls = TaskControls(rerun=window._follow.apply_pending)
@@ -298,6 +305,10 @@ class TaskFeed(QObject):
                                    paused=worker.control.paused)
         else:
             self.registry.progress(task_id, 0, paused=worker.control.paused)
+
+    def _contents(self, task_id: int) -> None:
+        worker = self.window.results.search.contents.worker
+        self.registry.progress(task_id, *_worker_progress(worker))
 
     def _running(self, task_id: int) -> None:
         self.registry.progress(task_id, 0)

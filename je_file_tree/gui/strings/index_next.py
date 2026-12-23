@@ -2,18 +2,18 @@
 
 _LABELS = {
     "action_local_index": (
-        "Local scan index…",
-        "本機掃描索引…",
-        "本地扫描索引…",
-        "ローカルスキャン索引…",
-        "로컬 스캔 색인…",
+        "Kept results and scan index…",
+        "保留的結果與掃描索引…",
+        "保留的结果与扫描索引…",
+        "保存した結果とスキャン索引…",
+        "보관된 결과 및 스캔 색인…",
     ),
     "action_local_index_tip": (
-        "Manage saved scan and media data",
-        "管理掃描與媒體快取",
-        "管理扫描与媒体缓存",
-        "スキャンとメディアのキャッシュを管理",
-        "스캔 및 미디어 캐시 관리",
+        "Open the last result of a folder at once; manage saved scan and media data",
+        "直接開啟資料夾上次的結果；管理掃描與媒體快取",
+        "直接打开文件夹上次的结果；管理扫描与媒体缓存",
+        "フォルダーの前回の結果をすぐに開く。スキャンとメディアのキャッシュを管理",
+        "폴더의 마지막 결과 바로 열기, 스캔 및 미디어 캐시 관리",
     ),
     "index_store": (
         "Keep scan data, hashes and media headers",
@@ -23,11 +23,11 @@ _LABELS = {
         "스캔 색인, 해시 및 미디어 헤더 보관",
     ),
     "index_resume": (
-        "Rescan the last indexed folder on startup",
-        "啟動時重新掃描上次建立索引的資料夾",
-        "启动时重新扫描上次建立索引的文件夹",
-        "起動時に前回のフォルダーを再スキャン",
-        "시작할 때 마지막 색인 폴더 다시 스캔",
+        "Open the last folder on startup",
+        "啟動時開啟上次的資料夾",
+        "启动时打开上次的文件夹",
+        "起動時に前回のフォルダーを開く",
+        "시작할 때 마지막 폴더 열기",
     ),
     "index_limit": (
         "Storage limit",

@@ -22,7 +22,9 @@ from je_file_tree.core.savings import Savings
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui import file_actions, trash_worker
 from je_file_tree.gui import i18n
+from je_file_tree.gui.kept_undo import KEPT, MAX_RECORDED, KeptUndo
 from je_file_tree.gui.recent_actions import RecentActions, dispatch_request, retry_node
+from je_file_tree.gui.undo_worker import UndoEntry
 from je_file_tree.gui.scan_worker import analyse, wait_for
 
 
@@ -147,21 +149,108 @@ def test_retry_only_matching_current_items_through_normal_review(window, qapp, t
         dialog.deleteLater()
 
 
-def test_live_offer_only_restores_current_batch(window, qapp, tmp_path, monkeypatch):
-    source, _, _, _, calls, _ = _fixture(window, qapp, tmp_path, monkeypatch)
+def _recent(window, qapp) -> RecentActions:
     dialog = RecentActions(window._journal, window)
     dialog.enable_requests(window)
+    _wait(qapp, lambda: dialog.model.rowCount() > 0)
+    return dialog
+
+
+@pytest.mark.parametrize("later", ["at once", "expired", "another scan", "no scan"])
+def test_a_moved_item_can_be_put_back_while_the_program_is_open(window, qapp, tmp_path, monkeypatch, later):
+    source, payload, _, _, calls, _ = _fixture(window, qapp, tmp_path, monkeypatch)
+    if later != "at once":
+        window._undo.expire()  # what the timer does after the 30 seconds
+    if later == "another scan":
+        other = tmp_path / "other"
+        other.mkdir()
+        window.results.show_outcome(analyse(scan(other)))
+    elif later == "no scan":
+        window.results.begin_scan()
+        window.results.end_scan()
+    dialog = _recent(window, qapp)
     try:
-        assert not dialog.restore.isHidden()
-        dispatch_request(window, SimpleNamespace(undo_request=("expired",), retry_request=None))
-        assert calls == ["trash"]
+        assert not dialog.restore.isHidden() and dialog.restore_batch.isHidden(), "one item needs one button"
+        assert dialog.undo_state.text() == i18n.tr("audit_history_restorable")
+        dispatch_request(window, SimpleNamespace(undo_request=("unknown",), retry_request=None))
+        assert calls == ["trash"], "only a kept record grants anything"
         dialog.restore.click()
         dialog.shutdown()
         dispatch_request(window, dialog)
         _wait(qapp, lambda: window._undo.worker is None)
-        assert calls == ["trash", "restore"] and (source / "file").is_file()
+        assert calls == ["trash", "restore"] and (source / "file").is_file() and not payload.exists()
         dispatch_request(window, dialog)
-        assert calls == ["trash", "restore"]
+        assert calls == ["trash", "restore"], "a restored item is not offered again"
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+def test_an_occupied_place_is_never_overwritten_and_can_be_tried_again(window, qapp, tmp_path, monkeypatch):
+    source, payload, _, _, calls, questions = _fixture(window, qapp, tmp_path, monkeypatch)
+    window._undo.expire()
+    source.write_bytes(b"arrived later")
+    record = window._journal.recent().records[0].id
+    assert window._undo.restore([record])
+    _wait(qapp, lambda: window._undo.worker is None)
+    assert source.read_bytes() == b"arrived later" and payload.exists() and calls == ["trash"]
+    assert "occupied" in questions[-1][1]
+    source.rename(tmp_path / "elsewhere")
+    assert window._undo.restore([record])
+    _wait(qapp, lambda: window._undo.worker is None)
+    assert (source / "file").read_bytes() == b"owned original payload" and calls == ["trash", "restore"]
+
+
+def test_an_item_that_left_the_bin_is_not_offered(window, qapp, tmp_path, monkeypatch):
+    _, payload, _, _, calls, _ = _fixture(window, qapp, tmp_path, monkeypatch)
+    payload.rename(tmp_path / "gone")
+    dialog = _recent(window, qapp)
+    try:
+        assert dialog.restore.isHidden() and dialog.restore_batch.isHidden()
+        assert dialog.undo_state.text() == i18n.tr("audit_history_gone")
+        assert calls == ["trash"]
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+def _kept(key: str, batch: str, entries: int = 1, trashed: str = "gone") -> UndoEntry:
+    plan = SimpleNamespace(entries=("x",) * entries, trashed=trashed, origin=SimpleNamespace(path=key))
+    return UndoEntry(plan, replace(_event(), id=key, batch=batch), parent=object())
+
+
+def test_kept_plans_are_bounded_and_hold_no_scan(tmp_path):
+    kept = KeptUndo()
+    kept.add([_kept("old", "1", MAX_RECORDED // 2), _kept("older sibling", "1", 10)])
+    kept.add([_kept("a", "2", 5, str(tmp_path)), _kept("b", "2", 5)])
+    assert kept.of_batch("1") == ("old", "older sibling") and kept.of_batch("2") == ("a", "b")
+    assert all(entry.parent is None for entry in kept.get(["old", "a", "b"]))
+    assert kept.present() == {"a"}
+    kept.add([_kept("new", "3", MAX_RECORDED)])
+    assert not kept.of_batch("1") and not kept.of_batch("2") and kept.of_batch("3") == ("new",)
+    kept.add([_kept("newest", "4", MAX_RECORDED + 1)])
+    assert kept.of_batch("4") == ("newest",), "the newest move always stays"
+    kept.forget(["newest", "unknown"])
+    assert not kept.get(["newest"])
+
+
+def test_one_item_or_the_whole_move_can_be_chosen(window, qapp, tmp_path):
+    batch = [replace(_event(), id=key, batch="move", outcome=OperationOutcome("moved")) for key in ("a", "b", "c")]
+    alone = replace(_event(), id="old", batch="earlier", outcome=OperationOutcome("moved"))
+    window._journal = OperationJournal(tmp_path / "journal")
+    window._journal.append([alone, *batch])
+    KEPT.add([replace(_kept(record.id, "move", 1, str(tmp_path)), record=record) for record in batch])
+    dialog = _recent(window, qapp)
+    try:
+        for row, record in enumerate(dialog._records):
+            dialog.view.setCurrentIndex(dialog.model.index(row, 0))
+            assert dialog.restore.isHidden() == dialog.restore_batch.isHidden() == (record.id == "old")
+        row = next(i for i, record in enumerate(dialog._records) if record.id == "b")
+        dialog.view.setCurrentIndex(dialog.model.index(row, 0))
+        dialog.restore.click()
+        assert dialog.undo_request == ("b",)
+        dialog.restore_batch.click()
+        assert dialog.undo_request == ("a", "b", "c") and "3" in dialog.restore_batch.text()
     finally:
         dialog.shutdown()
         dialog.deleteLater()

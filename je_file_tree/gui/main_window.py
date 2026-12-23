@@ -73,8 +73,9 @@ from je_file_tree.gui.scan_worker import AnalyseWorker, CountWorker, ExportWorke
 from je_file_tree.gui.scrolling_page import ScrollingPage
 from je_file_tree.gui.shortcuts import WindowShortcuts
 from je_file_tree.gui.skipped_dialog import SkippedEntriesDialog
-from je_file_tree.gui.trash_undo import TrashUndo
+from je_file_tree.gui.trash_undo import TrashUndo, report_restores
 from je_file_tree.gui.trash_worker import TrashWorker
+from je_file_tree.gui.undo_worker import UndoBatch
 from je_file_tree.gui.welcome import WelcomePage
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.cleanup_hits import record_hits
@@ -108,7 +109,8 @@ _MAX_REFUSAL_NOTICE = 1024
 # enabled meanwhile and, when used, say why they wait instead of doing nothing (gui.busy_notice).
 _WAIT_FOR_SCAN = frozenset({
     "rescan", "export_folders", "export_largest", "export_list", "export_json", "export_chart_png",
-    "export_chart_svg", "print_view", "export_view_pdf", "export_report_html", "export_report_xlsx", "trash",
+    "export_chart_svg", "print_view", "export_view_pdf", "export_report_html", "export_report_page",
+    "export_report_xlsx", "trash",
     "permanent_delete", "find", "compare", "special_files", "problem_files", "dev_tools", "live_compare",
     "git_history", "history",
     "recurring", "scan_presets", "projects", "programs", "leftovers", "virtual_disks", "file_times",
@@ -326,6 +328,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
     def _quiesce_source_readers(self) -> tuple[QThread, ...]:
         background = self._background_pause(wait=False) if self._background_pause is not None else ()
         following = self._follow.quiesce(wait=False)
+        self.results.search.contents.stop()  # an operation would wait for every file it still has to read
         return (*background, *following)
 
     # --- scanning ---------------------------------------------------------
@@ -848,9 +851,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         Their readers were stopped for the operation like this tab's; without this each tab following
         changes read its whole root again afterwards, and a tab not following showed old sizes silently.
         """
+        self._tell_peers_of({path for folder in folders if (path := folder.path) is not None})
+
+    def _tell_peers_of(self, paths: Iterable[str]) -> None:
+        """The same for folders known by their paths, whether or not this tab shows them."""
         if self._operations is None:
             return
-        paths = {path for folder in folders if (path := folder.path) is not None}
         for window in self._operations.windows:
             if window is not self and not window._closing:
                 window._changed_elsewhere(paths)
@@ -1238,6 +1244,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._undo.retranslate()
         self._progress.retranslate()
         self._updates.retranslate()
+        if self._problem_notice is not None:
+            self._problem_notice.retranslate()
         self._follow.retranslate()
         self._language_actions[current_language()].setChecked(True)
 
@@ -1315,6 +1323,13 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._close_ready = True
         self.shutdown_finished.emit()
 
+    def _keep_bin_reports(self, reason: str, restored: UndoBatch | None) -> None:
+        """What an emptying or a restore ended with while the window was closing."""
+        if reason:
+            self._unreported.append(lambda: self._report_bin(reason))
+        if restored is not None:
+            self._unreported.append(lambda: report_restores(restored, self))
+
     def _report_bin(self, reason: str) -> None:
         report = QMessageBox(QMessageBox.Icon.Warning, tr("bin_empty"), "", QMessageBox.StandardButton.Ok, self)
         report.setTextFormat(Qt.TextFormat.PlainText)
@@ -1336,8 +1351,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         for dialog in (*self._path_dialogs, *self._settings_dialogs):
             dialog.shutdown(wait=wait)
             if wait:
-                if isinstance(dialog, BinDialog) and dialog.last_error:
-                    self._unreported.append(lambda reason=dialog.last_error: self._report_bin(reason))
+                if isinstance(dialog, BinDialog):
+                    self._keep_bin_reports(dialog.last_error, dialog.unreported)
                 dialog.reject()
         self._bin_labels.shutdown(wait=wait)
         for worker in tuple(self._trash_workers):
@@ -1410,6 +1425,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             self._paint_action_icons()
 
     def _connect(self) -> None:
+        self._connect_welcome()
         self.results.tabs.currentChanged.connect(self._clear_home_target)
         self.results.details.history_requested.connect(self.show_history)
         self.results.programs.history_requested.connect(self._program_history)
@@ -1420,7 +1436,6 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.completion.undo_requested.connect(self._undo.undo)
         self.results.completion.rescan_requested.connect(self.start_scan)
         self._undo.timer.timeout.connect(self._update_actions)
-        self.welcome.drives_changed.connect(self._update_actions)
         self.results.duplicates.link_requested.connect(self.show_duplicate_links)
         self.results.duplicates.queue_requested.connect(self._queue_compared)
         self.results.cleanup.review_requested.connect(self.move_to_trash)
@@ -1429,19 +1444,12 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.cleanup.rules_matched.connect(self._record_cleanup_hits)
         self.results.cleanup.exclusions_requested.connect(self._edit_cleanup_exclusions)
         self.results.cleanup.cache_report_requested.connect(self.show_cache_report)
+        self.results.capacity.explain_requested.connect(self.show_hidden_space)
         self.results.ai.review_requested.connect(self.move_to_trash)
         self.results.ai.policy_requested.connect(self.edit_cleanup_policy)
         self.results.git.review_requested.connect(self.move_to_trash)
         self.results.git.policy_requested.connect(self.edit_cleanup_policy)
         self.results.git.history_requested.connect(self.show_git_history_for)
-        self.welcome.choose_folder_requested.connect(self.choose_folder)
-        self.welcome.shortcut_requested.connect(self.choose_analysis)
-        self.welcome.scan_requested.connect(self.start_scan)
-        self.welcome.presets_requested.connect(self.configure_scan_presets)
-        self.welcome.scan_all_requested.connect(self.scan_all_drives)
-        self.welcome.overview_requested.connect(self.show_volumes)
-        self.welcome.bins_requested.connect(self.show_bins)
-        self.welcome.bin_refresh_requested.connect(self.refresh_bin_labels)
         self.results.cleanup.bin_refresh_requested.connect(self.refresh_bin_labels)
         self.results.cleanup.bins_requested.connect(self.show_bins)
         self.results.refresh_notice.requested.connect(self.refresh_changed)
@@ -1464,6 +1472,17 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.charts.mode_changed.connect(lambda _mode: self._update_actions())
         self.results.tabs.currentChanged.connect(lambda _tab: self._update_actions())
         self.results.elevate_requested.connect(self.restart_as_admin)
+
+    def _connect_welcome(self) -> None:
+        self.welcome.drives_changed.connect(self._update_actions)
+        self.welcome.choose_folder_requested.connect(self.choose_folder)
+        self.welcome.shortcut_requested.connect(self.choose_analysis)
+        self.welcome.scan_requested.connect(self.start_scan)
+        self.welcome.presets_requested.connect(self.configure_scan_presets)
+        self.welcome.scan_all_requested.connect(self.scan_all_drives)
+        self.welcome.overview_requested.connect(self.show_volumes)
+        self.welcome.bins_requested.connect(self.show_bins)
+        self.welcome.bin_refresh_requested.connect(self.refresh_bin_labels)
 
     # --- dialogs ----------------------------------------------------------
 

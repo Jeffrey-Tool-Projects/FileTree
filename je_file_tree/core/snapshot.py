@@ -21,6 +21,7 @@ NO_FILE_NUMBER = bytes(16)
 _LINK_TAGS = frozenset({0xA0000003, 0xA000000C})
 _LINK_FLAG = 0x10000
 RECALL_ON_OPEN = 0x40000
+_ELSEWHERE = RECALL_ON_OPEN | 0x400000 | 0x1000  # recall on open, recall on data access, offline
 # The file table's own index flags. Measured 2026-11-15 on Windows 11 (Python 3.14): ``os.lstat`` reports
 # 0x10000010 on a new empty folder until something lists it, then 0x10, so an operation refused a folder
 # scanned just before as changed. They never describe the entry and are cleared from every record.
@@ -61,6 +62,11 @@ class Snapshot:
         return stat.S_ISDIR(self.mode & ~_LINK_FLAG)
 
     @property
+    def stored_here(self) -> bool:
+        """Whether reading the file downloads nothing, as far as its attributes tell."""
+        return not self.attributes & _ELSEWHERE
+
+    @property
     def identity(self) -> tuple[int, int]:
         """Device and file number; a zero file number denotes unavailable identity."""
         return self.device, self.inode
@@ -95,6 +101,15 @@ def unpack_snapshot(data: bytes) -> Snapshot:
                     mode, attributes, links)
 
 
+def seconds(nanoseconds: int) -> float:
+    """A recorded time as ``os.stat_result.st_mtime`` gives it, to the last bit.
+
+    Dividing by 1e9 rounds differently now and then, by 0.2 microseconds.
+    """
+    whole, rest = divmod(nanoseconds, 10**9)
+    return whole + 1e-9 * rest
+
+
 def renamed(before: Snapshot, after: Snapshot) -> bool:
     """Whether ``after`` is ``before`` with no more than the system's own rename (or new name) changed.
 
@@ -118,7 +133,8 @@ def link_identity(data: bytes) -> tuple[int, bytes, int]:
     return _IDENTITY.unpack_from(data)
 
 
-ALLOCATION_LENGTHS = frozenset((_FORMAT.size, _FORMAT.size + _TIMES.size))
+PLAIN_LENGTH, TIMED_LENGTH = _FORMAT.size, _FORMAT.size + _TIMES.size  # a record without and with file times
+ALLOCATION_LENGTHS = frozenset((PLAIN_LENGTH, TIMED_LENGTH))
 unpack_allocation = _ALLOCATION.unpack_from  # ``allocation_identity`` without the length check, for hot loops
 
 
