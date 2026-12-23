@@ -139,7 +139,8 @@ def test_bin_manager_close_refreshes_labels_and_scan_invalidates_late_reply(
     class Dialog:
         scan_requested = SimpleNamespace(connect=lambda _callback: None)
         emptied = SimpleNamespace(connect=lambda _callback: None)
-        def __init__(self, *_args):
+        restored = SimpleNamespace(connect=lambda _callback: None)
+        def __init__(self, *_args, host):
             self.closed = False
         def exec(self):
             return 0

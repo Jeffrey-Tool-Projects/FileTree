@@ -263,6 +263,16 @@ Retain all callback durations, runtime/source hashes, validated row counts and c
 
 ## Windows
 
+### Putting bin items back
+
+`py -3 tools/validate_windows_put_back.py [--parent FOLDER]` (Windows) moves its own fresh files to the
+real Recycle Bin with `QFile.moveToTrash` directly, so FileTree knows nothing of them, lists the bin in
+the contents window and puts back only the items from its scratch folder. One original path is occupied
+first and must be refused; the arrival is renamed aside and the item put back on its own. Questions are
+answered only when every path in them is the tool's own. The other items in the bin are compared before
+and after by a digest and never named. Nothing in the bin is deleted: an item that cannot be put back is
+named and the scratch folder stays. Each run leaves the orphan `$I` receipts described below.
+
 ### Native Recycle Bin mixed batch
 
 `py -3 tools/validate_windows_mixed_batch.py [--parent FOLDER]` (Windows) creates a fresh scratch

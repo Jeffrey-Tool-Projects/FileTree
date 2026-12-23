@@ -134,6 +134,24 @@ def no_administrator_prompt(guards: pytest.MonkeyPatch, tmp_path: Path):
 
 
 @pytest.fixture(autouse=True)
+def no_live_undelete(guards: pytest.MonkeyPatch):
+    """Undelete reaches the Shell with whatever item it was given: a real bin holds the host user's own items."""
+    from je_file_tree.core.recycle_shell import RecycleItem
+
+    restored: list[str] = []
+    original_undelete = RecycleItem.undelete
+
+    def forbid_live_undelete(item, *, window=0):
+        if item.trashed[1:].casefold().startswith(":\\$recycle.bin"):  # a drive's own bin, not a test's folder
+            restored.append(item.trashed)
+            raise AssertionError("Tests cannot restore from a real user Recycle Bin")
+        return original_undelete(item, window=window)
+    guards.setattr(RecycleItem, "undelete", forbid_live_undelete)
+    yield
+    assert not restored, f"a test tried to restore {len(restored)} items of a real user Recycle Bin"
+
+
+@pytest.fixture(autouse=True)
 def _design_screen(guards, monkeypatch: pytest.MonkeyPatch):
     """Open windows as on the full-HD desktop their sizes were chosen for, not the 800-pixel test screen.
 

@@ -18,14 +18,20 @@ def name_answers(dialog: QMessageBox, action: str, *, reversible: bool) -> None:
     dialog.setEscapeButton(QMessageBox.StandardButton.No)
 
 
-def confirm_entry_move(parent: QWidget, title: str, text: str, *,
-                       protected: bool = False) -> QMessageBox.StandardButton:
-    """Ask before a Recycle Bin move with literal text; a protected folder's question defaults to Cancel."""
+def confirm_entry_move(parent: QWidget, title: str, text: str, *, protected: bool = False,
+                       action: str | None = None, details: str = "") -> QMessageBox.StandardButton:
+    """Ask before a Recycle Bin move with literal text; a protected folder's question defaults to Cancel.
+
+    ``action`` names the Yes answer when something else is asked (putting entries back); ``details`` is the
+    full list behind *Show Details* when the text could only name the first entries.
+    """
     icon = QMessageBox.Icon.Warning if protected else QMessageBox.Icon.Question
     dialog = QMessageBox(icon, title, "", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, parent)
     dialog.setTextFormat(Qt.TextFormat.PlainText)
     dialog.setText(text)
-    name_answers(dialog, tr("action_trash"), reversible=not protected)
+    if details:
+        dialog.setDetailedText(details)
+    name_answers(dialog, action or tr("action_trash"), reversible=not protected)
     try:
         return QMessageBox.StandardButton(dialog.exec())
     finally:

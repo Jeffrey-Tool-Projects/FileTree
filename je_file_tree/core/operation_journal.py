@@ -87,6 +87,13 @@ class OperationRecord:
         return cls(uuid.uuid4().hex, batch, _now(), node.path, identity, reason, OperationOutcome("approved"),
                    logical=node.size)
 
+    @classmethod
+    def approved_path(cls, batch: str, source: str, snapshot: bytes, reason: str,
+                      logical: int | None) -> OperationRecord:
+        """The same for an entry that is in no scan (an item in the Recycle Bin)."""
+        return cls(uuid.uuid4().hex, batch, _now(), source, unpack_snapshot(snapshot).identity, reason,
+                   OperationOutcome("approved"), logical=logical)
+
     def finished(self, outcome: OperationOutcome) -> OperationRecord:
         """Append a new event for the same operation; the approved event is never edited."""
         return replace(self, timestamp=_now(), outcome=outcome)

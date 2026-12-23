@@ -284,7 +284,7 @@ Shift+Delete removes the selected entries without the Recycle Bin. **This cannot
 
 ### Empty the Recycle Bin
 
-**View → Recycle Bins…** shows what each drive's bin holds. **Show contents…** lists the items with their original folder, and **Open the Recycle Bin** opens the system's window, where you can restore them. Emptying asks twice and names the drive, size and item count. On macOS, emptying goes through Finder and covers all mounted drives.
+**View → Recycle Bins…** shows what each drive's bin holds. **Show contents…** lists the items with their original folder. Select some and choose **Put back…** to return them to where they were deleted from, up to 100 at a time. FileTree names every item first and starts only when you confirm. It never overwrites what is there now, and it tells you which items cannot go back and why, for example because the original folder is gone. **Open the Recycle Bin** opens the system's window for those. On macOS, only the system's window can restore items. Emptying asks twice and names the drive, size and item count. On macOS, emptying goes through Finder and covers all mounted drives.
 
 ## Duplicates and similar files
 

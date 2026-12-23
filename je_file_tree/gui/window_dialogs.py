@@ -34,6 +34,7 @@ from je_file_tree.gui.problem_files import ProblemFilesDialog
 from je_file_tree.gui.problem_report import ProblemReportDialog
 from je_file_tree.gui.projects import ProjectsDialog
 from je_file_tree.gui.recent_actions import RecentActions, dispatch_request
+from je_file_tree.gui.put_back import PutBackHost
 from je_file_tree.gui.reclaim_dialog import ReclaimDialog, reclaim_sources
 from je_file_tree.gui.remote_scan import RemoteScanDialog
 from je_file_tree.gui.scan_overview import ScanOverviewDialog
@@ -283,10 +284,12 @@ class DialogActions:
         """Review OS bin metadata and exact-scope emptying after two explicit questions."""
         if self._worker is not None or self.operation_busy:
             return
-        dialog = BinDialog(self._unit, self)
+        dialog = BinDialog(self._unit, self, host=PutBackHost(self._journal, self._protected))
         requested: list[str] = []
+        restored: set[str] = set()
         dialog.scan_requested.connect(requested.append)
         dialog.emptied.connect(self._bin_emptied)
+        dialog.restored.connect(restored.update)
         self._path_dialogs.add(dialog)
         self._update_actions()
         try:
@@ -297,6 +300,11 @@ class DialogActions:
             self._update_actions()
             dialog.deleteLater()
             self.refresh_bin_labels()
+        if restored:
+            self._tell_peers_of(restored)
+            if not self._closing:
+                self._bin_emptied("")  # the drive's figures changed the same way
+                self._changed_elsewhere(restored)
         if requested and not self._closing:
             self.start_scan(requested[-1])
 

@@ -73,8 +73,9 @@ from je_file_tree.gui.scan_worker import AnalyseWorker, CountWorker, ExportWorke
 from je_file_tree.gui.scrolling_page import ScrollingPage
 from je_file_tree.gui.shortcuts import WindowShortcuts
 from je_file_tree.gui.skipped_dialog import SkippedEntriesDialog
-from je_file_tree.gui.trash_undo import TrashUndo
+from je_file_tree.gui.trash_undo import TrashUndo, report_restores
 from je_file_tree.gui.trash_worker import TrashWorker
+from je_file_tree.gui.undo_worker import UndoBatch
 from je_file_tree.gui.welcome import WelcomePage
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.cleanup_hits import record_hits
@@ -1322,6 +1323,13 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._close_ready = True
         self.shutdown_finished.emit()
 
+    def _keep_bin_reports(self, reason: str, restored: UndoBatch | None) -> None:
+        """What an emptying or a restore ended with while the window was closing."""
+        if reason:
+            self._unreported.append(lambda: self._report_bin(reason))
+        if restored is not None:
+            self._unreported.append(lambda: report_restores(restored, self))
+
     def _report_bin(self, reason: str) -> None:
         report = QMessageBox(QMessageBox.Icon.Warning, tr("bin_empty"), "", QMessageBox.StandardButton.Ok, self)
         report.setTextFormat(Qt.TextFormat.PlainText)
@@ -1343,8 +1351,8 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         for dialog in (*self._path_dialogs, *self._settings_dialogs):
             dialog.shutdown(wait=wait)
             if wait:
-                if isinstance(dialog, BinDialog) and dialog.last_error:
-                    self._unreported.append(lambda reason=dialog.last_error: self._report_bin(reason))
+                if isinstance(dialog, BinDialog):
+                    self._keep_bin_reports(dialog.last_error, dialog.unreported)
                 dialog.reject()
         self._bin_labels.shutdown(wait=wait)
         for worker in tuple(self._trash_workers):

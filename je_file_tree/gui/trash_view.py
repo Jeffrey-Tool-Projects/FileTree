@@ -1,7 +1,8 @@
 """See what is in a drive's Recycle Bin or Trash: what was deleted, from where, how big and when.
 
-Read only, on a worker (``core.trash_items``): nothing is restored, emptied or opened from here. To
-restore an item, *Open the Recycle Bin* opens the system's own window; *Empty* stays in *Recycle Bins*.
+Listing reads only the receipts, on a worker (``core.trash_items``). *Put back* restores the selected items to
+where they were deleted from, after a question (``gui/put_back.py``); *Open the Recycle Bin* opens the system's
+own window for whatever that refuses, and *Empty* stays in *Recycle Bins*.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.analysis import category_of, extension_of
+from je_file_tree.core.bin_restore import available
 from je_file_tree.core.formatting import format_count, format_size, format_time
 from je_file_tree.core.trash_items import TrashItem, TrashListing, list_trash
 from je_file_tree.gui import file_actions
@@ -24,6 +26,7 @@ from je_file_tree.gui.cards import CardSwitch, Tile
 from je_file_tree.gui.entry_tiles import category_kind
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
+from je_file_tree.gui.put_back import PutBack, PutBackHost
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.tables import SORT_ROLE, Column, TableProxy, _TableModel
 from je_file_tree.gui.text_scale import text_scaled
@@ -75,14 +78,24 @@ class TrashItemsWorker(QThread):
 
 
 class TrashContentsDialog(QDialog):
-    """The items of one drive's bin, as cards or a table; it opens beside the window and changes nothing."""
+    """The items of one drive's bin, as cards or a table; it opens beside the window.
 
-    def __init__(self, roots: Sequence[str], current: str | None, unit: str, parent: QWidget | None = None) -> None:
+    With a ``host`` the selected items can be put back; without one, or where the system keeps no receipts that
+    can be read (macOS), it only lists.
+    """
+
+    restored = Signal(object)  # the folders something came back into
+
+    def __init__(self, roots: Sequence[str], current: str | None, unit: str, parent: QWidget | None = None, *,
+                 host: PutBackHost | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("trash_view_title"))
         fit_window(self, 1100, 640)
         self._worker: TrashItemsWorker | None = None
         self._running: set[TrashItemsWorker] = set()
+        self._listing = TrashListing((), True)
+        self._note = ""  # what the last restore did, kept above the new list
+        self.put_back = PutBack(host, self) if host is not None and available() else None
         self.model = TrashItemsModel(self)
         self.model.unit = unit
         self.proxy = TableProxy(self)
@@ -105,7 +118,7 @@ class TrashContentsDialog(QDialog):
         self.view = self._table()
         self.cards = CardSwitch(self.view, "trash_items")
         self._layout()
-        self.drive.currentIndexChanged.connect(lambda _index: self.refresh())
+        self.drive.currentIndexChanged.connect(lambda _index: self._other_drive())
         self.refresh()
 
     def _table(self) -> QTableView:
@@ -122,8 +135,9 @@ class TrashContentsDialog(QDialog):
         return view
 
     def _layout(self) -> None:
-        refresh, system = QPushButton(tr("trash_view_refresh")), QPushButton(tr("trash_view_open_system"))
-        refresh.clicked.connect(self.refresh)
+        self.refresh_button = refresh = QPushButton(tr("trash_view_refresh"))
+        system = QPushButton(tr("trash_view_open_system"))
+        refresh.clicked.connect(self._other_drive)
         system.clicked.connect(file_actions.open_system_trash)
         system.setToolTip(tr("trash_view_open_system_tip"))
         bar = QHBoxLayout()
@@ -138,7 +152,58 @@ class TrashContentsDialog(QDialog):
         layout.addLayout(bar)
         layout.addWidget(self.status)
         layout.addWidget(self.cards, 1)
-        layout.addWidget(close)
+        self.put_back_button, self.stop_button = QPushButton(tr("put_back_button")), QPushButton(tr("action_stop"))
+        self.put_back_button.setToolTip(tr("put_back_tip"))
+        actions = QHBoxLayout()
+        for button in (self.put_back_button, self.stop_button):
+            button.setAutoDefault(False)  # Enter in the filter must not start a restore
+            button.setVisible(self.put_back is not None)
+            actions.addWidget(button)
+        actions.addWidget(close, 1)
+        layout.addLayout(actions)
+        if self.put_back is not None:
+            self.put_back_button.clicked.connect(lambda: self.put_back.start(self.selected()))
+            self.stop_button.clicked.connect(self.put_back.stop)
+            self.put_back.changed.connect(self._put_back_changed)
+            self.put_back.finished.connect(self._put_back_finished)
+            self.view.selectionModel().selectionChanged.connect(lambda *_changed: self._buttons())
+            self.model.modelReset.connect(self._buttons)
+            self._buttons()
+
+    def selected(self) -> list[TrashItem]:
+        """The selected items, in the order the list shows them."""
+        rows = sorted({index.row() for index in self.view.selectionModel().selectedIndexes()})
+        items = (self.model.row_at(self.proxy.mapToSource(self.proxy.index(row, 0)).row()) for row in rows)
+        return [item for item in items if item is not None]
+
+    def pending_source_workers(self) -> tuple[QThread, ...]:
+        """The owning window's readers, stopped: a restore waits for them (``worker_lifecycle.queue_worker``)."""
+        provider = getattr(self.parent(), "pending_source_workers", None)
+        return () if provider is None else provider()
+
+    def _buttons(self) -> None:
+        busy = self.put_back is not None and self.put_back.busy
+        self.put_back_button.setEnabled(not busy and self._worker is None and self.view.selectionModel().hasSelection())
+        self.stop_button.setEnabled(busy)
+        for widget in (self.cards, self.drive, self.filter, self.refresh_button):
+            widget.setEnabled(not busy)
+
+    def _put_back_changed(self, text: str) -> None:
+        """Say what is going on; an unwanted or ended restore leaves the list as it was, or its result."""
+        self._buttons()
+        if text:
+            self._note = "" if self.put_back.busy else text
+            self.status.setText(text)
+        else:
+            self._summary()
+
+    def _put_back_finished(self, folders: list[str]) -> None:
+        self.refresh()
+        self.restored.emit(folders)
+
+    def _other_drive(self) -> None:
+        self._note = ""
+        self.refresh()
 
     def refresh(self) -> None:
         """List the chosen drive's bin again (a listing still running is dropped)."""
@@ -148,19 +213,25 @@ class TrashContentsDialog(QDialog):
             return
         self.status.setText(tr("trash_view_reading", drive=root))
         worker = TrashItemsWorker(root, self)
-        worker.ready.connect(lambda listing: worker is self._worker and self._show(root, listing))
+        worker.ready.connect(lambda listing: worker is self._worker and self._show(listing))
         worker.finished.connect(lambda: self._running.discard(worker))
         worker.finished.connect(worker.deleteLater)
         self._worker = worker
         self._running.add(worker)
+        self._buttons()
         worker.start()
 
-    def _show(self, root: str, listing: TrashListing) -> None:
-        self._worker = None
+    def _show(self, listing: TrashListing) -> None:
+        self._worker, self._listing = None, listing
         self.model.set_rows(list(listing.items))
+        self._summary()
+
+    def _summary(self) -> None:
+        listing, root = self._listing, self.drive.currentData()
         known = sum(item.size for item in listing.items if item.size is not None)
-        parts = [tr("trash_view_count", drive=root, count=format_count(len(listing.items)),
-                    size=format_size(known, self.model.unit))]
+        parts = [self._note] if self._note else []
+        parts.append(tr("trash_view_count", drive=root, count=format_count(len(listing.items)),
+                        size=format_size(known, self.model.unit)))
         if listing.orphans:
             parts.append(tr("trash_view_orphans", count=format_count(listing.orphans)))
         if not listing.complete:
@@ -173,15 +244,19 @@ class TrashContentsDialog(QDialog):
         self._worker = None
 
     def shutdown(self, *, wait: bool = True) -> None:
-        """Stop listing; with ``wait``, until the workers have ended."""
+        """Stop listing and start no restore; with ``wait``, until the workers have ended."""
         self._stop()
+        if self.put_back is not None:
+            self.put_back.shutdown(wait=wait)
         for worker in tuple(self._running):
             worker.cancel.set()
             if wait:
                 wait_for(worker)
 
     def done(self, result: int) -> None:
-        """Qt: stop listing before closing."""
+        """Qt: stop listing before closing; an approved restore is shown to its end first."""
+        if self.put_back is not None and self.put_back.restoring:
+            return
         self.shutdown(wait=False)
         super().done(result)
 
