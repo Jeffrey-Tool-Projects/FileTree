@@ -130,7 +130,7 @@ Preset editors are read-only settings dialogs: they do not pause ongoing scans o
 
 ### Local index
 
-Options → Local scan index lets you keep media headers and hash hints, set a storage limit, or rescan the last indexed folder at startup. The previous counts remain unverified until a fresh scan.
+Options → Kept results and scan index… lets you keep the last result of each folder (see [Kept results](design-notes.md#kept-results)), keep media headers and hash hints, set a storage limit for these, or open the last folder at startup. The previous counts remain unverified until a fresh scan.
 
 ## The window
 

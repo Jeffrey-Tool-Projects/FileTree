@@ -39,6 +39,7 @@ Two rules hold the layers together:
 |---|---|---|
 | Scan | `scanner.py`, `node.py`, `native_scan.py`, `mft_scan.py`, `multi_scan.py`, `exclusions.py`, `allocation.py` | `window_scans.py`, `scan_worker.py`, `scan_bar.py`, `live_refresh.py` |
 | Changes after a scan | `change_watch.py`, `refresh.py` | `change_watch.py`, `folder_refresh.py` |
+| Kept results | `last_result.py`, `reopen.py`, `windows_journal.py` | `last_results.py`, `index_options.py` |
 | Results | `analysis.py`, `capacity.py`, `space_parts.py` | `results_view.py`, `scan_dashboard.py`, `result_header.py`, `space_strip.py`, `result_navigation.py` |
 | Folder tree and lists | `node.py`, `newest.py` | `tree_model.py`, `tree_filter.py`, `tables.py`, `grouped_list.py`, `entry_tiles.py` |
 | Charts | `treemap.py`, `sunburst.py`, `tree_layout.py` | `charts.py`, `treemap_widget.py`, `bar_chart.py`, `sunburst_widget.py`, `tree_diagram.py` |

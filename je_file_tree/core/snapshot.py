@@ -118,7 +118,8 @@ def link_identity(data: bytes) -> tuple[int, bytes, int]:
     return _IDENTITY.unpack_from(data)
 
 
-ALLOCATION_LENGTHS = frozenset((_FORMAT.size, _FORMAT.size + _TIMES.size))
+PLAIN_LENGTH, TIMED_LENGTH = _FORMAT.size, _FORMAT.size + _TIMES.size  # a record without and with file times
+ALLOCATION_LENGTHS = frozenset((PLAIN_LENGTH, TIMED_LENGTH))
 unpack_allocation = _ALLOCATION.unpack_from  # ``allocation_identity`` without the length check, for hot loops
 
 

@@ -10,7 +10,7 @@ A kept subfolder is matched by name and file identity, so one that was replaced 
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import EXCLUDED, HIDDEN_OMITTED, KEPT, PARTIAL_FOLDER
@@ -54,12 +54,13 @@ def unchanged_listing(folder: Node, fresh: Node) -> bool:
     return True
 
 
-def refill(folder: Node, fresh: Node) -> frozenset[str] | None:
+def refill(folder: Node, fresh: Node, *, above: bool = True) -> frozenset[str] | None:
     """Make ``folder`` hold ``fresh`` (a listing of it), correcting every total above it.
 
     ``folder`` keeps its identity, so the window's place in the tree and a root stay valid; its other
     old entries are detached. Returns the names of the subfolders kept, or None with nothing changed
     when a ``KEPT`` entry has no subfolder of the same name and identity left in ``folder``.
+    Without ``above`` the folders above keep their old totals until ``add_up_above`` corrects them.
     """
     if not isinstance(folder.children, list) or not isinstance(fresh.children, list):
         return None
@@ -92,7 +93,8 @@ def refill(folder: Node, fresh: Node) -> frozenset[str] | None:
     folder.children = children
     folder.snapshot, folder.error = fresh.snapshot, fresh.error
     _total(folder, own)
-    _correct_above(folder, before)
+    if above:
+        _correct_above(folder, before)
     return frozenset(old.name for _, old in swaps)
 
 
@@ -121,6 +123,39 @@ def _correct_above(folder: Node, before: tuple[int, int, int, int]) -> None:
         own = 0.0 if node.parent is None or node.snapshot is None else unpack_snapshot(node.snapshot).modified_ns / 1e9
         node.modified = max(own, max((child.modified for child in node.children), default=0.0))
         node = node.parent
+
+
+def add_up_above(folders: Iterable[Node]) -> None:
+    """Total every folder above ``folders`` again, each once: for many refills at a time (``above=False``)."""
+    waiting: dict[Node, int] = {}
+    for folder in folders:
+        chain = []
+        node = folder.parent
+        while node is not None and node not in waiting:
+            chain.append(node)
+            node = node.parent
+        depth = -1 if node is None else waiting[node]
+        for distance, above in enumerate(reversed(chain), 1):
+            waiting[above] = depth + distance
+    for node in sorted(waiting, key=waiting.__getitem__, reverse=True):
+        own = 0.0 if node.parent is None or node.snapshot is None else unpack_snapshot(node.snapshot).modified_ns / 1e9
+        _total(node, own)
+
+
+def remaining_errors(errors: Iterable[tuple[str, str]], refilled: Mapping[str, frozenset[str]]
+                     ) -> list[tuple[str, str]]:
+    """``errors`` without those that refilling the folders ``refilled`` replaced (path -> subfolders kept)."""
+    def replaced(path: str) -> bool:
+        if path in refilled:
+            return True
+        while (above := os.path.dirname(path)) != path:
+            kept = refilled.get(above)
+            if kept is not None and os.path.basename(path) not in kept:
+                return True
+            path = above
+        return False
+
+    return [error for error in errors if not replaced(error[0])]
 
 
 def refreshed_errors(errors: Iterable[tuple[str, str]], folder: str, kept: frozenset[str],

@@ -94,6 +94,7 @@ from je_file_tree.gui.cleanup_panel import CleanupPanel
 from je_file_tree.gui.duplicates_panel import DuplicatesPanel
 from je_file_tree.gui.details_panel import DetailsPanel
 from je_file_tree.gui.folder_contents import FolderContents, is_folder
+from je_file_tree.gui.last_results import notice_text
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.i18n import format_duration, tr
@@ -796,6 +797,7 @@ class ResultsView(QWidget):
     def _build_cleanup_panels(self) -> None:
         self.completion = CleanupCompletion()
         self.refresh_notice = RefreshNotice()
+        self.older_notice = _notice_label()  # that an earlier result is on screen; above everything, never folded away
         self.highlights = ResultHighlights()
         self.duplicates = DuplicatesPanel()
         self.cleanup = CleanupPanel()
@@ -1196,6 +1198,7 @@ class ResultsView(QWidget):
         layout.setSpacing(8)
         layout.addWidget(self.scan_bar)
         layout.addWidget(self.refresh_notice)
+        layout.addWidget(self.older_notice)
         layout.addWidget(self.completion)
         self._assemble_metrics(layout)
         self._assemble_header()
@@ -1389,7 +1392,9 @@ class ResultsView(QWidget):
         self.reader_notice.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.reader_notice.setProperty("role", "notice")
         self.reader_notice.hide()
-        for widget in (self.reader_notice, self.details, self.highlights, self.capacity, self.summary):
+        self.saved_notice = _notice_label()  # that a kept result was opened, and when it was scanned
+        for widget in (self.saved_notice, self.reader_notice, self.details, self.highlights, self.capacity,
+                       self.summary):
             column.addWidget(widget)
         column.addWidget(self._analysis_hint)
         column.addStretch(1)
@@ -2034,6 +2039,10 @@ class ResultsView(QWidget):
         self._show_legend()
         self.summary.setText(self._summary_text())
         self._update_reader_notice()
+        older = self._outcome is not None and not self._outcome.current
+        for label, wanted in ((self.older_notice, older), (self.saved_notice, not older)):
+            label.setText(notice_text(self._outcome) if wanted else "")
+            label.setVisible(bool(label.text()))
         self._update_overview()
         for hint in self._empty_hints:
             hint.refresh()
@@ -2312,6 +2321,15 @@ def _table(model: QSortFilterProxyModel) -> QTableView:
     table.horizontalHeader().setStretchLastSection(True)
     table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
     return table
+
+
+def _notice_label() -> QLabel:
+    label = QLabel()
+    label.setWordWrap(True)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    label.setProperty("role", "notice")
+    label.hide()
+    return label
 
 
 def _summary_label() -> QLabel:
