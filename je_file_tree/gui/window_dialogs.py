@@ -18,6 +18,7 @@ from je_file_tree.gui.cache_report import CacheReportDialog
 from je_file_tree.gui.cleanup_policy_dialog import CleanupPolicyDialog
 from je_file_tree.gui.command_palette import CommandPalette, ShortcutsDialog
 from je_file_tree.gui.dev_tools import DevToolsDialog
+from je_file_tree.gui.diagnostics import ProblemNotice
 from je_file_tree.gui.disks_dialog import DisksDialog
 from je_file_tree.gui.exclusions_dialog import ExclusionsDialog
 from je_file_tree.gui.file_times import FileTimesDialog
@@ -28,6 +29,7 @@ from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.live_compare import LiveCompareDialog
 from je_file_tree.gui.media_distribution import MediaDialog, MediaRefresh
 from je_file_tree.gui.problem_files import ProblemFilesDialog
+from je_file_tree.gui.problem_report import ProblemReportDialog
 from je_file_tree.gui.projects import ProjectsDialog
 from je_file_tree.gui.recent_actions import RecentActions, dispatch_request
 from je_file_tree.gui.reclaim_dialog import ReclaimDialog, reclaim_sources
@@ -548,6 +550,22 @@ class DialogActions:
             return
         context = self.folder_context()
         self._budget_show(context.node.path if context.node is not None else "")
+
+    def show_problem_report(self) -> None:
+        """Open the recorded errors beside the window; looking at them ends the notice in the status bar."""
+        if self._problem_notice is not None:
+            self._problem_notice.hide()
+        dialog = ProblemReportDialog(self.settings, self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.show()
+
+    def show_problem_notice(self, key: str) -> None:
+        """Say in the status bar that a report is available; a later problem rewords the same line."""
+        if self._problem_notice is None:
+            self._problem_notice = ProblemNotice(self, key)
+        self._problem_notice.key = key
+        self._problem_notice.retranslate()
+        self._problem_notice.show()
 
     def show_about(self) -> None:
         """Show the version."""

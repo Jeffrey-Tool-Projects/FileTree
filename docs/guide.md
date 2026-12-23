@@ -510,6 +510,7 @@ On macOS use ⌘ instead of Ctrl, and ⌘R to scan again. Change the keys under 
 - FileTree connects anywhere else only when you ask it to, such as for a scan over SSH. Files kept only online are not opened or downloaded.
 - Settings are kept in the usual place for programs: on Windows, in the registry under `HKEY_CURRENT_USER\Software\JE-Chen\FileTree`. With `--portable` they are kept beside the program.
 - Scan history, the drive forecast and the list of recent actions are kept in FileTree's folder for application data. They hold paths, sizes and dates, never file contents. Recent actions are kept for 90 days or 50 MB.
+- Each run writes a small log of errors, warnings and freezes to the same folder. The last 10 are kept. They can hold paths and are never sent. **Help → Problem report…** shows them with paths and names left out, for you to read, copy or save.
 
 ## Troubleshooting
 
@@ -526,6 +527,7 @@ On macOS use ⌘ instead of Ctrl, and ⌘R to scan again. Change the keys under 
 | A command does nothing | The status bar says what it is waiting for, usually a running scan or the open media page. |
 | Text is too small or too large | **View → Text size**, or Ctrl++ and Ctrl+-. |
 | Some videos have no resolution | Install FFmpeg, which includes FFprobe, put it on PATH and choose **Retry failed and unknown files**. |
+| FileTree closed by itself or froze | Start it again and open **Help → Problem report…**. Read the text, then paste it into a report on GitHub. |
 
 ## More documents
 
