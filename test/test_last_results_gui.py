@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 
 import pytest
@@ -108,13 +109,14 @@ class TestAnEarlierResult:
 
     def test_stopping_keeps_the_whole_earlier_result(self, window, folder, monkeypatch):
         scan(window, folder)
-        real = last_results.show_older
+        real, stopped = last_results.show_older, threading.Event()
 
         def show(target, outcome):
             real(target, outcome)
             target._worker.cancel()
+            stopped.set()
         monkeypatch.setattr(last_results, "show_older", show)
-        monkeypatch.setattr(reopen.KeptScan, "begin", lambda self: time.sleep(0.5))
+        monkeypatch.setattr(reopen.KeptScan, "begin", lambda self: stopped.wait(20))  # stopped before the scan starts
         outcome = scan(window, folder)
         assert not outcome.current and not outcome.partial and outcome.result.root.size == 100
         assert not window.results.scan_bar.isVisibleTo(window)
