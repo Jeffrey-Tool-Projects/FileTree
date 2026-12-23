@@ -9,8 +9,7 @@ from je_file_tree.core.analysis import summarise
 from je_file_tree.core.node import Node
 from je_file_tree.core.report import Report, ReportCancelledError, ReportTable, prepare_report, write_html
 from je_file_tree.core.scanner import ScanOptions, scan
-from je_file_tree.gui.report_dialog import _labels
-from je_file_tree.gui.report_export import write_xlsx
+from je_file_tree.report_files import console_labels, write_xlsx
 
 
 def test_recorded_scope_is_copied_without_original_file_reads(sample_tree, monkeypatch):
@@ -20,7 +19,7 @@ def test_recorded_scope_is_copied_without_original_file_reads(sample_tree, monke
         pytest.fail("report preparation cannot read the filesystem")
     monkeypatch.setattr("os.stat", forbidden)
     monkeypatch.setattr("os.scandir", forbidden)
-    report = prepare_report(root, summary, _labels())
+    report = prepare_report(root, summary, console_labels("en"))
     assert len(report.tables) == 6
     assert dict(report.tables[0].rows)["Logical bytes"] == 1000
     assert dict(report.tables[0].rows)["Notes"] == report.note
@@ -34,7 +33,7 @@ def test_recorded_scope_is_copied_without_original_file_reads(sample_tree, monke
 def test_partial_and_excluded_scopes_are_not_complete(sample_tree):
     root = scan(sample_tree, options=ScanOptions(exclude=("code",))).root
     for partial in (False, True):
-        report = prepare_report(root, summarise(root), _labels(), partial=partial)
+        report = prepare_report(root, summarise(root), console_labels("en"), partial=partial)
         rows = dict(report.tables[0].rows)
         assert rows["Coverage"] == "Incomplete"
         assert rows["Skipped folders"] == 1
@@ -48,7 +47,7 @@ def test_deep_and_equal_sized_top_folders_are_bounded():
         child = Node("深", True, size=1, children=[], parent=parent)
         parent.children.append(child)
         parent = child
-    report = prepare_report(root, summarise(root), _labels())
+    report = prepare_report(root, summarise(root), console_labels("en"))
     assert report.tables[1].count == 1200 and len(report.tables[1].rows) == 1000
 
 
@@ -114,7 +113,7 @@ def test_cancel_before_preparation_and_invalid_png_are_errors(sample_tree, tmp_p
     cancel = threading.Event()
     cancel.set()
     with pytest.raises(ReportCancelledError):
-        prepare_report(root, summarise(root), _labels(), cancel=cancel)
+        prepare_report(root, summarise(root), console_labels("en"), cancel=cancel)
     with pytest.raises(ValueError, match="PNG"):
         write_html(_unsafe_report(), [("chart", b"not png")], str(tmp_path / "absent.html"))
     assert not (tmp_path / "absent.html").exists()

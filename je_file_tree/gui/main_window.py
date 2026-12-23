@@ -108,7 +108,8 @@ _MAX_REFUSAL_NOTICE = 1024
 # enabled meanwhile and, when used, say why they wait instead of doing nothing (gui.busy_notice).
 _WAIT_FOR_SCAN = frozenset({
     "rescan", "export_folders", "export_largest", "export_list", "export_json", "export_chart_png",
-    "export_chart_svg", "print_view", "export_view_pdf", "export_report_html", "export_report_xlsx", "trash",
+    "export_chart_svg", "print_view", "export_view_pdf", "export_report_html", "export_report_page",
+    "export_report_xlsx", "trash",
     "permanent_delete", "find", "compare", "special_files", "problem_files", "dev_tools", "live_compare",
     "git_history", "history",
     "recurring", "scan_presets", "projects", "programs", "leftovers", "virtual_disks", "file_times",

@@ -392,6 +392,7 @@ All of these are under **File → Export**. A file is replaced only when the new
 | Folder list, Largest files, Current list (CSV) | Rows for a spreadsheet. The current list keeps your filter and order. |
 | Folder tree (JSON) | The whole tree, for comparing later or for other programs. |
 | Scan report (HTML or Excel) | Summary, largest folders and files, types and ages. The HTML report also has pictures of the charts. |
+| Folder page to click through (HTML) | One offline page for any web browser. Folders open with a click, and you can sort each list. It holds the 100,000 largest entries and says how many it leaves out. |
 | Chart on screen (PNG), Bars or sunburst (SVG) | The chart as you see it. |
 | Current view (PDF) | One page, as printed with Ctrl+P. |
 
@@ -430,21 +431,27 @@ All of these are under **File → Export**. A file is replaced only when the new
 | `search` | Finds entries by name, size, age, type, owner and depth. |
 | `duplicates` | Lists files with the same content. |
 | `cleanup` | Lists clean-up candidates with their rule and risk. |
+| `leftovers` | Lists folders that uninstalled programs may have left behind. |
 | `budget` | Checks folders against size limits. |
+| `disks` | Lists the physical disks, their health and the space on their volumes. It scans nothing. |
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
+je-file-tree-cli scan D:\ --html report.html --folder-page folders.html --excel report.xlsx
 je-file-tree-cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
+je-file-tree-cli disks
 ```
 
-These options work with every command:
+The three reports of the window can be saved with `scan`: `--html`, `--folder-page` and `--excel`, in the language given with `--language` (`en`, `zh-TW`, `zh-CN`, `ja` or `ko`). The tables are the same; the HTML report shows the treemap only.
+
+These options work with every command except `disks`:
 
 | Option | Meaning |
 |---|---|
@@ -463,7 +470,7 @@ The output is one JSON record per line, for scripts to read; errors go to standa
 | Exit code | Meaning |
 |---|---|
 | 0 | Everything was read. |
-| 1 | Something was left out or could not be read, or a budget's size is unknown. |
+| 1 | Something was left out or could not be read, a budget's size is unknown, or `leftovers` found no list of installed programs. |
 | 2 | An argument is wrong. |
 | 3 | A scan, comparison or export failed. |
 | 4 | A folder is over its budget. |

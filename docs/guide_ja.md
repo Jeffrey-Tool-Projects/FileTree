@@ -392,6 +392,7 @@ Windows では、**オプション → エクスプローラー統合…** で�
 | フォルダーリスト、最大のファイル、現在のリスト（CSV） | 表計算ソフト用の行。現在のリストは、絞り込みと並び順を保ちます。 |
 | フォルダー ツリー（JSON） | ツリー全体。後での比較や、ほかのプログラムでの利用に使います。 |
 | スキャンレポート（HTML または Excel） | 概要、最大のフォルダーとファイル、種類、更新時期。HTML には図も含まれます。 |
+| クリックで開けるフォルダーのページ（HTML） | どのブラウザーでも開ける 1 つのオフラインページ。クリックでフォルダーを順に開き、一覧を並べ替えられます。大きいほうから 100,000 項目を収録し、含まれない数も示します。 |
 | 画面上のグラフ（PNG）、棒グラフまたはサンバースト（SVG） | 表示中のチャート。 |
 | 現在のビュー（PDF） | 1 ページ。Ctrl+P で印刷したものと同じです。 |
 
@@ -430,21 +431,27 @@ Windows では、**オプション → エクスプローラー統合…** で�
 | `search` | 名前、サイズ、時期、種類、所有者、深さで項目を探します。 |
 | `duplicates` | 内容が同じファイルを一覧にします。 |
 | `cleanup` | 整理の候補を、ルールとリスク付きで一覧にします。 |
+| `leftovers` | アンインストールしたプログラムが残した可能性のあるフォルダーを一覧にします。 |
 | `budget` | フォルダーが容量の上限を超えていないか調べます。 |
+| `disks` | 物理ディスク、その状態、各ボリュームの容量を一覧にします。スキャンはしません。 |
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
+je-file-tree-cli scan D:\ --html report.html --folder-page folders.html --excel report.xlsx
 je-file-tree-cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
+je-file-tree-cli disks
 ```
 
-次のオプションは、すべてのコマンドで使えます。
+ウィンドウの 3 種類のレポートは `scan` の `--html`、`--folder-page`、`--excel` で保存できます。言語は `--language`（`en`、`zh-TW`、`zh-CN`、`ja`、`ko`）で指定します。表の内容は同じで、HTML レポートの図はツリーマップだけです。
+
+次のオプションは、`disks` 以外のすべてのコマンドで使えます。
 
 | オプション | 意味 |
 |---|---|
@@ -463,7 +470,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 | 終了コード | 意味 |
 |---|---|
 | 0 | すべて読み取れました。 |
-| 1 | 除外または読み取れないものがあるか、予算のフォルダーのサイズが不明です。 |
+| 1 | 除外または読み取れないものがあるか、予算のフォルダーのサイズが不明か、`leftovers` がインストール済みプログラムの一覧を読めませんでした。 |
 | 2 | 引数が正しくありません。 |
 | 3 | スキャン、比較、出力のいずれかに失敗しました。 |
 | 4 | 予算を超えたフォルダーがあります。 |

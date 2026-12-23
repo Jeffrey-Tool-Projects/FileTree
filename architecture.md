@@ -17,7 +17,7 @@ delete happens only on an explicit request that is always confirmed.
 |---|---|---|---|
 | Core | `je_file_tree/core/` | Standard library only | Scanning, analysis, layout, export, and the checks around every file operation |
 | Readers | `je_file_tree/*.py` | Core; Pillow, py7zr, rarfile; FFmpeg if installed | Pictures, videos, audio and archives, read from files the core has already verified |
-| Console | `je_file_tree/cli.py`, `cli_reports.py` | Core | Read-only commands without Qt |
+| Console | `je_file_tree/cli.py`, `cli_reports.py`, `report_files.py` | Core, `gui.strings` for report texts | Read-only commands without Qt |
 | Window | `je_file_tree/gui/` | PySide6, core, readers | Everything on screen, the worker threads and the settings |
 | Native module | `je_file_tree/_native.cpp` | Windows API | Optional fast folder reading and tree passes; without it the same steps run in Python |
 | Tools | `tools/` | All of the above | Builds, packaging, README pictures, measurements and native validation |
@@ -53,7 +53,8 @@ Two rules hold the layers together:
 | History and budgets | `history.py`, `compare.py`, `live_compare.py`, `folder_budgets.py`, `forecast.py` | `history.py`, `changes_panel.py`, `live_compare.py`, `folder_budget_store.py`, `forecast.py` |
 | Background work | `background.py`, `automation.py`, `recurring.py`, `task_registry.py` | `background_monitor.py`, `task_center.py`, `task_sources.py` |
 | Drives and programs | `disks.py`, `programs.py`, `leftovers.py`, `projects.py`, `dev_tools.py`, `virtual_disks.py` | `volumes.py`, `disks_dialog.py`, `programs.py`, `projects.py`, `virtual_disks.py` |
-| Errors and reports | `run_log.py` | `diagnostics.py`, `problem_report.py` |
+| Scan reports | `report.py`, `report_page.py`; `report_files.py` outside the core | `report_dialog.py`, `report_export.py` |
+| Errors and problem reports | `run_log.py` | `diagnostics.py`, `problem_report.py` |
 | Look and language | `formatting.py` | `themes.py`, `fluent_style.py`, `text_scale.py`, `i18n.py`, `strings/` |
 
 ## 3. Entry points and public interfaces

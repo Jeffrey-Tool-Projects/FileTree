@@ -1005,8 +1005,8 @@ holding one, and recurring proposals use `CleanupPolicy.built_in()`.
 (`core.shell_link`) and checks their targets with `lstat`, never a network or absent drive.
 `core.name_regex` prices a pattern before compiling it for search: Python's engine holds the interpreter while
 it backtracks, so anything that could grow exponentially is refused. `_Bounds` prunes excluded and too deep folders.
-`cli_reports` adds the console's read-only reports (`REPORTS`: search, duplicates, cleanup, budget) over the same
-scan. The console checks root and worker limits and distinct export paths before scanning.
+`cli_reports` adds the console's read-only reports (`REPORTS`: search, duplicates, cleanup, leftovers, budget) over
+the same scan, and `disks`, which scans nothing. Only a report file loads `gui.strings` (plain tables, no Qt). The console checks root and worker limits and distinct export paths before scanning.
 `core.size_input` converts binary units to whole bytes for both the console and the search dialog.
 Search depth starts at each physical source. Saved comparisons keep each source separate from the
 combined total, including a source named `/`.
@@ -1245,7 +1245,10 @@ replaces the destination; failure preserves its existing contents and removes th
 largest-folder/file and type lists, complete counts, overlap/coverage notes and cancellable traversal.
 It writes escaped script-free HTML atomically with inline PNG bytes. GUI report adapters capture a
 separate whole-root ChartStack on the GUI thread without changing navigation, encode owned QImages on
-the worker and write Excel through openpyxl outside the stdlib-only core. A ReportDialog owns/joins its
+the worker; `report_files` holds the texts and the openpyxl writer, without Qt, for the window and the console.
+`core.report_page` picks the scan's largest entries (a folder is never smaller than its contents, so the choice
+always includes the way to them) and writes them as JSON next to the fixed script of `report_page_assets`, which
+only sets `textContent`; the policy lists the hashes of that script and style. A ReportDialog owns/joins its
 worker, rejects late replies and makes tree mutations unavailable while preparation/writing runs.
 Excel tables retain numeric bytes/counts, escape formula-like/XML-control text and preserve oversized
 integers as exact text. Every writer checks cancellation before atomic destination replacement.
