@@ -131,3 +131,16 @@ def test_the_real_leftover_rules_run_on_a_made_up_folder(sample_tree):
     args = type("Arguments", (), {"limit": 5})()
     document, code = cli_reports.report_leftovers(args, scan(sample_tree).root, None, threading.Event())
     assert document["entries"] == [] and code in (0, 1)  # 1: this computer reports no installed programs
+
+
+def test_a_console_search_can_look_inside_the_matching_files(tmp_path, capsys):
+    folder = tmp_path / "data"
+    folder.mkdir()
+    (folder / "a.txt").write_bytes(b"a Needle")
+    (folder / "b.txt").write_bytes(b"other")
+    (folder / "c.bin").write_bytes(b"\0needle")
+    code, documents, _error = _run(capsys, "search", folder, "--name", "*", "--contains", "needle")
+    found = documents[1]
+    assert code == cli.OK and [entry["path"] for entry in found["matches"]] == [str(folder / "a.txt")]
+    assert found["count"] == 1 and found["contents"] == {
+        "read": 2, "not_text": 1, "online_only": 0, "unreadable": 0, "only_beginning_read": 0}

@@ -327,6 +327,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
     def _quiesce_source_readers(self) -> tuple[QThread, ...]:
         background = self._background_pause(wait=False) if self._background_pause is not None else ()
         following = self._follow.quiesce(wait=False)
+        self.results.search.contents.stop()  # an operation would wait for every file it still has to read
         return (*background, *following)
 
     # --- scanning ---------------------------------------------------------

@@ -44,7 +44,7 @@ Two rules hold the layers together:
 | Results | `analysis.py`, `capacity.py`, `space_parts.py` | `results_view.py` with `results_build.py`, `results_lists.py`, `results_panes.py`, `results_summary.py`; `scan_dashboard.py`, `result_header.py`, `space_strip.py`, `result_navigation.py` |
 | Folder tree and lists | `node.py`, `newest.py` | `tree_model.py`, `tree_filter.py`, `tables.py`, `grouped_list.py`, `entry_tiles.py` |
 | Charts | `treemap.py`, `sunburst.py`, `tree_layout.py` | `charts.py`, `treemap_widget.py`, `bar_chart.py`, `sunburst_widget.py`, `tree_diagram.py` |
-| Search | `search.py`, `search_terms.py`, `search_logic.py` | `search_panel.py`, `search_filters.py`, `search_builder.py` |
+| Search | `search.py`, `search_terms.py`, `search_logic.py`, `content_search.py` | `search_panel.py`, `search_filters.py`, `search_builder.py`, `content_search.py` |
 | Clean-up | `cleanup_catalog.py`, `cleanup.py`, `cleanup_policy.py`, `custom_rules.py`, `advice.py`, `reclaim.py` | `cleanup_panel.py`, `cleanup_review.py`, `reclaim_dialog.py`, `review_queue.py` |
 | Moving and deleting | `operations.py`, `protected.py`, `system_files.py`, `windows_recycle.py`, `permanent_delete.py`, `operation_journal.py`, `trash_restore.py` | `trash_worker.py`, `permanent_delete.py`, `recent_actions.py`, `trash_undo.py`, `bin_dialog.py` |
 | Duplicates | `duplicates.py`, `duplicate_links.py`, `similar_*.py` | `duplicates_panel.py`, `copy_comparison.py` |

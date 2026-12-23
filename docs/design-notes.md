@@ -1285,6 +1285,11 @@ Search predicates are conjunctive. GUI observation predicates require completed 
 
 SearchWorker retains the matches already collected for ranking plus one inclusion byte per match. SearchExport writes that membership in traversal order on a separate worker and checks the row count and disjoint size before publication. New edits and source changes invalidate the export. CSV publication checks cancellation after closing the temporary file and before replacement.
 
+`core/content_search.py` narrows captured matches to files containing a text through `archives.opened`; `gui/content_search.py`
+owns its worker and keeps the chosen files (by identity) while an equal `Query` runs again. The panel keeps the plain
+matches (`_matches`) apart from what it lists (`_result`). `_quiesce_source_readers` stops the reading, since queued
+operations wait for every reader of the window.
+
 `core/search_logic.py` parses typed predicates with NOT, AND, OR precedence and a budget of 32 terms, 128 tokens and 12 nesting levels. Missing observations remain unknown under negation. `core/search_terms.py` binds predicates to the scan and local calendar dates. The preset menu and `gui/search_builder.py` group top-level alternatives before narrowing a query. The builder validates drafts before replacing the search box, which uses UTF-16 length limits.
 
 Core search checks cancellation during both traversal and top-k ranking. Only wide cancelable inputs take the batched iterator path. Post-stage checks discard partial matches and CSV contribution flags together.

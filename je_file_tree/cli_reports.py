@@ -8,6 +8,7 @@ option makes it do so; clean-up candidates are listed with their risk, not acted
 from __future__ import annotations
 
 import argparse
+import heapq
 import os
 import shutil
 import stat
@@ -19,6 +20,7 @@ from pathlib import Path
 from je_file_tree.core.analysis import CATEGORIES
 from je_file_tree.core.cleanup_policy import CleanupPolicy, load_policy
 from je_file_tree.core.cleanup_risk import find_reviewable
+from je_file_tree.core.content_search import search_contents
 from je_file_tree.core.coverage import Coverage
 from je_file_tree.core.disks import PhysicalDisk, physical_disks
 from je_file_tree.core.duplicates import DuplicateSearchCancelledError, find_duplicates
@@ -82,6 +84,7 @@ def add_search(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--name", default="", metavar="TEXT", help="text or patterns, such as '*.iso;*.zip'")
     parser.add_argument("--regex", action="store_true", help="read --name as a regular expression")
     parser.add_argument("--exclude-names", default="", metavar="TEXT", help="leave matching entries out")
+    parser.add_argument("--contains", default="", metavar="TEXT", help="keep the matching files that contain TEXT")
     parser.add_argument("--owner", default="", metavar="TEXT", help="part of the owner's name (records owners)")
     parser.add_argument("--min-size", type=size_argument, metavar="SIZE")
     parser.add_argument("--max-size", type=size_argument, metavar="SIZE")
@@ -113,11 +116,26 @@ def search_query(args: argparse.Namespace) -> Query:
 def report_search(args: argparse.Namespace, root: Node, _coverage: Coverage,
                   cancel: threading.Event) -> tuple[dict, int | None]:
     """The largest matches, and the count and size of all of them."""
-    result = search(root, search_query(args), args.limit, cancel)
+    result = search(root, search_query(args), args.limit, cancel, capture=bool(args.contains))
     if result is None:
         return {}, None
+    if args.contains:
+        return _containing([node for node in result.rows.nodes if not node.is_dir and not node.is_link], args, cancel)
     return {"kind": "search", "count": result.count, "bytes": result.size, "listed": len(result.matches),
             "matches": [_entry(node) for node in result.matches]}, 0
+
+
+def _containing(files: list[Node], args: argparse.Namespace, cancel: threading.Event) -> tuple[dict, int | None]:
+    """The matching files that contain the text; files left out make the answer incomplete."""
+    found = search_contents(files, args.contains, cancel=cancel)
+    if found is None:
+        return {}, None
+    listed = heapq.nlargest(args.limit, found.files, key=lambda node: node.size)
+    contents = {"read": found.read, "not_text": found.binary, "online_only": found.online,
+                "unreadable": found.unreadable, "only_beginning_read": found.shortened}
+    return {"kind": "search", "count": len(found.files), "bytes": sum(node.size for node in found.files),
+            "listed": len(listed), "contents": contents, "matches": [_entry(node) for node in listed]
+            }, 1 if found.online or found.unreadable or found.shortened else 0
 
 
 def add_duplicates(parser: argparse.ArgumentParser) -> None:
