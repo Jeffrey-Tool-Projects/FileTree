@@ -14,7 +14,7 @@ from collections.abc import Iterable, Mapping
 
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import EXCLUDED, HIDDEN_OMITTED, KEPT, PARTIAL_FOLDER
-from je_file_tree.core.snapshot import unpack_snapshot
+from je_file_tree.core.snapshot import seconds, unpack_snapshot
 
 _KEEPABLE = (None, PARTIAL_FOLDER, HIDDEN_OMITTED)  # read folders; one that failed or was stopped is read again
 
@@ -78,7 +78,7 @@ def refill(folder: Node, fresh: Node, *, above: bool = True) -> frozenset[str] |
         entry = children[index]
         if old.snapshot != entry.snapshot:
             old.snapshot = entry.snapshot
-            own_time = unpack_snapshot(entry.snapshot).modified_ns / 1e9
+            own_time = seconds(unpack_snapshot(entry.snapshot).modified_ns)
             old.modified = max([own_time, *(node.modified for node in old.children)])
         old.owner = entry.owner
         children[index] = old
@@ -89,7 +89,8 @@ def refill(folder: Node, fresh: Node, *, above: bool = True) -> frozenset[str] |
     for child in children:
         child.parent = folder
     before = folder.size, folder.allocated, folder.file_count, folder.dir_count
-    own = 0.0 if folder.parent is None or fresh.snapshot is None else unpack_snapshot(fresh.snapshot).modified_ns / 1e9
+    own = (0.0 if folder.parent is None or fresh.snapshot is None
+           else seconds(unpack_snapshot(fresh.snapshot).modified_ns))
     folder.children = children
     folder.snapshot, folder.error = fresh.snapshot, fresh.error
     _total(folder, own)
@@ -120,7 +121,8 @@ def _correct_above(folder: Node, before: tuple[int, int, int, int]) -> None:
         node.allocated += allocated
         node.file_count += files
         node.dir_count += folders
-        own = 0.0 if node.parent is None or node.snapshot is None else unpack_snapshot(node.snapshot).modified_ns / 1e9
+        own = (0.0 if node.parent is None or node.snapshot is None
+               else seconds(unpack_snapshot(node.snapshot).modified_ns))
         node.modified = max(own, max((child.modified for child in node.children), default=0.0))
         node = node.parent
 
@@ -138,7 +140,8 @@ def add_up_above(folders: Iterable[Node]) -> None:
         for distance, above in enumerate(reversed(chain), 1):
             waiting[above] = depth + distance
     for node in sorted(waiting, key=waiting.__getitem__, reverse=True):
-        own = 0.0 if node.parent is None or node.snapshot is None else unpack_snapshot(node.snapshot).modified_ns / 1e9
+        own = (0.0 if node.parent is None or node.snapshot is None
+               else seconds(unpack_snapshot(node.snapshot).modified_ns))
         _total(node, own)
 
 

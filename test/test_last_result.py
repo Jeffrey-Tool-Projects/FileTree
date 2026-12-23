@@ -16,6 +16,7 @@ from je_file_tree.core.last_result import LastResults, SavedResultError, capture
 from je_file_tree.core.node import Node
 from je_file_tree.core.reopen import catch_up
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, list_folders, scan
+from je_file_tree.core.snapshot import Snapshot, seconds, stat_snapshot, unpack_snapshot
 from je_file_tree.core.windows_journal import JournalGapError, JournalPoint, earlier_point, journal_point, still_held
 
 OPTIONS = ScanOptions(workers=2)
@@ -29,6 +30,22 @@ def rows(root: Node, *, times: bool = True) -> list[tuple]:
                       node.error, node.owner, node.accounting, type(node.children) is list and node.is_dir,
                       *((node.modified, node.snapshot) if times else ())))
     return sorted(found, key=lambda row: row[0])
+
+
+def differences(first: Node, second: Node) -> list[tuple]:
+    """Each recorded field of each entry that differs, with both values and what the disk says now."""
+    found = []
+    others = {node.path: node for node in second.iter_nodes()}
+    for node in first.iter_nodes():
+        other = others.pop(node.path, None)
+        if other is None or node.snapshot == other.snapshot:
+            continue
+        now = stat_snapshot(node.path) if os.path.lexists(node.path) else other.snapshot
+        for name in Snapshot.__dataclass_fields__:
+            values = [getattr(unpack_snapshot(data), name) for data in (node.snapshot, other.snapshot, now)]
+            if values[0] != values[1]:
+                found.append((node.path, name, *values))
+    return found
 
 
 def make(folder, files: dict[str, int]) -> None:
@@ -194,7 +211,9 @@ class TestCatchingUp:
     def check(self, store, tree, options=OPTIONS):
         caught = self.reopened(store, tree, options)
         assert caught is not None
-        assert rows(caught.result.root) == rows(scan(tree, options=options).root)
+        fresh = scan(tree, options=options).root
+        assert differences(caught.result.root, fresh) == []
+        assert rows(caught.result.root) == rows(fresh)
         return caught
 
     def save(self, store, tree, options=OPTIONS):
@@ -295,3 +314,13 @@ def test_without_a_journal_there_is_no_point(tmp_path, monkeypatch):
     monkeypatch.setattr(windows_journal.sys, "platform", "linux")
     assert journal_point(str(tmp_path)) is None
     assert not still_held(str(tmp_path), JournalPoint("v", 1, 1))
+
+
+def test_a_recorded_time_reads_exactly_as_the_system_gives_it(tmp_path):
+    """A refilled folder once differed from a scanned one by the last bit of its newest change."""
+    path = tmp_path / "file"
+    path.touch()
+    for number in range(200):
+        os.utime(path, ns=(0, 1_797_994_709_996_502_500 + number * 1_234_567_800))
+        info = path.stat()
+        assert seconds(info.st_mtime_ns) == info.st_mtime
