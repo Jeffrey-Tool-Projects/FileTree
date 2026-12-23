@@ -121,7 +121,7 @@ On macOS use ⌘ instead of Ctrl, and ⌘R to scan again. You can change the key
 - **Unreadable folders** are listed on their own page and are missing from the totals. On Windows, **Restart as administrator** lets FileTree read more of them, and scans NTFS drives faster.
 - **Links** are listed but never followed, so nothing is counted twice.
 - **Size** and **On disk** differ: files take whole clusters, compressed files take less, and files kept only online take nothing. FileTree does not download online files.
-- **Results are a snapshot.** FileTree scans again only when you ask, or when you turn on **Options → Follow changes**.
+- **Results are a snapshot.** FileTree scans again only when you ask, or when you turn on **Options → Follow changes**. It can also keep the last result of a folder and read only what changed when you open it again; this is off by default.
 - **Your data stays on your computer.** The only automatic connection is a daily check for a new version on PyPI, which you can turn off under **Options**.
 - **If something goes wrong**, **Help → Problem report…** shows what FileTree recorded, with paths and names left out. Nothing is sent; you decide whether to share it.
 

@@ -45,6 +45,7 @@ from je_file_tree.core.mounts import MountChangedError
 from je_file_tree.core.multi_scan import scan_roots
 from je_file_tree.core.history import HistoryCancelledError, ScanHistory
 from je_file_tree.core.pacing import TaskControl, WINDOW
+from je_file_tree.core.reopen import KeptScan
 from je_file_tree.core.scanner import ScanCancelledError, ScanFocus, ScanOptions, ScanResult, scan
 from je_file_tree.core.search import Query, search
 from je_file_tree.gui.i18n import tr
@@ -70,6 +71,9 @@ class ScanOutcome:
     budget_batch: BudgetBatch | None = None
     index_changes: Changes | None = None
     indexed: bool = False
+    saved: float | None = None  # when a reopened result was first scanned (``core/reopen.py``)
+    current: bool = True  # False for an earlier result shown while its folder is scanned again
+    refreshed: int = 0  # folders read again to bring a reopened result up to date
     temp: tuple = ()  # ``capacity_events.TempAnomaly`` rows found when the scan was analysed
 
 
@@ -414,6 +418,7 @@ class ScanWorker(QThread):
     analysing = Signal()
     history_failed = Signal(str)
     index_preview = Signal(object)
+    older = Signal(object)  # an earlier ``ScanOutcome`` to show until this scan ends
 
     def __init__(self, path: str | tuple[str, ...], options: ScanOptions, parent: QObject | None = None, *,
                  history: ScanHistory | None = None, budget_ticket: BudgetTicket | None = None) -> None:
@@ -427,6 +432,7 @@ class ScanWorker(QThread):
         self._history = history
         self._budget_ticket = budget_ticket
         self.index_config: IndexConfig | None = None
+        self.kept_scan: KeptScan | None = None
 
     def cancel(self) -> None:
         """Ask the scan to stop; ``cancelled`` follows shortly."""
@@ -465,6 +471,8 @@ class ScanWorker(QThread):
                 with open_index(self.index_config) as index:
                     if index and (preview := index.preview(os.path.abspath(self.path))):
                         self.index_preview.emit(preview)
+            if self._reopened():
+                return
             scanning = scan_roots if isinstance(self.path, tuple) else scan
             result = scanning(self.path, options=self._options, progress=self.progressed.emit,
                               cancel=self._cancel, on_root=self.started.emit, pause=self._pause, focus=self.focus)
@@ -474,7 +482,26 @@ class ScanWorker(QThread):
         if self._cancel.is_set():
             self.cancelled.emit(self._analyse(result, partial=True))
             return
-        outcome = self._analyse(result)
+        self._publish(self._analyse(result))
+
+    def _reopened(self) -> bool:
+        """Publish the saved result brought up to date, or show an earlier one; whether no scan is needed."""
+        if self.kept_scan is None:
+            return False
+        started = time.monotonic()
+        again = self.kept_scan.open(self._cancel, self._pause)
+        if again is not None and again.current:
+            again.result.elapsed = time.monotonic() - started
+            self._publish(replace(self._analyse(again.result), saved=again.saved, refreshed=again.folders))
+            return True
+        if again is not None:
+            self.older.emit(replace(analyse(again.result), saved=again.saved, current=False))
+        self.kept_scan.begin()
+        return False
+
+    def _publish(self, outcome: ScanOutcome) -> None:
+        """Budgets, history, index and the saved result of a complete scan, then ``succeeded``."""
+        result = outcome.result
         if self._budget_ticket is not None and self._budget_ticket.rules and outcome.capacity is not None:
             batch = observe_budgets(result.root, outcome.capacity.coverage,
                                     self._budget_ticket, outcome.capacity.measured_at, self._cancel)
@@ -495,7 +522,10 @@ class ScanWorker(QThread):
                         self.cancelled.emit(replace(outcome, partial=True))
                         return
                     outcome = replace(outcome, index_changes=changes, indexed=index.published)
+        kept = self.kept_scan.keep(result, self._cancel) if self.kept_scan is not None else None
         self.succeeded.emit(outcome)
+        if kept is not None and self.kept_scan is not None:
+            self.kept_scan.publish(kept)  # from its own copy: the window may change the tree by now
 
     def _validate_path(self) -> bool:
         if not isinstance(self.path, str):

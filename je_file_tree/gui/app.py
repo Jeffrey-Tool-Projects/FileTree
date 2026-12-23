@@ -15,6 +15,7 @@ from je_file_tree.gui.dialog_windows import install_dialog_windows
 from je_file_tree.gui.i18n import LANGUAGES, match_language, set_language, tr
 from je_file_tree.gui.icon import app_icon, claim_taskbar_button
 from je_file_tree.gui import diagnostics, elevation, portable
+from je_file_tree.gui.last_results import folder_at_start
 from je_file_tree.gui.main_window import MainWindow
 from je_file_tree.gui.window_settings import ASK_ADMIN_KEY, read_flag
 from je_file_tree.gui.qt_translation import apply_qt_translation
@@ -122,11 +123,8 @@ def _open(app: QApplication, argv: Sequence[str], folder: str | None, settings: 
     window = create_workspace(settings, folder)
     if restore is not None:
         restore.restore(window)
-    elif (not folder and not background and settings.value("index_enabled") == "yes"
-          and settings.value("index_resume") == "yes"):
-        root = settings.value("index_root")
-        if isinstance(root, str) and root:
-            window.tabs.widget(0).start_scan(root)
+    elif not folder and not background and (last := folder_at_start(settings)):
+        window.tabs.widget(0).start_scan(last)
     window.show()
     window.start_services()
     if recording is not None:

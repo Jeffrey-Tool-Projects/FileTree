@@ -371,6 +371,20 @@ scan delivery/review validation and virtual-disk query completion use the same n
 
 Windows journal polling still validates the watched directory and journal cursor every cycle. Empty ranges skip the payload read. A monotonic two-second deadline bounds idle mount checks, with immediate validation before resolving hard links or publishing relevant changes.
 
+### Kept results
+
+Opening a folder's last result (`core/last_result.py`, `core/reopen.py`, `core/windows_journal.py`, `gui/last_results.py`). Off by default, because the file holds every name; the local index below deliberately holds none.
+
+- `ScanWorker` captures the finished tree into columns before the window gets it and writes them afterwards, so the window never waits for the disk and a later change to the tree cannot reach the file. Scans under 2 seconds are not kept.
+- The place in the NTFS change journal is taken before the first folder is read. A scan from the file table, which can lag behind, is followed from a minute earlier.
+- On opening, the journal since that place names the folders holding a changed entry. They are listed again in one pass (`scanner.list_folders`) and put into the tree before the window sees it. The result is then as current as a new scan; what changes meanwhile lies after the place the journal was read to.
+- Hard links: a record of an added or removed name carries the folder of that name; a write is recorded under one name only. Files with several names, or with a record of a changed name, are found by file number. No name is looked up on disk, which took 2.6 ms per file (11,214 files on one system drive).
+- A file held open is recorded at its first change and when it is closed. Files without a closing record are listed again each time. One opened before the journal begins can show an older size, as it does in a folder listing.
+- Any doubt means a full scan: a journal that was replaced or no longer reaches back, another volume or folder at the path, a different choice of what is scanned, other rights, more than a quarter of the folders changed, or a damaged file.
+- An earlier result that cannot be brought up to date is shown only when its scan took 10 seconds or more. It is dated above the results, removal waits for the running scan as always, and every operation still compares each entry with its recorded identity.
+- Measured on the Windows folder (337,582 entries): scan 24.8 to 43.6 s, open 1.2 s and catch up 1.3 s with five hours of changes. Compared with a fresh scan, only four files being written at that moment differed.
+- A drive written by another system leaves no record in the journal. Rescan reads everything.
+
 ### Local index
 
 Optional local index (core/scan_index.py). ScanWorker publishes only complete single-source file fingerprints in one SQLite transaction. The most recent comparable root provides counts and added, modified and removed file totals. The worker pool batches header and hash hints under a separate lock. Every exact duplicate candidate still requires a new content read. Media readers sample completion time and CPU availability in automatic mode.

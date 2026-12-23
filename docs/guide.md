@@ -94,6 +94,8 @@ Pick a place to scan in any of these ways:
 
 **Several scans at once.** Ctrl+T opens a new scan tab and Ctrl+W closes one; up to 16 tabs can be open. Closing the last tab leaves an empty start page unless you turn on **Options → Close FileTree with its last tab**.
 
+**Open the last result at once.** Turn on **Options → Kept results and scan index… → Keep the last result of a folder and open it at once**. A folder you open again then shows its last result, and only what changed since is read again. This needs a local NTFS drive and Windows' own record of changes, which on a busy drive reaches back only some hours. Otherwise the earlier result is shown with its date while the folder is scanned, or, when a scan takes less than 10 seconds, the folder is simply scanned. Rescan (F5) always reads everything. Changes made while the drive was used by another system are found only by a rescan.
+
 **Administrator rights (Windows).** FileTree starts without asking for them. Folders it could not read are listed under **Unreadable**, where **Restart as administrator** starts it again with more access and brings back your tabs. As administrator it can also read an NTFS drive's file table in one pass, which is much faster on large drives. To be asked at every start, turn on **Options → Ask for administrator rights at start**.
 
 **Other sources**
@@ -406,6 +408,7 @@ All of these are under **File → Export**. A file is replaced only when the new
 | Gentle scanning | Off | Scans at a low priority. |
 | Low-memory mode | Off | Reads two folders at once, runs one large analysis at a time and keeps fewer thumbnails. |
 | Read NTFS drives from the file table | On | As administrator, reads large NTFS drives in one pass. |
+| Kept results and scan index… | Off | Keeps the last result of up to 5 folders to open it at once; **Open the last folder on startup** opens the latest. Also holds the local index of hashes and media headers. |
 | Count observed hard links once | Off | Adds totals that count a file with several names only once. |
 | Measure Windows per-file allocation | Off | Measures the exact space of compressed files. Slower. |
 | Capture file access/creation times; Capture Windows file owners | Off | Records more about each file, for File times and Users. |
@@ -510,6 +513,7 @@ On macOS use ⌘ instead of Ctrl, and ⌘R to scan again. Change the keys under 
 - FileTree connects anywhere else only when you ask it to, such as for a scan over SSH. Files kept only online are not opened or downloaded.
 - Settings are kept in the usual place for programs: on Windows, in the registry under `HKEY_CURRENT_USER\Software\JE-Chen\FileTree`. With `--portable` they are kept beside the program.
 - Scan history, the drive forecast and the list of recent actions are kept in FileTree's folder for application data. They hold paths, sizes and dates, never file contents. Recent actions are kept for 90 days or 50 MB.
+- Kept results are stored only if you turn them on. They hold the names, sizes and dates of all entries of up to 5 folders, never file contents, in FileTree's cache folder. The button beside the setting removes them.
 - Each run writes a small log of errors, warnings and freezes to the same folder. The last 10 are kept. They can hold paths and are never sent. **Help → Problem report…** shows them with paths and names left out, for you to read, copy or save.
 
 ## Troubleshooting

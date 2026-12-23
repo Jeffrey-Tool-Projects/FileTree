@@ -114,6 +114,8 @@ def no_administrator_prompt(guards: pytest.MonkeyPatch, tmp_path: Path):
 
     guards.setattr(main_window, "journal_folder", lambda: tmp_path / "journal")
     guards.setattr(history, "history_folder", lambda: tmp_path / "history")
+    from je_file_tree.gui import last_results
+    guards.setattr(last_results, "results_folder", lambda: tmp_path / "last-results")
     from je_file_tree.gui import diagnostics
     guards.setattr(diagnostics, "begin", lambda: None)  # no hooks for the whole session, no log in the user's folder
     guards.setattr(window_dialogs, "history_folder", lambda: tmp_path / "history")
