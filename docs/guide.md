@@ -268,7 +268,7 @@ Press Delete, or right-click and choose **Move to Recycle Bin**. FileTree then:
 
 Space comes back only when the bin is emptied. If a move fails, FileTree names programs that have the file open where the system can tell.
 
-**Undo** appears for 30 seconds on Windows and Linux when the items can be restored to where they were. It never overwrites anything. **Edit → Recent actions…** lists what was moved, skipped or failed, with the reasons, and exports it as CSV.
+**Undo** appears for 30 seconds on Windows and Linux when the items can be restored to where they were. It never overwrites anything. **Edit → Recent actions…** lists what was moved, skipped or failed, with the reasons, and exports it as CSV. Until you close FileTree, you can also put items back from there: select one and choose **Undo this move**, or undo the whole move.
 
 ### Delete permanently
 

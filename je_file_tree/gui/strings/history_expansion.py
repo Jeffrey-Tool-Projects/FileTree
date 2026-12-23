@@ -49,8 +49,28 @@ _LABELS = {
         "項目或審查已失效，請重新掃描資料夾後再試。", "项目或审查已失效，请重新扫描文件夹后重试。",
         "項目または確認が無効です。フォルダーを再スキャンしてください。", "폴더를 다시 스캔한 다음 항목을 확인하세요."),
     "audit_history_restore": (
-        "Undo last batch ({count})", "復原上一批（{count} 項）", "还原上一批（{count} 项）",
-        "直前の操作を戻す（{count} 件）", "마지막 작업 실행 취소({count}개)"),
+        "Undo the whole move ({count})", "復原同一批移動（{count} 項）", "还原同一批移动（{count} 项）",
+        "同じ移動をすべて元に戻す（{count} 件）", "같은 이동 모두 실행 취소({count}개)"),
+    "audit_history_restore_one": (
+        "Undo this move", "復原這個項目", "还原这个项目", "この項目を元に戻す", "이 항목 실행 취소"),
+    "audit_history_restore_hint": (
+        "Puts items back where they were. Nothing is overwritten, and items that changed are left in the bin.",
+        "放回原本的位置，不會覆寫任何檔案。已有變動的項目會留在資源回收筒。",
+        "放回原来的位置，不会覆盖任何文件。已有变动的项目会留在回收站。",
+        "元の場所に戻します。上書きはしません。変更された項目はごみ箱に残ります。",
+        "원래 위치로 되돌립니다. 아무것도 덮어쓰지 않으며, 바뀐 항목은 휴지통에 남습니다."),
+    "audit_history_restorable": (
+        "This item can be put back until FileTree is closed.",
+        "關閉 FileTree 之前，都可以把這個項目放回原位。",
+        "关闭 FileTree 之前，都可以把这个项目放回原位。",
+        "FileTree を終了するまで、この項目を元の場所に戻せます。",
+        "FileTree를 닫기 전까지 이 항목을 원래 위치로 되돌릴 수 있습니다."),
+    "audit_history_gone": (
+        "FileTree cannot put this item back. If it is still in the Recycle Bin, restore it there.",
+        "FileTree 無法復原這個項目。如果還在資源回收筒裡，請從那裡還原。",
+        "FileTree 无法还原这个项目。如果还在回收站里，请从那里还原。",
+        "FileTree ではこの項目を元に戻せません。ごみ箱に残っている場合は、ごみ箱から復元してください。",
+        "FileTree에서 이 항목을 되돌릴 수 없습니다. 휴지통에 남아 있으면 휴지통에서 복원하세요."),
 }
 
 STRINGS = {code: {key: values[i] for key, values in _LABELS.items()}

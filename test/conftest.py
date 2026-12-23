@@ -114,6 +114,8 @@ def no_administrator_prompt(guards: pytest.MonkeyPatch, tmp_path: Path):
 
     guards.setattr(main_window, "journal_folder", lambda: tmp_path / "journal")
     guards.setattr(history, "history_folder", lambda: tmp_path / "history")
+    from je_file_tree.gui.kept_undo import KEPT
+    KEPT.clear()  # one store for the whole program: a test must not offer another test's items
     from je_file_tree.gui import last_results
     guards.setattr(last_results, "results_folder", lambda: tmp_path / "last-results")
     from je_file_tree.gui import diagnostics

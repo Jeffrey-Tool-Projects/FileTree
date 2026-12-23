@@ -2,11 +2,15 @@
 
 _LABELS = {
     "queue_undo_check": (
-        "FileTree offers Undo for up to {seconds} seconds only if it can verify the item in Trash after the move.",
-        "移動後須先核對資源回收筒中的項目，核對成功才會提供復原，最長 {seconds} 秒。",
-        "移到回收站后须先核对该项目，核对成功才会提供恢复，最长 {seconds} 秒。",
-        "移動後、ごみ箱の項目を確認できた場合のみ、最長 {seconds} 秒間元に戻せます。",
-        "이동 후 휴지통에서 항목을 확인할 수 있을 때만 최대 {seconds}초 동안 실행 취소가 제공됩니다."),
+        "If FileTree can verify the item in Trash after the move, Undo is offered for {seconds} seconds, then "
+        "under Recent actions until FileTree closes.",
+        "移動後會核對資源回收筒中的項目，核對成功才能復原：先顯示 {seconds} 秒，"
+        "之後到「最近操作」，直到關閉 FileTree。",
+        "移到回收站后会核对该项目，核对成功才能恢复：先显示 {seconds} 秒，之后到“最近操作”，直到关闭 FileTree。",
+        "移動後、ごみ箱の項目を確認できた場合のみ元に戻せます。{seconds} 秒間表示され、その後は FileTree を"
+        "終了するまで［最近の操作］から戻せます。",
+        "이동 후 휴지통에서 항목을 확인할 수 있을 때만 실행 취소할 수 있습니다. {seconds}초 동안 표시되고, 그 뒤에는 "
+        "FileTree를 닫을 때까지 ‘최근 작업’에서 할 수 있습니다."),
     "queue_undo_limit": (
         "FileTree cannot undo this folder move. The folder and its contents exceed the {count}-entry limit.",
         "此資料夾連同內容超過 {count} 項，FileTree 無法復原這次移動。",
