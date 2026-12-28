@@ -102,6 +102,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
 
 For `compare`, use `--breakdown` to count each byte once. `--kind growth --path-contains Photos` finds increases under paths containing Photos. `--limit 20` shows the 20 largest matches, and `--csv changes.csv` saves them all.
+With `scan --compare old.json`, save the new scan under a different name, such as `--json today.json`.
 Add `--help` after a command for its options; the [guide](docs/guide.md#command-line) explains the output and exit codes.
 To open the window on a folder, run `je-file-tree D:\Projects`.
 

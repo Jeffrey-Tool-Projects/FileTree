@@ -138,14 +138,13 @@ def _expand_exports(args: argparse.Namespace, when: datetime) -> None:
 
 
 def _check_exports(args: argparse.Namespace) -> None:
-    destinations = set()
-    for target in (getattr(args, name) for name in _EXPORTS):
-        if target is None:
-            continue
-        destination = export.export_destination(target)
-        if destination in destinations:
-            raise ValueError("each export needs a different filename")
-        destinations.add(destination)
+    targets = [path for name in _EXPORTS if (path := getattr(args, name)) is not None]
+    if len({export.export_destination(target) for target in targets}) != len(targets):
+        raise ValueError("each export needs a different filename")
+    if args.compare and targets:
+        source = export.ReportInput(os.path.realpath(args.compare))
+        for target in targets:
+            export.check_report_target(target, (source,))
 
 
 def _comparison_csv(target: str, before: str, after: str) -> str:
