@@ -38,6 +38,7 @@ from je_file_tree.core.duplicates_compare import (
 from je_file_tree.core.duplicates import (
     DuplicateProgress, DuplicateResult, DuplicateSearchCancelledError, find_duplicates,
 )
+from je_file_tree.core.export import ReportInput
 from je_file_tree.core.similar_media import find_similar_media
 from je_file_tree.core.similar_photos import PhotoSearchCancelledError, SimilarPhotoResult
 from je_file_tree.core.hard_links import plan_hard_links
@@ -281,12 +282,20 @@ class CompareWorker(QThread):
         self._file = file
         self._interrupted = interrupted
         self.incomplete = interrupted
+        self.source: ReportInput | None = None
         self.cancel = threading.Event()
 
     def run(self) -> None:
         """Thread body."""
         try:
-            saved = self._saved or load_saved(self._file or "", cancel=self.cancel)
+            if self.cancel.is_set():
+                return
+            saved = self._saved
+            if saved is None:
+                file = self._file or ""
+                info = os.stat(file)
+                self.source = ReportInput(os.path.realpath(file), info)
+                saved = load_saved(file, cancel=self.cancel, expected=info)
             coverage = coverage_of(self._root, cancel=self.cancel)
             if coverage is None:
                 return
@@ -294,7 +303,7 @@ class CompareWorker(QThread):
             changes = compare(self._root, saved, coverage=coverage, interrupted=self._interrupted, cancel=self.cancel)
         except ComparisonCancelledError:
             return
-        except SavedScanError as error:
+        except (OSError, SavedScanError) as error:
             if not self.cancel.is_set():
                 self.failed.emit(str(error))
             return

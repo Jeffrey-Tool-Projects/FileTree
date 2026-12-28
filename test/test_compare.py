@@ -32,6 +32,22 @@ def test_a_saved_scan_reads_back(sample_tree: Path, tmp_path: Path) -> None:
     assert {folder.path for folder in saved.folders.values()} == {"", "photos", "code", "code/empty"}
 
 
+@pytest.mark.parametrize("cancellable", [False, True])
+def test_loaded_scan_keeps_its_own_identity_separate_from_the_recorded_folders(sample_tree, tmp_path, cancellable):
+    path = _saved(tmp_path, sample_tree)
+    other = tmp_path / "copy.json"
+    shutil.copyfile(path, other)
+    saved = load_saved(path, cancel=threading.Event() if cancellable else None)
+    assert saved == load_saved(other)
+    assert "before.json" not in repr(saved)
+    assert saved.source.path == os.path.realpath(path)
+    assert os.path.samestat(saved.source.info, path.stat())
+    moved = path.rename(tmp_path / "moved.json")
+    with pytest.raises(ValueError, match="different file"):
+        export.check_report_target(str(moved), [saved.source])
+    export.check_report_target(str(other), [saved.source])
+
+
 def test_expected_identity_is_checked_before_decoding_without_limits(sample_tree, tmp_path):
     path = _saved(tmp_path, sample_tree)
     expected = path.stat()

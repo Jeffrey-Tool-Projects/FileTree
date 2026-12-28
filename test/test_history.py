@@ -20,7 +20,10 @@ def test_saved_history_is_compatible_and_records_incomplete_coverage(sample_tree
     first = store.save(root)
     assert first.size == 1000 and not first.incomplete
     assert first.path.parent.name == root_key(str(sample_tree))
-    assert load_saved(first.path) == load_history(first)
+    saved = load_history(first)
+    assert load_saved(first.path) == saved
+    assert saved.source.path == os.path.realpath(first.path)
+    assert os.path.samestat(saved.source.info, first.path.stat())
     partial = scan(sample_tree, options=ScanOptions(exclude=("code",))).root
     second = store.save(partial)
     assert second.incomplete
