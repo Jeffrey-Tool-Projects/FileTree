@@ -6,7 +6,7 @@ import os
 from collections.abc import Callable
 
 from PySide6.QtPrintSupport import QPrintDialog
-from PySide6.QtWidgets import QAbstractItemView, QDialog, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QAbstractItemView, QDialog, QMessageBox
 
 from je_file_tree.core import export
 from je_file_tree.core.node import Node
@@ -15,16 +15,15 @@ from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import ListCapture, ListStream
 from je_file_tree.gui.printing import print_view, save_view_pdf, view_printer
 from je_file_tree.gui.report_dialog import ReportDialog
+from je_file_tree.gui.report_output import ReportInputs, choose_report, target_check
 from je_file_tree.gui.scan_worker import ExportWorker
 from je_file_tree.gui.window_settings import STATUS_TIMEOUT_MS
-
-_ReportInputs = tuple[export.ReportInput | str, ...]
 
 
 class ExportActions:
     """Part of ``MainWindow``: saving, printing and reporting what the window shows."""
 
-    def _report_inputs(self, requested: _ReportInputs = ()) -> _ReportInputs:
+    def _report_inputs(self, requested: ReportInputs = ()) -> ReportInputs:
         """Collect the workspace's comparison files on the GUI thread, keeping earlier selections."""
         sources = self.results.changes.report_inputs()
         if self._operations is not None:
@@ -33,30 +32,9 @@ class ExportActions:
                     sources += peer.results.changes.report_inputs()
         return requested + sources if requested != sources else sources
 
-    def _choose_export(self, title: str, name: str, file_filter: str) -> tuple[str, _ReportInputs]:
-        requested = self._report_inputs()
-        target, _ = QFileDialog.getSaveFileName(self, title, name, file_filter)
-        return target, self._report_inputs(requested) if target else ()
-
-    @staticmethod
-    def _target_check(target: str, sources: _ReportInputs) -> Callable[[], export.ReportTarget | None]:
-        message = tr("overview_scans_output")
-
-        def check() -> export.ReportTarget | None:
-            if not sources:
-                return None
-            resolved = (export.ReportInput(os.path.realpath(item), os.stat(item)) if isinstance(item, str) else item
-                        for item in sources)
-            try:
-                return export.ReportTarget.checked(target, resolved, message=message)
-            except OSError as error:
-                raise ValueError(message) from error
-
-        return check
-
     def _export_worker(self, target: str, write: Callable[[str | export.ReportTarget], int],
-                       sources: _ReportInputs) -> ExportWorker:
-        check = self._target_check(target, sources)
+                       sources: ReportInputs) -> ExportWorker:
+        check = target_check(target, sources)
 
         def checked_write() -> int:
             return write(check() or target)
@@ -69,14 +47,14 @@ class ExportActions:
         if outcome is None or self._worker is not None or self.operation_busy or self._analysers:
             return
         suffix = "xlsx" if kind == "xlsx" else "html"
-        target, sources = self._choose_export(tr("action_export_report_" + kind),
-                                              f"{'folders' if kind == 'page' else 'report'}.{suffix}",
-                                              tr(suffix + "_filter"))
+        target, sources = choose_report(self, tr("action_export_report_" + kind),
+                                        f"{'folders' if kind == 'page' else 'report'}.{suffix}",
+                                        tr(suffix + "_filter"))
         if not target:
             return
         try:
             dialog = ReportDialog(outcome, kind, target, self._unit, self.results.charts, self,
-                                  check_target=self._target_check(target, sources))
+                                  check_target=target_check(target, sources))
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, tr("export_title"), tr("export_failed", reason=str(error)))
             return
@@ -93,7 +71,7 @@ class ExportActions:
         view = self.results.current_list()
         if view is None or self.results.outcome is None:
             return
-        target, sources = self._choose_export(tr('action_export_list'), 'list.csv', tr('csv_filter'))
+        target, sources = choose_report(self, tr('action_export_list'), 'list.csv', tr('csv_filter'))
         if not target:
             return
         self.statusBar().showMessage(tr('export_running', path=target))
@@ -116,7 +94,7 @@ class ExportActions:
 
         changed.connect(resume)
 
-    def _export_list_to(self, view: QAbstractItemView, target: str, sources: _ReportInputs) -> None:
+    def _export_list_to(self, view: QAbstractItemView, target: str, sources: ReportInputs) -> None:
         stream = ListStream()
         capture = ListCapture(view, self, stream=stream)
         self._captures.add(capture)
@@ -158,7 +136,7 @@ class ExportActions:
         """Export captured results through Qt's PDF engine on an atomic-writing worker."""
         if self.results.outcome is None or self._worker is not None or self.operation_busy:
             return
-        target, sources = self._choose_export(tr("action_export_view_pdf"), "view.pdf", tr("pdf_filter"))
+        target, sources = choose_report(self, tr("action_export_view_pdf"), "view.pdf", tr("pdf_filter"))
         if not target:
             return
         image = self.results.grab().toImage()
@@ -178,8 +156,7 @@ class ExportActions:
         charts = self.results.charts
         if kind == "svg" and charts.mode not in SVG_MODES:
             return
-        target, sources = self._choose_export(tr("action_export_chart_" + kind), f"chart.{kind}",
-                                              tr(kind + "_filter"))
+        target, sources = choose_report(self, tr("action_export_chart_" + kind), f"chart.{kind}", tr(kind + "_filter"))
         if not target:
             return
         try:
@@ -205,8 +182,8 @@ class ExportActions:
         name = outcome.result.root.name or tr("multi_roots")
         suggested = f"{_safe_name(name)}-{kind}.{'json' if is_json else 'csv'}"
         start = os.path.join(str(self.settings.value("export_dir", os.path.expanduser("~"))), suggested)
-        target, sources = self._choose_export(tr("export_title"), start,
-                                              tr("json_filter") if is_json else tr("csv_filter"))
+        target, sources = choose_report(self, tr("export_title"), start,
+                                        tr("json_filter") if is_json else tr("csv_filter"))
         if not target:
             return
         root = outcome.result.root

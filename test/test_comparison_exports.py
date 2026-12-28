@@ -6,6 +6,7 @@ import pytest
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
+from test_scan_overview import files as files  # noqa: PLC0414 - explicit fixture re-export
 from test_workspace_gui import workspace as workspace  # noqa: PLC0414 - explicit fixture re-export
 from je_file_tree.core import export
 from je_file_tree.core.history import ScanHistory, load_history
@@ -14,6 +15,8 @@ from je_file_tree.gui import graphics_export, printing, scan_worker
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.report_dialog import ReportDialog
 from je_file_tree.gui.results_view import LARGEST_TAB
+from je_file_tree.gui.saved_changes import SavedChangesDialog
+from je_file_tree.gui.scan_overview import ScanOverviewDialog
 
 
 @pytest.fixture
@@ -84,6 +87,49 @@ def test_comparisons_in_an_independent_window_do_not_block_exports(window, qapp,
     window.export_results("folders")
     _wait_exports(qapp, window)
     assert source.read_bytes().startswith(b"\xef\xbb\xbfpath,") and not notices
+
+
+@pytest.mark.parametrize("kind", ["csv", "html", "changes"])
+def test_saved_reports_protect_their_inputs_and_peer_comparisons(
+        qapp, compared_tabs, files, tmp_path, monkeypatch, kind):
+    first, second, source, notices = compared_tabs
+    previous = source.read_bytes()
+    alias = tmp_path / "linked.csv"
+    alias.hardlink_to(source)
+    overview = ScanOverviewDialog("B", second)
+    overview.add_files([str(path) for path in files])
+    _wait(qapp, lambda: overview._current is None)
+    dialog = SavedChangesDialog(overview._scans, "B", overview) if kind == "changes" else overview
+    _wait(qapp, lambda: dialog._current is None)
+    button = dialog.html if kind == "html" else dialog.csv
+
+    def save(path, change=None):
+        def choose(*_):
+            if change:
+                change()
+            return str(path), ""
+
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
+        assert button.isEnabled()
+        button.click()
+        _wait(qapp, lambda: dialog._current is None)
+        return dialog.status.text()
+
+    try:
+        local = files[1].read_bytes()
+        assert save(files[1]) == tr("overview_scans_output")
+        assert files[1].read_bytes() == local
+        assert save(alias, first.results.changes.stop_comparing) == tr("overview_scans_output")
+        assert alias.samefile(source)
+        assert save(source, lambda: first.results.compare_with(str(source))) == tr("overview_scans_output")
+        assert source.read_bytes() == previous
+        output = tmp_path / f"new.{kind}"
+        assert str(output) in save(output)
+        assert output.stat().st_size > 0
+        assert notices == ([] if kind == "changes" else [tr("overview_scans_output")] * 3)
+    finally:
+        overview.shutdown()
+        overview.deleteLater()
 
 
 def test_save_dialog_keeps_the_comparison_shown_when_opened(window, qapp, compared, monkeypatch):

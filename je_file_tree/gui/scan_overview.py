@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.compare import ComparisonCancelledError, SavedScanError
-from je_file_tree.core.export import ReportTarget, export_table_csv
+from je_file_tree.core.export import export_table_csv
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.report import Report, ReportCancelledError, ReportTable, check_cancel, write_html
 from je_file_tree.core.scan_overview import (
@@ -45,6 +45,7 @@ from je_file_tree.core.scan_overview import (
 from je_file_tree.gui.changes_panel import saved_time
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
+from je_file_tree.gui.report_output import ReportInputs, checked_report, choose_report
 from je_file_tree.gui.saved_changes import SavedChangesDialog
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.text_scale import text_scaled
@@ -103,9 +104,11 @@ def _size_text(line: OverviewRow, column: int, size: int | None, unit: str, unkn
 class _OverviewWriter(QThread):
     """Save the displayed overview using the labels and unit captured at selection."""
 
-    def __init__(self, result: Overview, kind: str, target: str, unit: str, parent: QWidget) -> None:
+    def __init__(self, result: Overview, kind: str, target: str, sources: ReportInputs,
+                 unit: str, parent: QWidget) -> None:
         super().__init__(parent)
         self.result, self.kind, self.target, self.unit = result, kind, target, unit
+        self.sources = sources + tuple(item.source for item in result.scans if item.source is not None)
         self.cancel = threading.Event()
         self.saved = self.blocked = False
         self.error: str | None = None
@@ -122,8 +125,7 @@ class _OverviewWriter(QThread):
         """Check the destination and publish only a complete, uncancelled report."""
         try:
             check_cancel(self.cancel)
-            sources = (item.source for item in self.result.scans if item.source is not None)
-            output = ReportTarget.checked(self.target, sources)
+            output = checked_report(self.target, self.sources)
             if self.kind == "csv":
                 rows = ([line.path, *("" if size is None else str(size) for size in (*line.sizes, line.spread))]
                         for line in self.result.rows)
@@ -348,11 +350,10 @@ class ScanOverviewDialog(WorkerDialog):
         result = self._overview
         if self._closed or self._current is not None or result is None:
             return
-        target, _ = QFileDialog.getSaveFileName(self, tr(f"overview_scans_{kind}"), f"computers.{kind}",
-                                                tr(f"{kind}_filter"))
+        target, sources = choose_report(self, tr(f"overview_scans_{kind}"), f"computers.{kind}", tr(f"{kind}_filter"))
         if self._closed or self._current is not None or self._overview is not result or not target:
             return
-        worker = _OverviewWriter(result, kind, target, self.unit, self)
+        worker = _OverviewWriter(result, kind, target, sources, self.unit, self)
         worker.finished.connect(self._export_done)
         self._start(worker, tr("export_running", path=os.path.normpath(target)))
 

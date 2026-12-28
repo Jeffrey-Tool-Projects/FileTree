@@ -10,7 +10,7 @@ from html import escape
 
 from PySide6.QtCore import QThread, Qt, Slot
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout,
+    QAbstractItemView, QCheckBox, QComboBox, QDialogButtonBox, QGridLayout, QHBoxLayout,
     QLabel, QPushButton, QSizePolicy, QSpinBox, QTableView, QVBoxLayout, QWidget,
 )
 
@@ -18,13 +18,13 @@ from je_file_tree.core.change_report import ChangeFilter, ChangeReport, collect_
 from je_file_tree.core.compare import (
     ComparisonCancelledError, FolderChange, SavedScan, SavedScanError, comparison_depth, iter_saved_changes,
 )
-from je_file_tree.core.export import ReportInput, ReportTarget
 from je_file_tree.core.formatting import format_change, format_count, format_size
 from je_file_tree.core.scan_overview import DEFAULT_ROWS, ImportedScan
 from je_file_tree.gui.change_filters import field_label, filter_fields
 from je_file_tree.gui.changes_panel import configure_change_columns, saved_time
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
+from je_file_tree.gui.report_output import ReportInputs, checked_report, choose_report
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.search_ranges import exact_bytes
 from je_file_tree.gui.tables import ChangesModel, Column
@@ -43,8 +43,7 @@ class _Request:
 
 
 class _ComparisonWorker(QThread):
-    def __init__(self, request: _Request, target: str | None, sources: tuple[ReportInput, ...],
-                 parent: QWidget) -> None:
+    def __init__(self, request: _Request, target: str | None, sources: ReportInputs, parent: QWidget) -> None:
         super().__init__(parent)
         self.request, self.target, self.sources = request, target, sources
         self.cancel = threading.Event()
@@ -55,7 +54,7 @@ class _ComparisonWorker(QThread):
         """Run a preview or full export with one cancellation event throughout."""
         request = self.request
         try:
-            target = ReportTarget.checked(self.target, self.sources) if self.target is not None else None
+            target = checked_report(self.target, self.sources) if self.target is not None else None
             rows = iter_saved_changes(request.before, request.after, max_depth=request.depth,
                                       breakdown=request.breakdown, cancel=self.cancel)
             self.report = collect_changes(rows, limit=DEFAULT_ROWS, filters=request.filters,
@@ -263,19 +262,20 @@ class SavedChangesDialog(WorkerDialog):
 
     def _export(self) -> None:
         request = self._request
-        target, _ = QFileDialog.getSaveFileName(self, tr("saved_csv"), "changes.csv", tr("csv_filter"))
+        target, sources = choose_report(self, tr("saved_csv"), "changes.csv", tr("csv_filter"))
         if target and request is self._request and self.model.rowCount():
-            self._start(target)
+            self._start(target, sources)
 
-    def _start(self, target: str | None) -> None:
+    def _start(self, target: str | None, sources: ReportInputs = ()) -> None:
         if self._closed or self._current is not None or self._request is None:
             return
         if target is None:
             self.model.set_rows([])
             self.status.setText(tr("changes_running"))
         else:
+            sources += self._sources
             self.status.setText(tr("export_running", path=os.path.normpath(target)))
-        worker = _ComparisonWorker(self._request, target, self._sources, self)
+        worker = _ComparisonWorker(self._request, target, sources, self)
         worker.finished.connect(self._finished)
         worker.finished.connect(worker.deleteLater)
         self._current = worker
