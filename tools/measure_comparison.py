@@ -1,9 +1,10 @@
-"""Measure peak Python allocations for an offline terminal report after both scans have loaded."""
+"""Measure peak Python allocations for a CLI report or computer overview after both scans have loaded."""
 
 from __future__ import annotations
 
 import argparse
-from contextlib import redirect_stdout
+from collections.abc import Iterator
+from contextlib import contextmanager, redirect_stdout
 import gc
 from io import StringIO
 import json
@@ -12,7 +13,7 @@ from unittest.mock import patch
 
 from je_file_tree import cli
 from je_file_tree.core.compare import SavedFolder, SavedScan
-from je_file_tree.core.scan_overview import ImportedScan
+from je_file_tree.core.scan_overview import DEFAULT_ROWS, ImportedScan, overview
 
 
 def _scans(count: int) -> dict[str, ImportedScan]:
@@ -29,26 +30,50 @@ def _scans(count: int) -> dict[str, ImportedScan]:
     return scans
 
 
+@contextmanager
+def _trace() -> Iterator[None]:
+    if tracemalloc.is_tracing():
+        raise RuntimeError("Run this measurement in a process without an active allocation trace")
+    gc.collect()
+    tracemalloc.start()
+    try:
+        yield
+    finally:
+        tracemalloc.stop()
+
+
+def measure_overview(folders: int, limit: int = DEFAULT_ROWS) -> dict[str, int]:
+    """Check the largest folders and both sizes against a full sort after tracing the overview."""
+    if folders < 1 or limit < 1:
+        raise ValueError("Expected positive folder and row counts")
+    scans = tuple(_scans(folders).values())
+    with _trace():
+        result = overview(scans, limit=limit)
+        peak = tracemalloc.get_traced_memory()[1]
+
+    before, after = (item.scan.folders for item in scans)
+    expected = [(row.path, (row.size, after[key].size)) for key, row in before.items()]
+    expected.sort(key=lambda pair: (-max(pair[1]), pair[0].lower()))
+    if (result is None or result.count != len(expected) or any(row.unknown_columns for row in result.rows)
+            or [(row.path, row.sizes) for row in result.rows] != expected[:limit]):
+        raise RuntimeError("The limited overview disagrees with the complete ranking")
+    return {"folders": folders, "limit": limit, "count": result.count,
+            "listed": len(result.rows), "peak_bytes": peak}
+
+
 def measure(folders: int, limit: int, min_change: int) -> dict[str, int]:
     """Run the CLI report against preloaded scans and check it against a full sort outside the measurement."""
     if folders < 1 or limit < 1 or min_change < 0:
         raise ValueError("Expected positive folder and row counts and a non-negative threshold")
-    if tracemalloc.is_tracing():
-        raise RuntimeError("Run this measurement in a process without an active allocation trace")
     scans = _scans(folders)
     args = argparse.Namespace(before="before", after="after", limit=limit, min_change=min_change,
                               max_depth=None, csv=None)
-    with patch.object(cli, "import_scan", scans.__getitem__):
-        gc.collect()
-        tracemalloc.start()
-        try:
-            output = StringIO()
-            with redirect_stdout(output):
-                status = cli._offline_comparison(args)
-            report = json.loads(output.getvalue())
-            peak = tracemalloc.get_traced_memory()[1]
-        finally:
-            tracemalloc.stop()
+    with patch.object(cli, "import_scan", scans.__getitem__), _trace():
+        output = StringIO()
+        with redirect_stdout(output):
+            status = cli._offline_comparison(args)
+        report = json.loads(output.getvalue())
+        peak = tracemalloc.get_traced_memory()[1]
 
     before, after = scans["before"].scan, scans["after"].scan
     deltas = {key: row.size - before.folders[key].size for key, row in after.folders.items()}
@@ -66,10 +91,16 @@ def measure(folders: int, limit: int, min_change: int) -> dict[str, int]:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--folders", type=int, default=100_000)
-    parser.add_argument("--limit", type=int, default=20)
-    parser.add_argument("--min-change", type=int, default=0, help="minimum absolute change in bytes")
+    parser.add_argument("--limit", type=int, help=f"rows to show (default 20 for CLI, {DEFAULT_ROWS} for overview)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--overview", action="store_true", help="measure the Compare computers table")
+    mode.add_argument("--min-change", type=int, default=0, help="minimum absolute change in bytes")
     options = parser.parse_args()
     try:
-        print(json.dumps(measure(options.folders, options.limit, options.min_change)))
+        if options.overview:
+            result = measure_overview(options.folders, DEFAULT_ROWS if options.limit is None else options.limit)
+        else:
+            result = measure(options.folders, 20 if options.limit is None else options.limit, options.min_change)
+        print(json.dumps(result))
     except (RuntimeError, ValueError) as error:
         parser.error(str(error))

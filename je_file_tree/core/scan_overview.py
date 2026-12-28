@@ -7,10 +7,11 @@ on this computer, so nothing here can be opened, moved or removed.
 
 from __future__ import annotations
 
+import heapq
 import os
 import stat
 import threading
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -102,11 +103,18 @@ def overview(scans: Sequence[ImportedScan], *, depth: int = DEFAULT_DEPTH, limit
                 return None
             if folder.depth <= depth:
                 names.setdefault(key, folder.path)
-    rows = []
+    rows = heapq.nsmallest(limit, _rows(scans, names, cancel), key=lambda row: (-row.largest, row.path.lower()))
+    if cancel is not None and cancel.is_set():
+        return None
+    return Overview(tuple(scans), tuple(rows), len(names), depth)
+
+
+def _rows(scans: Sequence[ImportedScan], names: dict[str, str],
+          cancel: threading.Event | None) -> Iterator[OverviewRow]:
     for key, path in names.items():
         give_way()
         if cancel is not None and cancel.is_set():
-            return None
+            return
         sizes = []
         unknown = []
         for column, item in enumerate(scans):
@@ -116,6 +124,4 @@ def overview(scans: Sequence[ImportedScan], *, depth: int = DEFAULT_DEPTH, limit
                 continue
             folder = item.scan.folders.get(key)
             sizes.append(None if folder is None else folder.size)
-        rows.append(OverviewRow(path, tuple(sizes), tuple(unknown)))
-    rows.sort(key=lambda row: (-row.largest, row.path.lower()))
-    return Overview(tuple(scans), tuple(rows[:limit]), len(rows), depth)
+        yield OverviewRow(path, tuple(sizes), tuple(unknown))

@@ -47,6 +47,35 @@ def test_folders_share_rows_by_relative_path(files):
     assert overview(result.scans, depth=0).count == 1
 
 
+def test_limited_overview_breaks_size_ties_by_path_and_counts_all_folders(tmp_path):
+    desk = _save(tmp_path / "desk.json", {"Zulu": 50, "alpha": 50, "small": 1})
+    laptop = _save(tmp_path / "laptop.json", {"Beta": 50, "small": 5})
+    partial = _save(tmp_path / "partial.json", {"alpha": 900, "Beta": 10})
+    document = json.loads(partial.read_text(encoding="utf-8"))
+    document["root"]["children"][0]["error"] = "unreadable"
+    partial.write_text(json.dumps(document), encoding="utf-8")
+
+    result = overview([import_scan(file) for file in (desk, laptop, partial)], limit=3)
+    assert result.count == 5
+    assert [(row.path, row.sizes, row.unknown_columns, row.spread) for row in result.rows] == [
+        ("", (101, 55, None), (2,), None),
+        ("alpha", (50, None, None), (2,), None),
+        ("Beta", (None, 50, 10), (), 50),
+    ]
+
+
+def test_cancelling_during_the_last_row_discards_the_overview(files, monkeypatch):
+    cancel = threading.Event()
+    knows = compare.SavedScan.knows
+
+    def stop(scan, key):
+        cancel.set()
+        return knows(scan, key)
+
+    monkeypatch.setattr(compare.SavedScan, "knows", stop)
+    assert overview([import_scan(files[0])], depth=0, limit=1, cancel=cancel) is None
+
+
 def test_combined_sources_take_one_level_regardless_of_path_length(tmp_path):
     root = Node("", True)
     source = Node("/mnt/my/drive", True, parent=root)
