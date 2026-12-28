@@ -7,6 +7,7 @@ import os
 import threading
 from collections.abc import Sequence
 from dataclasses import replace
+from typing import Any
 
 from PySide6.QtCore import QThread, Qt
 from PySide6.QtWidgets import (
@@ -21,8 +22,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSpinBox,
-    QTableWidget,
-    QTableWidgetItem,
+    QTableView,
     QVBoxLayout,
     QWidget,
 )
@@ -48,13 +48,13 @@ from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.report_output import ReportInputs, checked_report, choose_report
 from je_file_tree.gui.saved_changes import SavedChangesDialog
 from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.gui.tables import Column, _TableModel
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
 
 _LOG = logging.getLogger(__name__)
 _MAX_DEPTH = 50
-_SORT = Qt.ItemDataRole.UserRole
 
 
 class OverviewWorker(QThread):
@@ -155,9 +155,62 @@ class _OverviewWriter(QThread):
         return Report(self.title, self.note, (self.scans, folders))
 
 
-class _Number(QTableWidgetItem):
-    def __lt__(self, other: QTableWidgetItem) -> bool:
-        return self.data(_SORT) < other.data(_SORT)
+def _size_column(index: int, unit: str, unknown: str) -> Column[OverviewRow]:
+    def amount(row: OverviewRow) -> int | None:
+        return row.sizes[index] if index < len(row.sizes) else row.spread
+
+    def text(row: OverviewRow) -> str:
+        return _size_text(row, index, amount(row), unit, unknown)
+
+    def sort_value(row: OverviewRow) -> int:
+        size = amount(row)
+        return -1 if size is None else size
+
+    return Column("column_size", text, sort_value, numeric=True, tip=text)
+
+
+class _OverviewModel(_TableModel[OverviewRow]):
+    """Format visible cells on demand. Building 18,000 items took over 300 ms on Windows."""
+
+    def __init__(self, scans: Sequence[ImportedScan], rows: Sequence[OverviewRow], unit: str, parent: QWidget) -> None:
+        self._scans = tuple(item.scan for item in scans)
+        self._labels = _header(scans) if scans else ()
+        self._size_unit = unit
+        super().__init__(parent)
+        self.set_rows(rows)
+
+    def build_columns(self) -> Sequence[Column[OverviewRow]]:
+        """One path, each computer's recorded size and the difference."""
+        if not self._scans:
+            return ()
+        total, unknown = tr("overview_scans_total"), tr("size_unknown")
+
+        def name(row: OverviewRow) -> str:
+            return row.path or total
+
+        return (Column("column_folder", name, name, tip=name),
+                *(_size_column(i, self._size_unit, unknown) for i in range(len(self._scans) + 1)))
+
+    def headerData(self, section: int, orientation: Qt.Orientation,
+                   role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        """Keep the full computer labels available on hover."""
+        if orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
+            return str(section + 1)
+        if (orientation == Qt.Orientation.Horizontal and 0 <= section < len(self._labels)
+                and role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole)):
+            return self._labels[section]
+        return super().headerData(section, orientation, role)
+
+    def sort_column(self, column: int, scans: Sequence[ImportedScan]) -> int:
+        """Follow the selected scan across renames, even when the same file was added twice."""
+        if not scans or column < 0:
+            return -1
+        if column == 0:
+            return 0
+        if column == len(self._scans) + 1:
+            return len(scans) + 1
+        selected = self._scans[column - 1]
+        return next((i for i, item in enumerate(scans, 1) if item.scan is selected), -1)
 
 
 class ScanOverviewDialog(WorkerDialog):
@@ -191,7 +244,11 @@ class ScanOverviewDialog(WorkerDialog):
         self.depth.setValue(DEFAULT_DEPTH)
         self.depth.setPrefix(tr("overview_scans_depth") + " ")
         self.depth.valueChanged.connect(self._refresh)
-        self.table = QTableWidget(0, 0)
+        self.table = QTableView()
+        self.table.setModel(_OverviewModel((), (), unit, self.table))
+        self.table.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        self.table.setSortingEnabled(True)
+        self.table.setWordWrap(False)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setTabKeyNavigation(False)
@@ -337,20 +394,15 @@ class ScanOverviewDialog(WorkerDialog):
             self.list.addItem(item)
         self.list.setCurrentRow(min(row, len(self._scans) - 1))
         rows = self._overview.rows if self._overview is not None else ()
-        header = _header(self._scans)
-        self.table.setSortingEnabled(False)
-        self.table.clear()
-        self.table.setColumnCount(len(header))
-        self.table.setHorizontalHeaderLabels(header)
-        self.table.setRowCount(len(rows))
-        unknown = tr("size_unknown")
-        for number, line in enumerate(rows):
-            self.table.setItem(number, 0, QTableWidgetItem(line.path or tr("overview_scans_total")))
-            for column, size in enumerate((*line.sizes, line.spread)):
-                text = _size_text(line, column, size, self.unit, unknown)
-                self.table.setItem(number, column + 1, self._size_item(text, size))
+        previous, selection = self.table.model(), self.table.selectionModel()
+        header = self.table.horizontalHeader()
+        column = previous.sort_column(header.sortIndicatorSection(), self._scans)
+        order = header.sortIndicatorOrder()
+        self.table.setModel(_OverviewModel(self._scans, rows, self.unit, self.table))
+        self.table.sortByColumn(column, order)
+        selection.deleteLater()
+        previous.deleteLater()
         self.table.setColumnWidth(0, text_scaled(380))
-        self.table.setSortingEnabled(True)
 
     def _show_changes(self) -> None:
         if self._closed or not self.changes.isEnabled():
@@ -361,12 +413,6 @@ class ScanOverviewDialog(WorkerDialog):
         finally:
             dialog.shutdown()
             dialog.deleteLater()
-
-    def _size_item(self, text: str, size: int | None) -> QTableWidgetItem:
-        item = _Number(text)
-        item.setData(_SORT, -1 if size is None else size)
-        item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        return item
 
     def _export(self, kind: str) -> None:
         result = self._overview

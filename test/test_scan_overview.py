@@ -99,12 +99,12 @@ def test_overview_shows_only_shared_levels_and_recovers_after_removal(dialog, qa
     export_json(root, short, 1)
     dialog.add_files([str(full), str(short)])
     _wait(qapp, lambda: dialog._current is None)
-    assert dialog.table.rowCount() == 3
+    assert dialog.table.model().rowCount() == 3
     assert i18n.tr("changes_depth", depth="1") in dialog.status.text()
     dialog.list.setCurrentRow(1)
     dialog._remove()
     _wait(qapp, lambda: dialog._current is None)
-    assert dialog.table.rowCount() == 4
+    assert dialog.table.model().rowCount() == 4
     assert i18n.tr("changes_depth", depth="1") not in dialog.status.text()
 
 
@@ -204,6 +204,82 @@ def test_overview_table_keyboard_navigation(dialog, qapp, files):
     _check_comparison_navigation(dialog.table, qapp)
 
 
+def test_sort_follows_the_same_scan_through_rename_and_removals(dialog, qapp, files, monkeypatch):
+    desk, laptop = map(str, files)
+    dialog.add_files([desk, desk, laptop])
+    _wait(qapp, lambda: dialog._current is None)
+    table = dialog.table
+    header = table.horizontalHeader()
+    table.sortByColumn(2, Qt.SortOrder.AscendingOrder)
+    dialog.list.setCurrentRow(1)
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("Office", True))
+    dialog.rename.click()
+    _wait(qapp, lambda: dialog._current is None)
+    assert header.sortIndicatorSection() == 2
+    assert table.model().index(0, 0).data() == "Games"
+    dialog.list.setCurrentRow(0)
+    dialog.remove.click()
+    _wait(qapp, lambda: dialog._current is None)
+    assert header.sortIndicatorSection() == 1
+    assert table.model().headerData(1, Qt.Orientation.Horizontal) == "Office"
+    assert table.model().index(0, 0).data() == "Games"
+    dialog.list.setCurrentRow(0)
+    dialog.remove.click()
+    _wait(qapp, lambda: dialog._current is None)
+    assert header.sortIndicatorSection() == -1
+    assert table.model().index(0, 0).data() == i18n.tr("overview_scans_total")
+
+
+def test_sort_by_difference_survives_changed_columns_and_depth(dialog, qapp, files):
+    desk, laptop = map(str, files)
+    dialog.add_files([desk, laptop])
+    _wait(qapp, lambda: dialog._current is None)
+    table = dialog.table
+    table.sortByColumn(3, Qt.SortOrder.DescendingOrder)
+    dialog.add_files([desk])
+    _wait(qapp, lambda: dialog._current is None)
+    assert table.horizontalHeader().sortIndicatorSection() == 4
+    assert table.model().index(0, 0).data() == "Games"
+    dialog.depth.setValue(3)
+    _wait(qapp, lambda: dialog._current is None)
+    assert table.horizontalHeader().sortIndicatorOrder() == Qt.SortOrder.DescendingOrder
+    assert table.model().index(2, 0).data() == "Users/me/Downloads"
+
+
+def test_adjacent_sizes_over_signed_64_bits_sort_exactly(dialog, qapp, tmp_path):
+    size = 2**63
+    file = _save(tmp_path / "wide.json", {"big": size + 1, "small": size})
+    dialog.add_files([str(file)])
+    _wait(qapp, lambda: dialog._current is None)
+    assert dialog.csv.isEnabled() and dialog.html.isEnabled()
+    table = dialog.table
+    table.sortByColumn(1, Qt.SortOrder.AscendingOrder)
+    assert [table.model().index(i, 0).data() for i in (0, 1)] == ["small", "big"]
+    assert table.model().index(1, 1).data() == f"{size + 1:,} B"
+
+
+def test_sorting_does_not_format_every_size(dialog, qapp, tmp_path, monkeypatch):
+    file = _save(tmp_path / "Desk.json", {f"Folder {i}": i for i in range(500)})
+    formatted = set()
+    original = scan_overview._size_text
+
+    def record(line, *args):
+        formatted.add(line.path)
+        return original(line, *args)
+
+    monkeypatch.setattr(scan_overview, "_size_text", record)
+    dialog.add_files([str(file)])
+    _wait(qapp, lambda: dialog._current is None)
+    dialog.table.sortByColumn(1, Qt.SortOrder.AscendingOrder)
+    model = dialog.table.model()
+    assert len(formatted) < model.rowCount() == 501
+    assert model.headerData(0, Qt.Orientation.Vertical) == "1"
+    assert model.headerData(1, Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole) == "Desk"
+    assert model.index(499, 0).data(Qt.ItemDataRole.ToolTipRole) == "Folder 499"
+    assert model.index(499, 1).data() == "499 B"
+    assert "Folder 499" in formatted
+
+
 def test_changes_button_compares_the_loaded_scans_without_reopening_files(dialog, qapp, files, monkeypatch):
     assert not dialog.changes.isEnabled()
     dialog.add_files([str(files[0])])
@@ -238,11 +314,12 @@ def test_add_rename_remove_and_sort(dialog, qapp, files, tmp_path, monkeypatch):
     assert not dialog.csv.isEnabled()
     dialog.add_files([str(files[0]), str(broken), str(files[1])])
     _wait(qapp, lambda: dialog._current is None)
-    assert dialog.table.columnCount() == 4 and dialog.table.rowCount() == 5 and dialog.list.count() == 2
+    model = dialog.table.model()
+    assert model.columnCount() == 4 and model.rowCount() == 5 and dialog.list.count() == 2
     assert "broken.json" in dialog.status.text() and dialog.csv.isEnabled()
-    dialog.table.sortItems(2)
-    assert dialog.table.item(0, 2).text() == "—"  # numbers sort as numbers, unknown first
-    assert dialog.table.item(4, 2).text().startswith("530")
+    dialog.table.sortByColumn(2, Qt.SortOrder.AscendingOrder)
+    assert model.index(0, 2).data() == "—"  # numbers sort as numbers, unknown first
+    assert model.index(4, 2).data().startswith("530")
     dialog.add_files([str(files[0])])
     _wait(qapp, lambda: dialog._current is None)
     assert [scan.label for scan in dialog._scans] == ["Desk", "Laptop", "Desk (2)"]
@@ -250,12 +327,12 @@ def test_add_rename_remove_and_sort(dialog, qapp, files, tmp_path, monkeypatch):
     monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("Laptop", True))
     dialog._rename()
     _wait(qapp, lambda: dialog._current is None)
-    assert dialog._scans[2].label == "Laptop (2)" and dialog.table.horizontalHeaderItem(3).text() == "Laptop (2)"
+    assert dialog._scans[2].label == dialog.table.model().headerData(3, Qt.Orientation.Horizontal) == "Laptop (2)"
     for _ in range(3):
         dialog.list.setCurrentRow(0)
         dialog._remove()
         _wait(qapp, lambda: dialog._current is None)
-    assert dialog._scans == [] and dialog.table.rowCount() == 0 and not dialog.csv.isEnabled()
+    assert dialog._scans == [] and dialog.table.model().rowCount() == 0 and not dialog.csv.isEnabled()
     assert dialog.status.text() == i18n.tr("overview_scans_empty")
 
 
@@ -266,7 +343,7 @@ def test_depth_changes_and_quick_additions_keep_every_file(dialog, qapp, files):
     assert [scan.label for scan in dialog._scans] == ["Desk", "Laptop"]
     dialog.depth.setValue(3)
     _wait(qapp, lambda: dialog._current is None)
-    assert dialog.table.rowCount() == 6
+    assert dialog.table.model().rowCount() == 6
 
 
 def test_additions_during_import_keep_the_first_file_and_protect_its_identity(
@@ -296,7 +373,7 @@ def test_additions_during_import_keep_the_first_file_and_protect_its_identity(
         release.set()
     _wait(qapp, lambda: dialog._current is None)
     assert [scan.label for scan in dialog._scans] == ["Desk", "Laptop", "Laptop (2)"]
-    assert dialog._overview.depth == 3 and dialog.table.rowCount() == 6
+    assert dialog._overview.depth == 3 and dialog.table.model().rowCount() == 6
     assert reads == [first, second, second] and workers == 1
     told = []
     monkeypatch.setattr(scan_overview.QMessageBox, "warning", lambda *args: told.append(args[2]))
