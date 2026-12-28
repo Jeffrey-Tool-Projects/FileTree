@@ -89,7 +89,7 @@ Windows에서는 `python` 대신 `py -3`를 쓸 수 있습니다. 소스에서 �
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
-je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20
+je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M

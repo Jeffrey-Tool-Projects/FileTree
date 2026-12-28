@@ -9,6 +9,7 @@ import json
 import os
 import re
 import signal
+import stat
 import sys
 import threading
 from collections.abc import Sequence
@@ -57,6 +58,7 @@ def _parser() -> argparse.ArgumentParser:
     offline.add_argument("--max-depth", type=_depth, metavar="N", help="compare down to level N (0: root only)")
     offline.add_argument("--min-change", type=size_argument, default=0, metavar="SIZE",
                          help="list growth or shrinkage of at least SIZE, such as 10M")
+    offline.add_argument("--csv", metavar="FILE", help="save all matching changes, regardless of --limit")
     for name, (text, add, _report) in REPORTS.items():
         reporting = commands.add_parser(name, help=text)
         _add_scan_options(reporting)
@@ -129,23 +131,47 @@ def _expand_exports(args: argparse.Namespace, when: datetime) -> None:
             setattr(args, name, expand_name(getattr(args, name), when))
 
 
+def _destination(target: str) -> str:
+    folder, name = os.path.split(target)
+    if name in ("", ".", "..") or os.name == "nt" and name.endswith((" ", ".")):
+        raise ValueError("expected an export filename")
+    return os.path.normcase(os.path.join(os.path.realpath(folder or "."), name))
+
+
 def _check_exports(args: argparse.Namespace) -> None:
     destinations = set()
     for target in (getattr(args, name) for name in _EXPORTS):
         if target is None:
             continue
-        folder, name = os.path.split(target)
-        if name in ("", ".", "..") or os.name == "nt" and name.endswith((" ", ".")):
-            raise ValueError("expected an export filename")
-        destination = os.path.normcase(os.path.join(os.path.realpath(folder or "."), name))
+        destination = _destination(target)
         if destination in destinations:
             raise ValueError("each export needs a different filename")
         destinations.add(destination)
 
 
+def _comparison_csv(target: str, before: str, after: str) -> str:
+    target = expand_name(target, datetime.now())  # noqa: DTZ005 - use local time for export names
+    destination = _destination(target)
+    try:
+        existing = os.lstat(target)
+    except FileNotFoundError:
+        existing = None
+    if existing is not None and not stat.S_ISREG(existing.st_mode):
+        raise ValueError("expected a regular file for CSV output")
+    for source in (before, after):
+        if (destination == os.path.normcase(os.path.realpath(source))
+                or existing is not None and os.path.samestat(existing, os.stat(source))):
+            raise ValueError("the CSV export must use a different file from both saved scans")
+    return target
+
+
 def _usable(args: argparse.Namespace) -> bool:
     """Whether a report's conditions can be used; says why not on stderr."""
     try:
+        if args.command == "compare":
+            if args.csv is not None:
+                args.csv = _comparison_csv(args.csv, args.before, args.after)
+            return True
         if not args.root or not all(args.also) or len(args.also) >= MAX_ROOTS:
             raise ValueError(f"expected 1 to {MAX_ROOTS} nonempty scan roots")
         if args.workers > MAX_SCAN_WORKERS:
@@ -225,8 +251,10 @@ def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | No
         _emit(sys.stdout, report | {"partial": partial or saved.partial})
 
 
-def _changes(rows: list[FolderChange], saved: str, depth: int | None, limit: int) -> dict:
+def _changes(rows: list[FolderChange], saved: str, depth: int | None, limit: int, *, csv: str | None = None) -> dict:
     rows.sort(key=lambda row: -abs(row.change))
+    if csv is not None:
+        export.export_changes_csv(rows, csv)
     listed = [{"path": row.path, "before": row.before, "after": row.after, "change": row.change}
               for row in rows[:limit]]
     return {"kind": "changes", "saved": saved, "max_depth": depth, "count": len(rows),
@@ -240,7 +268,7 @@ def _offline_comparison(args: argparse.Namespace) -> int:
     rows = compare_saved(before, after, max_depth=depth)
     if args.min_change:
         rows = [row for row in rows if abs(row.change) >= args.min_change]
-    report = _changes(rows, before.saved, depth, args.limit)
+    report = _changes(rows, before.saved, depth, args.limit, csv=args.csv)
     _emit(sys.stdout, report | {"format": "file-tree-cli/1", "current": after.saved,
                                 "before_root": before.root, "after_root": after.root,
                                 "before_bytes": before.size, "after_bytes": after.size,
@@ -299,10 +327,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "disks":
             return _disks(cancel)
-        if args.command == "compare":
-            return _offline_comparison(args)
         if not _usable(args):
             return INVALID_ARGUMENTS
+        if args.command == "compare":
+            return _offline_comparison(args)
         saved = load_saved(args.compare) if getattr(args, "compare", None) else None
         if saved is not None:
             saved.check_scope(combined=bool(args.also))

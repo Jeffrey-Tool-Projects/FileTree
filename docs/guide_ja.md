@@ -441,7 +441,7 @@ Windows では、**オプション → エクスプローラー統合…** で�
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
-je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20
+je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -465,6 +465,8 @@ je-file-tree-cli disks
 通常のファイルを使ってください。FileTree はファイルを開いた後にサイズを再確認します。Linux で `a\b` という名前のフォルダーと `a` の中の `b` は、Windows で比較しても別々に扱います。
 
 `changes` には増減の絶対値が大きい順に並びます。`--min-change 10M` は 10 MiB 以上の増減に絞り、`--max-depth 1` はルートとその直下だけを表示します。`count` は一致した件数、`listed` は `--limit` 適用後の表示件数です。既定では最大 1,000 件です。空のパスはルートを、サイズの `null` はそのスキャンにフォルダーがないことを示します。全体の増減は `net_change` でバイト単位で確認できます。各行を足すとサブフォルダーが重複します。
+
+`--csv changes.csv` を追加すると、サイズと階層の条件に合う変更をすべて保存します。`--limit` は端末の表示件数にだけ適用されます。CSV の列は `path`、`before_bytes`、`after_bytes`、`change_bytes` です。サイズ欄が空白ならその時点でフォルダーが存在せず、`0` なら中身が空です。出力先には新しいファイル名か、入力した 2 つのファイルとは別の通常ファイルを指定してください。
 
 次のオプションはフォルダーをスキャンするコマンドで使えます。
 

@@ -18,18 +18,22 @@ from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime, UTC
 from pathlib import PurePath
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 from je_file_tree.core import native_tree
 from je_file_tree.core.analysis import extension_of
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 
+if TYPE_CHECKING:
+    from je_file_tree.core.compare import FolderChange
+
 FOLDER_COLUMNS = ("path", "size_bytes", "allocated_bytes", "share_of_parent", "files", "folders", "modified",
                   "error", "accounted_size_bytes", "accounted_allocated_bytes", "hard_link_accounting")
 FILE_COLUMNS = ("path", "size_bytes", "allocated_bytes", "modified", "accessed", "created",
                 "accounted_size_bytes", "accounted_allocated_bytes", "hard_link_accounting")
 TYPE_COLUMNS = ("extension", "category", "size_bytes", "files")
+CHANGE_COLUMNS = ("path", "before_bytes", "after_bytes", "change_bytes")
 SPLIT_COLUMNS = ("root", "folder", "name", "extension")  # added by ``split``, as WizTree's /exportsplitfilename
 JSON_FORMAT = "file-tree/1"  # also what a saved scan must say to be compared (core/compare.py)
 # Export orders, as WizTree's /sortby: the largest, the most allocated or the newest first, or by path.
@@ -92,6 +96,12 @@ def export_types_csv(stats: Iterable[Any], target: str | os.PathLike[str], sort:
     rows = ([spreadsheet_text(stat.extension), stat.category, stat.size, stat.count]
             for stat in sorted(stats, key=keys[sort]))
     return _write_csv(target, TYPE_COLUMNS, rows)
+
+
+def export_changes_csv(changes: Iterable[FolderChange], target: str | os.PathLike[str]) -> int:
+    """Write folder changes in the given order, leaving missing sizes blank. Return the row count."""
+    rows = ([spreadsheet_text(row.path), row.before, row.after, row.change] for row in changes)
+    return _write_csv(target, CHANGE_COLUMNS, rows)
 
 
 def write_bytes(target: str | os.PathLike[str], data: bytes) -> None:

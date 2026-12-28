@@ -1,14 +1,18 @@
 """Offline comparisons read only the two JSON inputs, even when the source folders no longer exist."""
 
+import csv
 import json
+import os
+from pathlib import Path
 import signal
+import stat
 import subprocess
 import sys
 
 import pytest
 
 from je_file_tree import cli
-from je_file_tree.core import scan_overview
+from je_file_tree.core import export, scan_overview
 from je_file_tree.core.compare import SavedScanError, load_saved
 from je_file_tree.core.export import JSON_FORMAT, export_json
 from je_file_tree.core.scanner import scan
@@ -89,10 +93,13 @@ def test_incomplete_inputs_never_report_missing_folders_as_deletions(tmp_path, p
     history = _save(tmp_path / "history.json", root, history={"incomplete": True})
     root["children"] = [{"name": "unknown", "size": 0, "error": "unreadable"}]
     error = _save(tmp_path / "error.json", root, partial=False)
+    target = tmp_path / "previous.csv"
+    target.write_bytes(b"keep")
     for before, after in ((old, partial), (history, new), (error, new)):
-        assert cli.main(["compare", before, after]) == cli.IO_ERROR
+        assert cli.main(["compare", before, after, "--csv", str(target)]) == cli.IO_ERROR
         captured = capsys.readouterr()
         assert not captured.out and "incomplete" in json.loads(captured.err)["reason"]
+        assert target.read_bytes() == b"keep"
 
 
 def test_shallow_export_retains_coverage_below_the_cutoff(sample_tree, tmp_path, capsys):
@@ -136,3 +143,116 @@ def test_interrupt_during_offline_read_prints_no_report(pair, monkeypatch, capsy
     assert cli.main(["compare", *pair]) == cli.INTERRUPTED
     assert not capsys.readouterr().out
     assert signal.getsignal(signal.SIGINT) == previous
+
+
+def _csv_rows(path):
+    assert path.read_bytes().startswith(b"\xef\xbb\xbf")
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = csv.reader(stream)
+        assert next(rows) == ["path", "before_bytes", "after_bytes", "change_bytes"]
+        return list(rows)
+
+
+def test_csv_includes_all_matches_before_limiting_stdout(pair, tmp_path, capsys):
+    args = ["compare", *pair, "--min-change", "1K", "--limit", "1"]
+    assert cli.main(args) == cli.OK
+    expected = capsys.readouterr()
+    assert cli.main([*args, "--csv", str(tmp_path / "變化-%d-%t-%%.csv")]) == cli.OK
+    assert capsys.readouterr() == expected
+    (target,) = tmp_path.glob("變化-????????-??????-%.csv")
+    assert _csv_rows(target) == [["two", "2048", "0", "-2048"], ["one", "2048", "3072", "1024"],
+                                 ["", "4096", "3072", "-1024"]]
+    assert cli.main(["compare", *pair, "--max-depth", "0", "--csv", str(target)]) == cli.OK
+    assert _csv_rows(target) == [["", "4096", "3072", "-1024"]]
+    assert cli.main(["compare", *pair, "--min-change", "3K", "--csv", str(target)]) == cli.OK
+    assert _csv_rows(target) == []
+
+
+def test_csv_distinguishes_missing_from_empty_and_escapes_only_paths(tmp_path, capsys):
+    before = _save(tmp_path / "old.json", {"name": "old", "size": 1, "children": [{"name": " =1+1", "size": 1}]})
+    after = _save(tmp_path / "new.json", {"name": "new", "size": 0, "children": [{"name": "空,\n白", "size": 0}]})
+    target = tmp_path / "changes.csv"
+    assert cli.main(["compare", before, after, "--csv", str(target)]) == cli.OK
+    assert _csv_rows(target) == [["", "1", "0", "-1"], ["' =1+1", "1", "", "-1"], ["空,\n白", "", "0", "0"]]
+    assert json.loads(capsys.readouterr().out)["changes"][1]["path"] == " =1+1"
+
+
+@pytest.mark.parametrize("target", ["", ".", "..", "old.json", "./new.json"])
+def test_invalid_csv_or_either_input_does_not_write_anything(pair, tmp_path, capsys, monkeypatch, target):
+    monkeypatch.chdir(tmp_path)
+    original = [Path(file).read_bytes() for file in pair]
+    assert cli.main(["compare", *pair, "--csv", target]) == cli.INVALID_ARGUMENTS
+    captured = capsys.readouterr()
+    assert not captured.out and json.loads(captured.err)["kind"] == "error"
+    assert [Path(file).read_bytes() for file in pair] == original
+
+
+def test_csv_checks_the_expanded_destination_and_platform_casing(tmp_path, pair, capsys):
+    old = _save(tmp_path / "old%.json", {"name": "old", "size": 0})
+    target = tmp_path / ("OLD%%.JSON" if os.name == "nt" else "old%%.json")
+    assert cli.main(["compare", old, pair[1], "--csv", str(target)]) == cli.INVALID_ARGUMENTS
+    captured = capsys.readouterr()
+    assert not captured.out and json.loads(captured.err)["kind"] == "error"
+    assert load_saved(old).root == "old"
+
+
+@pytest.mark.parametrize("link", ["hardlink", "symlink"])
+def test_csv_refuses_links_to_the_input(pair, tmp_path, capsys, link):
+    target = tmp_path / "linked.csv"
+    try:
+        if link == "hardlink":
+            target.hardlink_to(pair[0])
+        else:
+            target.symlink_to(pair[0])
+    except OSError as error:
+        pytest.skip(f"{link} unavailable: {error}")
+    assert cli.main(["compare", *pair, "--csv", str(target)]) == cli.INVALID_ARGUMENTS
+    captured = capsys.readouterr()
+    assert not captured.out and json.loads(captured.err)["kind"] == "error"
+    assert os.path.samefile(target, pair[0])
+
+
+def test_csv_does_not_replace_an_existing_pipe(pair, tmp_path, capsys, monkeypatch):
+    target = tmp_path / "stream.csv"
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(target)
+    else:
+        target.touch()
+        real_lstat = os.lstat
+
+        def pipe_status(path, *args, **kwargs):
+            info = real_lstat(path, *args, **kwargs)
+            if os.fspath(path) == str(target):
+                return os.stat_result((stat.S_IFIFO, *info[1:]))
+            return info
+
+        monkeypatch.setattr(os, "lstat", pipe_status)
+    original = target.stat()
+    assert cli.main(["compare", *pair, "--csv", str(target)]) == cli.INVALID_ARGUMENTS
+    captured = capsys.readouterr()
+    assert not captured.out and json.loads(captured.err)["kind"] == "error"
+    assert os.path.samestat(original, target.stat())
+
+
+def test_csv_write_failure_never_prints_a_success_record(pair, tmp_path, capsys):
+    target = tmp_path / "missing" / "changes.csv"
+    assert cli.main(["compare", *pair, "--csv", str(target)]) == cli.IO_ERROR
+    captured = capsys.readouterr()
+    assert not captured.out and json.loads(captured.err)["kind"] == "error"
+    assert not target.exists()
+
+
+def test_interrupt_in_the_middle_of_a_csv_preserves_the_previous_report(pair, tmp_path, monkeypatch, capsys):
+    target = tmp_path / "changes.csv"
+    target.write_bytes(b"previous")
+    original = export.spreadsheet_text
+
+    def interrupt(path):
+        if path == "one":
+            signal.getsignal(signal.SIGINT)(signal.SIGINT, None)
+        return original(path)
+
+    monkeypatch.setattr(export, "spreadsheet_text", interrupt)
+    assert cli.main(["compare", *pair, "--csv", str(target)]) == cli.INTERRUPTED
+    assert not capsys.readouterr().out
+    assert target.read_bytes() == b"previous" and not list(tmp_path.glob(".file-tree-*.tmp"))

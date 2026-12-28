@@ -441,7 +441,7 @@ All of these are under **File → Export**. A file is replaced only when the new
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
-je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20
+je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -465,6 +465,8 @@ Run `compare old.json tree.json` with the earlier scan first. Use two single-fol
 Use regular files. FileTree checks the size again when it opens each file. A folder named `a\b` on Linux stays distinct from the folder `b` inside `a`, even when you compare the scans on Windows.
 
 The `changes` record lists the largest changes by absolute size. `--min-change 10M` keeps increases and decreases of at least 10 MiB. `--max-depth 1` limits the detail to the root and its immediate subfolders. `count` is the number of matching changes and `listed` is the number shown after `--limit` (default 1,000). An empty path represents the root. A missing folder has a `null` size. Use `net_change` for the total change in bytes. Adding rows would count subfolders twice.
+
+Add `--csv changes.csv` to save every match after the size and depth filters. `--limit` only shortens the terminal list. The CSV has four columns, `path`, `before_bytes`, `after_bytes` and `change_bytes`. A blank size means the folder was absent. `0` means it was empty. Use a new filename or an existing regular file distinct from both inputs.
 
 The following options apply to commands that scan a folder.
 
