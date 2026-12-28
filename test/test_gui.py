@@ -791,6 +791,12 @@ def test_comparing_with_a_saved_scan_shows_what_changed(window: MainWindow, qapp
     assert results.tabs.currentIndex() == CHANGES_TAB
     rows = {change.path: (change.before, change.after) for change in results.changes_model.rows()}
     assert rows == {"": (1000, 800), "photos": (250, 550)}
+    assert window._actions["export_list"].isEnabled()
+    report = tmp_path / "changes.csv"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(report), ""))
+    window._actions["export_list"].trigger()
+    _wait(qapp, report.is_file)
+    assert "photos" in report.read_text(encoding="utf-8-sig")
     assert "1,000 B then, 800 B now (−200 B); 2 folders changed." in results.changes.summary.text()
     (sample_tree / "photos" / "c.jpg").unlink()
     window.rescan()  # the comparison follows the new scan

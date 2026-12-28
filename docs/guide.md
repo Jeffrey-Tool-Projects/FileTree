@@ -347,7 +347,7 @@ Rename patterns take `{name}`, `{stem}`, `{ext}`, `{n}` or `{n:3}`, `{date}`, `{
 ## See what changed
 
 - **Scan history.** Complete scans are kept on your computer, up to 1 GB in all. **File → Scan history…** draws a folder's size over time, names the largest daily increase and the fastest-growing subfolders, and compares any earlier scan with the current one. Change the limit, or turn history off, under **Options → Scan history settings…**.
-- **Compare with a saved scan.** Save a scan with **File → Export → Folder tree (JSON)…**, and later open it with **File → Compare with a saved scan…**. The **Changes** page lists every folder that grew, shrank, appeared or disappeared.
+- **Compare with a saved scan.** Save the folder tree with **File → Export → Folder tree (JSON)…**. Later, choose **File → Compare with a saved scan…**. The **Changes** page opens while FileTree reads the file. Choose **Stop comparing** to cancel, or keep working on another page. When the comparison finishes, return to **Changes** to see which folders grew, shrank, appeared or disappeared. You can then export the current list to CSV.
 - **Compare two folders.** **File → Compare two folders…** lists what differs between two folders and can verify selected files by content. It changes nothing.
 - **Compare computers.** **File → Compare computers…** puts up to 16 saved scans side by side.
 - **Folder budgets.** **Tools → Folder budgets…** gives a folder a size limit and shows how far it is over.

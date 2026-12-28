@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QLabel, QPushButton, QStyleOptionViewItem, QTableV
 import pytest
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - shared pytest fixture
+from je_file_tree.core.compare import SavedFolder, SavedScan
 from je_file_tree.core.formatting import format_size
 from je_file_tree.core.scanner import ScanProgress, scan
 from je_file_tree.gui.bin_labels import bin_key
@@ -111,11 +112,10 @@ def test_sidebar_keyboard_compact_chooser_and_comparison_stay_in_sync(window, qa
     assert not navigation.combo.isHidden()
     navigation.combo.setCurrentIndex(navigation.combo.findData(PROBLEMS_TAB))
     assert results.tabs.currentIndex() == PROBLEMS_TAB
-    results._reveal_changes = True
-    results._changes_shown(True)
+    results.compare_saved(SavedScan("before", "", {"": SavedFolder("", 1)}))
     assert not navigation.list.item(row(CHANGES_TAB)).isHidden()
     assert navigation.combo.currentData() == CHANGES_TAB
-    results._changes_shown(False)
+    results.changes.stop_button.click()
     assert navigation.combo.findData(CHANGES_TAB) == -1
     assert navigation.combo.currentData() == results.tabs.currentIndex()
     window.resize(1240, 800)

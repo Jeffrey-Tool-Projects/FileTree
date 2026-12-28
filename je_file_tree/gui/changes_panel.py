@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTableView, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QPushButton, QTableView, QVBoxLayout, QWidget
 
 from je_file_tree.core.compare import FolderChange, SavedScan
 from je_file_tree.core.formatting import format_change, format_count, format_size, format_time
@@ -25,6 +25,7 @@ class ChangesPanel(QWidget):
     """
 
     shown = Signal(bool)
+    busy_changed = Signal(bool)
     failed = Signal(str)
 
     def __init__(self, table: QTableView, model: ChangesModel, parent: QWidget | None = None) -> None:
@@ -32,7 +33,12 @@ class ChangesPanel(QWidget):
         self.table = table
         self.model = model
         self.summary = QLabel()
+        self.summary.setTextFormat(Qt.TextFormat.PlainText)
         self.summary.setWordWrap(True)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.setTextVisible(False)
+        self.progress.setMaximumHeight(6)
         self.stop_button = QPushButton()
         self.stop_button.clicked.connect(self.stop_comparing)
         self._root: Node | None = None
@@ -50,8 +56,10 @@ class ChangesPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
         layout.addLayout(bar)
+        layout.addWidget(self.progress)
         self.cards = CardSwitch(table, "changes")
         layout.addWidget(self.cards, 1)
+        layout.addStretch()
         self.retranslate()
 
     @property
@@ -81,12 +89,17 @@ class ChangesPanel(QWidget):
 
     def set_root(self, root: Node | None, *, partial: bool = False) -> None:
         """Compare this tree from now on (None while a scan runs: the list waits for the result)."""
+        if self._root is not root:
+            self.stop()
+            if self._wanted is None and self._saved is not None:
+                self._wanted = {"saved": self._saved}
+            self._saved = None
+            self.incomplete = False
+            self._changes = []
+            self.model.set_rows([])
         self._root = root
         self._stopped = partial
         if root is None:
-            self.stop()
-            self._changes = []
-            self.model.set_rows([])
             self._update_summary()
             return
         self.refresh()
@@ -108,55 +121,68 @@ class ChangesPanel(QWidget):
         self.shown.emit(False)
 
     def stop(self, *, wait: bool = False) -> None:
-        """Ignore the comparisons still running; with ``wait``, until their threads have ended."""
-        self._current = None
-        if wait:
-            for worker in self._running.copy():
+        """Cancel all comparisons. Optionally wait until their threads have ended."""
+        if self.busy:
+            self._set_current(None)
+        for worker in self._running.copy():
+            worker.cancel.set()
+            if wait:
                 wait_for(worker)
 
     def retranslate(self) -> None:
         """Re-read every translated text (and the sizes, after a change of unit)."""
         self.stop_button.setText(tr("changes_stop"))
+        self.progress.setAccessibleName(tr("changes_running"))
         self.model.refresh()
         self._update_summary()
 
     def _run(self, worker: CompareWorker) -> None:
+        if self._current is not None:
+            self._current.cancel.set()
         worker.done.connect(lambda saved, changes: self._done(worker, saved, changes))
         worker.failed.connect(lambda reason: worker is self._current and self._failed(reason))
         worker.finished.connect(lambda: self._running.discard(worker))
         worker.finished.connect(worker.deleteLater)
-        self._current = worker
         self._running.add(worker)
-        self._update_summary()
+        self._set_current(worker)
         worker.start()
+
+    def _set_current(self, worker: CompareWorker | None) -> None:
+        was_busy = self.busy
+        self._current = worker
+        self._update_summary()
+        if self.busy != was_busy:
+            self.busy_changed.emit(self.busy)
 
     def _done(self, worker: CompareWorker, saved: SavedScan, changes: list[FolderChange]) -> None:
         if worker is not self._current:
             return
-        self._current = self._wanted = None
+        self._wanted = None
         self._saved = saved
         self.incomplete = self._stopped or worker.incomplete
         self._changes = changes
         self.model.set_rows(changes)
-        self._update_summary()
+        self._set_current(None)
         self.shown.emit(True)
 
     def _failed(self, reason: str) -> None:
-        self._current = self._wanted = None
-        self._update_summary()
+        self._wanted = None
+        self._set_current(None)
         self.failed.emit(reason)
 
     def _update_summary(self) -> None:
         self.summary.setText(self._summary_text())
+        self.progress.setVisible(self.busy)
+        self.cards.setVisible(not self.busy)
 
     def _summary_text(self) -> str:
         if self._current is not None:
             return tr("changes_running")
         saved, root = self._saved, self._root
-        if saved is None:
-            return ""
-        if root is None:
+        if root is None and self._wanted is not None:
             return tr("changes_waiting")
+        if saved is None or root is None:
+            return ""
         path = saved.root or tr("multi_roots")
         when = saved_time(saved.saved)
         count = format_count(self.model.rowCount())

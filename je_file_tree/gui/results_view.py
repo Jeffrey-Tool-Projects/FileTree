@@ -129,7 +129,7 @@ class ResultsView(ResultsBuilding, ResultsLists, ResultsPanes, ResultsSummary, Q
         self.changes_model = ChangesModel(self)
         self.changes_table, _ = self._build_table(self.changes_model, _CHANGE_COLUMN)
         self.changes = ChangesPanel(self.changes_table, self.changes_model)
-        self._reveal_changes = False
+        self._before_changes = CONTENTS_TAB
         self._types_combo = QComboBox()
         self._types_proxy = _FileTypesProxy(self)
         self.types_table = self._build_types_table()
@@ -474,14 +474,14 @@ class ResultsView(ResultsBuilding, ResultsLists, ResultsPanes, ResultsSummary, Q
         self._update_chart_controls()
 
     def compare_with(self, file: str) -> None:
-        """Compare the scan on screen with the saved scan ``file``; the Changes tab comes forward with the result."""
-        self._reveal_changes = True
+        """Open Changes while comparing the current scan with the saved file."""
         self.changes.open(file)
+        self._show_comparison()
 
     def compare_saved(self, saved: SavedScan) -> None:
         """Reuse the Changes tab for a local-history snapshot already loaded on its owned worker."""
-        self._reveal_changes = True
         self.changes.compare_saved(saved)
+        self._show_comparison()
 
     def show_search(self) -> None:
         """Bring the Search tab forward with the cursor in its box."""
@@ -490,6 +490,8 @@ class ResultsView(ResultsBuilding, ResultsLists, ResultsPanes, ResultsSummary, Q
 
     def current_list(self) -> QAbstractItemView | None:
         """The active result list, including filtered/sorted and grouped model order."""
+        if self.tabs.currentIndex() == CHANGES_TAB and self.changes.busy:
+            return None
         largest = self.type_locations_table if self.type_locations_table.hasFocus() else self.largest_table
         lists = {CONTENTS_TAB: self.contents.active, LARGEST_TAB: largest,
                  SEARCH_TAB: self.search_table, TYPES_TAB: self.types_table,
