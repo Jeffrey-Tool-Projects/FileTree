@@ -123,6 +123,8 @@ Lists with a text search box use `TableProxy`, which adds cached text matching t
 The Changes summary measures its wrapped text at the current width, including long paths
 with no spaces. The list reserves room for a row and its header or for one tile.
 The analysis pane reserves enough height to scroll that item into view while Changes is open.
+The three read-only comparison tables use Qt's widget focus traversal for Tab and Shift+Tab.
+The arrow keys navigate rows, and moving focus leaves the selection in place.
 
 `ChangesPanel` keeps all confirmed changes for the summary and charts. A filter reads
 the same list in batches through `ChangeFilter.matching`, without reopening either source.

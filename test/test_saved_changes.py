@@ -13,7 +13,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QFileDialog, QHeaderView, QStyleOptionViewItem
 
 from test_gui import _wait
-from test_scan_overview import _save
+from test_scan_overview import _check_comparison_navigation, _save
 from je_file_tree.core import compare, export
 from je_file_tree.core.formatting import format_change, format_count
 from je_file_tree.core.scan_overview import DEFAULT_ROWS, import_scan
@@ -81,6 +81,12 @@ def large_comparison(request, qapp, closed_windows_gone, open_dialog, scans):
             panel.deleteLater()
     finally:
         controller.apply(previous)
+
+
+def test_changes_table_keyboard_navigation(large_comparison, qapp):
+    rows = [compare.FolderChange(name, None, 1024, 2048) for name in ("Photos", "Music")]
+    large_comparison.model.set_rows(rows)
+    _check_comparison_navigation(large_comparison.table, qapp)
 
 
 def _painted_text(table, index):
