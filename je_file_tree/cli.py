@@ -137,13 +137,16 @@ def _expand_exports(args: argparse.Namespace, when: datetime) -> None:
             setattr(args, name, expand_name(getattr(args, name), when))
 
 
-def _check_exports(args: argparse.Namespace) -> None:
-    targets = [path for name in _EXPORTS if (path := getattr(args, name)) is not None]
-    if len({export.export_destination(target) for target in targets}) != len(targets):
+def _check_exports(args: argparse.Namespace, loaded: export.ReportInput | None = None) -> None:
+    targets = {name: path for name in _EXPORTS if (path := getattr(args, name)) is not None}
+    if len({export.export_destination(target) for target in targets.values()}) != len(targets):
         raise ValueError("each export needs a different filename")
-    if args.compare and targets:
+    if loaded is not None:
+        for name, target in targets.items():
+            setattr(args, name, export.ReportTarget.checked(target, (loaded,)))
+    elif args.compare and targets:
         source = export.ReportInput(os.path.realpath(args.compare))
-        for target in targets:
+        for target in targets.values():
             export.check_report_target(target, (source,))
 
 
@@ -252,7 +255,11 @@ def _offline_comparison(args: argparse.Namespace) -> int:
     depth = comparison_depth(before, after, max_depth=args.max_depth)
     rows = iter_saved_changes(before, after, max_depth=depth, breakdown=args.breakdown)
     filters = ChangeFilter(kind=args.kind, min_change=args.min_change, path_contains=args.path_contains)
-    selected = collect_changes(rows, limit=args.limit, filters=filters, csv=args.csv)
+    target = args.csv
+    if target is not None:
+        sources = (scan.source for scan in (before, after) if scan.source is not None)
+        target = export.ReportTarget.checked(target, sources)
+    selected = collect_changes(rows, limit=args.limit, filters=filters, csv=target)
     report = _changes(selected, before.saved, depth)
     if args.breakdown:
         report["breakdown"] = True
@@ -323,6 +330,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             saved.check_scope(combined=bool(args.also))
         result, interrupted = _run_scan(args, cancel)
         coverage = coverage_of(result.root)
+        if saved is not None:
+            _check_exports(args, saved.source)
         _emit(sys.stdout, _summary(result, coverage, interrupted))
         if result.errors:
             _emit(sys.stderr, {"kind": "scan_errors", "entries": result.errors})

@@ -7,6 +7,7 @@ import heapq
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from html import escape
+from os import PathLike
 import threading
 import time
 from typing import TextIO
@@ -135,12 +136,12 @@ def write_table(stream: TextIO, table: ReportTable, table_class: str, cancel: th
     return len(table.rows)
 
 
-def write_html(report: Report, charts: Sequence[tuple[str, bytes]], target: str, *,
+def write_html(report: Report, charts: Sequence[tuple[str, bytes]], target: str | PathLike[str], *,
                cancel: threading.Event | None = None) -> int:
     """Write escaped scalar tables and inline PNGs atomically, with no scripts or external requests."""
     cancel = cancel if cancel is not None else threading.Event()
     count = 0
-    with _atomic_file(target, encoding="utf-8") as stream:
+    with _atomic_file(target, encoding="utf-8", cancel=cancel, cancelled=ReportCancelledError) as stream:
         stream.write('<!doctype html><html><head><meta charset="utf-8">'
                      '<meta name="viewport" content="width=device-width,initial-scale=1">'
                      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '

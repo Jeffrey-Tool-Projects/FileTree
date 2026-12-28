@@ -163,6 +163,12 @@ The export worker checks the destination against that snapshot before writing, i
 when a list capture has to wait for the cleanup results. History comparisons use the same
 check. Ending a comparison releases the filenames for future exports in that tab.
 
+When an export must preserve saved inputs, the caller passes a `core.export.ReportTarget`
+through to the writer. It carries the destination name and the identities of the opened
+inputs. Text, binary and PDF writers check it again before replacing the file. The chart
+writer performs the same check before committing its `QSaveFile`. A conflict discards the
+temporary output. Each report commits independently.
+
 ## 5. Extension points
 
 - **A language**: a module in `je_file_tree/gui/strings/`, an entry in `i18n.LANGUAGES`, a Qt catalogue in
@@ -195,7 +201,9 @@ depends on none of them. What it promises to the outside:
   Both the command and the computer overview cap each input at 512 MiB during the read.
   For `scan --compare`, the CLI expands every output name before checking it against the
   saved input with `core.export.check_report_target`. A collision stops the command before
-  the scan starts, so none of the requested reports has been written.
+  the scan starts. After scanning, the CLI checks all requested destinations against the
+  opened file's identity before writing any reports. The offline command also checks
+  against both opened inputs.
   Both `compare` and `scan --compare` pass their iterators to `core.change_report.collect_changes`.
   It applies the requested kind, size and path filters before counting and ranking matches.
   It keeps up to `--limit` rows by absolute change. The offline CLI sorts all CSV matches

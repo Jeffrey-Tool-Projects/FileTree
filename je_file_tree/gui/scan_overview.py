@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.compare import ComparisonCancelledError, SavedScanError
-from je_file_tree.core.export import check_report_target, export_table_csv
+from je_file_tree.core.export import ReportTarget, export_table_csv
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.report import Report, ReportTable, write_html
 from je_file_tree.core.scan_overview import (
@@ -287,13 +287,14 @@ class ScanOverviewDialog(WorkerDialog):
         if self._closed or not target:
             return
         try:
-            check_report_target(target, (item.source for item in result.scans if item.source is not None))
+            sources = (item.source for item in result.scans if item.source is not None)
+            output = ReportTarget.checked(target, sources)
             if kind == "csv":
                 rows = ([line.path, *("" if size is None else str(size) for size in (*line.sizes, line.spread))]
                         for line in result.rows)
-                export_table_csv(self._header(), rows, target)
+                export_table_csv(self._header(), rows, output)
             else:
-                write_html(self._report(result), [], target)
+                write_html(self._report(result), [], output)
         except ValueError:
             QMessageBox.warning(self, tr("export_title"), tr("overview_scans_output"))
             return

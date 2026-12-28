@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QPoint, QRect, QSaveFile
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgGenerator
 
+from je_file_tree.core.export import check_publication
 from je_file_tree.gui.charts import BARS, SUNBURST, ChartStack
 
 SVG_MODES = (BARS, SUNBURST)
@@ -38,7 +41,7 @@ def capture_svg(charts: ChartStack) -> bytes:
     return bytes(data)
 
 
-def save_graphic(target: str, graphic: QImage | bytes) -> int:
+def save_graphic(target: str | os.PathLike[str], graphic: QImage | bytes) -> int:
     """Encode an owned PNG image or SVG bytes, then atomically replace the requested file."""
     if isinstance(graphic, QImage):
         data = QByteArray()
@@ -47,13 +50,17 @@ def save_graphic(target: str, graphic: QImage | bytes) -> int:
             raise OSError("PNG encoding failed")
         buffer.close()
         graphic = bytes(data)
-    file = QSaveFile(target)
+    file = QSaveFile(os.fspath(target))
     file.setDirectWriteFallback(False)
     if not file.open(QIODevice.OpenModeFlag.WriteOnly):
         raise OSError(file.errorString())
-    if file.write(graphic) != len(graphic):
+    try:
+        if file.write(graphic) != len(graphic):
+            raise OSError(file.errorString())
+        check_publication(target)
+    except BaseException:
         file.cancelWriting()
-        raise OSError(file.errorString())
+        raise
     if not file.commit():
         raise OSError(file.errorString())
     return 1

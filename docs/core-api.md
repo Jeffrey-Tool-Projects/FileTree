@@ -102,7 +102,7 @@ with TemporaryDirectory() as scratch:
 | `compression_ops` | `compress_files(root, files, mode, *, cancel=None, progress=None)` | Caller confirms ≤1,000 exact recorded files; `ntfs`, `xpress8k`, `uncompress`; local Windows NTFS only, current snapshots and ancestor pins; refuses links/cloud/sparse/protected/hard-linked files; no recursive commands; `CompressionResult` retains partial counts, matched before/after allocation, unknowns, failures and cancellation |
 | `owner_id` | `owner_identifier(owner)`, `owner_name(owner)` | Stable uid/SID text and read-only name lookup with raw-identity fallback; None remains unavailable, never inferred from the process account |
 | `allocation` | `allocation_for(root, *, exact_windows=False)`, `blocks_allocation()`, `windows_allocation(cluster, *, exact=False)`, `cluster_size(path)`, `compressed_size(path)` | A file-allocation callable takes `(DirEntry, stat_result)`; optional per-file Windows handle measurements include unflagged WOF, with estimates on failure; Windows-only helpers must be called on Windows |
-| `export` | `export_folders_csv(root, target, max_depth=None, sort=None, *, split=False)`, `export_files_csv(files, target, *, split=False)`, `export_changes_csv(changes, target, *, cancel=None)`, `export_json(root, target, max_depth=None, *, partial=False)` | CSV exports return the row count. Folder and file exports append `accounted_size_bytes`, `accounted_allocated_bytes`, `hard_link_accounting` (0/1). JSON returns `None`, adds counted folder fields and a top-level mode flag, retaining named `size` and `file-tree/1`. All exports write atomically to an existing directory. |
+| `export` | `export_folders_csv(root, target, max_depth=None, sort=None, *, split=False)`, `export_files_csv(files, target, *, split=False)`, `export_changes_csv(changes, target, *, cancel=None)`, `export_json(root, target, max_depth=None, *, partial=False)`, `ReportTarget.checked(path, sources, *, message=None)` | CSV exports return the row count. Folder and file exports append `accounted_size_bytes`, `accounted_allocated_bytes`, `hard_link_accounting` (0/1). JSON returns `None`, adds counted folder fields and a top-level mode flag, retaining named `size` and `file-tree/1`. All exports write atomically to an existing directory. |
 
 `Query` accepts `text`, `min_size`, `max_size`, `changed_within`, `unchanged_for`, `category` and `kind`
 (`"any"`, `"files"` or `"folders"`). Sizes are bytes; age spans are seconds. Conditions combine with AND.
@@ -237,10 +237,35 @@ does not affect equality or appear in the saved JSON. `scan_overview.import_scan
 the same information in `ImportedScan.source`. It passes the original `os.stat_result` to
 `load_saved` as `expected` so a file replaced between selection and opening raises
 `SavedScanError` before parsing.
-Use `export.check_report_target(target, sources)` before writing a
-comparison report. It raises `ValueError` for an input filename, an alias of the same file,
-a link or a special file. A scan created in memory can have `source=None`. Paths inside the
-recorded tree remain data and are never opened for this check.
+
+Use `export.ReportTarget.checked(path, sources)` for a report that must preserve its inputs.
+This checks the destination immediately and keeps the sources for a second check just before
+the writer replaces the file. Pass the returned object directly to the writer. Converting
+it to a string or a `Path` loses the source information.
+
+```python
+from je_file_tree.core.compare import iter_saved_changes, load_saved
+from je_file_tree.core.export import ReportTarget, export_changes_csv
+
+before = load_saved("before.json")
+after = load_saved("after.json")
+sources = (scan.source for scan in (before, after) if scan.source is not None)
+target = ReportTarget.checked("changes.csv", sources)
+export_changes_csv(iter_saved_changes(before, after), target)
+```
+
+`export.check_report_target(path, sources)` performs one check. It raises `ValueError`
+for an input filename, an alias of the same file, a link or a special file. A scan created
+in memory can have `source=None`. The check never opens paths recorded in the folder tree.
+The final check and the operating system's replacement are separate calls. Other programs
+can still change the destination between them.
+
+When implementing another writer, call `export.check_publication(target)` before
+replacing the destination. It checks a `ReportTarget` and leaves ordinary paths alone.
+For binary data, `export.write_bytes(target, data, *, cancel=None, cancelled=InterruptedError)`
+already handles the temporary file, final check and replacement. Set `cancel` to a
+`threading.Event` and pass an exception class as `cancelled` if your caller needs its own
+cancellation signal.
 
 `scan_overview.overview` counts distinct paths within the common depth, then selects up to
 `limit` rows by largest known size across scans. The default is 1,000 rows. Its path index
@@ -300,8 +325,8 @@ size, so a new empty directory matches `added`. `min_change` is an inclusive thr
 bytes on the absolute change. `path_contains` matches literal text using Unicode case folding.
 All filters apply before ranking. Equal magnitudes put increases first, then sort by path.
 Without `csv`, the collector keeps only the leading matches. With `csv`, it sorts all
-matches in memory and saves them in that order. Check the destination against the inputs
-with `check_report_target` first.
+matches in memory and saves them in that order. Pass a `ReportTarget.checked(...)` result
+as `csv` to keep both checks in effect.
 
 For a cancellable report, pass the same event to the iterator and the collector. The
 collector sorts batches of up to 8,192 matches and merges them while writing the CSV.

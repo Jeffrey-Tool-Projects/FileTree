@@ -9,7 +9,7 @@ from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture
 from je_file_tree.core import export
 from je_file_tree.core.history import ScanHistory, load_history
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui import scan_worker
+from je_file_tree.gui import graphics_export, printing, scan_worker
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.report_dialog import ReportDialog
 from je_file_tree.gui.results_view import LARGEST_TAB
@@ -68,6 +68,37 @@ def test_export_workers_refuse_the_active_scan(window, qapp, compared, monkeypat
         assert source.read_bytes() == previous, case
         assert notices == [tr("export_failed", reason=tr("overview_scans_output"))], case
         assert checked_on and gui_thread not in checked_on, case
+
+
+@pytest.mark.parametrize("kind", ["svg", "pdf"])
+def test_graphic_export_rechecks_moved_inputs_after_drawing(window, qapp, compared, tmp_path, monkeypatch, kind):
+    source, notices = compared
+    target = tmp_path / f"chart.{kind}"
+    previous = source.read_bytes()
+    files = set(tmp_path.iterdir())
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+    if kind == "svg":
+        class MoveOnWrite(graphics_export.QSaveFile):
+            def write(self, data):
+                count = super().write(data)
+                source.rename(target)
+                return count
+
+        monkeypatch.setattr(graphics_export, "QSaveFile", MoveOnWrite)
+        window.results.charts.set_mode("sunburst")
+        window.export_chart(kind)
+    else:
+        draw = printing.print_view
+
+        def relocate(*args):
+            draw(*args)
+            source.rename(target)
+
+        monkeypatch.setattr(printing, "print_view", relocate)
+        window.export_view_pdf()
+    _wait_exports(qapp, window)
+    assert target.read_bytes() == previous and set(tmp_path.iterdir()) == (files - {source}) | {target}
+    assert notices == [tr("export_failed", reason=tr("overview_scans_output"))]
 
 
 def test_export_protects_both_the_previous_and_loading_file(window, qapp, compared, tmp_path, monkeypatch):

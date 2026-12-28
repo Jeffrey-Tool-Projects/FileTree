@@ -17,7 +17,7 @@ import threading
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, UTC
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Any, TextIO
@@ -53,6 +53,37 @@ class ReportInput:
 
     path: str
     info: os.stat_result | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReportTarget(os.PathLike[str]):
+    """An output name and the local inputs that must survive publication."""
+
+    path: str
+    sources: tuple[ReportInput, ...] = field(repr=False)
+    message: str | None = None
+
+    def __fspath__(self) -> str:
+        return self.path
+
+    @classmethod
+    def checked(cls, path: str | os.PathLike[str], sources: Iterable[ReportInput], *,
+                message: str | None = None) -> ReportTarget:
+        """Check the selection now and retain the same sources for the final check."""
+        target = cls(os.fspath(path), tuple(sources), message)
+        check_publication(target)
+        return target
+
+
+def check_publication(target: str | os.PathLike[str]) -> None:
+    """Recheck a protected report immediately before replacing its destination."""
+    if isinstance(target, ReportTarget):
+        try:
+            check_report_target(target.path, target.sources)
+        except (ValueError, OSError) as error:
+            if target.message is None:
+                raise
+            raise ValueError(target.message) from error
 
 
 def export_destination(target: str) -> str:
@@ -138,20 +169,23 @@ def export_changes_csv(changes: Iterable[FolderChange], target: str | os.PathLik
     return _write_csv(target, CHANGE_COLUMNS, rows, cancel=cancel)
 
 
-def write_bytes(target: str | os.PathLike[str], data: bytes) -> None:
+def write_bytes(target: str | os.PathLike[str], data: bytes, *, cancel: threading.Event | None = None,
+                cancelled: type[Exception] = InterruptedError) -> None:
     """Atomically write ``data`` (an image, say) through a temporary sibling, like every other export.
 
     ``target`` is the file the user named (the console's ``--treemap``): writing exactly there, wherever this
     account may write, is the purpose, as for every export and WizTree's ``/export``. Only that file is
     replaced; the temporary sibling is created exclusively by ``mkstemp`` in the same folder.
+    An explicit stop raises ``cancelled`` before opening the temporary file or publishing it.
     """
-    target = os.fspath(target)
+    if cancel is not None and cancel.is_set():
+        raise cancelled("Export stopped")
     folder = os.path.dirname(os.path.abspath(target))
     handle, temporary = tempfile.mkstemp(prefix=".file-tree-", suffix=".tmp", dir=folder)
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(data)
-        os.replace(temporary, target)  # NOSONAR - the user-named export file is the intended destination
+        _publish(temporary, target, cancel, cancelled)
     except BaseException:
         os.unlink(temporary)
         raise
@@ -310,24 +344,30 @@ def _write_csv(target: str | os.PathLike[str], header: tuple[str, ...],
     return count
 
 
+def _publish(temporary: str, target: str | os.PathLike[str], cancel: threading.Event | None,
+             cancelled: type[Exception]) -> None:
+    check_publication(target)
+    if cancel is not None and cancel.is_set():
+        raise cancelled("Export stopped")
+    os.replace(temporary, target)  # NOSONAR - the user-named export file is the intended destination
+
+
 @contextmanager
 def _atomic_file(target: str | os.PathLike[str], *, encoding: str,
-                 cancel: threading.Event | None = None) -> Iterator[TextIO]:
+                 cancel: threading.Event | None = None,
+                 cancelled: type[Exception] = InterruptedError) -> Iterator[TextIO]:
     """Write to a temporary sibling, replacing the destination only after a successful close.
 
     A lone surrogate in a file name (Windows and Linux allow them) is written as ``\\udXXX``, which JSON reads back.
     """
     if cancel is not None and cancel.is_set():
-        raise InterruptedError("Export stopped")
-    target = os.fspath(target)
+        raise cancelled("Export stopped")
     folder = os.path.dirname(os.path.abspath(target))
     handle, temporary = tempfile.mkstemp(prefix=".file-tree-", suffix=".tmp", dir=folder)
     try:
         with os.fdopen(handle, "w", encoding=encoding, errors="backslashreplace", newline="") as stream:
             yield stream
-        if cancel is not None and cancel.is_set():
-            raise InterruptedError("Export stopped")
-        os.replace(temporary, target)
+        _publish(temporary, target, cancel, cancelled)
     except BaseException:
         os.unlink(temporary)
         raise

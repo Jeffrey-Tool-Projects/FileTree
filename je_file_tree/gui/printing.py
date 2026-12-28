@@ -10,6 +10,8 @@ from PySide6.QtCore import QMarginsF, QRectF
 from PySide6.QtGui import QImage, QPageLayout, QPageSize, QPainter, QPdfWriter
 from PySide6.QtPrintSupport import QPrinter
 
+from je_file_tree.core.export import check_publication
+
 
 def view_printer(image: QImage) -> QPrinter:
     """Create a printer with an A4 orientation fitting the current captured view."""
@@ -50,7 +52,7 @@ def print_view(image: QImage, printer: QPrinter | QPdfWriter) -> None:
             raise OSError("printer output could not finish")
 
 
-def save_view_pdf(image: QImage, target: str) -> int:
+def save_view_pdf(image: QImage, target: str | os.PathLike[str]) -> int:
     """Write Qt PDF without querying native printers; atomically replace a completed temporary sibling."""
     path = Path(target)
     descriptor, temporary = tempfile.mkstemp(prefix=".filetree-pdf-", suffix=".pdf", dir=path.parent)
@@ -65,6 +67,7 @@ def save_view_pdf(image: QImage, target: str) -> int:
         del printer  # Close the engine before replacement on Windows.
         with Path(temporary).open("r+b") as stream:
             os.fsync(stream.fileno())
+        check_publication(target)
         os.replace(temporary, path)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)

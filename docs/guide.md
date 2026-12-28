@@ -470,6 +470,8 @@ If either scan is incomplete, `scan --compare` marks `changes` as `partial` and 
 
 With `scan --compare old.json`, use a separate file for each export, including the new JSON. For example, pass `--json today.json`. FileTree checks the names after expanding date and time placeholders. If an output would replace the input or a hard link to it, the command exits with code 2 before scanning or changing any report.
 
+FileTree checks the destinations again after the scan and just before saving each report. If you move an input to a report’s destination during the export, FileTree stops when it detects the conflict and leaves that input intact. Reports already saved stay in place. A conflict detected during processing returns exit code 3.
+
 Run `compare old.json tree.json` with the earlier scan first. Use two single-folder scans or two combined scans. FileTree matches relative folder paths and keeps each combined source separate. It rejects scans marked incomplete. Each input can be up to 512 MiB.
 
 Use regular files. FileTree checks the size again when it opens each file. A folder named `a\b` on Linux stays distinct from the folder `b` inside `a`, even when you compare the scans on Windows.

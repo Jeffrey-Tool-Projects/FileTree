@@ -11,6 +11,7 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QDialogButtonBox, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from je_file_tree.core.analysis import Summary
+from je_file_tree.core.export import ReportTarget
 from je_file_tree.core.report import ReportCancelledError, prepare_report, write_html
 from je_file_tree.core.report_page import prepare_tree, write_page
 from je_file_tree.gui.charts import ChartStack
@@ -32,7 +33,7 @@ class ReportJob:
     target: str
     labels: dict[str, str]
     charts: list[tuple[str, QImage]]
-    check_target: Callable[[], None] | None = None
+    check_target: Callable[[], ReportTarget | None] | None = None
 
 
 class ReportWorker(QThread):
@@ -51,17 +52,17 @@ class ReportWorker(QThread):
         job, outcome = self.job, self.job.outcome
         summary = Summary(outcome.largest, outcome.extensions, outcome.ages, outcome.now)
         try:
-            if job.check_target is not None:
-                job.check_target()
+            checked = job.check_target() if job.check_target is not None else None
+            target = checked or job.target
             report = prepare_report(outcome.result.root, summary, job.labels, partial=outcome.partial,
                                     cancel=self.cancel)
             if job.kind == "html":
-                count = write_html(report, encode_charts(job.charts, self.cancel), job.target, cancel=self.cancel)
+                count = write_html(report, encode_charts(job.charts, self.cancel), target, cancel=self.cancel)
             elif job.kind == "page":
                 tree = prepare_tree(outcome.result.root, cancel=self.cancel)
-                count = write_page(report, tree, job.labels, job.target, cancel=self.cancel)
+                count = write_page(report, tree, job.labels, target, cancel=self.cancel)
             else:
-                count = write_xlsx(report, job.target, cancel=self.cancel)
+                count = write_xlsx(report, target, cancel=self.cancel)
         except ReportCancelledError:
             self.canceled.emit()
             return
@@ -75,7 +76,8 @@ class ReportDialog(WorkerDialog):
     """Own the worker and keep scan mutations unavailable until preparation/export completes."""
 
     def __init__(self, outcome: ScanOutcome, kind: str, target: str, unit: str, charts: ChartStack,
-                 parent: QWidget | None = None, *, check_target: Callable[[], None] | None = None) -> None:
+                 parent: QWidget | None = None, *,
+                 check_target: Callable[[], ReportTarget | None] | None = None) -> None:
         super().__init__(parent)
         if kind not in ("html", "page", "xlsx"):
             raise ValueError("Unsupported report kind")
