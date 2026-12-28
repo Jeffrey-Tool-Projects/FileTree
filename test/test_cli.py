@@ -14,6 +14,7 @@ import pytest
 
 from je_file_tree import cli
 from je_file_tree.core import export
+from je_file_tree.core.multi_scan import scan_roots
 from je_file_tree.core.scanner import scan
 
 
@@ -50,6 +51,60 @@ def test_console_comparison_prints_the_biggest_changes(tmp_path: Path, capsys) -
     documents = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert documents[1]["kind"] == "changes"
     assert documents[1]["changes"][0]["change"] == 6
+
+
+@pytest.mark.parametrize("option", ["--folders", "--largest", "--json", "--treemap", "--file-types",
+                                    "--html", "--folder-page", "--excel"])
+def test_live_comparison_rejects_input_collisions_before_scanning(tmp_path, sample_tree, monkeypatch, capsys, option):
+    old = tmp_path / "old%.json"
+    export.export_json(scan(sample_tree).root, old)
+    original = old.read_bytes()
+    report = tmp_path / "side.csv"
+    report.write_bytes(b"previous")
+    side = "--largest" if option == "--folders" else "--folders"
+    monkeypatch.setattr(cli, "_run_scan", lambda *_: pytest.fail("invalid destination reached the scanner"))
+    args = ["scan", str(sample_tree), "--compare", str(old), side, str(report), option, str(tmp_path / "old%%.json")]
+    assert cli.main(args) == cli.INVALID_ARGUMENTS
+    captured = capsys.readouterr()
+    assert not captured.out and json.loads(captured.err)["kind"] == "error"
+    assert old.read_bytes() == original and report.read_bytes() == b"previous"
+
+
+@pytest.mark.parametrize("link", ["hardlink", "symlink"])
+def test_live_comparison_keeps_the_input_and_its_links_for_combined_scans(tmp_path, sample_tree, capsys, link):
+    other = tmp_path / "other"
+    other.mkdir()
+    old = tmp_path / "old.json"
+    export.export_json(scan_roots([sample_tree, other]).root, old)
+    original = old.read_bytes()
+    target = tmp_path / "report.csv"
+    try:
+        if link == "hardlink":
+            target.hardlink_to(old)
+        else:
+            target.symlink_to(old)
+    except OSError as error:
+        pytest.skip(f"{link} unavailable: {error}")
+    args = ["scan", str(sample_tree), "--also", str(other), "--compare", str(old), "--largest", str(target)]
+    assert cli.main(args) == cli.INVALID_ARGUMENTS
+    captured = capsys.readouterr()
+    assert not captured.out and json.loads(captured.err)["kind"] == "error"
+    assert target.samefile(old) and old.read_bytes() == original
+
+
+def test_live_comparison_allows_other_reports_only_after_reading_the_input(tmp_path, sample_tree, capsys):
+    old = tmp_path / "old.json"
+    report = tmp_path / "folders.csv"
+    report.write_bytes(b"previous")
+    args = ["scan", str(sample_tree), "--compare", str(old), "--folders", str(report)]
+    assert cli.main(args) == cli.IO_ERROR
+    captured = capsys.readouterr()
+    assert not captured.out and json.loads(captured.err)["kind"] == "error"
+    assert report.read_bytes() == b"previous"
+    export.export_json(scan(sample_tree).root, old)
+    assert cli.main(args) == cli.OK
+    assert not capsys.readouterr().err
+    assert report.read_bytes().startswith(b"\xef\xbb\xbfpath,")
 
 
 def test_live_comparison_reports_the_saved_depth(tmp_path, sample_tree, capsys):

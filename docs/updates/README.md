@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-17 | 2026-12-28 | 命令列即時比較先檢查所有匯出位置 | #done #cli #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-16 | 2026-12-28 | 大型變化報表可以在排序途中停止 | #done #compare #performance | [2026-12-c](2026-12-c.md) |
 | U-20261228-15 | 2026-12-28 | 結束主程式時停止比較、匯出並關閉相關視窗 | #done #gui #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-14 | 2026-12-28 | 在視窗中比較兩份已儲存的掃描並匯出全部變化 | #done #gui #compare | [2026-12-c](2026-12-c.md) |

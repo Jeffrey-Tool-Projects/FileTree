@@ -467,6 +467,8 @@ The three reports of the window can be saved with `scan`: `--html`, `--folder-pa
 
 If either scan is incomplete, `scan --compare` marks `changes` as `partial` and returns exit code 1 (130 if you stopped the scan with Ctrl+C). The Changes page omits uncertain totals. If FileTree can identify the skipped folders, you can still see confirmed changes elsewhere. Otherwise the list stays empty. In Compare computers, the table and HTML report label uncertain sizes and differences as unknown. The CSV leaves those cells blank.
 
+With `scan --compare old.json`, use a separate file for each export, including the new JSON. For example, pass `--json today.json`. FileTree checks the names after expanding date and time placeholders. If an output would replace the input or a hard link to it, the command exits with code 2 before scanning or changing any report.
+
 Run `compare old.json tree.json` with the earlier scan first. Use two single-folder scans or two combined scans. FileTree matches relative folder paths and keeps each combined source separate. It rejects scans marked incomplete. Each input can be up to 512 MiB.
 
 Use regular files. FileTree checks the size again when it opens each file. A folder named `a\b` on Linux stays distinct from the folder `b` inside `a`, even when you compare the scans on Windows.
