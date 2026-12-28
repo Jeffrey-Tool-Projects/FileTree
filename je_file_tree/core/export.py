@@ -11,11 +11,13 @@ from __future__ import annotations
 import csv
 import json
 import os
+import stat
 import tempfile
 import threading
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, UTC
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Any, TextIO
@@ -43,6 +45,37 @@ SORTS: dict[str, Any] = {
     "modified": lambda node: (-node.modified, node.path or ""),
     "name": lambda node: (node.path or "").casefold(),
 }
+
+
+@dataclass(frozen=True, slots=True)
+class ReportInput:
+    """A resolved scan filename and its file identity when already loaded."""
+
+    path: str
+    info: os.stat_result | None = None
+
+
+def export_destination(target: str) -> str:
+    """Resolve the containing folder while keeping the final export name intact."""
+    folder, name = os.path.split(target)
+    if name in ("", ".", "..") or os.name == "nt" and name.endswith((" ", ".")):
+        raise ValueError("expected an export filename")
+    return os.path.normcase(os.path.join(os.path.realpath(folder or "."), name))
+
+
+def check_report_target(target: str, sources: Iterable[ReportInput]) -> None:
+    """Refuse special files, links and any report destination matching a saved scan."""
+    destination = export_destination(target)
+    try:
+        existing = os.lstat(target)
+    except FileNotFoundError:
+        existing = None
+    if existing is not None and not stat.S_ISREG(existing.st_mode):
+        raise ValueError("expected a regular file for report output")
+    for source in sources:
+        if (destination == os.path.normcase(source.path)
+                or existing is not None and os.path.samestat(existing, source.info or os.stat(source.path))):
+            raise ValueError("the report must use a different file from the saved scans")
 
 
 def export_folders_csv(root: Node, target: str | os.PathLike[str],  # noqa: PLR0913

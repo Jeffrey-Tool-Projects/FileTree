@@ -10,7 +10,6 @@ import json
 import os
 import re
 import signal
-import stat
 import sys
 import threading
 from collections.abc import Iterable, Iterator, Sequence
@@ -134,19 +133,12 @@ def _expand_exports(args: argparse.Namespace, when: datetime) -> None:
             setattr(args, name, expand_name(getattr(args, name), when))
 
 
-def _destination(target: str) -> str:
-    folder, name = os.path.split(target)
-    if name in ("", ".", "..") or os.name == "nt" and name.endswith((" ", ".")):
-        raise ValueError("expected an export filename")
-    return os.path.normcase(os.path.join(os.path.realpath(folder or "."), name))
-
-
 def _check_exports(args: argparse.Namespace) -> None:
     destinations = set()
     for target in (getattr(args, name) for name in _EXPORTS):
         if target is None:
             continue
-        destination = _destination(target)
+        destination = export.export_destination(target)
         if destination in destinations:
             raise ValueError("each export needs a different filename")
         destinations.add(destination)
@@ -154,17 +146,7 @@ def _check_exports(args: argparse.Namespace) -> None:
 
 def _comparison_csv(target: str, before: str, after: str) -> str:
     target = expand_name(target, datetime.now())  # noqa: DTZ005 - use local time for export names
-    destination = _destination(target)
-    try:
-        existing = os.lstat(target)
-    except FileNotFoundError:
-        existing = None
-    if existing is not None and not stat.S_ISREG(existing.st_mode):
-        raise ValueError("expected a regular file for CSV output")
-    for source in (before, after):
-        if (destination == os.path.normcase(os.path.realpath(source))
-                or existing is not None and os.path.samestat(existing, os.stat(source))):
-            raise ValueError("the CSV export must use a different file from both saved scans")
+    export.check_report_target(target, (export.ReportInput(os.path.realpath(path)) for path in (before, after)))
     return target
 
 

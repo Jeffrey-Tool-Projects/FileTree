@@ -1902,6 +1902,7 @@ ZH_TW: dict[str, str] = {
     "overview_scans_item": "{label} — {size}（{saved}）",
     "overview_scans_csv": "儲存為 CSV…",
     "overview_scans_html": "儲存為 HTML…",
+    "overview_scans_output": "請選擇與已載入的掃描檔不同的一般檔案來儲存報表。",
     "menu_zip": "封存成 ZIP…",
     "zip_title": "封存資料夾",
     "zip_filter": "ZIP 壓縮檔 (*.zip)",

@@ -32,6 +32,17 @@ def test_a_saved_scan_reads_back(sample_tree: Path, tmp_path: Path) -> None:
     assert {folder.path for folder in saved.folders.values()} == {"", "photos", "code", "code/empty"}
 
 
+def test_expected_identity_is_checked_before_decoding_without_limits(sample_tree, tmp_path):
+    path = _saved(tmp_path, sample_tree)
+    expected = path.stat()
+    assert load_saved(path, expected=expected).size == 1000
+    other = tmp_path / "other.json"
+    other.write_text("invalid JSON", encoding="utf-8")
+    os.replace(other, path)
+    with pytest.raises(SavedScanError, match="replaced"):
+        load_saved(path, expected=expected)
+
+
 def test_loading_keeps_logical_bytes_and_legacy_depth_in_an_incomplete_combined_scan(tmp_path):
     target = tmp_path / "combined.json"
     root = {"name": "", "virtual": True, "size": 7, "allocated": 4096, "accounted_size": 3,

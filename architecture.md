@@ -193,6 +193,9 @@ depends on none of them. What it promises to the outside:
   Offline `compare` requires two complete inputs.
   The computer overview indexes distinct paths at the shared depth and keeps the largest
   1,000 rows for the table and its exports. The status line shows the full count.
+  The overview retains the imported JSON file's identity when the user renames its label.
+  Both the CLI and the overview check report destinations with `core.export.check_report_target`
+  so a report cannot replace an input scan through its filename or a hard link.
   History, growth reports and comparisons build keys one name at a time with `core.compare.child_key`.
   This preserves literal backslashes in names from POSIX scans.
 - **Windows of the program used from other code.** Closing is asynchronous. Keep a `MainWindow` until it

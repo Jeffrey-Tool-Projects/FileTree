@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-11 | 2026-12-28 | 匯出電腦比較報表時保護已載入的掃描檔 | #done #compare #export #gui | [2026-12-c](2026-12-c.md) |
 | U-20261228-10 | 2026-12-28 | 讀取掃描檔時提早釋放統計欄位，解析期間也能取消 | #done #compare #gui #performance | [2026-12-c](2026-12-c.md) |
 | U-20261228-09 | 2026-12-28 | 比較多台電腦時只保留表格需要的排名資料 | #done #compare #gui #performance | [2026-12-c](2026-12-c.md) |
 | U-20261228-08 | 2026-12-28 | 中斷掃描時只列出有依據的資料夾變化 | #done #compare #cli #gui | [2026-12-c](2026-12-c.md) |

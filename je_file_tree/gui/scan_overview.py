@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Sequence
+from dataclasses import replace
 
 from PySide6.QtCore import QThread, Qt, Signal
 from PySide6.QtWidgets import (
@@ -26,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.compare import ComparisonCancelledError, SavedScanError
-from je_file_tree.core.export import export_table_csv
+from je_file_tree.core.export import check_report_target, export_table_csv
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.report import Report, ReportTable, write_html
 from je_file_tree.core.scan_overview import (
@@ -76,7 +77,7 @@ class OverviewWorker(QThread):
                 failed.append(f"{file}: {error}")
                 continue
             label = unique_label(imported.label, [scan.label for scan in scans])
-            scans.append(ImportedScan(label, imported.scan))
+            scans.append(replace(imported, label=label))
         result = overview(scans, depth=self.depth, cancel=self.cancel) if scans else None
         if not self.cancel.is_set():
             self.ready.emit(result, failed)
@@ -173,7 +174,7 @@ class ScanOverviewDialog(WorkerDialog):
                                                text=self._scans[row].label)
         others = [scan.label for index, scan in enumerate(self._scans) if index != row]
         if accepted and label.strip():
-            self._scans[row] = ImportedScan(unique_label(label[:MAX_LABEL], others), self._scans[row].scan)
+            self._scans[row] = replace(self._scans[row], label=unique_label(label[:MAX_LABEL], others))
             self._refresh([])
 
     def _remove(self) -> None:
@@ -267,12 +268,16 @@ class ScanOverviewDialog(WorkerDialog):
         if not target:
             return
         try:
+            check_report_target(target, (item.source for item in result.scans if item.source is not None))
             if kind == "csv":
                 rows = ([line.path, *("" if size is None else str(size) for size in (*line.sizes, line.spread))]
                         for line in result.rows)
                 export_table_csv(self._header(), rows, target)
             else:
                 write_html(self._report(result), [], target)
+        except ValueError:
+            QMessageBox.warning(self, tr("export_title"), tr("overview_scans_output"))
+            return
         except OSError as error:
             QMessageBox.warning(self, tr("export_title"), tr("export_failed", reason=str(error)))
             return

@@ -2370,6 +2370,7 @@ JA: dict[str, str] = {
     "overview_scans_item": "{label} — {size}（{saved}）",
     "overview_scans_csv": "CSV で保存…",
     "overview_scans_html": "HTML で保存…",
+    "overview_scans_output": "レポートの保存先には、読み込んだスキャンとは別の通常ファイルを選んでください。",
     "menu_zip": "ZIP にアーカイブ…",
     "zip_title": "フォルダーをアーカイブ",
     "zip_filter": "ZIP アーカイブ (*.zip)",
