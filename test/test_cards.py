@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import SIGNAL, QCoreApplication, QEvent, QItemSelectionModel, Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QTableView
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - shared pytest fixture
@@ -12,7 +13,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui.cards import DETAILS, TABLE_FIRST, TILE_ROLE, TILES, CardSwitch, RowTileDelegate, Tile
 from je_file_tree.gui.main_window import MainWindow
-from je_file_tree.gui.results_view import CONTENTS_TAB, LARGEST_TAB
+from je_file_tree.gui.results_view import AGE_TAB, CONTENTS_TAB, LARGEST_TAB
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.tree_model import NODE_ROLE
@@ -115,6 +116,28 @@ def test_the_switch_keeps_the_cursor_and_is_remembered(window: MainWindow, qapp:
         again.deleteLater()
     cards.set_mode(TILES)
     assert window.settings.value("card_view/age") == TILES
+
+
+def test_tab_visits_the_visible_age_list_before_the_heatmap(window, qapp, sample_tree):
+    _shown(window, qapp, sample_tree)
+    window.results.tabs.setCurrentIndex(AGE_TAB)
+    cards = window.results.age_cards
+    cards.table.selectRow(1)
+    for mode in (TILES, DETAILS, TILES):
+        button = cards.buttons[mode]
+        button.click()
+        button.setFocus(Qt.FocusReason.TabFocusReason)
+        qapp.processEvents()
+        assert window.focusWidget() is button
+        QTest.keyClick(button, Qt.Key.Key_Tab)
+        assert window.focusWidget() is cards.active
+        if mode == TILES:
+            QTest.keyClick(cards.active, Qt.Key.Key_Tab, Qt.KeyboardModifier.ShiftModifier)
+            assert window.focusWidget() is button
+            QTest.keyClick(button, Qt.Key.Key_Tab)
+            QTest.keyClick(cards.active, Qt.Key.Key_Tab)
+            assert window.focusWidget() is window.results.modified_map.chart
+        assert [index.row() for index in cards.active.selectionModel().selectedRows()] == [1]
 
 
 def test_a_context_menu_on_a_tile_is_the_lists_menu(window: MainWindow, qapp: QApplication,

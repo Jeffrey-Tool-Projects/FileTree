@@ -141,7 +141,7 @@ In a narrow window the sidebar becomes a list at the top, and the tree and detai
 
 ![The scan dashboard in the dark theme](../Description/Intro/images/en/12-dark.png)
 
-**Tables and cards.** Most lists can be shown either way with the two buttons at their top right, and remember your choice. Right-click a table's header to choose its columns. Ctrl+C copies the selected rows with their headings.
+**Tables and cards.** Most lists can be shown either way with the two buttons at their top right, and remember your choice. Right-click a table's header to choose its columns. Ctrl+C copies the selected rows with their headings. In lists such as **Changes** and **Search**, press **Tab** from the view switch to enter the list. In **Tiles**, **Shift+Tab** returns to the switch. Moving focus leaves the selected row unchanged.
 
 ## Read the results
 
