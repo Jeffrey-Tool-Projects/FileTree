@@ -180,7 +180,7 @@ class ScanOverviewDialog(WorkerDialog):
         label, accepted = QInputDialog.getText(self, tr("overview_scans_rename"), tr("overview_scans_label"),
                                                text=self._scans[row].label)
         others = [scan.label for index, scan in enumerate(self._scans) if index != row]
-        if accepted and label.strip():
+        if not self._closed and accepted and label.strip():
             self._scans[row] = replace(self._scans[row], label=unique_label(label[:MAX_LABEL], others))
             self._refresh([])
 
@@ -191,6 +191,8 @@ class ScanOverviewDialog(WorkerDialog):
             self._refresh([])
 
     def _refresh(self, files: list[str], *, dropped: int = 0) -> None:
+        if self._closed:
+            return
         if self._current is not None:
             files = [*self._current.files, *files]
             self._current.cancel.set()
@@ -282,7 +284,7 @@ class ScanOverviewDialog(WorkerDialog):
             return
         target, _ = QFileDialog.getSaveFileName(self, tr(f"overview_scans_{kind}"), f"computers.{kind}",
                                                 tr(f"{kind}_filter"))
-        if not target:
+        if self._closed or not target:
             return
         try:
             check_report_target(target, (item.source for item in result.scans if item.source is not None))
@@ -329,6 +331,7 @@ class ScanOverviewDialog(WorkerDialog):
     def shutdown(self, *, wait: bool = True) -> None:
         """Invalidate queued replies and join every owned worker."""
         self._closed, self._current = True, None
+        self.shutdown_dialogs(wait=wait)
         for worker in self._running.copy():
             worker.cancel.set()
             if wait:
