@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QFileDialog, QInputDialog
+from PySide6.QtWidgets import QFileDialog, QHeaderView, QInputDialog
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit pytest fixture re-export
 from je_file_tree.core import compare, scan_overview as module
@@ -23,6 +23,7 @@ from je_file_tree.core.scan_overview import MAX_LABEL, MAX_SCANS, import_scan, o
 from je_file_tree.gui import i18n, scan_overview, window_dialogs
 from je_file_tree.gui.list_transfer import ListCapture
 from je_file_tree.gui.scan_overview import ScanOverviewDialog
+from je_file_tree.gui.text_size import text_size_controller
 
 
 def _save(path, folders: dict, root="C:\\", saved="2026-11-01T10:00:00"):
@@ -204,6 +205,99 @@ def test_overview_table_keyboard_navigation(dialog, qapp, files):
     _wait(qapp, lambda: dialog._current is None)
     dialog.show()
     _check_comparison_navigation(dialog.table, qapp)
+
+
+def test_row_numbers_identify_the_folder_after_sorting_and_scrolling(dialog, qapp, files):
+    dialog.show()
+    dialog.add_files([str(file) for file in files] * (MAX_SCANS // 2))
+    _wait(qapp, lambda: dialog._current is None)
+    table = dialog.table
+    model = table.model()
+    table.horizontalScrollBar().setValue(table.horizontalScrollBar().maximum())
+    assert table.columnViewportPosition(0) + table.columnWidth(0) <= 0
+    for order in (Qt.SortOrder.AscendingOrder, Qt.SortOrder.DescendingOrder):
+        table.sortByColumn(1, order)
+        for row in range(model.rowCount()):
+            assert model.headerData(row, Qt.Orientation.Vertical) == str(row + 1)
+            tip = model.headerData(row, Qt.Orientation.Vertical, Qt.ItemDataRole.ToolTipRole)
+            assert tip == model.index(row, 0).data()
+
+
+@pytest.fixture
+def large_overview(qapp, closed_windows_gone):
+    controller = text_size_controller()
+    previous = controller.choice
+    controller.apply(200)
+    dialog = ScanOverviewDialog("auto")
+    dialog.resize(960, 640)
+    dialog.show()
+    try:
+        yield dialog
+    finally:
+        dialog.reject()
+        dialog.deleteLater()
+        controller.apply(previous)
+
+
+def test_overview_keeps_distinct_folder_and_scan_name_endings(large_overview, qapp, tmp_path):
+    from test_saved_changes import _painted_text
+
+    dialog = large_overview
+    names = ["Summer holidays " * 10 + suffix for suffix in ("Trips", "Music")]
+    labels = ["Shared workstation backups " + day for day in ("Monday", "Friday")]
+    paths = [_save(tmp_path / f"{label}.json", dict.fromkeys(names, 1_073_640_000)) for label in labels]
+    dialog.add_files([str(path) for path in paths])
+    _wait(qapp, lambda: dialog._current is None)
+    table = dialog.table
+    model = table.model()
+    for row in (1, 2):
+        folder = model.index(row, 0)
+        assert folder.data(Qt.ItemDataRole.ToolTipRole) in names
+        assert _painted_text(table, folder).endswith(folder.data()[-5:])
+        amount = model.index(row, 1)
+        assert _painted_text(table, amount) == amount.data()
+    header = table.horizontalHeader()
+    assert header.textElideMode() == Qt.TextElideMode.ElideLeft
+    tips = [model.headerData(i, Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole) for i in (1, 2)]
+    assert tips == labels
+
+
+def test_narrowing_the_overview_leaves_room_for_the_first_amount(large_overview, qapp, files):
+    dialog = large_overview
+    dialog.add_files([str(files[0])] * 5)
+    _wait(qapp, lambda: dialog._current is None)
+    table = dialog.table
+    dialog.resize(6 * table.columnWidth(1) + 1400, dialog.height())
+    qapp.processEvents()
+    assert table.horizontalScrollBar().maximum() == 0
+    dialog.resize(960, dialog.height())
+    qapp.processEvents()
+    assert table.horizontalScrollBar().maximum() > 0
+    assert table.columnWidth(0) + table.columnWidth(1) <= table.viewport().width()
+
+
+def test_overview_amount_widths_scale_and_keep_user_adjustments(large_overview, qapp, files):
+    dialog = large_overview
+    table = dialog.table
+    desk, laptop = map(str, files)
+    dialog.add_files([desk])
+    _wait(qapp, lambda: dialog._current is None)
+    minimum = table.fontMetrics().horizontalAdvance("1,023.9 MB")
+    assert table.columnWidth(1) >= minimum
+    adjusted = table.columnWidth(1) + 12
+    table.setColumnWidth(1, adjusted)
+    dialog.add_files([laptop] * (MAX_SCANS - 1))
+    _wait(qapp, lambda: dialog._current is None)
+    dialog.depth.setValue(3)
+    _wait(qapp, lambda: dialog._current is None)
+    for column in range(1, MAX_SCANS + 2):
+        assert table.horizontalHeader().sectionResizeMode(column) == QHeaderView.ResizeMode.Interactive
+        assert table.columnWidth(column) >= minimum
+    assert table.columnWidth(1) == adjusted
+    text_size_controller().apply(100)
+    assert table.columnWidth(1) == round(adjusted / 2)
+    text_size_controller().apply(200)
+    assert table.columnWidth(1) == adjusted
 
 
 def test_sort_follows_the_same_scan_through_rename_and_removals(dialog, qapp, files, monkeypatch):

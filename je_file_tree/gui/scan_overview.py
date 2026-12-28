@@ -9,12 +9,13 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
-from PySide6.QtCore import QThread, Qt
+from PySide6.QtCore import QEvent, QThread, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialogButtonBox,
     QFileDialog,
     QHBoxLayout,
+    QHeaderView,
     QInputDialog,
     QLabel,
     QListWidget,
@@ -43,6 +44,7 @@ from je_file_tree.core.scan_overview import (
     unique_label,
 )
 from je_file_tree.gui.changes_panel import saved_time
+from je_file_tree.gui.delegates import PathTailDelegate
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.report_output import ReportInputs, ReportSourceError, checked_report, choose_report
@@ -50,6 +52,7 @@ from je_file_tree.gui.saved_changes import SavedChangesDialog
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.tables import Column, _TableModel, display_path
 from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
 
@@ -212,9 +215,12 @@ class _OverviewModel(_TableModel[OverviewRow]):
 
     def headerData(self, section: int, orientation: Qt.Orientation,
                    role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        """Keep the full computer labels available on hover."""
-        if orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
-            return str(section + 1)
+        """Show full computer labels and the sorted row's folder on hover."""
+        if orientation == Qt.Orientation.Vertical:
+            if role == Qt.ItemDataRole.DisplayRole:
+                return str(section + 1)
+            if role == Qt.ItemDataRole.ToolTipRole:
+                return self.index(section, 0).data(role)
         if (orientation == Qt.Orientation.Horizontal and 0 <= section < len(self._labels)
                 and role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole)):
             return self._labels[section]
@@ -266,6 +272,10 @@ class ScanOverviewDialog(WorkerDialog):
         self.table = QTableView()
         self.table.setModel(_OverviewModel((), (), unit, self.table))
         self.table.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        self.table.horizontalHeader().setTextElideMode(Qt.TextElideMode.ElideLeft)
+        self.table.setItemDelegateForColumn(0, PathTailDelegate(self.table))
+        self.table.horizontalScrollBar().rangeChanged.connect(self._constrain_path)
+        text_size_controller().changed.connect(self._fit_path)
         self.table.setSortingEnabled(True)
         self.table.setWordWrap(False)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -410,6 +420,26 @@ class ScanOverviewDialog(WorkerDialog):
 
     # --- the table and reports ---------------------------------------------------
 
+    def changeEvent(self, event: QEvent) -> None:
+        """Lower the minimum before the text size controller shrinks the user's columns."""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange and hasattr(self, "table"):
+            header = self.table.horizontalHeader()
+            header.setMinimumSectionSize(min(header.minimumSectionSize(), text_scaled(96)))
+
+    def _fit_path(self) -> None:
+        header = self.table.horizontalHeader()
+        if header.count():
+            header.setMinimumSectionSize(text_scaled(96))
+            header.resizeSection(0, header.minimumSectionSize())
+            header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+
+    def _constrain_path(self, _minimum: int, maximum: int) -> None:
+        # Qt can keep the old stretched width when the size columns alone exceed the viewport.
+        header = self.table.horizontalHeader()
+        if maximum and header.count() and header.sectionSize(0) > header.minimumSectionSize():
+            header.resizeSection(0, header.minimumSectionSize())
+
     def _fill(self) -> None:
         row = self.list.currentRow()
         self.list.clear()
@@ -426,9 +456,12 @@ class ScanOverviewDialog(WorkerDialog):
         order = header.sortIndicatorOrder()
         self.table.setModel(_OverviewModel(self._scans, rows, self.unit, self.table))
         self.table.sortByColumn(column, order)
+        width = max(text_scaled(101), self.table.fontMetrics().horizontalAdvance("1,023.9 MB") + text_scaled(8))
+        for index in range(max(1, previous.columnCount()), header.count()):
+            header.resizeSection(index, width)
+        self._fit_path()
         selection.deleteLater()
         previous.deleteLater()
-        self.table.setColumnWidth(0, text_scaled(380))
 
     def _show_changes(self) -> None:
         if self._closed or not self.changes.isEnabled():
