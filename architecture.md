@@ -143,6 +143,8 @@ with no spaces. The list reserves room for a row and its header or for one tile.
 The analysis pane reserves enough height to scroll that item into view while Changes is open.
 The three read-only comparison tables use Qt's widget focus traversal for Tab and Shift+Tab.
 The arrow keys navigate rows, and moving focus leaves the selection in place.
+`CardSwitch` puts the tile view next to its table in the tab order when first shown.
+Only the visible view receives focus, even when other controls were built before the tiles.
 
 `ChangesPanel` keeps all confirmed changes for the summary and charts. A filter reads
 the same list in batches through `ChangeFilter.matching`, without reopening either source.

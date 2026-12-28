@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-30 | 2026-12-28 | 從檢視切換按鈕直接進入並排清單 | #done #gui | [2026-12-c](2026-12-c.md) |
 | U-20261228-29 | 2026-12-28 | 共用已讀取的上層路徑並可中止缺漏檢查 | #done #core #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-28 | 2026-12-28 | 從指令搜尋與內建說明找到兩次掃描的比較 | #done #gui #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-27 | 2026-12-28 | 重新開啟深層掃描檔並保留原始資料 | #done #core #compare | [2026-12-c](2026-12-c.md) |
