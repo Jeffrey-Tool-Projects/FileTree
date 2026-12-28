@@ -32,6 +32,19 @@ def test_a_saved_scan_reads_back(sample_tree: Path, tmp_path: Path) -> None:
     assert {folder.path for folder in saved.folders.values()} == {"", "photos", "code", "code/empty"}
 
 
+def test_loading_keeps_logical_bytes_and_legacy_depth_in_an_incomplete_combined_scan(tmp_path):
+    target = tmp_path / "combined.json"
+    root = {"name": "", "virtual": True, "size": 7, "allocated": 4096, "accounted_size": 3,
+            "accounted_allocated": 2048, "files": 4, "modified": "2025-01-02",
+            "children": [{"name": "/mnt/photos", "size": 7, "folders": 2}]}
+    document = {"format": export.JSON_FORMAT, "root": root, "saved": "2025-01-03", "history": {"incomplete": True}}
+    target.write_text(json.dumps(document), encoding="utf-8")
+    saved = load_saved(target)
+    assert saved.root is None and saved.partial and saved.saved == document["saved"]
+    assert saved.size == 7 and saved.max_depth == 1
+    assert {folder.path for folder in saved.folders.values()} == {"", "/mnt/photos"}
+
+
 def test_growth_new_and_gone_folders(sample_tree: Path, tmp_path: Path) -> None:
     saved = load_saved(_saved(tmp_path, sample_tree))
     (sample_tree / "photos" / "c.jpg").write_bytes(b"j" * 300)
@@ -185,6 +198,24 @@ def test_cancelled_comparison_does_not_open_a_missing_file_or_return_partial_cha
         load_saved(tmp_path / "absent.json", cancel=event)
     with pytest.raises(comparison.ComparisonCancelledError):
         compare(Node("current", True), comparison.SavedScan("old", "", {}), cancel=event)
+
+
+def test_cancellation_during_json_decoding_stops_before_indexing(tmp_path, sample_tree, monkeypatch):
+    target = _saved(tmp_path, sample_tree)
+    event = threading.Event()
+    loads = json.loads
+
+    def interrupt(number):
+        event.set()
+        return int(number)
+
+    def decode(text, **kwargs):
+        loads(text, parse_int=interrupt, **kwargs)
+        pytest.fail("finished decoding the document after cancellation")
+
+    monkeypatch.setattr(json, "loads", decode)
+    with pytest.raises(comparison.ComparisonCancelledError):
+        load_saved(target, cancel=event)
 
 
 def test_interrupted_indexing_discards_the_saved_scan(tmp_path, sample_tree, monkeypatch):
