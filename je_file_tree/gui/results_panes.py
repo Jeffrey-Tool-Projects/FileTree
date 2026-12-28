@@ -146,6 +146,8 @@ class ResultsPanes:
         reserved = self._left.minimumSizeHint().width() + handle if self._pane_choices.get(tree) else 0
         minimum = text_scaled(_ANALYSIS_MINIMUM)
         self._analysis.setMinimumWidth(max(0, min(room - reserved, minimum)))
+        self._analysis.setMinimumHeight(self.changes.minimum_viewport_height()
+                                        if self.tabs.currentWidget() is self.changes else 0)
         room -= max(minimum, self._analysis.widget().minimumSizeHint().width())
         tree_width = text_scaled(_TREE_PANE_MINIMUM) + handle
         dashboard = self.tabs.currentIndex() == DASHBOARD_TAB

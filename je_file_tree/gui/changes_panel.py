@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from math import ceil
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QPainter, QPaintEvent, QResizeEvent, QStaticText, QTextOption, QTransform
 from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QHeaderView, QLabel, QProgressBar, QPushButton, QTableView, QToolButton, QVBoxLayout, QWidget,
 )
@@ -15,7 +17,7 @@ from je_file_tree.core.compare import FolderChange, SavedScan
 from je_file_tree.core.export import ReportInput
 from je_file_tree.core.formatting import format_change, format_count, format_size, format_time
 from je_file_tree.core.node import Node
-from je_file_tree.gui.cards import CardSwitch
+from je_file_tree.gui.cards import CardSwitch, TILE_GAP, TILES, tile_size
 from je_file_tree.gui.change_filters import ChangeFilterDialog
 from je_file_tree.gui.delegates import PathTailDelegate
 from je_file_tree.gui.empty_hint import EmptyHint
@@ -23,6 +25,7 @@ from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import CompareWorker, wait_for
 from je_file_tree.gui.tables import ChangesModel
 from je_file_tree.gui.text_scale import text_scaled
+from je_file_tree.gui.text_size import text_size_controller
 
 _FILTER_BATCH = 4096
 
@@ -57,6 +60,39 @@ class _Filtering:
         return self.position == len(self.changes)
 
 
+class _WrappedSummary(QLabel):
+    """The scrolling page needs the height of every displayed line at the actual width."""
+
+    def _wrapped(self, width: int) -> QStaticText:
+        text = QStaticText(self.text())
+        text.setTextFormat(Qt.TextFormat.PlainText)
+        text.setTextWidth(max(1, width))
+        options = QTextOption()
+        options.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        text.setTextOption(options)
+        text.prepare(QTransform(), self.font())
+        return text
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt
+        """Reserve wrapped lines even for paths with no spaces."""
+        return ceil(self._wrapped(width).size().height())
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt
+        """Use the same line breaks for drawing and measurement."""
+        text = self._wrapped(self.width())
+        with QPainter(self) as painter:
+            painter.setPen(self.palette().color(self.foregroundRole()))
+            painter.drawStaticText(0, round((self.height() - text.size().height()) / 2), text)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt
+        return QSize(1, self.heightForWidth(self.width()))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self.updateGeometry()
+
+
 class ChangesPanel(QWidget):
     """A summary line, a *Stop comparing* button and the changed folders, the biggest growth first.
 
@@ -74,7 +110,7 @@ class ChangesPanel(QWidget):
         self.table = table
         configure_change_columns(table)
         self.model = model
-        self.summary = QLabel()
+        self.summary = _WrappedSummary()
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
         self.summary.setWordWrap(True)
         self.progress = QProgressBar()
@@ -104,10 +140,30 @@ class ChangesPanel(QWidget):
         layout.addLayout(bar)
         layout.addWidget(self.progress)
         self.cards = CardSwitch(table, "changes", corner=self._filter_bar(), empty_text=self._empty_text)
+        self.cards.mode_changed.connect(self._fit_list)
+        text_size_controller().changed.connect(self._fit_list)
         self.empty_hint = EmptyHint(table, self._empty_text)
         layout.addWidget(self.cards, 1)
         layout.addStretch()
         self.retranslate()
+
+    def _tile_height(self) -> int:
+        return tile_size().height() + text_scaled(TILE_GAP) + 2 * self.table.frameWidth()
+
+    def minimum_viewport_height(self) -> int:
+        """Keep a whole tile in reach, even if the analysis pane scrolls horizontally."""
+        return self._tile_height() + self.table.horizontalScrollBar().sizeHint().height()
+
+    def _fit_list(self) -> None:
+        table = self.table
+        self.cards.sort.column.setMinimumWidth(text_scaled(62))
+        if self.cards.mode == TILES:
+            height = self._tile_height()
+        else:
+            height = (table.horizontalHeader().sizeHint().height() + table.verticalHeader().defaultSectionSize()
+                      + table.horizontalScrollBar().sizeHint().height() + 2 * table.frameWidth())
+        bar = self.filter_button.sizeHint().height() + self.cards.layout().spacing()
+        self.cards.setMinimumHeight(bar + height)
 
     @property
     def saved(self) -> SavedScan | None:
@@ -232,6 +288,7 @@ class ChangesPanel(QWidget):
         self.clear_button.setAccessibleName(tr("saved_reset"))
         self.empty_hint.refresh()
         self.cards.refresh_hint()
+        self._fit_list()
         self.model.refresh()
         self._update_summary()
 

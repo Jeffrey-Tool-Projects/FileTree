@@ -120,6 +120,10 @@ Both comparison tables size the three numeric columns from the font and give rem
 space to the folder column. `PathTailDelegate` shortens long paths only while painting.
 Lists with a text search box use `TableProxy`, which adds cached text matching to that row map.
 
+The Changes summary measures its wrapped text at the current width, including long paths
+with no spaces. The list reserves room for a row and its header or for one tile.
+The analysis pane reserves enough height to scroll that item into view while Changes is open.
+
 `ChangesPanel` keeps all confirmed changes for the summary and charts. A filter reads
 the same list in batches through `ChangeFilter.matching`, without reopening either source.
 The panel publishes the visible rows together, then the current list can be exported.
