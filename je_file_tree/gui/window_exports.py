@@ -22,6 +22,34 @@ from je_file_tree.gui.window_settings import STATUS_TIMEOUT_MS
 class ExportActions:
     """Part of ``MainWindow``: saving, printing and reporting what the window shows."""
 
+    def _target_check(self, target: str, requested: tuple[export.ReportInput | str, ...] = ()) -> Callable[[], None]:
+        sources = self.results.changes.report_inputs()
+        if requested and requested != sources:
+            sources = requested + sources
+        message = tr("overview_scans_output")
+
+        def check() -> None:
+            if not sources:
+                return
+            resolved = (export.ReportInput(os.path.realpath(item)) if isinstance(item, str) else item
+                        for item in sources)
+            try:
+                export.check_report_target(target, resolved)
+            except (OSError, ValueError) as error:
+                raise ValueError(message) from error
+
+        return check
+
+    def _export_worker(self, target: str, write: Callable[[], int],
+                       requested: tuple[export.ReportInput | str, ...] = ()) -> ExportWorker:
+        check = self._target_check(target, requested)
+
+        def checked_write() -> int:
+            check()
+            return write()
+
+        return ExportWorker(checked_write, self)
+
     def export_report(self, kind: str) -> None:
         """Export a bounded whole-scan report (``html``, ``page`` or ``xlsx``) through a cancellable modal worker."""
         outcome = self.results.outcome
@@ -34,7 +62,8 @@ class ExportActions:
         if not target:
             return
         try:
-            dialog = ReportDialog(outcome, kind, target, self._unit, self.results.charts, self)
+            dialog = ReportDialog(outcome, kind, target, self._unit, self.results.charts, self,
+                                  check_target=self._target_check(target))
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, tr("export_title"), tr("export_failed", reason=str(error)))
             return
@@ -60,6 +89,7 @@ class ExportActions:
             return
         # The clean-up analysis is about to change the removal advice this list shows: capture after it.
         outcome, changed = self.results.outcome, self.results.cleanup.summary_changed
+        requested = self.results.changes.report_inputs()
 
         def resume() -> None:
             if self.results.advice_arriving(view):
@@ -70,17 +100,19 @@ class ExportActions:
             if self.results.outcome is not outcome:
                 QMessageBox.warning(self, tr('export_title'), tr('export_failed', reason=tr('list_changed')))
                 return
-            self._export_list_to(view, target)
+            self._export_list_to(view, target, requested)
 
         changed.connect(resume)
 
-    def _export_list_to(self, view: QAbstractItemView, target: str) -> None:
+    def _export_list_to(self, view: QAbstractItemView, target: str,
+                        requested: tuple[export.ReportInput | str, ...] = ()) -> None:
         stream = ListStream()
         capture = ListCapture(view, self, stream=stream)
         self._captures.add(capture)
         capture.finished.connect(lambda: self._captures.discard(capture))
         capture.finished.connect(capture.deleteLater)
-        worker = ExportWorker(lambda: export.export_table_csv(capture.header, stream.rows(), target), self)
+        worker = self._export_worker(target, lambda: export.export_table_csv(capture.header, stream.rows(), target),
+                                     requested)
         worker.done.connect(lambda count: self._export_done(target, count))
         worker.failed.connect(lambda reason: self._list_export_failed(capture, reason))
         worker.finished.connect(capture.cancel)
@@ -119,7 +151,7 @@ class ExportActions:
         if not target:
             return
         image = self.results.grab().toImage()
-        worker = ExportWorker(lambda: save_view_pdf(image, target), self)
+        worker = self._export_worker(target, lambda: save_view_pdf(image, target))
         worker.done.connect(lambda _count: self.statusBar().showMessage(tr("view_pdf_exported", path=target)))
         worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("export_title"),
                                                                  tr("export_failed", reason=reason)))
@@ -144,7 +176,7 @@ class ExportActions:
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, tr("export_title"), tr("export_failed", reason=str(error)))
             return
-        worker = ExportWorker(lambda: save_graphic(target, graphic), self)
+        worker = self._export_worker(target, lambda: save_graphic(target, graphic))
         worker.done.connect(lambda _count: self.statusBar().showMessage(tr("graphic_exported", path=target)))
         worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("export_title"),
                                                                  tr("export_failed", reason=reason)))
@@ -173,7 +205,7 @@ class ExportActions:
             "largest": lambda: export.export_files_csv(largest, target),
             "json": lambda: _write_json(root, target, outcome.partial),
         }
-        worker = ExportWorker(writers[kind], self)
+        worker = self._export_worker(target, writers[kind])
         worker.done.connect(lambda count: self._export_done(target, count))
         worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("export_title"),
                                                                  tr("export_failed", reason=reason)))

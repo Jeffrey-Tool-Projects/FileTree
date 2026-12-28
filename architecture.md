@@ -157,6 +157,12 @@ propagates cancellation to the pair comparison and dismisses its own dialogs, in
 file pickers. The window waits for its workers through the same thread fence. A late
 selection cannot launch a new import or export after shutdown begins.
 
+The Changes page keeps a live comparison's selected and pending scans in `ChangesPanel`.
+An export takes a snapshot of their local file identities and any pending filename.
+The export worker checks the destination against that snapshot before writing, including
+when a list capture has to wait for the cleanup results. History comparisons use the same
+check. Ending a comparison releases the filenames for future exports in that tab.
+
 ## 5. Extension points
 
 - **A language**: a module in `je_file_tree/gui/strings/`, an entry in `i18n.LANGUAGES`, a Qt catalogue in

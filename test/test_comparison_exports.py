@@ -1,0 +1,172 @@
+"""An export from the main window keeps the files used for the active comparison."""
+
+import threading
+
+import pytest
+from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
+from je_file_tree.core import export
+from je_file_tree.core.history import ScanHistory, load_history
+from je_file_tree.core.scanner import scan
+from je_file_tree.gui import scan_worker
+from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.report_dialog import ReportDialog
+from je_file_tree.gui.results_view import LARGEST_TAB
+
+
+@pytest.fixture
+def compared(window, qapp, sample_tree, tmp_path, monkeypatch):
+    source = tmp_path / "before.json"
+    export.export_json(scan(sample_tree).root, source)
+    (sample_tree / "extra").write_bytes(b"new")
+    window.results.show_outcome(scan_worker.analyse(scan(sample_tree)))
+    window.results.compare_with(str(source))
+    _wait(qapp, lambda: not window.results.changes.busy and not window.results.cleanup.busy)
+    assert window.results.changes.changes
+    notices = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda _w, _title, text: notices.append(text))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(source), ""))
+    return source, notices
+
+
+def _wait_exports(qapp, window):
+    _wait(qapp, lambda: not window._captures and not window._exports)
+
+
+def test_export_workers_refuse_the_active_scan(window, qapp, compared, monkeypatch):
+    source, notices = compared
+    previous = source.read_bytes()
+    window.results.charts.set_mode("sunburst")
+    gui_thread = threading.get_ident()
+    checked_on = []
+    check = export.check_report_target
+
+    def record(*args, **kwargs):
+        checked_on.append(threading.get_ident())
+        return check(*args, **kwargs)
+
+    def execute(dialog):
+        _wait(qapp, lambda: not dialog.worker.isRunning())
+        notices.append(dialog.status.text())
+        dialog.reject()
+        return 0
+
+    monkeypatch.setattr(export, "check_report_target", record)
+    monkeypatch.setattr(ReportDialog, "exec", execute)
+    for action, *args in (
+        (window.export_list,), (window.export_results, "folders"), (window.export_results, "largest"),
+        (window.export_results, "json"), (window.export_chart, "png"), (window.export_chart, "svg"),
+        (window.export_view_pdf,), (window.export_report, "html"), (window.export_report, "page"),
+        (window.export_report, "xlsx"),
+    ):
+        notices.clear()
+        checked_on.clear()
+        case = (action.__name__, args)
+        action(*args)
+        _wait_exports(qapp, window)
+        assert source.read_bytes() == previous, case
+        assert notices == [tr("export_failed", reason=tr("overview_scans_output"))], case
+        assert checked_on and gui_thread not in checked_on, case
+
+
+def test_export_protects_both_the_previous_and_loading_file(window, qapp, compared, tmp_path, monkeypatch):
+    source, notices = compared
+    next_file = tmp_path / "other.json"
+    previous = source.read_bytes()
+    next_file.write_bytes(previous)
+    entered, resume = threading.Event(), threading.Event()
+    load = scan_worker.load_saved
+
+    def held(*args, **kwargs):
+        entered.set()
+        assert resume.wait(10)
+        return load(*args, **kwargs)
+
+    monkeypatch.setattr(scan_worker, "load_saved", held)
+    try:
+        window.results.compare_with(str(next_file))
+        _wait(qapp, entered.is_set)
+        for path in (source, next_file):
+            monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_, path=path: (str(path), ""))
+            window.export_results("folders")
+            _wait_exports(qapp, window)
+            assert path.read_bytes() == previous
+        assert len(notices) == 2
+    finally:
+        resume.set()
+    _wait(qapp, lambda: not window.results.changes.busy)
+    window.results.changes.stop_comparing()
+    window.export_results("folders")
+    _wait_exports(qapp, window)
+    assert next_file.read_bytes().startswith(b"\xef\xbb\xbfpath,") and len(notices) == 2
+
+
+@pytest.mark.parametrize("replace_name", [False, True])
+def test_renamed_scan_stays_protected_during_comparison(window, qapp, compared, tmp_path, monkeypatch, replace_name):
+    source, notices = compared
+    opening = tmp_path / "next.json"
+    original = source.read_bytes()
+    opening.write_bytes(original)
+    entered, resume = threading.Event(), threading.Event()
+    coverage = scan_worker.coverage_of
+
+    def hold_comparison(*args, **kwargs):
+        entered.set()
+        assert resume.wait(10)
+        return coverage(*args, **kwargs)
+
+    def save(path):
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(path), ""))
+        window.export_results("folders")
+        _wait_exports(qapp, window)
+
+    monkeypatch.setattr(scan_worker, "coverage_of", hold_comparison)
+    try:
+        window.results.compare_with(str(opening))
+        _wait(qapp, entered.is_set)
+        moved = opening.rename(tmp_path / "moved.json")
+        if replace_name:
+            opening.write_bytes(b"a new file")
+        separate = tmp_path / "other.csv"
+        separate.write_bytes(b"old report")
+        save(separate)
+        assert separate.read_bytes().startswith(b"\xef\xbb\xbfpath,") and not notices
+        save(moved)
+        save(opening)
+        assert moved.read_bytes() == original
+        assert (opening.read_bytes() == b"a new file" if replace_name else not opening.exists())
+        assert notices == [tr("export_failed", reason=tr("overview_scans_output"))] * 2
+    finally:
+        resume.set()
+    _wait(qapp, lambda: not window.results.changes.busy)
+
+
+def test_export_protects_a_history_scan_queued_for_rescan(window, qapp, compared, tmp_path, monkeypatch):
+    _, notices = compared
+    entry = ScanHistory(tmp_path / "history").save(window.results.outcome.result.root)
+    prior = entry.path.read_bytes()
+    window.results.compare_saved(load_history(entry))
+    _wait(qapp, lambda: not window.results.changes.busy)
+    window.results.changes.set_root(None)
+    alias = tmp_path / "other.csv"
+    alias.hardlink_to(entry.path)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(alias), ""))
+    window.export_results("largest")
+    _wait_exports(qapp, window)
+    assert alias.read_bytes() == prior and alias.samefile(entry.path)
+    assert len(notices) == 1
+
+
+def test_delayed_list_export_keeps_the_input_selected_when_requested(window, qapp, compared, monkeypatch):
+    source, notices = compared
+    original = source.read_bytes()
+    window.results.tabs.setCurrentIndex(LARGEST_TAB)
+    monkeypatch.setattr(window.results, "advice_arriving", lambda _view: True)
+    window.export_list()
+    window.results.changes.stop_comparing()
+    monkeypatch.setattr(window.results, "advice_arriving", lambda _view: False)
+    window.results.cleanup.summary_changed.emit()
+    _wait_exports(qapp, window)
+    assert source.read_bytes() == original
+    assert len(notices) == 1

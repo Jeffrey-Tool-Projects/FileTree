@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from je_file_tree.core.coverage import Coverage, coverage_of
-from je_file_tree.core.export import JSON_FORMAT
+from je_file_tree.core.export import JSON_FORMAT, ReportInput
 from je_file_tree.core.node import PACE_EVERY, Node
 from je_file_tree.core.pacing import give_way
 
@@ -56,6 +56,7 @@ class SavedScan:
     max_depth: int | None = None
     partial: bool = False
     omissions: frozenset[str] = frozenset()
+    source: ReportInput | None = field(default=None, repr=False, compare=False)
     _unknown: frozenset[str] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -102,9 +103,11 @@ def folder_key(path: str) -> str:
 
 
 def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | None,
-                expected: os.stat_result | None = None) -> str:
+                expected: os.stat_result | None = None) -> tuple[str, ReportInput]:
     if max_bytes is None and cancel is None and expected is None:
-        return path.read_text(encoding="utf-8")
+        with path.open(encoding="utf-8") as stream:
+            source = ReportInput(os.path.realpath(path), os.fstat(stream.fileno()))
+            return stream.read(), source
     if max_bytes is not None and (type(max_bytes) is not int or max_bytes < 0):
         raise SavedScanError("invalid scan file size limit")
 
@@ -119,6 +122,7 @@ def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | Non
             raise SavedScanError("the scan file was replaced before it could be read")
         if max_bytes is not None and info.st_size > max_bytes:
             raise SavedScanError("the file is too large")
+        source = ReportInput(os.path.realpath(path), info)
         data = bytearray()
         while len(data) <= info.st_size:
             _check(cancel)
@@ -129,7 +133,7 @@ def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | Non
         if len(data) != info.st_size:
             raise SavedScanError("the file size changed while reading")
     _check(cancel)
-    return data.decode("utf-8")
+    return data.decode("utf-8"), source
 
 
 def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
@@ -143,7 +147,9 @@ def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
 
     _check(cancel)
     try:
-        document = json.loads(_read_saved(Path(file), max_bytes, cancel, expected), object_hook=comparison_fields)
+        text, source = _read_saved(Path(file), max_bytes, cancel, expected)
+        document = json.loads(text, object_hook=comparison_fields)
+        del text
     except (OSError, ValueError) as error:
         raise SavedScanError(str(error)) from error
     except RecursionError as error:
@@ -163,7 +169,7 @@ def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
     partial = _partial(document)
     folders, depth, omissions = _folders_of(top, limit, cancel)
     return SavedScan(None if virtual else top["name"], saved if isinstance(saved, str) else "",
-                     folders, depth, partial or bool(omissions), omissions)
+                     folders, depth, partial or bool(omissions), omissions, source=source)
 
 
 def _partial(document: dict[str, Any]) -> bool:

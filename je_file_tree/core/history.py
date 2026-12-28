@@ -20,7 +20,7 @@ from typing import TextIO
 
 from je_file_tree.core.compare import SavedFolder, SavedScan, child_key
 from je_file_tree.core.coverage import Coverage, coverage_of
-from je_file_tree.core.export import JSON_FORMAT, _atomic_file, folder_json_pieces
+from je_file_tree.core.export import JSON_FORMAT, ReportInput, _atomic_file, folder_json_pieces
 from je_file_tree.core.node import Node
 from je_file_tree.core.operation_journal import _lock
 from je_file_tree.core.pacing import give_way
@@ -475,7 +475,9 @@ def load_history(entry: HistoryEntry, *, cancel: threading.Event | None = None) 
     folders, stack, seen_root = {}, [], False
     omissions: set[str] = set()
     with entry.path.open(encoding="utf-8") as stream:
-        _header(stream, entry.path, os.fstat(stream.fileno()))
+        info = os.fstat(stream.fileno())
+        _header(stream, entry.path, info)
+        source = ReportInput(os.path.realpath(entry.path), info)
         for line in iter(lambda: stream.readline(_HEADER_LIMIT + 1), ""):
             _check(cancel)
             give_way()
@@ -493,7 +495,7 @@ def load_history(entry: HistoryEntry, *, cancel: threading.Event | None = None) 
                 if stack or not seen_root or stream.read(1):
                     raise ValueError("Incomplete history tree")
                 return SavedScan(entry.root, entry.saved, folders, partial=entry.incomplete or bool(omissions),
-                                 omissions=frozenset(omissions))
+                                 omissions=frozenset(omissions), source=source)
             data, opened = _folder_record(piece, entry, not seen_root)
             if seen_root and not stack:
                 raise ValueError("Invalid history root")

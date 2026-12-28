@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QPushButton, QTableView, QVBoxLayout, QWidget
 
 from je_file_tree.core.compare import FolderChange, SavedScan
+from je_file_tree.core.export import ReportInput
 from je_file_tree.core.formatting import format_change, format_count, format_size, format_time
 from je_file_tree.core.node import Node
 from je_file_tree.gui.cards import CardSwitch
@@ -66,6 +67,17 @@ class ChangesPanel(QWidget):
     def saved(self) -> SavedScan | None:
         """The saved scan compared with, or None."""
         return self._saved
+
+    def report_inputs(self) -> tuple[ReportInput | str, ...]:
+        """Snapshot the displayed and pending comparisons for an export without touching the filesystem."""
+        wanted = self._wanted or {}
+        sources = tuple(scan.source for scan in (self._saved, wanted.get("saved"))
+                        if isinstance(scan, SavedScan) and scan.source is not None)
+        source = self._current.source if self._current is not None else None
+        if source is not None:
+            return (*sources, source)
+        opening = wanted.get("file")
+        return (*sources, opening) if isinstance(opening, str) else sources
 
     @property
     def busy(self) -> bool:

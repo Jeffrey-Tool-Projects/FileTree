@@ -75,9 +75,8 @@ def import_scan(file: str | os.PathLike[str], *, cancel: threading.Event | None 
         raise SavedScanError("expected a regular scan file")
     if info.st_size > MAX_BYTES:
         raise SavedScanError("the file is too large")
-    source = ReportInput(os.path.realpath(path), info)
     scan = load_saved(path, max_bytes=MAX_BYTES, cancel=cancel, expected=info)
-    return ImportedScan(path.stem[:MAX_LABEL] or "scan", scan, source)
+    return ImportedScan(path.stem[:MAX_LABEL] or "scan", scan, scan.source)
 
 
 def unique_label(label: str, taken: Sequence[str]) -> str:
