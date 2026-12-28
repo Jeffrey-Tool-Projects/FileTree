@@ -209,6 +209,12 @@ A list waiting for cleanup results includes any new sources when
 capture starts. The worker resolves pending names and checks the destination.
 Ending a comparison releases its inputs only for future requests.
 
+Full search results, folder comparisons, remote scan snapshots, media lists and
+analysis charts use the same report picker. The GUI captures the data to save.
+The writing thread checks the target and keeps the checked path through publication.
+Charts in the workspace use the owning window's export workers so the chart widget
+can be replaced while its image is being written.
+
 When an export must preserve saved inputs, the caller passes a `core.export.ReportTarget`
 through to the writer. It carries the destination name and the identities of the opened
 inputs. Text, binary and PDF writers check it again before replacing the file. The chart

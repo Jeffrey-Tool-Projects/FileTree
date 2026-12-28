@@ -5,12 +5,13 @@ from __future__ import annotations
 import threading
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QLabel, QPushButton
+from PySide6.QtWidgets import QLabel, QPushButton
 
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.search import SearchResult
 from je_file_tree.core.search_export import export_matches
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.report_output import choose_report, target_check
 from je_file_tree.gui.scan_worker import ExportWorker, wait_for
 
 
@@ -51,11 +52,12 @@ class SearchExport(QPushButton):
         result = self._result
         if result is None:
             return
-        path, _ = QFileDialog.getSaveFileName(self, tr("search_export_all"), "matches.csv", tr("csv_filter"))
+        path, sources = choose_report(self, tr("search_export_all"), "matches.csv", tr("csv_filter"))
         if not path or self.running or result is not self._result:
             return
         self._cancel = cancel = threading.Event()
-        self._worker = worker = ExportWorker(lambda: export_matches(result, path, cancel), self)
+        check = target_check(path, sources)
+        self._worker = worker = ExportWorker(lambda: export_matches(result, check() or path, cancel), self)
         worker.done.connect(lambda count: self._report(result, tr("export_done", path=path, count=format_count(count))))
         worker.failed.connect(lambda reason: self._report(
             result, tr("search_export_stopped") if cancel.is_set() else tr("export_failed", reason=reason)))

@@ -11,7 +11,7 @@ import time
 from PySide6.QtCore import QBuffer, QEvent, QIODevice, QObject, QSignalBlocker, Qt, Signal, QThread, QTimer
 from PySide6.QtGui import QImageReader, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog, QLabel, QLineEdit, QMessageBox, QProgressBar,
+    QAbstractItemView, QComboBox, QDialogButtonBox, QLabel, QLineEdit, QMessageBox, QProgressBar,
     QPushButton, QTableView, QTabWidget, QWidget,
 )
 
@@ -39,6 +39,7 @@ from je_file_tree.gui.elided_label import ElidedLabel
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import format_duration, tr
 from je_file_tree.gui.list_transfer import install_copy
+from je_file_tree.gui.report_output import choose_report, target_check
 from je_file_tree.gui.scan_worker import ExportWorker, wait_for
 from je_file_tree.core.pacing import TaskControl
 from je_file_tree.gui.tables import Column, _TableModel
@@ -786,16 +787,20 @@ class MediaDialog(WorkerDialog):
         distribution = self.distribution
         if distribution is None or self._closed or self.findChild(ExportWorker) is not None:
             return
-        file, _ = QFileDialog.getSaveFileName(self, tr("media_export"), "media.csv", tr("csv_filter"))
-        if not file:
+        file, sources = choose_report(self, tr("media_export"), "media.csv", tr("csv_filter"))
+        if not file or self._closed or distribution is not self.distribution:
             return
         entries = list(distribution.entries)
-        worker = ExportWorker(lambda: export_media(entries, file), self)
+        check = target_check(file, sources)
+        worker = ExportWorker(lambda: export_media(entries, check() or file), self)
         worker.done.connect(lambda count: self.status.setText(tr("media_exported", count=format_count(count))))
-        worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("media_export"),
-                                                               tr("export_failed", reason=reason)))
+        worker.failed.connect(self._export_failed)
         worker.finished.connect(worker.deleteLater)
         worker.start()
+
+    def _export_failed(self, reason: str) -> None:
+        if not self._closed and not getattr(self.owner, "_closing", False):
+            QMessageBox.warning(self, tr("media_export"), tr("export_failed", reason=reason))
 
     def _selection_changed(self) -> None:
         entries = self._selected_files()

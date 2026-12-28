@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 from dataclasses import dataclass, replace
 from collections.abc import Iterable
@@ -124,7 +125,7 @@ def verify_pair(row: Difference, *, cancel: threading.Event | None = None) -> Di
     return replace(row, state=state)
 
 
-def export_comparison(rows: Iterable[Difference], target: str) -> int:
+def export_comparison(rows: Iterable[Difference], target: str | os.PathLike[str]) -> int:
     """Atomically export retained comparison rows as formula-escaped UTF-8/BOM CSV."""
     header = ("relative_path", "state", "left_path", "right_path", "left_size", "right_size",
               "left_modified", "right_modified")

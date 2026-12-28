@@ -11,9 +11,13 @@ from test_scan_overview import files as files  # noqa: PLC0414 - explicit fixtur
 from test_workspace_gui import workspace as workspace  # noqa: PLC0414 - explicit fixture re-export
 from je_file_tree.core import export
 from je_file_tree.core.history import ScanHistory, load_history
+from je_file_tree.core.remote_scan import RemoteProgress, RemoteResult
 from je_file_tree.core.scanner import scan
-from je_file_tree.gui import graphics_export, printing, scan_worker
+from je_file_tree.gui import graphics_export, live_compare, printing, scan_worker
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.live_compare import LiveCompareDialog
+from je_file_tree.gui.media_distribution import MediaDialog
+from je_file_tree.gui.remote_scan import RemoteScanDialog
 from je_file_tree.gui.report_dialog import ReportDialog
 from je_file_tree.gui.report_output import choose_report
 from je_file_tree.gui.results_view import LARGEST_TAB
@@ -89,6 +93,163 @@ def test_comparisons_in_an_independent_window_do_not_block_exports(window, qapp,
     window.export_results("folders")
     _wait_exports(qapp, window)
     assert source.read_bytes().startswith(b"\xef\xbb\xbfpath,") and not notices
+
+
+def test_search_export_protects_another_tabs_scan(qapp, compared_tabs):
+    _, second, source, _ = compared_tabs
+    original = source.read_bytes()
+    search = second.results.search
+    search.box.setText("ext:txt")
+    search.rerun()
+    _wait(qapp, lambda: not search.busy)
+    assert search.export_all.isEnabled()
+    search.export_all.click()
+    _wait(qapp, lambda: not search.export_all.running)
+    assert source.read_bytes() == original
+    assert tr("overview_scans_output") in search.export_all.note.text()
+
+
+@pytest.mark.parametrize("kind", ["png", "svg"])
+def test_insight_chart_protects_another_tabs_scan_and_saves_elsewhere(
+        qapp, compared_tabs, tmp_path, monkeypatch, kind):
+    _, second, source, notices = compared_tabs
+    original = source.read_bytes()
+    alias = tmp_path / f"alias.{kind}"
+    alias.hardlink_to(source)
+    chart = second.results.modified_map.chart
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(alias), ""))
+    chart._save(kind)
+    _wait_exports(qapp, second)
+    assert source.samefile(alias) and source.read_bytes() == original
+    assert len(notices) == 1 and tr("overview_scans_output") in notices[0]
+    output = tmp_path / f"chart.{kind}"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(output), ""))
+    chart._save(kind)
+    _wait_exports(qapp, second)
+    assert output.read_bytes().startswith(b"\x89PNG" if kind == "png" else b"<?xml")
+
+
+@pytest.fixture(params=["folders", "media", "remote"])
+def report_tool(request, qapp, compared_tabs, sample_tree):
+    _, second, _, _ = compared_tabs
+    if request.param == "folders":
+        dialog = LiveCompareDialog((str(sample_tree), str(sample_tree / "photos")), "auto", second)
+        button = dialog.export
+    elif request.param == "media":
+        dialog = MediaDialog(scan(sample_tree).root, "auto", partial=False, parent=second)
+        dialog.read.click()
+        button = dialog.export
+    else:
+        dialog = RemoteScanDialog(second.settings, "auto", second)
+        dialog._done(RemoteResult("Example", RemoteProgress(folders=1), [], 0.1, scan(sample_tree).root))
+        button = dialog.save
+    try:
+        _wait(qapp, button.isEnabled)
+        yield dialog, button
+    finally:
+        dialog.reject()
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+def test_scan_tool_protects_another_tabs_scan(qapp, compared_tabs, report_tool):
+    _, _, source, notices = compared_tabs
+    original = source.read_bytes()
+    dialog, button = report_tool
+    button.click()
+    _wait(qapp, lambda: not any(w.isRunning() for w in dialog.findChildren(scan_worker.ExportWorker)))
+    assert source.read_bytes() == original
+    assert any(tr("overview_scans_output") in text for text in [*notices, dialog.status.text()])
+
+
+def test_scan_tool_discards_save_choice_after_close(qapp, report_tool, monkeypatch, tmp_path):
+    dialog, button = report_tool
+    target = tmp_path / "report"
+    target.write_bytes(b"previous")
+
+    def choose(*_):
+        dialog.reject()
+        return str(target), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
+    button.click()
+    _wait(qapp, lambda: not any(w.isRunning() for w in dialog.findChildren(scan_worker.ExportWorker)))
+    assert target.read_bytes() == b"previous"
+
+
+@pytest.mark.parametrize("stopped", [True, False])
+def test_failed_export_is_independent_of_folder_verification(window, qapp, sample_tree, compared, monkeypatch, stopped):
+    source, _ = compared
+    original = source.read_bytes()
+    started = threading.Event()
+
+    def verify(row, *, cancel):
+        started.set()
+        cancel.wait(10)
+        return row
+
+    monkeypatch.setattr(live_compare, "verify_pair", verify)
+    dialog = LiveCompareDialog((str(sample_tree), str(sample_tree / "photos")), "auto", window)
+    try:
+        _wait(qapp, dialog.export.isEnabled)
+        dialog.view.selectRow(0)
+        if not stopped:
+            dialog.export.click()
+        dialog.verify.click()
+        _wait(qapp, started.is_set)
+        if stopped:
+            dialog.stop_button.click()
+            _wait(qapp, dialog.export.isEnabled)
+            assert dialog.status.text() == tr("scan_cancelled")
+            dialog.export.click()
+        _wait(qapp, lambda: not dialog._exports)
+        assert source.read_bytes() == original
+        assert tr("overview_scans_output") in dialog.status.text()
+        assert dialog.stop_button.isEnabled() == (not stopped)
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+@pytest.mark.parametrize("media", [True, False])
+def test_failed_exports_do_not_warn_while_closing(window, qapp, compared, sample_tree, monkeypatch, media):
+    source, notices = compared
+    original = source.read_bytes()
+    release = threading.Event()
+    checked = []
+    check = export.check_report_target
+
+    def hold(*args, **kwargs):
+        checked.append(True)
+        release.wait(15)
+        return check(*args, **kwargs)
+
+    monkeypatch.setattr(export, "check_report_target", hold)
+    dialog = MediaDialog(scan(sample_tree).root, "auto", partial=False, parent=window) if media else None
+    try:
+        if dialog is not None:
+            dialog.read.click()
+            _wait(qapp, dialog.export.isEnabled)
+            dialog.export.click()
+            _wait(qapp, lambda: len(checked) == 1)
+            dialog.reject()
+        else:
+            window.export_results("json")
+            window.export_view_pdf()
+            window.results.modified_map.chart._save("png")
+            _wait(qapp, lambda: len(checked) == 3)
+            window.close()
+        release.set()
+        if dialog is not None:
+            _wait(qapp, lambda: not dialog._finish_waiting)
+        else:
+            _wait(qapp, lambda: window._close_ready)
+        assert source.read_bytes() == original and not notices
+    finally:
+        release.set()
+        if dialog is not None:
+            dialog.shutdown()
+            dialog.deleteLater()
 
 
 @pytest.mark.parametrize("kind", ["csv", "html", "changes"])

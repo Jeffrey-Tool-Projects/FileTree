@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 
+from PySide6.QtGui import QImage
 from PySide6.QtPrintSupport import QPrintDialog
 from PySide6.QtWidgets import QAbstractItemView, QDialog, QMessageBox
 
@@ -103,7 +104,8 @@ class ExportActions:
         worker = self._export_worker(target, lambda path: export.export_table_csv(capture.header, stream.rows(), path),
                                      sources)
         worker.done.connect(lambda count: self._export_done(target, count))
-        worker.failed.connect(lambda reason: self._list_export_failed(capture, reason))
+        worker.failed.connect(lambda _reason: capture.cancel())
+        worker.failed.connect(self._export_failed)
         worker.finished.connect(capture.cancel)
         worker.finished.connect(lambda: self._exports.discard(worker))
         worker.finished.connect(worker.deleteLater)
@@ -111,8 +113,7 @@ class ExportActions:
         worker.start()
         capture.start()
 
-    def _list_export_failed(self, capture: ListCapture, reason: str) -> None:
-        capture.cancel()
+    def _export_failed(self, reason: str) -> None:
         if not self._closing:
             QMessageBox.warning(self, tr('export_title'), tr('export_failed', reason=reason))
 
@@ -142,8 +143,7 @@ class ExportActions:
         image = self.results.grab().toImage()
         worker = self._export_worker(target, lambda path: save_view_pdf(image, path), sources)
         worker.done.connect(lambda _count: self.statusBar().showMessage(tr("view_pdf_exported", path=target)))
-        worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("export_title"),
-                                                                 tr("export_failed", reason=reason)))
+        worker.failed.connect(self._export_failed)
         worker.finished.connect(lambda: self._exports.discard(worker))
         worker.finished.connect(worker.deleteLater)
         self._exports.add(worker)
@@ -164,10 +164,13 @@ class ExportActions:
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, tr("export_title"), tr("export_failed", reason=str(error)))
             return
+        self.export_graphic(target, graphic, sources)
+
+    def export_graphic(self, target: str, graphic: QImage | bytes, sources: ReportInputs) -> None:
+        """Write a chart captured in this tab, even if its source widget is retired."""
         worker = self._export_worker(target, lambda path: save_graphic(path, graphic), sources)
         worker.done.connect(lambda _count: self.statusBar().showMessage(tr("graphic_exported", path=target)))
-        worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("export_title"),
-                                                                 tr("export_failed", reason=reason)))
+        worker.failed.connect(self._export_failed)
         worker.finished.connect(lambda: self._exports.discard(worker))
         worker.finished.connect(worker.deleteLater)
         self._exports.add(worker)
@@ -195,8 +198,7 @@ class ExportActions:
         }
         worker = self._export_worker(target, writers[kind], sources)
         worker.done.connect(lambda count: self._export_done(target, count))
-        worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("export_title"),
-                                                                 tr("export_failed", reason=reason)))
+        worker.failed.connect(self._export_failed)
         worker.finished.connect(lambda: self._exports.discard(worker))
         worker.finished.connect(worker.deleteLater)
         self._exports.add(worker)
