@@ -3,6 +3,7 @@
 import csv
 import json
 import threading
+from pathlib import Path
 
 import pytest
 from PySide6.QtWidgets import QFileDialog, QInputDialog
@@ -100,6 +101,23 @@ def test_oversized_files_are_refused_before_reading(files, monkeypatch):
     monkeypatch.setattr(module, "load_saved", lambda _path: pytest.fail("not read"))
     with pytest.raises(SavedScanError):
         import_scan(files[0])
+
+
+def test_import_rechecks_size_if_the_file_grows_after_listing(tmp_path, monkeypatch):
+    path = _save(tmp_path / "data.json", {"photos": 1024})
+    listed = path.stat()
+    monkeypatch.setattr(module, "MAX_BYTES", listed.st_size)
+    assert import_scan(path).scan.size == 1024
+    real_stat = Path.stat
+
+    def stale_size(file, *args, **kwargs):
+        return listed if file == path else real_stat(file, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", stale_size)
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(" ")
+    with pytest.raises(SavedScanError, match="large"):
+        import_scan(path)
 
 
 @pytest.fixture

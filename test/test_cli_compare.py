@@ -128,9 +128,9 @@ def test_interrupt_during_offline_read_prints_no_report(pair, monkeypatch, capsy
     previous = signal.getsignal(signal.SIGINT)
     original = scan_overview.load_saved
 
-    def interrupt(path):
+    def interrupt(path, **kwargs):
         signal.getsignal(signal.SIGINT)(signal.SIGINT, None)
-        return original(path)
+        return original(path, **kwargs)
 
     monkeypatch.setattr(scan_overview, "load_saved", interrupt)
     assert cli.main(["compare", *pair]) == cli.INTERRUPTED

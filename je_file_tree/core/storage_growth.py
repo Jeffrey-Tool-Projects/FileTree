@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from je_file_tree.core.cleanup_policy import CleanupPolicy
-from je_file_tree.core.compare import SavedScan, folder_key
+from je_file_tree.core.compare import SavedScan, child_key
 from je_file_tree.core.history import HistoryCancelledError, ScanHistory, load_history
 from je_file_tree.core.node import Node, PACE_EVERY
 from je_file_tree.core.pacing import give_way
@@ -66,12 +66,11 @@ def _visible(root: Node, policy: CleanupPolicy, cancel: threading.Event):
         if folder.is_link or folder.error or policy.excludes(folder):
             continue
         yield folder, key
-        prefix = key + "/" if key else ""
         for i, child in enumerate(folder.children):
             if i % PACE_EVERY == 0 and cancel.is_set():
                 raise HistoryCancelledError
             if child.is_dir:
-                stack.append((child, prefix + folder_key(child.name)))
+                stack.append((child, child_key(key, child.name)))
 
 
 def _targets(folder: Node, direct: dict[Node, list[Node]], candidates: set[Node]) -> tuple[Node, ...]:
