@@ -10,8 +10,9 @@ from PySide6.QtWidgets import QFileDialog, QInputDialog
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit pytest fixture re-export
 from je_file_tree.core import scan_overview as module
 from je_file_tree.core.compare import SavedScanError
-from je_file_tree.core.export import JSON_FORMAT
+from je_file_tree.core.export import JSON_FORMAT, export_json
 from je_file_tree.core.node import Node
+from je_file_tree.core.scanner import scan
 from je_file_tree.core.scan_overview import MAX_LABEL, MAX_SCANS, import_scan, overview, unique_label
 from je_file_tree.gui import i18n, window_dialogs
 from je_file_tree.gui.scan_overview import ScanOverviewDialog
@@ -43,6 +44,34 @@ def test_folders_share_rows_by_relative_path(files):
     assert [scan.label for scan in result.scans] == ["Desk", "Laptop"]
     assert overview(result.scans, depth=3).count == 6 and len(overview(result.scans, limit=2).rows) == 2
     assert overview(result.scans, depth=0).count == 1
+
+
+def test_combined_sources_take_one_level_regardless_of_path_length(tmp_path):
+    root = Node("", True)
+    source = Node("/mnt/my/drive", True, parent=root)
+    source.children = [Node("work", True, parent=source)]
+    root.children = [source]
+    target = tmp_path / "combined.json"
+    export_json(root, target)
+    scans = [import_scan(target)]
+    assert {row.path for row in overview(scans, depth=1).rows} == {"", source.name}
+    assert overview(scans, depth=2).count == 3
+
+
+def test_overview_shows_only_shared_levels_and_recovers_after_removal(dialog, qapp, sample_tree, tmp_path):
+    root = scan(sample_tree).root
+    full, short = tmp_path / "full.json", tmp_path / "short.json"
+    export_json(root, full)
+    export_json(root, short, 1)
+    dialog.add_files([str(full), str(short)])
+    _wait(qapp, lambda: dialog._current is None)
+    assert dialog.table.rowCount() == 3
+    assert i18n.tr("changes_depth", depth="1") in dialog.status.text()
+    dialog.list.setCurrentRow(1)
+    dialog._remove()
+    _wait(qapp, lambda: dialog._current is None)
+    assert dialog.table.rowCount() == 4
+    assert i18n.tr("changes_depth", depth="1") not in dialog.status.text()
 
 
 def test_limits_cancellation_and_labels(files):

@@ -1460,6 +1460,7 @@ ZH_TW: dict[str, str] = {
     "changes_gone": "已不存在",
     "changes_whole_scan": "（掃描的資料夾）",
     "changes_stop": "結束比較",
+    "changes_depth": "最多比較到第 {depth} 層（0 表示只比較根資料夾）。",
     "changes_running": "比較中…",
     "changes_waiting": "掃描結束後會再比較。",
     "changes_unknown_time": "時間不明",

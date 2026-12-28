@@ -440,6 +440,7 @@ Shift+Delete 会直接移除选中的项目，不经过回收站。**这个操�
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
 je-file-tree-cli scan D:\ --html report.html --folder-page folders.html --excel report.xlsx
@@ -452,6 +453,8 @@ je-file-tree-cli disks
 ```
 
 `scan` 可以保存窗口中的三种报告：`--html`、`--folder-page` 和 `--excel`，语言用 `--language` 指定（`en`、`zh-TW`、`zh-CN`、`ja` 或 `ko`）。表格内容相同；HTML 报告只附方块图。
+
+`scan --max-depth 1` 让 `--json` 和 `--folders` 只导出根文件夹及其下一层。设为 `0` 只导出根文件夹。大小仍包括更深层的文件。比较时以各份扫描中最浅的深度上限为准。`changes` 记录的 `max_depth` 会列出这个上限，`null` 表示不限层数。
 
 下列选项适用于 `disks` 以外的所有命令：
 

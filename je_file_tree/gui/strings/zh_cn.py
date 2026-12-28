@@ -1460,6 +1460,7 @@ ZH_CN: dict[str, str] = {
     "changes_gone": "已不存在",
     "changes_whole_scan": "（扫描的文件夹）",
     "changes_stop": "结束比较",
+    "changes_depth": "最多比较到第 {depth} 层（0 表示只比较根文件夹）。",
     "changes_running": "比较中…",
     "changes_waiting": "扫描结束后会再比较。",
     "changes_unknown_time": "时间不明",

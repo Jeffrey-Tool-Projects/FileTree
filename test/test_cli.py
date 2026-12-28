@@ -52,6 +52,14 @@ def test_console_comparison_prints_the_biggest_changes(tmp_path: Path, capsys) -
     assert documents[1]["changes"][0]["change"] == 6
 
 
+def test_live_comparison_reports_the_saved_depth(tmp_path, sample_tree, capsys):
+    old = tmp_path / "short.json"
+    export.export_json(scan(sample_tree).root, old, 1)
+    assert cli.main(["scan", str(sample_tree), "--compare", str(old)]) == cli.OK
+    report = json.loads(capsys.readouterr().out.splitlines()[1])
+    assert report["changes"] == [] and report["max_depth"] == 1
+
+
 def test_explicit_paths_outside_invocation_directory_preserve_unselected_sources(tmp_path, monkeypatch, capsys):
     invocation, source, reports = (tmp_path / name for name in ("invocation", "source", "reports"))
     for folder in (invocation, source, reports):

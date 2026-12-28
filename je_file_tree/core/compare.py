@@ -28,6 +28,7 @@ class SavedFolder:
 
     path: str
     size: int
+    depth: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +38,7 @@ class SavedScan:
     root: str | None
     saved: str
     folders: dict[str, SavedFolder]  # relative keys, scoped by source for combined scans
+    max_depth: int | None = None
 
     @property
     def size(self) -> int:
@@ -82,7 +84,11 @@ def load_saved(file: str | os.PathLike[str]) -> SavedScan:
     virtual = top.get("virtual", False)
     if not isinstance(virtual, bool) or virtual and top["name"] != "" or not virtual and not top["name"]:
         raise SavedScanError("invalid virtual root marker/name")
-    return SavedScan(None if virtual else top["name"], saved if isinstance(saved, str) else "", _folders_of(top))
+    limit = document.get("max_depth")
+    if limit is not None and (type(limit) is not int or limit < 0):
+        raise SavedScanError("invalid maximum folder depth")
+    folders, depth = _folders_of(top, limit)
+    return SavedScan(None if virtual else top["name"], saved if isinstance(saved, str) else "", folders, depth)
 
 
 def _child_key(parent: str, name: str, virtual: bool) -> str:
@@ -92,21 +98,34 @@ def _child_key(parent: str, name: str, virtual: bool) -> str:
     return f"{parent}/{folder_key(name)}" if parent else folder_key(name)
 
 
-def _folders_of(top: dict[str, Any]) -> dict[str, SavedFolder]:
-    """Every folder of the saved tree by key, read without recursion and checked on the way."""
+def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, SavedFolder], int | None]:
+    """Older exports lack a depth limit but still count subfolders below the last exported level."""
     folders: dict[str, SavedFolder] = {}
-    stack = [(top, "", "")]
+    stack = [(top, "", "", 0)]
+    deepest = 0
+    inferred = -1
     while stack:
-        entry, path, key = stack.pop()
+        entry, path, key, depth = stack.pop()
         where = path or top["name"]
         if key in folders:
             raise SavedScanError(f"ambiguous folder path: {where!r}")
-        folders[key] = SavedFolder(path, _size_of(entry, where))
-        for child in _children_of(entry, where):
+        if limit is not None and depth > limit:
+            raise SavedScanError("folder beyond the maximum depth")
+        folders[key] = SavedFolder(path, _size_of(entry, where), depth)
+        children = _children_of(entry, where)
+        deepest = max(deepest, depth)
+        count = entry.get("folders")
+        if not children and type(count) is int and count > 0:
+            if limit is not None and depth < limit:
+                raise SavedScanError("missing subfolders before the maximum depth")
+            inferred = max(inferred, depth)
+        for child in children:
             name = child["name"]
             stack.append((child, f"{path}/{name}" if path else name,
-                          _child_key(key, name, entry is top and not top["name"])))
-    return folders
+                          _child_key(key, name, entry is top and not top["name"]), depth + 1))
+    if limit is None and inferred == deepest:
+        limit = inferred
+    return folders, limit
 
 
 def _size_of(entry: dict[str, Any], where: str) -> int:
@@ -132,18 +151,20 @@ def compare(root: Node, saved: SavedScan) -> list[FolderChange]:
     """Every folder that changed since ``saved``: the biggest growth first, the biggest shrink last."""
     changes: list[FolderChange] = []
     seen: set[str] = set()
-    stack = [(root, "", "")]
+    stack = [(root, "", "", 0)]
     while stack:
         give_way()
-        folder, path, key = stack.pop()
+        folder, path, key, depth = stack.pop()
         seen.add(key)
         before = saved.folders.get(key)
         if before is None or before.size != folder.size:
             changes.append(FolderChange(path, folder, None if before is None else before.size, folder.size))
+        if depth == saved.max_depth:
+            continue
         for child in folder.children:
             if child.is_dir and not child.is_link:
                 stack.append((child, f"{path}/{child.name}" if path else child.name,
-                              _child_key(key, child.name, folder is root and not root.name)))
+                              _child_key(key, child.name, folder is root and not root.name), depth + 1))
     changes.extend(FolderChange(gone.path, None, gone.size, None)
                    for key, gone in saved.folders.items() if key not in seen)
     changes.sort(key=lambda change: (-change.change, change.path.lower()))

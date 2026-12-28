@@ -201,6 +201,8 @@ class ScanOverviewDialog(WorkerDialog):
         self._fill()
         parts = [tr("overview_scans_empty") if result is None else
                  tr("overview_scans_summary", shown=format_count(len(result.rows)), count=format_count(result.count))]
+        if result is not None and result.depth < worker.depth:
+            parts.append(tr("changes_depth", depth=str(result.depth)))
         if dropped > 0:
             parts.append(tr("overview_scans_limit", limit=str(MAX_SCANS)))
         if failed:

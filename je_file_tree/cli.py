@@ -210,7 +210,7 @@ def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | No
         _write_reports(args, result, interrupted)
     if saved is not None:
         changes = sorted(compare(result.root, saved), key=lambda change: -abs(change.change))[:args.limit]
-        _emit(sys.stdout, {"kind": "changes", "saved": saved.saved,
+        _emit(sys.stdout, {"kind": "changes", "saved": saved.saved, "max_depth": saved.max_depth,
                            "changes": [{"path": change.path, "before": change.before, "after": change.after,
                                         "change": change.change} for change in changes]})
 

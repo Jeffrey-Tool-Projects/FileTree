@@ -440,6 +440,7 @@ All of these are under **File → Export**. A file is replaced only when the new
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
 je-file-tree-cli scan D:\ --html report.html --folder-page folders.html --excel report.xlsx
@@ -452,6 +453,8 @@ je-file-tree-cli disks
 ```
 
 The three reports of the window can be saved with `scan`: `--html`, `--folder-page` and `--excel`, in the language given with `--language` (`en`, `zh-TW`, `zh-CN`, `ja` or `ko`). The tables are the same; the HTML report shows the treemap only.
+
+`scan --max-depth 1` saves the root and its immediate subfolders in `--json` and `--folders`. Use `0` for the root alone. Folder sizes still include deeper files. Comparisons stop at the shallowest saved limit. The `changes` record gives that limit as `max_depth`, or `null` for all levels.
 
 These options work with every command except `disks`:
 

@@ -440,6 +440,7 @@ Windows では、**オプション → エクスプローラー統合…** で�
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
 je-file-tree-cli scan D:\ --html report.html --folder-page folders.html --excel report.xlsx
@@ -452,6 +453,8 @@ je-file-tree-cli disks
 ```
 
 ウィンドウの 3 種類のレポートは `scan` の `--html`、`--folder-page`、`--excel` で保存できます。言語は `--language`（`en`、`zh-TW`、`zh-CN`、`ja`、`ko`）で指定します。表の内容は同じで、HTML レポートの図はツリーマップだけです。
+
+`scan --max-depth 1` を指定すると、`--json` と `--folders` はルートとその直下のフォルダーだけを出力します。`0` はルートのみです。サイズには下の階層のファイルも含まれます。比較は保存した階層の上限のうち最も浅いところまでです。`changes` の `max_depth` に上限が表示され、`null` は無制限を意味します。
 
 次のオプションは、`disks` 以外のすべてのコマンドで使えます。
 

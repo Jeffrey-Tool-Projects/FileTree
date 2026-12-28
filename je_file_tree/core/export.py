@@ -142,8 +142,13 @@ def export_json(root: Node, target: str | os.PathLike[str], max_depth: int | Non
     when it was written.
     Named ``size`` remains the comparison basis; counted fields and the mode flag are additive.
     """
-    header = json.dumps({"format": JSON_FORMAT, "saved": _iso_time(time.time()),
-                         "hard_link_accounting": root.accounting is not None}, ensure_ascii=False)
+    metadata = {"format": JSON_FORMAT, "saved": _iso_time(time.time()),
+                "hard_link_accounting": root.accounting is not None}
+    if max_depth is not None:
+        if type(max_depth) is not int or max_depth < 0:
+            raise ValueError("expected a non-negative folder depth")
+        metadata["max_depth"] = max_depth
+    header = json.dumps(metadata, ensure_ascii=False)
     with _atomic_file(target, encoding="utf-8") as stream:
         stream.write(header[:-1] + ', "root": ')
         stream.writelines(folder_json_pieces(root, "") if max_depth is None else _folder_json(root, max_depth))
