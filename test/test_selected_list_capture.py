@@ -137,6 +137,22 @@ def test_custom_selected_rows_delegation_is_preserved(qapp, monkeypatch, custom)
     view.deleteLater()
 
 
+def test_whole_row_stops_at_first_enabled_selectable_cell(qapp):
+    checked = []
+
+    class Counted(QStandardItemModel):
+        def flags(self, index):
+            checked.append((index.row(), index.column()))
+            if index.row() == index.column():
+                return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+            return Qt.ItemFlag.ItemIsSelectable if index.column() else Qt.ItemFlag.ItemIsEnabled
+
+    model = Counted(4, 3)
+    parent = model.invisibleRootItem().index()
+    assert [transfer._selectable_row(model, row, parent) for row in range(4)] == [True, True, True, False]
+    assert checked == [(0, 0), (1, 0), (1, 1), (2, 0), (2, 1), (2, 2), (3, 0), (3, 1), (3, 2)]
+
+
 def test_deep_parent_order_preparation_also_yields(qapp, monkeypatch):
     class Counted(QStandardItemModel):
         parents = 0
@@ -237,6 +253,52 @@ def test_reentrant_data_change_cannot_repopulate_canceled_rows_or_restart_timer(
     assert not capture.rows and not capture._pending and not capture._timer.isActive()
     assert model.item(0).text() == 'changed' and not capture._active
     view.deleteLater()
+
+
+@pytest.mark.parametrize("proxy", [False, True])
+def test_optional_row_formatter_is_looked_up_once_per_capture(qapp, monkeypatch, proxy):
+    view, source = _table()
+    model = source
+    if proxy:
+        model = QSortFilterProxyModel(view)
+        model.setSourceModel(source)
+        view.setModel(model)
+    lookups = []
+
+    def missing(instance):
+        lookups.append(instance)
+        raise AttributeError("capture_display_row")
+
+    monkeypatch.setattr(type(model), 'capture_display_row', property(missing), raising=False)
+    try:
+        for _ in range(2):
+            _header, rows = _finish(transfer.ListCapture(view, view))
+            assert [row[0] for row in rows] == [str(n) for n in range(8)]
+        assert lookups == [model, model]
+    finally:
+        view.deleteLater()
+
+
+def test_reentrant_row_capture_discards_the_result_and_stops_the_timer(qapp, monkeypatch):
+    view, model = _table()
+    view.selectAll()
+
+    def change(row):
+        model.item(row, 0).setText('changed')
+        return ['stale', 'stale', 'stale']
+
+    monkeypatch.setattr(model, 'capture_display_row', change, raising=False)
+    monkeypatch.setattr(transfer, '_CHUNK_SECONDS', 10)
+    capture = transfer.ListCapture(view, view, selected=True)
+    try:
+        capture.start()
+        capture._timer.stop()
+        capture._chunk()
+        assert model.item(0, 0).text() == 'changed'
+        assert not capture.rows and not capture._active and not capture._timer.isActive()
+    finally:
+        capture.cancel()
+        view.deleteLater()
 
 
 @pytest.mark.parametrize('replace', ['model', 'selection-model'])
