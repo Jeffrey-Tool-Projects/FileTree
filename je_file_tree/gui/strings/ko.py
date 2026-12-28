@@ -1743,6 +1743,10 @@ KO: dict[str, str] = {
     'changes_gone': '사라졌다',
     'changes_whole_scan': '(스캔한 폴더)',
     'changes_stop': '비교 끝내기',
+    'changes_filter': '필터…',
+    'changes_filter_count': '{shown} / {count}',
+    'changes_filter_empty': '조건에 맞는 변경 사항이 없습니다. 필터를 초기화하면 모든 변경 사항이 표시됩니다.',
+    'changes_filtering': '변경 사항 필터링 중…',
     'changes_partial': ('{when}에 저장한 {path}와 비교했습니다. 스캔이 불완전해 전체 증감은 알 수 없습니다. '
                         '폴더 {count}개에서 변경을 확인했습니다.'),
     'changes_depth': '비교 깊이는 {depth}단계까지입니다(0은 루트만 비교).',

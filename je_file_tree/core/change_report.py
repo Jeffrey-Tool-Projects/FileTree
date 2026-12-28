@@ -33,6 +33,26 @@ class ChangeFilter:
         if type(self.min_change) is not int or self.min_change < 0:
             raise ValueError("expected a non-negative change in bytes")
 
+    def matching(self, rows: Iterable[FolderChange], *,
+                 cancel: threading.Event | None = None) -> Iterator[FolderChange]:
+        """Yield matching changes in input order, raising ComparisonCancelledError on cancellation."""
+        _check(cancel)
+        needle = self.path_contains.casefold()
+        if cancel is None and not needle and not self.min_change and self.kind == "all":
+            yield from rows
+            return
+        for row in rows:
+            _check(cancel)
+            if self.min_change and abs(row.change) < self.min_change:
+                continue
+            if needle and needle not in row.path.casefold():
+                continue
+            if self.kind != "all" and not _matches_kind(row, self.kind):
+                continue
+            yield row
+            _check(cancel)
+        _check(cancel)
+
 
 @dataclass(frozen=True, slots=True)
 class ChangeReport:
@@ -88,32 +108,23 @@ def collect_changes(rows: Iterable[FolderChange], *, limit: int, filters: Change
     """
     if type(limit) is not int or limit < 1:
         raise ValueError("expected a positive row limit")
-    _check(cancel)
-    needle = filters.path_contains.casefold()
     count = 0
 
-    def matching() -> Iterator[FolderChange]:
+    def counted() -> Iterator[FolderChange]:
         nonlocal count
-        for row in rows:
-            _check(cancel)
-            if filters.min_change and abs(row.change) < filters.min_change:
-                continue
-            if needle and needle not in row.path.casefold():
-                continue
-            if filters.kind != "all" and not _matches_kind(row, filters.kind):
-                continue
+        for row in filters.matching(rows, cancel=cancel):
             count += 1
             yield row
 
     if csv is None:
-        selected = heapq.nsmallest(limit, matching(), key=_magnitude_order)
+        selected = heapq.nsmallest(limit, counted(), key=_magnitude_order)
         _check(cancel)
     elif cancel is None:
-        selected = sorted(matching(), key=_magnitude_order)
+        selected = sorted(counted(), key=_magnitude_order)
         export.export_changes_csv(selected, csv)
         selected = selected[:limit]
     else:
-        ordered = _rank_runs(matching(), cancel)
+        ordered = _rank_runs(counted(), cancel)
         selected = []
         try:
             export.export_changes_csv(_capture_preview(ordered, selected, limit), csv, cancel=cancel)

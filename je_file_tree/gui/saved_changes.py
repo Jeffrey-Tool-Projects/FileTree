@@ -11,22 +11,22 @@ from html import escape
 from PySide6.QtCore import QThread, Qt, Slot
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QPushButton, QSizePolicy, QSpinBox, QTableView, QVBoxLayout, QWidget,
+    QHeaderView, QLabel, QPushButton, QSizePolicy, QSpinBox, QTableView, QVBoxLayout, QWidget,
 )
 
-from je_file_tree.core.change_report import CHANGE_KINDS, ChangeFilter, ChangeReport, collect_changes
+from je_file_tree.core.change_report import ChangeFilter, ChangeReport, collect_changes
 from je_file_tree.core.compare import (
     ComparisonCancelledError, FolderChange, SavedScan, SavedScanError, comparison_depth, iter_saved_changes,
 )
 from je_file_tree.core.export import ReportInput, ReportTarget
 from je_file_tree.core.formatting import format_change, format_count, format_size
 from je_file_tree.core.scan_overview import DEFAULT_ROWS, ImportedScan
-from je_file_tree.core.size_input import INPUT_LIMIT
+from je_file_tree.gui.change_filters import field_label, filter_fields
 from je_file_tree.gui.changes_panel import saved_time
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
-from je_file_tree.gui.search_ranges import UNITS, exact_bytes
+from je_file_tree.gui.search_ranges import exact_bytes
 from je_file_tree.gui.tables import ChangesModel, Column
 from je_file_tree.gui.text_scale import compact_rows, text_scaled
 from je_file_tree.gui.window_fit import fit_window
@@ -74,13 +74,6 @@ class _SavedChangesModel(ChangesModel):
                 replace(after, title_key="saved_after"), change)
 
 
-def _label(key: str, field: QWidget) -> QLabel:
-    label = QLabel(tr(key))
-    label.setBuddy(field)
-    field.setAccessibleName(label.text())
-    return label
-
-
 def _message() -> QLabel:
     label = QLabel()
     label.setTextFormat(Qt.TextFormat.PlainText)
@@ -108,17 +101,7 @@ class SavedChangesDialog(WorkerDialog):
         self.before, self.after = self._selector(0), self._selector(1)
         self.swap = QPushButton(tr("saved_swap"))
         self.swap.clicked.connect(self._swap)
-        self.path, self.minimum = QLineEdit(), QLineEdit()
-        self.path.setClearButtonEnabled(True)
-        self.path.setPlaceholderText(tr("saved_path_hint"))
-        self.path.setToolTip(tr("saved_path_hint"))
-        self.minimum.setMaxLength(INPUT_LIMIT)
-        self.minimum.setPlaceholderText("0")
-        self.units, self.kind = QComboBox(), QComboBox()
-        self.units.addItems(UNITS)
-        self.units.setAccessibleName(tr("search_size_unit"))
-        for kind in CHANGE_KINDS:
-            self.kind.addItem(tr(f"saved_kind_{kind}"), kind)
+        self.path, self.kind, self.minimum, self.units = filter_fields(ChangeFilter())
         self.depth = QSpinBox()
         self.depth.setRange(-1, 999_999)
         self.depth.setSpecialValueText(tr("saved_all_levels"))
@@ -185,20 +168,20 @@ class SavedChangesDialog(WorkerDialog):
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(4, 1)
         pair = QHBoxLayout()
-        pair.addWidget(_label("column_before", self.before))
+        pair.addWidget(field_label("column_before", self.before))
         pair.addWidget(self.before, 1)
         pair.addWidget(self.swap)
-        pair.addWidget(_label("saved_after", self.after))
+        pair.addWidget(field_label("saved_after", self.after))
         pair.addWidget(self.after, 1)
         grid.addLayout(pair, 0, 0, 1, 5)
-        grid.addWidget(_label("saved_path", self.path), 1, 0)
+        grid.addWidget(field_label("saved_path", self.path), 1, 0)
         grid.addWidget(self.path, 1, 1, 1, 2)
-        grid.addWidget(_label("saved_kind", self.kind), 1, 3)
+        grid.addWidget(field_label("saved_kind", self.kind), 1, 3)
         grid.addWidget(self.kind, 1, 4)
-        grid.addWidget(_label("saved_minimum", self.minimum), 2, 0)
+        grid.addWidget(field_label("saved_minimum", self.minimum), 2, 0)
         grid.addWidget(self.minimum, 2, 1)
         grid.addWidget(self.units, 2, 2)
-        grid.addWidget(_label("saved_depth", self.depth), 2, 3)
+        grid.addWidget(field_label("saved_depth", self.depth), 2, 3)
         grid.addWidget(self.depth, 2, 4)
         actions = QHBoxLayout()
         actions.addWidget(self.breakdown)

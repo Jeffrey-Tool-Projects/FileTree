@@ -93,7 +93,7 @@ with TemporaryDirectory() as scratch:
 | `search` | `search(root, query, limit=1000, cancel=None, *, now=None)`; `Query` | `SearchResult.matches` contains the largest matches, `.count` counts all matches, `.size` counts overlapping matching paths once |
 | `duplicates` | `find_duplicates(root, *, min_size=..., workers=4, progress=None, cancel=None)` | `DuplicateResult.groups`, `.files_read`, `.bytes_read`, `.skipped`; each `DuplicateGroup` has `.size`, `.files`, `.extra` (logical extra-copy size) |
 | `compare` | `load_saved(file, *, max_bytes=None, cancel=None, expected=None)`, `compare(root, saved, *, coverage=None, interrupted=False, cancel=None)`, `compare_saved(before, after, *, max_depth=None, breakdown=False, cancel=None)`, `iter_changes`, `iter_saved_changes` | `SavedScan.root`, `.saved`, `.folders`, `.size`, `.max_depth`, `.partial`, `.source` and `FolderChange.path`, `.node`, `.before`, `.after`, `.change` |
-| `change_report` | `ChangeFilter(kind="all", min_change=0, path_contains="")`, `collect_changes(rows, *, limit, filters=ChangeFilter(), csv=None, cancel=None)` | `ChangeReport.count` includes all matches. `.rows` holds up to `limit` matches in descending order of absolute change. |
+| `change_report` | `ChangeFilter(kind="all", min_change=0, path_contains="")`, `ChangeFilter.matching(rows, *, cancel=None)`, `collect_changes(rows, *, limit, filters=ChangeFilter(), csv=None, cancel=None)` | `ChangeReport.count` includes all matches. `.rows` holds up to `limit` matches in descending order of absolute change. |
 | `history` | `ScanHistory(directory, *, max_bytes=DEFAULT_LIMIT, max_days=0)`, `.save(root, *, cancel=None)`, `.read(root_path, *, limit=1000, cancel=None)`, `load_history(entry, *, cancel=None)` | Application-owned folder metadata only; atomic saved JSON, global oldest-first retention, bounded listing and iterative deep-tree loading; caller keeps the tree stable and excludes stopped scans |
 | `programs` | `registered_programs(*, cancel=None)`, `installed_programs(root, *, partial=False, cancel=None)` | Read-only Windows registrations and bounded game metadata; `Programs.rows`, `.count`, `.issues`; exact recorded-folder matches, separate reported estimates, unknown/unreadable coverage; `None` on cancellation |
 | `file_times` | `files_older_than(root, days, *, clock="accessed", now=None, cancel=None, policy=None)`, `access_policy()` | Bounded recorded-file date query, complete counts/unknowns and NTFS configuration limits; `None` on cancellation |
@@ -319,6 +319,10 @@ from je_file_tree.core.compare import iter_saved_changes
 filters = ChangeFilter(kind="growth", path_contains="Photos")
 report = collect_changes(iter_saved_changes(before, after), limit=20, filters=filters)
 ```
+
+To keep the input order, iterate over `filters.matching(rows)`. It yields the original
+`FolderChange` objects as it reads them. It applies no ranking or limit. Pass a cancellation
+event to both the producer and `matching` to stop either step with `ComparisonCancelledError`.
 
 `growth` and `shrink` test the sign of the change. `added` and `removed` test for a missing
 size, so a new empty directory matches `added`. `min_change` is an inclusive threshold in

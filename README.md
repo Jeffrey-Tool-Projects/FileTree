@@ -65,7 +65,7 @@ On Windows you can type `py -3` instead of `python`. The [guide](docs/guide.md#i
 You can stop a scan at any time. What was read so far stays on screen, marked as incomplete.
 If a scan stops early or skips a folder, FileTree shows only the changes it can confirm.
 To cancel while FileTree reads or compares a saved scan, choose **Stop comparing** on the **Changes** page.
-On **Changes**, switch between **Tiles** and **Details** while keeping the same folder selected.
+On **Changes**, choose **Filter…** to narrow the tiles and table by path, change type or minimum size change.
 Even with the original drive disconnected, **Compare computers** can show up to 16 saved JSON scans side by side.
 Choose **Changes between scans…** to find what grew or shrank between two saved scans, even on the same computer.
 Use a separate filename for each report. Before saving, FileTree checks again that it won’t replace a scan you’re comparing, including one selected from history.

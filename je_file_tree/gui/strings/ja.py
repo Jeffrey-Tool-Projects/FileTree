@@ -1837,6 +1837,10 @@ JA: dict[str, str] = {
     'changes_gone': '消えた',
     'changes_whole_scan': '(スキャンしたフォルダー)',
     'changes_stop': '比較を終了',
+    'changes_filter': '絞り込み…',
+    'changes_filter_count': '{shown} / {count}',
+    'changes_filter_empty': '条件に一致する変更点がありません。絞り込みをリセットするとすべての変更点を表示できます。',
+    'changes_filtering': '変更点を絞り込み中…',
     'changes_partial': ('{when} に保存した {path} と比較。スキャンが不完全なため、全体の増減は不明です。'
                         '{count} 個のフォルダーで変更を確認しました。'),
     'changes_depth': '比較する階層は {depth} までです（0 はルートのみ）。',
