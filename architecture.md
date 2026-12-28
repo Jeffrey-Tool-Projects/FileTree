@@ -263,7 +263,10 @@ depends on none of them. What it promises to the outside:
   Offline `compare` requires two complete inputs. With `--breakdown`, the comparison subtracts
   the sizes of visible children in each input before computing deltas. This keeps changes to
   files directly in a parent visible even when its overall size stayed the same.
-  The computer overview indexes distinct paths at the shared depth and keeps the largest
+  The computer overview queues additions in selection order while an import is running.
+  The 16 places include files waiting to be read. A depth change reuses the imported
+  scans and their file identities. A burst of changes uses the latest requested depth.
+  The overview indexes distinct paths at the shared depth and keeps the largest
   1,000 rows for the table and its exports. The status line shows the full count.
   A dialog-owned worker formats and writes this snapshot as CSV or HTML. It checks
   the destination before writing and again before replacement. Closing the overview

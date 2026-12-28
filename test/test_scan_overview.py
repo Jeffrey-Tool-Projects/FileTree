@@ -19,7 +19,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.report import ReportCancelledError
 from je_file_tree.core.scanner import scan
 from je_file_tree.core.scan_overview import MAX_LABEL, MAX_SCANS, import_scan, overview, unique_label
-from je_file_tree.gui import i18n, window_dialogs
+from je_file_tree.gui import i18n, scan_overview, window_dialogs
 from je_file_tree.gui.scan_overview import ScanOverviewDialog
 
 
@@ -269,6 +269,88 @@ def test_depth_changes_and_quick_additions_keep_every_file(dialog, qapp, files):
     assert dialog.table.rowCount() == 6
 
 
+def test_additions_during_import_keep_the_first_file_and_protect_its_identity(
+        dialog, qapp, files, tmp_path, monkeypatch):
+    first, second = map(str, files)
+    original = files[0].read_bytes()
+    entered, release = threading.Event(), threading.Event()
+    reads = []
+
+    def read(file, **kwargs):
+        reads.append(file)
+        if file == second and not entered.is_set():
+            entered.set()
+            release.wait(10)
+        return import_scan(file, **kwargs)
+
+    monkeypatch.setattr(scan_overview, "import_scan", read)
+    dialog.add_files([first, second])
+    try:
+        _wait(qapp, entered.is_set)
+        moved = files[0].rename(tmp_path / "moved.json")
+        dialog.add_files([second])
+        for depth in (1, 4, 3):
+            dialog.depth.setValue(depth)
+        workers = len(dialog._running)
+    finally:
+        release.set()
+    _wait(qapp, lambda: dialog._current is None)
+    assert [scan.label for scan in dialog._scans] == ["Desk", "Laptop", "Laptop (2)"]
+    assert dialog._overview.depth == 3 and dialog.table.rowCount() == 6
+    assert reads == [first, second, second] and workers == 1
+    told = []
+    monkeypatch.setattr(scan_overview.QMessageBox, "warning", lambda *args: told.append(args[2]))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(moved), ""))
+    dialog.csv.click()
+    _wait(qapp, lambda: dialog._current is None)
+    assert moved.read_bytes() == original and told == [i18n.tr("overview_scans_output")]
+
+
+def test_queued_additions_reserve_slots_and_keep_both_failures_and_limit_notice(
+        dialog, qapp, files, tmp_path):
+    broken = tmp_path / "broken.json"
+    broken.write_text("{}", encoding="utf-8")
+    dialog.add_files([str(broken), str(files[0])])
+    dialog.add_files([str(files[1])] * MAX_SCANS)
+    assert not dialog.add.isEnabled() and dialog.depth.isEnabled()
+    dialog.add_files([str(files[0])])
+    dialog.depth.setValue(3)
+    _wait(qapp, lambda: dialog._current is None)
+    assert len(dialog._scans) == MAX_SCANS - 1
+    assert "broken.json" in dialog.status.text()
+    assert i18n.tr("overview_scans_limit", limit=str(MAX_SCANS)) in dialog.status.text()
+    assert dialog.add.isEnabled()
+    dialog.add_files([str(files[0])])
+    _wait(qapp, lambda: dialog._current is None)
+    assert len(dialog._scans) == MAX_SCANS and not dialog.add.isEnabled()
+    assert "broken.json" not in dialog.status.text()
+
+
+def test_depth_changes_during_comparison_only_show_the_latest_result(dialog, qapp, files, monkeypatch):
+    started, release = threading.Event(), threading.Event()
+    depths = []
+
+    def hold(scans, *, depth, cancel):
+        depths.append(depth)
+        if not started.is_set():
+            started.set()
+            release.wait(10)
+        return overview(scans, depth=depth, cancel=cancel)
+
+    monkeypatch.setattr(scan_overview, "overview", hold)
+    initial = dialog.depth.value()
+    dialog.add_files([str(files[0])])
+    try:
+        _wait(qapp, started.is_set)
+        for depth in (1, 4, 3):
+            dialog.depth.setValue(depth)
+        assert not dialog.csv.isEnabled() and not dialog.list.count()
+    finally:
+        release.set()
+    _wait(qapp, lambda: dialog._current is None)
+    assert depths == [initial, 3] and dialog._overview.depth == 3
+
+
 def test_closing_the_overview_stops_indexing_the_current_file(dialog, qapp, files, monkeypatch):
     started, release = threading.Event(), threading.Event()
     visited = []
@@ -279,9 +361,11 @@ def test_closing_the_overview_stops_indexing_the_current_file(dialog, qapp, file
         release.wait(10)
 
     monkeypatch.setattr(compare, "give_way", pause)
-    dialog.add_files([str(file) for file in files])
+    dialog.add_files([str(files[0])])
     try:
         _wait(qapp, started.is_set)
+        dialog.add_files([str(files[1])])
+        dialog.depth.setValue(3)
         dialog.shutdown(wait=False)
     finally:
         release.set()
