@@ -64,6 +64,7 @@ On Windows you can type `py -3` instead of `python`. The [guide](docs/guide.md#i
 
 You can stop a scan at any time. What was read so far stays on screen, marked as incomplete.
 When you compare scans, FileTree leaves out changes it cannot confirm in skipped or unreadable folders.
+You can compare two JSON exports even after disconnecting the original drive.
 
 ![FileTree after a scan: pages in the sidebar, the folder tree next to it, and the scan dashboard with the largest folders and what can be cleaned](docs/images/main_window_en.png)
 

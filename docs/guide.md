@@ -462,6 +462,8 @@ If either scan is incomplete, `scan --compare` returns exit code 1 and marks `ch
 
 Run `compare old.json tree.json` with the earlier scan first. Use two single-folder scans or two combined scans. FileTree matches relative folder paths and keeps each combined source separate. It rejects scans marked incomplete. Each input can be up to 512 MiB.
 
+Use regular files. FileTree checks the size again when it opens each file. A folder named `a\b` on Linux stays distinct from the folder `b` inside `a`, even when you compare the scans on Windows.
+
 The `changes` record lists the largest changes by absolute size. `--min-change 10M` keeps increases and decreases of at least 10 MiB. `--max-depth 1` limits the detail to the root and its immediate subfolders. `count` is the number of matching changes and `listed` is the number shown after `--limit` (default 1,000). An empty path represents the root. A missing folder has a `null` size. Use `net_change` for the total change in bytes. Adding rows would count subfolders twice.
 
 The following options apply to commands that scan a folder.

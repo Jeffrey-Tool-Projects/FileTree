@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, UTC
 from typing import TextIO
 
-from je_file_tree.core.compare import SavedFolder, SavedScan, folder_key
+from je_file_tree.core.compare import SavedFolder, SavedScan, child_key
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.export import JSON_FORMAT, _atomic_file, folder_json_pieces
 from je_file_tree.core.node import Node
@@ -497,8 +497,10 @@ def load_history(entry: HistoryEntry, *, cancel: threading.Event | None = None) 
             data, opened = _folder_record(piece, entry, not seen_root)
             if seen_root and not stack:
                 raise ValueError("Invalid history root")
-            path = (stack[-1] + "/" + data["name"]).lstrip("/") if seen_root else ""
-            key = folder_key(path)
+            parent, parent_key = stack[-1] if stack else ("", "")
+            name = data["name"] if seen_root else ""
+            path = f"{parent}/{name}" if parent else name
+            key = child_key(parent_key, name)
             if key in folders:
                 raise ValueError("Ambiguous folder paths in history")
             folders[key] = SavedFolder(path, data["size"], len(stack))
@@ -506,7 +508,7 @@ def load_history(entry: HistoryEntry, *, cancel: threading.Event | None = None) 
                 omissions.add(key)
             seen_root = True
             if opened:
-                stack.append(path)
+                stack.append((path, key))
     raise ValueError("Truncated history tree")
 
 

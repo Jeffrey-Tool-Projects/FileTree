@@ -1,10 +1,13 @@
 """Folder trends retain exact bytes and refuse unknown or incompatible observations."""
 
 from datetime import datetime, timedelta, UTC
+import os
 import threading
+from types import SimpleNamespace
 
 import pytest
 
+from je_file_tree.core import history, trends
 from je_file_tree.core.history import HistoryCancelledError, ScanHistory
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanOptions, scan
@@ -33,6 +36,26 @@ def test_known_trend_adjacent_and_direct_contributions(tmp_path):
     assert root_trend.net == 2
     assert {(row.folder, row.change) for row in root_trend.children} == {("child", 1), ("", 1)}
     assert first.measurement is not None
+
+
+def test_posix_trends_distinguish_a_literal_backslash_from_another_level(tmp_path, monkeypatch):
+    if os.name == "nt":
+        monkeypatch.setattr(history, "_NAME_SEPARATORS", ("/", "\0"))
+        monkeypatch.setattr(trends, "os", SimpleNamespace(path=os.path, sep="/"))
+    store = ScanHistory(tmp_path / "history")
+    source = tmp_path / "source"
+    source.mkdir()
+    root = scan(source).root
+    literal = Node(r"a\b", True, size=3, children=[Node("photo", True, size=3)])
+    nested = Node("a", True, size=8, children=[Node("b", True, size=8)])
+    root.size, root.children = 11, [literal, nested]
+    store.save(root, options=ScanOptions())
+    root.size, literal.size, literal.children[0].size = 13, 5, 5
+    store.save(root, options=ScanOptions())
+    trend = query_trend(store, TrendQuery(root.name, r"a\b"))
+    assert [point.size for point in trend.points] == [3, 5]
+    assert trend.series == ((r"a\b/photo", (3, 5)),)
+    assert query_trend(store, TrendQuery(root.name, "a/b")).net == 0
 
 
 def test_unknown_missing_legacy_and_pairwise_policy(tmp_path):
@@ -78,7 +101,7 @@ def test_period_filter_before_cap_and_inclusive_local_dates(tmp_path):
 
 
 def test_invalid_paths_and_cancel(tmp_path):
-    for path in ("../escape", "/absolute", "\\server\\share", "C:\\drive", "a\0b"):
+    for path in ("../escape", r"a\..\escape", "/absolute", "\\server\\share", "C:\\drive", "a\0b"):
         with pytest.raises(ValueError):
             normalize_folder(path)
     root = tmp_path / "root"

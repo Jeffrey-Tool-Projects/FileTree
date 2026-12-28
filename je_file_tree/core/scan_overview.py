@@ -8,6 +8,7 @@ on this computer, so nothing here can be opened, moved or removed.
 from __future__ import annotations
 
 import os
+import stat
 import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -66,9 +67,12 @@ class Overview:
 def import_scan(file: str | os.PathLike[str]) -> ImportedScan:
     """Read a saved scan; its file name is the first label. Raises ``SavedScanError`` or ``OSError``."""
     path = Path(file)
-    if path.stat().st_size > MAX_BYTES:
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode):
+        raise SavedScanError("expected a regular scan file")
+    if info.st_size > MAX_BYTES:
         raise SavedScanError("the file is too large")
-    return ImportedScan(path.stem[:MAX_LABEL] or "scan", load_saved(path))
+    return ImportedScan(path.stem[:MAX_LABEL] or "scan", load_saved(path, max_bytes=MAX_BYTES))
 
 
 def unique_label(label: str, taken: Sequence[str]) -> str:

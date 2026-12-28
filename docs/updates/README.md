@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-04 | 2026-12-28 | 保留跨平台資料夾名稱並在讀檔時檢查匯入大小 | #done #compare #history | [2026-12-c](2026-12-c.md) |
 | U-20261228-03 | 2026-12-28 | 掃描有漏讀時只列出可確認的資料夾變化 | #done #compare #gui | [2026-12-c](2026-12-c.md) |
 | U-20261228-02 | 2026-12-28 | 兩份掃描 JSON 可直接離線比較 | #done #cli #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-01 | 2026-12-28 | 依匯出深度比較掃描，避免誤報新增資料夾 | #done #compare #export | [2026-12-c](2026-12-c.md) |

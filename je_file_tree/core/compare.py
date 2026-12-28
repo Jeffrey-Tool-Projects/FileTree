@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 from collections.abc import Container
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -88,10 +89,31 @@ def folder_key(path: str) -> str:
     return os.path.normcase(path.replace("\\", "/").strip("/")).replace("\\", "/")
 
 
-def load_saved(file: str | os.PathLike[str]) -> SavedScan:
-    """Read a saved scan; ``SavedScanError`` (with the reason) when the file is not one."""
+def _read_saved(path: Path, max_bytes: int | None) -> str:
+    if max_bytes is None:
+        return path.read_text(encoding="utf-8")
+    if type(max_bytes) is not int or max_bytes < 0:
+        raise SavedScanError("invalid scan file size limit")
+
+    def open_input(name: str, flags: int) -> int:
+        return os.open(name, flags | getattr(os, "O_NONBLOCK", 0))
+
+    with open(path, "rb", opener=open_input) as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise SavedScanError("expected a regular scan file")
+        if info.st_size > max_bytes:
+            raise SavedScanError("the file is too large")
+        data = stream.read(info.st_size + 1)
+        if len(data) != info.st_size:
+            raise SavedScanError("the file size changed while reading")
+    return data.decode("utf-8")
+
+
+def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None) -> SavedScan:
+    """Read a saved scan. A byte limit restricts the input to a regular file of that size or less."""
     try:
-        document = json.loads(Path(file).read_text(encoding="utf-8"))
+        document = json.loads(_read_saved(Path(file), max_bytes))
     except (OSError, ValueError) as error:
         raise SavedScanError(str(error)) from error
     except RecursionError as error:
@@ -125,11 +147,12 @@ def _partial(document: dict[str, Any]) -> bool:
     return partial or incomplete
 
 
-def _child_key(parent: str, name: str, virtual: bool) -> str:
-    """Keep each absolute source distinct from the virtual total and from nested source paths."""
+def child_key(parent: str, name: str, virtual: bool = False) -> str:
+    """Add one recorded name. A literal backslash in a POSIX name stays within that level."""
+    component = os.path.normcase(name)
     if virtual:
-        return os.path.normcase(name) + "\0"
-    return f"{parent}/{folder_key(name)}" if parent else folder_key(name)
+        return component + "\0"
+    return f"{parent}/{component}" if parent else component
 
 
 def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, SavedFolder], int | None, frozenset[str]]:
@@ -159,7 +182,7 @@ def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, Saved
         for child in children:
             name = child["name"]
             stack.append((child, f"{path}/{name}" if path else name,
-                          _child_key(key, name, entry is top and not top["name"]), depth + 1))
+                          child_key(key, name, entry is top and not top["name"]), depth + 1))
     if limit is None and inferred == deepest:
         limit = inferred
     return folders, limit, frozenset(omissions)
@@ -269,7 +292,7 @@ def compare(root: Node, saved: SavedScan, *, coverage: Coverage | None = None) -
         for child in folder.children:
             if child.is_dir and not child.is_link:
                 stack.append((child, f"{path}/{child.name}" if path else child.name,
-                              _child_key(key, child.name, folder is root and not root.name), depth + 1))
+                              child_key(key, child.name, folder is root and not root.name), depth + 1))
     changes.extend(FolderChange(gone.path, None, gone.size, None)
                    for key, gone in saved.folders.items()
                    if key not in seen and saved.knows(key) and not _missing_below_error(key, omissions, seen))

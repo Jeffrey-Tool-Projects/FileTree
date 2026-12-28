@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -158,6 +159,38 @@ def test_invalid_or_contradictory_depth_is_refused(tmp_path, sample_tree, depth)
 
 def test_folder_keys_ignore_the_separator_and_trailing_slashes() -> None:
     assert folder_key("a\\b/") == folder_key("a/b") == folder_key("/a/b")
+
+
+@pytest.mark.parametrize("limit", [True, -1, 1.5, float("nan")])
+def test_saved_scan_limit_is_a_non_negative_whole_number(tmp_path, sample_tree, limit):
+    with pytest.raises(SavedScanError, match="limit"):
+        load_saved(_saved(tmp_path, sample_tree), max_bytes=limit)
+
+
+def test_capped_read_refuses_a_change_even_if_the_extra_byte_is_whitespace(tmp_path, sample_tree, monkeypatch):
+    target = _saved(tmp_path, sample_tree)
+    listed = target.stat()
+    with target.open("ab") as stream:
+        stream.write(b" ")
+    monkeypatch.setattr(os, "fstat", lambda _fd: listed)
+    with pytest.raises(SavedScanError, match="changed"):
+        load_saved(target, max_bytes=listed.st_size)
+
+
+def test_a_literal_backslash_in_an_exported_name_never_becomes_a_folder_level(tmp_path):
+    target = tmp_path / "scan.json"
+    literal = Node(r"a\b", True, size=7)
+    nested = Node("a", True, size=7, children=[Node("b", True, size=7)])
+    export.export_json(Node("linux", True, size=7, children=[literal]), target)
+    before = load_saved(target)
+    current = Node("copy", True, size=7, children=[nested])
+    export.export_json(current, target)
+    after = load_saved(target)
+    expected = {("a", None, 7), ("a/b", None, 7), (r"a\b", 7, None)}
+    for changes in (compare(current, before), compare_saved(before, after)):
+        assert {(row.path, row.before, row.after) for row in changes} == expected
+    export.export_json(Node("both", True, size=14, children=[literal, nested]), target)
+    assert len(load_saved(target).folders) == 4
 
 
 def test_virtual_total_is_distinct_from_posix_root(tmp_path):
