@@ -2237,9 +2237,9 @@ KO: dict[str, str] = {
     "action_scan_overview": "여러 컴퓨터 비교…",
     "action_scan_overview_tip": "여러 컴퓨터의 저장된 스캔을 나란히 비교합니다",
     "overview_scans_hint": (
-        "다른 컴퓨터에서 내보낸 폴더 트리(JSON)를 추가하세요. 폴더는 스캔한 폴더 아래의"
-        " 경로로 짝을 맞춥니다. 기록된 크기만 표시하며 여기서 열거나 옮기거나 지울 수 "
-        "없습니다."
+        "이 컴퓨터나 다른 컴퓨터에서 내보낸 폴더 트리(JSON)를 추가하세요. 스캔한 폴더를 기준으로 "
+        "상대 경로가 같은 폴더를 비교합니다. 여기서는 기록된 크기만 비교할 수 있으며 항목을 열거나 "
+        "옮기거나 삭제할 수 없습니다."
     ),
     "overview_scans_list": "스캔",
     "overview_scans_add": "저장된 스캔 추가…",
@@ -2261,6 +2261,35 @@ KO: dict[str, str] = {
     "overview_scans_csv": "CSV로 저장…",
     "overview_scans_html": "HTML로 저장…",
     "overview_scans_output": "불러온 스캔 파일과 다른 일반 파일을 보고서 저장 위치로 선택하세요.",
+    "saved_changes": "스캔 간 변경 사항…",
+    "saved_after": "이후",
+    "saved_swap": "바꾸기",
+    "saved_path": "경로에 포함",
+    "saved_path_hint": "대소문자를 구분하지 않습니다. 폴더는 /로 구분하세요.",
+    "saved_minimum": "최소 변화량",
+    "saved_kind": "변경 유형",
+    "saved_kind_all": "모든 변경",
+    "saved_kind_growth": "용량 증가",
+    "saved_kind_shrink": "용량 감소",
+    "saved_kind_added": "폴더 추가",
+    "saved_kind_removed": "폴더 삭제",
+    "saved_depth": "깊이",
+    "saved_all_levels": "모든 단계",
+    "saved_depth_hint": "0은 루트만 표시합니다. 두 스캔 중 더 얕은 쪽이 한도입니다.",
+    "saved_breakdown": "각 바이트를 한 번만 계산",
+    "saved_breakdown_hint": "비교에 포함된 하위 폴더의 크기를 뺍니다. 마지막 단계에는 더 깊은 폴더도 포함합니다.",
+    "saved_apply": "적용",
+    "saved_reset": "필터 초기화",
+    "saved_csv": "일치하는 모든 항목을 CSV로 저장…",
+    "saved_distinct": "서로 다른 두 스캔을 선택하세요.",
+    "saved_incomplete": "변경 사항을 보려면 완전한 스캔 두 개를 선택하세요.",
+    "saved_scope": "단일 폴더 스캔 두 개 또는 통합 스캔 두 개를 선택하세요.",
+    "saved_summary": "이전 {before}   ·   이후 {after}   ·   전체 증감 {change}",
+    "saved_pending": "적용을 눌러 목록을 업데이트하세요.",
+    "saved_totals_error": "합계가 다릅니다. ‘각 바이트를 한 번만 계산’을 해제하면 기록된 용량을 비교할 수 있습니다.",
+    "saved_stopping": "중지 중…",
+    "saved_stopped": "중지되었습니다. 다시 시도할 수 있습니다.",
+    "saved_matches": "일치하는 변경 사항 {count}개 중 {shown}개를 표시합니다.",
     "menu_zip": "ZIP으로 보관…",
     "zip_title": "폴더 보관",
     "zip_filter": "ZIP 압축 파일 (*.zip)",

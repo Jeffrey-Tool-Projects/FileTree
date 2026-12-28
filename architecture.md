@@ -197,9 +197,15 @@ depends on none of them. What it promises to the outside:
   files directly in a parent visible even when its overall size stayed the same.
   The computer overview indexes distinct paths at the shared depth and keeps the largest
   1,000 rows for the table and its exports. The status line shows the full count.
+  The overview opens `gui.saved_changes.SavedChangesDialog` with the same loaded scans.
+  Its worker takes two complete scans, computes their common depth and passes
+  `iter_saved_changes` to `collect_changes`. Neither the overview's depth nor its row
+  limit restricts the comparison. A preview keeps the largest 1,000 matches by absolute
+  change. The CSV includes all matches. Changing the selection invalidates the preview.
   The overview retains the imported JSON file's identity when the user renames its label.
-  Both the CLI and the overview check report destinations with `core.export.check_report_target`
-  so a report cannot replace an input scan through its filename or a hard link.
+  The CLI and both dialogs check report destinations with `core.export.check_report_target`.
+  This protects every loaded scan, including those outside the selected pair, against
+  replacement through its filename or a hard link.
   History, growth reports and comparisons build keys one name at a time with `core.compare.child_key`.
   This preserves literal backslashes in names from POSIX scans.
 - **Windows of the program used from other code.** Closing is asynchronous. Keep a `MainWindow` until it

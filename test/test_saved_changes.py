@@ -1,0 +1,278 @@
+"""Compare the already imported scans, with the same filters and full CSV as the console."""
+
+import csv
+from dataclasses import replace
+import threading
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QFileDialog
+
+from test_gui import _wait
+from test_scan_overview import _save
+from je_file_tree.core import compare, export
+from je_file_tree.core.formatting import format_change, format_count
+from je_file_tree.core.scan_overview import DEFAULT_ROWS, import_scan
+from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.saved_changes import SavedChangesDialog
+
+
+@pytest.fixture
+def scans(tmp_path):
+    old = _save(tmp_path / "Earlier.json", {"Strasse": (9000, {"2026": 5000}), "old": 0})
+    new = _save(tmp_path / "Today.json", {"Strasse": (9500, {"2026": 8000}), "new": 0, r"literal\name": 100})
+    third = _save(tmp_path / "Other.json", {"Strasse": 100})
+    return [import_scan(file) for file in (old, new, third)]
+
+
+@pytest.fixture
+def open_dialog(qapp):
+    dialogs = []
+
+    def create(entries):
+        dialog = SavedChangesDialog(entries, "B")
+        dialogs.append(dialog)
+        _wait(qapp, lambda: dialog._current is None)
+        return dialog
+
+    yield create
+    for dialog in dialogs:
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+def _click(qapp, dialog, button):
+    button.click()
+    _wait(qapp, lambda: dialog._current is None)
+
+
+def _changes(dialog):
+    return [(row.path, row.change) for row in dialog.model.rows()]
+
+
+def test_direction_and_recorded_paths_survive_sort_swap_and_pair_selection(qapp, open_dialog, scans):
+    d = open_dialog(scans)
+    assert d.before.currentText().startswith("Earlier") and d.after.currentText().startswith("Today")
+    assert _changes(d) == [("Strasse/2026", 3000), ("", 600), ("Strasse", 500), (r"literal\name", 100),
+                           ("new", 0), ("old", 0)]
+    assert all(row.node is None for row in d.model.rows())
+    assert format_change(600) in d.summary.text()
+    assert d.model.headerData(2, Qt.Orientation.Horizontal) == tr("saved_after")
+    assert d.model.index(0, 0).data() == "Strasse/2026"
+    assert d.model.index(3, 0).data() == r"literal\name"
+    assert d.model.index(4, 1).data() == tr("changes_new") and d.model.index(4, 2).data() == "0 B"
+    assert d.model.index(5, 2).data() == tr("changes_gone")
+    d.table.sortByColumn(3, Qt.SortOrder.AscendingOrder)
+    assert [row.change for row in d.model.rows()] == [0, 0, 100, 500, 600, 3000]
+    _click(qapp, d, d.swap)
+    assert (d.before.currentIndex(), d.after.currentIndex()) == (1, 0)
+    assert format_change(-600) in d.summary.text()
+    assert dict(_changes(d))["Strasse/2026"] == -3000
+    d.after.setCurrentIndex(1)
+    assert not d.apply.isEnabled() and not d.csv.isEnabled() and not d.model.rows()
+    assert d.status.text() == tr("saved_distinct")
+    d.after.setCurrentIndex(2)
+    _click(qapp, d, d.apply)
+    assert format_change(-9500, "B") in d.summary.text()
+
+
+def test_long_label_tooltips_follow_pair_and_escape_markup(qapp, open_dialog, scans):
+    scans[1] = replace(scans[1], label="<b>" + "Today" * 15)
+    d = open_dialog(scans)
+    assert d.before.currentText() in d.before.toolTip()
+    assert "&lt;b&gt;" in d.after.toolTip() and "9,600 B" in d.after.toolTip() and "2026" in d.after.toolTip()
+    _click(qapp, d, d.swap)
+    assert "&lt;b&gt;" in d.before.toolTip() and d.after.currentText() in d.after.toolTip()
+
+
+def test_enter_in_a_filter_applies_the_query(qapp, open_dialog, scans):
+    d = open_dialog(scans)
+    d.show()
+    d.path.setFocus()
+    d.path.setText("2026")
+    QTest.keyClick(d.path, Qt.Key.Key_Return)
+    _wait(qapp, lambda: d._current is None)
+    assert d.isVisible() and _changes(d) == [("Strasse/2026", 3000)]
+
+
+def test_filters_reset_and_shared_depth_are_specific_to_selected_pair(qapp, open_dialog, scans):
+    scans[2] = replace(scans[2], scan=replace(scans[2].scan, max_depth=1))
+    d = open_dialog(scans)
+    assert "Strasse/2026" in dict(_changes(d))
+    d.breakdown.setChecked(True)
+    assert not d.model.rows() and not d.csv.isEnabled()
+    _click(qapp, d, d.apply)
+    assert _changes(d)[:3] == [("Strasse/2026", 3000), ("Strasse", -2500), (r"literal\name", 100)]
+    d.path.setText("sTraße")
+    d.minimum.setText("2.25")
+    d.units.setCurrentText("KiB")
+    d.kind.setCurrentIndex(d.kind.findData("shrink"))
+    _click(qapp, d, d.apply)
+    assert _changes(d) == [("Strasse", -2500)] and format_change(600) in d.summary.text()
+    d.minimum.setText("2.5")
+    _click(qapp, d, d.apply)
+    assert not d.model.rows() and not d.csv.isEnabled()
+    d.minimum.setText("0.1")
+    assert not d.apply.isEnabled() and d.status.text() == tr("search_range_size_error")
+    _click(qapp, d, d.reset)
+    assert d.model.rowCount() == 6 and not d.breakdown.isChecked()
+    assert d.depth.value() == -1 and not d.minimum.text() and not d.path.text() and d.kind.currentData() == "all"
+    d.depth.setValue(0)
+    _click(qapp, d, d.apply)
+    assert _changes(d) == [("", 600)]
+    d.depth.setValue(5)
+    d.after.setCurrentIndex(2)
+    _click(qapp, d, d.apply)
+    assert "Strasse/2026" not in dict(_changes(d))
+    assert tr("changes_depth", depth="1") in d.summary.text()
+
+
+@pytest.mark.parametrize(("options", "reason"), [({"partial": True}, "saved_incomplete"),
+                                                ({"root": None}, "saved_scope")])
+def test_cannot_compare_partial_or_mixed_scans_but_can_select_another_pair(qapp, open_dialog, scans, options, reason):
+    scans[0] = replace(scans[0], scan=replace(scans[0].scan, **options))
+    d = open_dialog(scans)
+    assert d.status.text() == tr(reason) and not d.model.rows() and not d.summary.text()
+    assert not d.csv.isEnabled() and not d.apply.isEnabled()
+    d.before.setCurrentIndex(2)
+    _click(qapp, d, d.apply)
+    assert d.model.rows() and d.csv.isEnabled()
+
+
+def test_invalid_breakdown_has_no_stale_preview(qapp, open_dialog, scans, tmp_path):
+    scans[1] = import_scan(_save(tmp_path / "invalid.json", {"x": (1, {"too much": 10})}))
+    d = open_dialog(scans)
+    assert d.csv.isEnabled()
+    d.breakdown.setChecked(True)
+    _click(qapp, d, d.apply)
+    assert d.status.text() == tr("saved_totals_error") and not d.model.rows() and not d.csv.isEnabled()
+
+
+def test_csv_uses_every_match_even_beyond_the_visible_limit(qapp, tmp_path, open_dialog, monkeypatch):
+    count = DEFAULT_ROWS + 7
+    old = _save(tmp_path / "first.json", {"not requested": 1_000_000})
+    new = _save(tmp_path / "second.json", {f"small{i}": i for i in range(count)})
+    d = open_dialog([import_scan(old), import_scan(new)])
+    d.kind.setCurrentIndex(d.kind.findData("added"))
+    d.path.setText("small")
+    _click(qapp, d, d.apply)
+    assert d.model.rowCount() == DEFAULT_ROWS
+    assert format_count(count) in d.status.text() and format_count(DEFAULT_ROWS) in d.status.text()
+    d.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+    target = tmp_path / "changes.csv"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+    _click(qapp, d, d.csv)
+    with target.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.reader(stream))
+    assert len(rows) == count + 1 and rows[1][0] == f"small{count - 1}" and rows[-1] == ["small0", "", "0", "0"]
+    assert format_count(count) in d.status.text() and target.name in d.status.text()
+
+
+def test_csv_protects_even_an_unselected_input_and_keeps_preview_on_error(qapp, open_dialog, scans, tmp_path,
+                                                                           monkeypatch):
+    target = tmp_path / "Other.json"
+    original = target.read_bytes()
+    d = open_dialog(scans)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+    _click(qapp, d, d.csv)
+    assert d.status.text() == tr("overview_scans_output") and target.read_bytes() == original
+    target = tmp_path / "missing" / "report.csv"
+    _click(qapp, d, d.csv)
+    assert "report.csv" in d.status.text() and d.model.rows() and d.csv.isEnabled()
+
+
+def test_csv_protects_an_alias_of_a_detached_input(qapp, open_dialog, scans, tmp_path, monkeypatch):
+    source, alias = tmp_path / "Other.json", tmp_path / "alias.csv"
+    try:
+        alias.hardlink_to(source)
+    except OSError as error:
+        pytest.skip(f"Hard links unavailable: {error}")
+    moved = source.rename(tmp_path / "offline.json")
+    d = open_dialog(scans)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(alias), ""))
+    _click(qapp, d, d.csv)
+    assert d.status.text() == tr("overview_scans_output") and alias.samefile(moved)
+
+
+def test_cancel_export_keeps_previous_file_and_allows_retry(qapp, open_dialog, scans, tmp_path, monkeypatch):
+    d = open_dialog(scans)
+    target = tmp_path / "report.csv"
+    target.write_bytes(b"original")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+    started, release = threading.Event(), threading.Event()
+    original = export.spreadsheet_text
+
+    def pause(value):
+        started.set()
+        release.wait(10)
+        return original(value)
+
+    monkeypatch.setattr(export, "spreadsheet_text", pause)
+    d.csv.click()
+    try:
+        _wait(qapp, started.is_set)
+        assert not d.csv.isEnabled() and not d.apply.isEnabled()
+        d.stop.click()
+        assert not d.stop.isEnabled()
+    finally:
+        release.set()
+    _wait(qapp, lambda: d._current is None)
+    assert target.read_bytes() == b"original" and not list(tmp_path.glob(".file-tree-*.tmp"))
+    assert d.status.text() == tr("saved_stopped") and d.csv.isEnabled()
+    _click(qapp, d, d.csv)
+    assert target.read_bytes() != b"original"
+
+
+def test_stop_after_csv_publication_still_reports_success(qapp, open_dialog, scans, tmp_path, monkeypatch):
+    d = open_dialog(scans)
+    target = tmp_path / "complete.csv"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+    published, release = threading.Event(), threading.Event()
+    original = export.export_changes_csv
+
+    def wait_after_save(*args, **kwargs):
+        result = original(*args, **kwargs)
+        published.set()
+        release.wait(10)
+        return result
+
+    monkeypatch.setattr(export, "export_changes_csv", wait_after_save)
+    d.csv.click()
+    try:
+        _wait(qapp, published.is_set)
+        d.stop.click()
+    finally:
+        release.set()
+    _wait(qapp, lambda: d._current is None)
+    assert tr("export_done", count="6", path=str(target)) == d.status.text()
+
+
+@pytest.mark.parametrize("close", [False, True])
+def test_stop_and_close_while_comparing_leave_no_results_or_active_work(qapp, open_dialog, scans, monkeypatch, close):
+    d = open_dialog(scans)
+    d.show()
+    started, release = threading.Event(), threading.Event()
+
+    def pause():
+        started.set()
+        release.wait(10)
+
+    monkeypatch.setattr(compare, "give_way", pause)
+    d.path.setText("strasse")
+    d.apply.click()
+    try:
+        _wait(qapp, started.is_set)
+        if close:
+            d.reject()
+            assert not d.isEnabled()
+        else:
+            d.stop.click()
+        assert not d.model.rows() and not d.csv.isEnabled()
+    finally:
+        release.set()
+    _wait(qapp, lambda: d._current is None and (not close or not d.isVisible()))
+    assert not d.model.rows()
+    if not close:
+        _click(qapp, d, d.apply)
+        assert d.model.rowCount() == 2

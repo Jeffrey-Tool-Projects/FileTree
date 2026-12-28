@@ -795,7 +795,7 @@ def test_comparing_with_a_saved_scan_shows_what_changed(window: MainWindow, qapp
     report = tmp_path / "changes.csv"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(report), ""))
     window._actions["export_list"].trigger()
-    _wait(qapp, report.is_file)
+    _wait(qapp, lambda: report.is_file() and not window._exports and not window._captures)
     assert "photos" in report.read_text(encoding="utf-8-sig")
     assert "1,000 B then, 800 B now (−200 B); 2 folders changed." in results.changes.summary.text()
     (sample_tree / "photos" / "c.jpg").unlink()

@@ -44,6 +44,7 @@ from je_file_tree.core.scan_overview import (
 from je_file_tree.gui.changes_panel import saved_time
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
+from je_file_tree.gui.saved_changes import SavedChangesDialog
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.window_fit import fit_window
@@ -123,6 +124,8 @@ class ScanOverviewDialog(WorkerDialog):
         self.status = QLabel(tr("overview_scans_empty"))
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.changes = QPushButton(tr("saved_changes"))
+        self.changes.clicked.connect(self._show_changes)
         self.csv, self.html = QPushButton(tr("overview_scans_csv")), QPushButton(tr("overview_scans_html"))
         self.csv.clicked.connect(lambda: self._export("csv"))
         self.html.clicked.connect(lambda: self._export("html"))
@@ -141,6 +144,10 @@ class ScanOverviewDialog(WorkerDialog):
         top.addLayout(side)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
+        summary = QHBoxLayout()
+        summary.addWidget(self.status, 1)
+        self.changes.setAutoDefault(False)
+        summary.addWidget(self.changes)
         bottom = QHBoxLayout()
         for button in (self.csv, self.html):
             button.setAutoDefault(False)
@@ -150,7 +157,7 @@ class ScanOverviewDialog(WorkerDialog):
         layout.addWidget(hint)
         layout.addLayout(top)
         layout.addWidget(self.table, 1)
-        layout.addWidget(self.status)
+        layout.addLayout(summary)
         layout.addLayout(bottom)
 
     # --- scans ----------------------------------------------------------------
@@ -248,6 +255,16 @@ class ScanOverviewDialog(WorkerDialog):
     def _total(self, item: ImportedScan) -> str:
         return tr("history_incomplete") if item.scan.partial else format_size(item.scan.size, self.unit)
 
+    def _show_changes(self) -> None:
+        if self._closed or not self.changes.isEnabled():
+            return
+        dialog = SavedChangesDialog(self._scans, self.unit, self)
+        try:
+            dialog.exec()
+        finally:
+            dialog.shutdown()
+            dialog.deleteLater()
+
     def _size_text(self, line: OverviewRow, column: int, size: int | None) -> str:
         if size is not None:
             return format_size(size, self.unit)
@@ -303,6 +320,7 @@ class ScanOverviewDialog(WorkerDialog):
         self.add.setEnabled(len(self._scans) < MAX_SCANS)
         self.rename.setEnabled(chosen and idle)
         self.remove.setEnabled(chosen and idle)
+        self.changes.setEnabled(idle and len(self._scans) > 1)
         for button in (self.csv, self.html):
             button.setEnabled(idle and self._overview is not None)
 

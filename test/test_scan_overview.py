@@ -170,6 +170,34 @@ def dialog(qapp):
     made.deleteLater()
 
 
+def test_changes_button_compares_the_loaded_scans_without_reopening_files(dialog, qapp, files, monkeypatch):
+    assert not dialog.changes.isEnabled()
+    dialog.add_files([str(files[0])])
+    _wait(qapp, lambda: dialog._current is None)
+    assert not dialog.changes.isEnabled()
+    dialog.add_files([str(files[1])])
+    assert not dialog.changes.isEnabled()
+    _wait(qapp, lambda: dialog._current is None)
+    assert dialog.changes.isEnabled()
+    for file in files:
+        file.rename(file.with_suffix(".offline"))
+    opened = []
+
+    def show(changes):
+        _wait(qapp, lambda: changes._current is None)
+        opened.append([(row.path, row.change) for row in changes.model.rows()])
+        return changes.reject()
+
+    monkeypatch.setattr("je_file_tree.gui.scan_overview.SavedChangesDialog.exec", show)
+    dialog.changes.click()
+    assert opened == [[("Games", 500), ("", 400), ("Users/me/Downloads", -70), ("Users", -60),
+                       ("Users/me", -60), ("Windows", -40)]]
+    dialog.list.setCurrentRow(0)
+    dialog.remove.click()
+    _wait(qapp, lambda: dialog._current is None)
+    assert not dialog.changes.isEnabled()
+
+
 def test_add_rename_remove_and_sort(dialog, qapp, files, tmp_path, monkeypatch):
     broken = tmp_path / "broken.json"
     broken.write_text("no", encoding="utf-8")
