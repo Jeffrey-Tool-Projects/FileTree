@@ -62,7 +62,7 @@ On Windows you can type `py -3` instead of `python`. The [guide](docs/guide.md#i
 2. **Look at the dashboard.** One bar shows how the largest folders share the space, and the cards under it lead to what can be cleaned, duplicates, large files and problems.
 3. **Go deeper.** The folder tree is on the left and the pages are in the sidebar: **Folder contents**, **Chart**, **Search**, **Largest files** and more. Double-click a folder to open it.
 
-You can stop a scan at any time. FileTree keeps what it has read, marks the scan as incomplete and shows only confirmed changes.
+You can stop a scan at any time. FileTree keeps the results and marks the scan as incomplete. If a folder is unreadable, **Changes** skips uncertain totals for that folder and its parents and shows what it can confirm elsewhere.
 
 - **Compare the current scan.** Choose **File → Compare with a saved scan…**. On **Changes**, use **Filter…** to narrow the list by path, change type or minimum size change. **Stop comparing** takes you back to the page you started from.
 - **Compare saved scans.** Press **Ctrl+K**, search for **Changes between scans** and press **Enter**. In **Compare computers**, add two complete JSON scans and choose **Changes between scans…**. You can view up to 16 scans side by side, including deep folder trees, even with the drives disconnected.

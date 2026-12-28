@@ -117,6 +117,12 @@ The retry checks cancellation during descent and assembly, limits container dept
 expanded paths against a byte budget before adding them to the work list. The folder index
 shares a display path with its lookup key only when the strings match exactly.
 
+Each folder read from JSON or history retains a reference to its parent's lookup key.
+The coverage and breakdown passes reuse that key after checking the prefix and the
+last separator. A combined source ends in NUL and belongs directly to the root.
+Constructing a `SavedScan` checks the reader's cancellation callback while marking
+unknown totals. The callback is an initialization argument and is never retained.
+
 `ResultsView` remembers the page where the latest request started in case loading fails.
 Closing Changes returns to the last page outside Changes where a comparison started.
 If the user moved to another page in the meantime, that page stays selected.

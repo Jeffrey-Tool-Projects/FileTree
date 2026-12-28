@@ -238,6 +238,12 @@ the same information in `ImportedScan.source`. It passes the original `os.stat_r
 `load_saved` as `expected` so a file replaced between selection and opening raises
 `SavedScanError` before parsing.
 
+Both readers reuse indexed parent keys to mark uncertain totals. During this step
+`load_saved` raises `ComparisonCancelledError` on cancellation and `load_history` raises
+`HistoryCancelledError`. The scan keeps no reference to the cancellation event. You can
+still construct `SavedFolder(path, size, depth)` directly. When no matching parent key
+was recorded, the comparison derives the parent from the actual key.
+
 Use `export.ReportTarget.checked(path, sources)` for a report that must preserve its inputs.
 This checks the destination immediately and keeps the sources for a second check just before
 the writer replaces the file. Pass the returned object directly to the writer. Converting
@@ -315,6 +321,7 @@ its own and still have children. The sum of all unfiltered changes equals
 `after.size - before.size`, including when growth and shrinkage cancel out at the root.
 The breakdown rejects a missing parent or child totals greater than their parent's size.
 It uses an extra subtotal for each visible parent with visible children in either scan.
+These subtotals reuse the same parent keys as the folder index.
 The default comparison keeps inclusive folder sizes and needs no subtotal pass.
 
 Pass either iterator to `core.change_report.collect_changes` to select a preview.

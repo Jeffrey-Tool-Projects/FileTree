@@ -178,6 +178,32 @@ def test_breakdown_rejects_an_orphan_folder():
         compare_saved(missing, missing, breakdown=True)
 
 
+def test_breakdown_reuses_index_keys_across_combined_source_boundaries(tmp_path):
+    target = tmp_path / "combined.json"
+    leaf = {"name": "Child", "size": 4}
+    branch = {"name": "Album", "size": 7, "children": [leaf]}
+    source = {"name": "/mnt/Photos", "size": 10, "children": [branch]}
+    root = {"name": "", "size": 10, "virtual": True, "children": [source]}
+    target.write_text(json.dumps({"format": export.JSON_FORMAT, "root": root}), encoding="utf-8")
+    saved = load_saved(target)
+    direct = comparison._direct_sizes(saved, None, None)
+    indexed = {key: key for key in saved.folders}
+    assert {saved.folders[key].path: size for key, size in direct.items()} == {
+        "": 0, "/mnt/Photos": 3, "/mnt/Photos/Album": 3,
+    }
+    assert all(key is indexed[key] for key in direct)
+
+
+@pytest.mark.parametrize("new_parent", ["images", "photo", "photos/sub"])
+def test_reusing_a_record_under_another_key_cannot_hide_a_missing_parent(tmp_path, new_parent):
+    root = tmp_path / "tree"
+    (root / "photos" / "child").mkdir(parents=True)
+    saved = load_saved(_saved(tmp_path, root))
+    saved.folders[f"{new_parent}/child"] = saved.folders.pop("photos/child")
+    with pytest.raises(SavedScanError, match="parent"):
+        compare_saved(saved, saved, breakdown=True)
+
+
 def test_breakdown_only_attributes_combined_bytes_to_visible_sources(tmp_path):
     root = Node("", True, size=8)
     root.children = [Node("/mnt/photos", True, size=6, parent=root)]

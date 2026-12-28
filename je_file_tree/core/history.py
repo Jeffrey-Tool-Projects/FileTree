@@ -495,17 +495,18 @@ def load_history(entry: HistoryEntry, *, cancel: threading.Event | None = None) 
                 if stack or not seen_root or stream.read(1):
                     raise ValueError("Incomplete history tree")
                 return SavedScan(entry.root, entry.saved, folders, partial=entry.incomplete or bool(omissions),
-                                 omissions=frozenset(omissions), source=source)
+                                 omissions=frozenset(omissions), source=source, _check_cancel=lambda: _check(cancel))
             data, opened = _folder_record(piece, entry, not seen_root)
             if seen_root and not stack:
                 raise ValueError("Invalid history root")
             parent, parent_key = stack[-1] if stack else ("", "")
             name = data["name"] if seen_root else ""
             path = f"{parent}/{name}" if parent else name
-            key = child_key(parent_key, name)
+            lookup = child_key(parent_key, name)
+            key = path if lookup == path else lookup
             if key in folders:
                 raise ValueError("Ambiguous folder paths in history")
-            folders[key] = SavedFolder(path, data["size"], len(stack))
+            folders[key] = SavedFolder(path, data["size"], len(stack), _parent=parent_key)
             if data.get("error") is not None:
                 omissions.add(key)
             seen_root = True

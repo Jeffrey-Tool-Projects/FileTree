@@ -12,8 +12,8 @@ import os
 import stat
 import sys
 import threading
-from collections.abc import Container, Iterator
-from dataclasses import dataclass, field
+from collections.abc import Callable, Container, Iterator
+from dataclasses import InitVar, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +47,7 @@ class SavedFolder:
     path: str
     size: int
     depth: int = 0
+    _parent: str | None = field(default=None, kw_only=True, repr=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,9 +62,10 @@ class SavedScan:
     omissions: frozenset[str] = frozenset()
     source: ReportInput | None = field(default=None, repr=False, compare=False)
     _unknown: frozenset[str] = field(init=False, repr=False, compare=False)
+    _check_cancel: InitVar[Callable[[], None] | None] = field(default=None, kw_only=True)
 
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "_unknown", _unknown_totals(self.omissions))
+    def __post_init__(self, _check_cancel: Callable[[], None] | None) -> None:
+        object.__setattr__(self, "_unknown", _unknown_totals(self, _check_cancel))
 
     def check_scope(self, *, combined: bool) -> None:
         """Refuse a comparison between relative folder names and absolute source paths."""
@@ -181,7 +183,8 @@ def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
     partial = _partial(document)
     folders, depth, omissions = _folders_of(top, limit, cancel, path_budget)
     return SavedScan(None if virtual else top["name"], saved if isinstance(saved, str) else "",
-                     folders, depth, partial or bool(omissions), omissions, source=source)
+                     folders, depth, partial or bool(omissions), omissions, source=source,
+                     _check_cancel=lambda: _check(cancel))
 
 
 def _partial(document: dict[str, Any]) -> bool:
@@ -216,20 +219,20 @@ def _folders_of(top: dict[str, Any], limit: int | None, cancel: threading.Event 
                 path_budget: int | None) -> tuple[dict[str, SavedFolder], int | None, frozenset[str]]:
     """Older exports lack a depth limit but still count subfolders below the last exported level."""
     folders: dict[str, SavedFolder] = {}
-    stack = [(top, "", "", 0)]
+    stack = [(top, "", "", 0, "")]
     deepest = 0
     inferred = -1
     omissions: set[str] = set()
     while stack:
         give_way()
         _check(cancel)
-        entry, path, key, depth = stack.pop()
+        entry, path, key, depth, parent = stack.pop()
         where = path or top["name"]
         if key in folders:
             raise SavedScanError(f"ambiguous folder path: {where!r}")
         if limit is not None and depth > limit:
             raise SavedScanError("folder beyond the maximum depth")
-        folders[key] = SavedFolder(path, _size_of(entry, where), depth)
+        folders[key] = SavedFolder(path, _size_of(entry, where), depth, _parent=parent)
         if entry.get("error") is not None:
             omissions.add(key)
         children = entry.get("children", [])
@@ -251,7 +254,7 @@ def _folders_of(top: dict[str, Any], limit: int | None, cancel: threading.Event 
                 lookup = child_path
             if path_budget is not None:
                 path_budget = _remaining_path_bytes(path_budget, child_path, lookup)
-            stack.append((child, child_path, lookup, depth + 1))
+            stack.append((child, child_path, lookup, depth + 1, key))
     if limit is None and inferred == deepest:
         limit = inferred
     return folders, limit, frozenset(omissions)
@@ -332,7 +335,7 @@ def _direct_sizes(scan: SavedScan, depth: int | None, cancel: threading.Event | 
     for key, folder in _visible_folders(scan, depth, cancel):
         if not key:
             continue
-        parent_key = _parent_key(key)
+        parent_key = _parent_key(key, folder)
         parent = scan.folders.get(parent_key)
         if parent is None or parent.depth + 1 != folder.depth:
             raise SavedScanError(f"folder {folder.path!r} has no matching parent")
@@ -346,20 +349,33 @@ def _direct_sizes(scan: SavedScan, depth: int | None, cancel: threading.Event | 
     return direct
 
 
-def _parent_key(key: str) -> str:
-    """A combined source ends in NUL and is a direct child of the total, even on a nested path."""
-    return "" if key.endswith("\0") else key.rpartition("/")[0]
+def _parent_key(key: str, folder: SavedFolder | None = None) -> str:
+    """Reuse the indexed parent if it matches. A combined source ending in NUL belongs to the total."""
+    if key.endswith("\0"):
+        return ""
+    end = key.rfind("/")
+    if end <= 0:
+        return ""
+    parent = folder._parent if folder is not None else None
+    if isinstance(parent, str) and len(parent) == end and key.startswith(parent):
+        return parent
+    return key[:end]
 
 
-def _unknown_totals(omissions: frozenset[str]) -> frozenset[str]:
+def _unknown_totals(scan: SavedScan, check_cancel: Callable[[], None] | None) -> frozenset[str]:
     unknown: set[str] = set()
-    for omitted in omissions:
+    for omitted in scan.omissions:
         key = omitted
-        while key not in unknown:
+        while True:
+            give_way()
+            if check_cancel is not None:
+                check_cancel()
+            if key in unknown:
+                break
             unknown.add(key)
             if not key:
                 break
-            key = _parent_key(key)
+            key = _parent_key(key, scan.folders.get(key))
     return frozenset(unknown)
 
 
