@@ -476,6 +476,8 @@ The three reports of the window can be saved with `scan`: `--html`, `--folder-pa
 
 If either scan is incomplete, `scan --compare` marks `changes` as `partial` and returns exit code 1 (130 if you stopped the scan with Ctrl+C). The Changes page omits uncertain totals. If FileTree can identify the skipped folders, you can still see confirmed changes elsewhere. Otherwise the list stays empty. In Compare computers, the table and HTML report label uncertain sizes and differences as unknown. The CSV leaves those cells blank.
 
+For example, if `Photos/Archive` was unreadable, FileTree leaves the change in `Photos` unknown. A confirmed increase in `Music` can still appear. You can stop a comparison while FileTree checks which totals it can use, including when you open a scan from history.
+
 With `scan --compare old.json`, use a separate file for each export, including the new JSON. For example, pass `--json today.json`. FileTree checks the names after expanding date and time placeholders. If an output would replace the input or a hard link to it, the command exits with code 2 before scanning or changing any report.
 
 FileTree checks the destinations again after the scan and just before saving each report. If you move an input to a report’s destination during the export, FileTree stops when it detects the conflict and leaves that input intact. Reports already saved stay in place. A conflict detected during processing returns exit code 3.

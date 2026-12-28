@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from je_file_tree.core import history
+from je_file_tree.core import compare as comparison, history
 from je_file_tree.core.compare import load_saved
 from je_file_tree.core.history import HistoryCancelledError, ScanHistory, load_history, root_key
 from je_file_tree.core.node import Node
@@ -145,6 +145,47 @@ def test_deep_history_load_is_iterative_and_matches_nested_folder_sizes(tmp_path
     saved = load_history(entry)
     assert len(saved.folders) == 1201 and saved.size == 7
     assert saved.folders[folder_key_for_test(current)].size == 7
+
+
+@pytest.fixture
+def nested_history(tmp_path):
+    root = current = Node(str(tmp_path / "source"), True, size=7, children=[])
+    for name in ("pictures", "archive", "Album", "unreadable"):
+        child = Node(name, True, size=7, parent=current, children=[])
+        current.children.append(child)
+        current = child
+    current.error = "Access denied"
+    return ScanHistory(tmp_path / "history").save(root)
+
+
+@pytest.mark.parametrize("reader", [load_saved, load_history])
+def test_unknown_totals_share_the_indexed_ancestor_keys(nested_history, reader):
+    saved = reader(nested_history.path if reader is load_saved else nested_history)
+    indexed = {key: key for key in saved.folders}
+    assert saved.partial and saved._unknown == indexed.keys()
+    for key in saved._unknown:
+        assert not saved.knows(key)
+        assert key is indexed[key]
+    assert saved.folders["pictures/archive"].path is indexed["pictures/archive"]
+    assert saved.knows("pictures/archive/other")
+
+
+@pytest.mark.parametrize(("reader", "error"), [(load_saved, comparison.ComparisonCancelledError),
+                                               (load_history, HistoryCancelledError)])
+def test_cancel_while_marking_unknown_totals(nested_history, reader, error, monkeypatch):
+    cancel = threading.Event()
+    parent_key = comparison._parent_key
+    visited = []
+
+    def stop_at_first_parent(*args):
+        visited.append(args[0])
+        cancel.set()
+        return parent_key(*args)
+
+    monkeypatch.setattr(comparison, "_parent_key", stop_at_first_parent)
+    with pytest.raises(error):
+        reader(nested_history.path if reader is load_saved else nested_history, cancel=cancel)
+    assert len(visited) == 1
 
 
 def folder_key_for_test(node):
