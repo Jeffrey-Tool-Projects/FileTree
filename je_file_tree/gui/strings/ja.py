@@ -2347,9 +2347,9 @@ JA: dict[str, str] = {
     "action_scan_overview": "複数のコンピューターを比較…",
     "action_scan_overview_tip": "複数のコンピューターの保存したスキャンを並べて比較します",
     "overview_scans_hint": (
-        "ほかのコンピューターで書き出したフォルダー ツリー (JSON) を追加します。フォル"
-        "ダーはスキャンしたフォルダーからのパスで対応付けます。表示するのは記録されたサ"
-        "イズだけで、ここから開く、移動する、削除することはできません。"
+        "このコンピューターや別のコンピューターで書き出したフォルダー ツリー (JSON) を追加します。"
+        "スキャンしたフォルダーからの相対パスで照合します。ここでは記録された容量だけを比較でき、"
+        "項目を開いたり移動、削除したりすることはできません。"
     ),
     "overview_scans_list": "スキャン",
     "overview_scans_add": "保存したスキャンを追加…",
@@ -2371,6 +2371,35 @@ JA: dict[str, str] = {
     "overview_scans_csv": "CSV で保存…",
     "overview_scans_html": "HTML で保存…",
     "overview_scans_output": "レポートの保存先には、読み込んだスキャンとは別の通常ファイルを選んでください。",
+    "saved_changes": "スキャン間の変化…",
+    "saved_after": "以後",
+    "saved_swap": "入れ替え",
+    "saved_path": "パスの一部",
+    "saved_path_hint": "大文字と小文字を区別しません。階層は / で区切ります。",
+    "saved_minimum": "最小変化量",
+    "saved_kind": "種類",
+    "saved_kind_all": "すべての変化",
+    "saved_kind_growth": "容量が増加",
+    "saved_kind_shrink": "容量が減少",
+    "saved_kind_added": "新規フォルダー",
+    "saved_kind_removed": "削除済みフォルダー",
+    "saved_depth": "階層",
+    "saved_all_levels": "全階層",
+    "saved_depth_hint": "0 はルートのみです。浅い方のスキャンの深さが上限です。",
+    "saved_breakdown": "各バイトを一度だけ集計",
+    "saved_breakdown_hint": "比較対象の子フォルダーの容量を差し引きます。最下層には下位の階層も含めます。",
+    "saved_apply": "適用",
+    "saved_reset": "絞り込みをリセット",
+    "saved_csv": "一致した全件を CSV に保存…",
+    "saved_distinct": "異なる 2 つのスキャンを選択してください。",
+    "saved_incomplete": "変化を調べるには、完全なスキャンを 2 つ選択してください。",
+    "saved_scope": "単一フォルダーのスキャン同士、または複数フォルダーのスキャン同士で比較してください。",
+    "saved_summary": "以前 {before}　·　以後 {after}　·　全体の増減 {change}",
+    "saved_pending": "「適用」で一覧を更新します。",
+    "saved_totals_error": "合計が一致しません。「各バイトを一度だけ集計」をオフにすると記録した容量を比較できます。",
+    "saved_stopping": "停止中…",
+    "saved_stopped": "停止しました。もう一度試せます。",
+    "saved_matches": "一致した変化 {count} 件のうち {shown} 件を表示しています。",
     "menu_zip": "ZIP にアーカイブ…",
     "zip_title": "フォルダーをアーカイブ",
     "zip_filter": "ZIP アーカイブ (*.zip)",
