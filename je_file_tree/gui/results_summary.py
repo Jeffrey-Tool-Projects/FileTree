@@ -307,7 +307,9 @@ class ResultsSummary:
             self._legend.setToolTip(tr("change_colour_tip"))
             if self.changes.saved is None:
                 return [(CHANGE_COLOURS[SAME], tr("change_colour_none"))]
-            return [(colour, tr(f"change_colour_{kind}")) for kind, colour in CHANGE_COLOURS.items()]
+            limited = self.changes.incomplete or self.changes.saved.max_depth is not None
+            return [(colour, tr("change_colour_unconfirmed" if limited and kind == SAME else f"change_colour_{kind}"))
+                    for kind, colour in CHANGE_COLOURS.items()]
         self._legend.setToolTip("")
         sizes = {stat.category: stat.size for stat in self._categories}
         parts = []

@@ -1647,6 +1647,8 @@ EN: dict[str, str] = {
     "changes_gone": "gone",
     "changes_whole_scan": "(the scanned folder)",
     "changes_stop": "Stop comparing",
+    "changes_partial": ("Compared with {path}, saved {when}. Incomplete scan. "
+                        "Total change unknown. Confirmed folder changes: {count}."),
     "changes_depth": "Comparison depth limited to {depth} (0 means the root only).",
     "changes_running": "Comparing…",
     "changes_waiting": "The comparison follows when the scan is done.",
@@ -1970,6 +1972,7 @@ EN: dict[str, str] = {
     "change_colour_grew_lot": "Grew over 25%",
     "change_colour_grew": "Grew",
     "change_colour_same": "No change",
+    "change_colour_unconfirmed": "No change or unknown",
     "change_colour_shrank": "Shrank",
     "change_colour_shrank_lot": "Shrank over 25%",
     "change_colour_none": "Compare with a saved scan to see what changed",

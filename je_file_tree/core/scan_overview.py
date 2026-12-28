@@ -37,6 +37,7 @@ class OverviewRow:
 
     path: str
     sizes: tuple[int | None, ...]
+    unknown_columns: tuple[int, ...] = ()
 
     @property
     def largest(self) -> int:
@@ -44,8 +45,10 @@ class OverviewRow:
         return max((size for size in self.sizes if size is not None), default=0)
 
     @property
-    def spread(self) -> int:
-        """How far apart the scans are; a scan without the folder counts as nothing there."""
+    def spread(self) -> int | None:
+        """A confirmed absence contributes zero. An unreadable folder leaves the spread unknown."""
+        if self.unknown_columns:
+            return None
         known = [size or 0 for size in self.sizes]
         return max(known) - min(known)
 
@@ -97,7 +100,18 @@ def overview(scans: Sequence[ImportedScan], *, depth: int = DEFAULT_DEPTH, limit
                 names.setdefault(key, folder.path)
     rows = []
     for key, path in names.items():
-        found = (item.scan.folders.get(key) for item in scans)
-        rows.append(OverviewRow(path, tuple(None if folder is None else folder.size for folder in found)))
+        give_way()
+        if cancel is not None and cancel.is_set():
+            return None
+        sizes = []
+        unknown = []
+        for column, item in enumerate(scans):
+            if not item.scan.knows(key):
+                unknown.append(column)
+                sizes.append(None)
+                continue
+            folder = item.scan.folders.get(key)
+            sizes.append(None if folder is None else folder.size)
+        rows.append(OverviewRow(path, tuple(sizes), tuple(unknown)))
     rows.sort(key=lambda row: (-row.largest, row.path.lower()))
     return Overview(tuple(scans), tuple(rows[:limit]), len(rows), depth)

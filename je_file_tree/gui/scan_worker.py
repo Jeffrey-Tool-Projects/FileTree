@@ -29,6 +29,7 @@ from je_file_tree.core.cleanup_risk import CleanupScope, PathDecisions, partitio
 from je_file_tree.core.capacity import CapacityLedger, capacity_ledger
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetTicket, observe_budgets
 from je_file_tree.core.compare import SavedScan, SavedScanError, compare, load_saved
+from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.duplicate_folders import find_duplicate_folders
 from je_file_tree.core.similar_folders import find_similar_folders
 from je_file_tree.core.duplicates_compare import (
@@ -278,6 +279,7 @@ class CompareWorker(QThread):
         self._root = root
         self._saved = saved
         self._file = file
+        self.incomplete = False
 
     def run(self) -> None:
         """Thread body."""
@@ -289,7 +291,12 @@ class CompareWorker(QThread):
                 self.failed.emit(str(error))
                 return
         try:
-            changes = compare(self._root, saved)
+            coverage = coverage_of(self._root)
+            self.incomplete = saved.partial or not coverage.complete or bool(coverage.unsafe)
+            changes = compare(self._root, saved, coverage=coverage)
+        except SavedScanError as error:
+            self.failed.emit(str(error))
+            return
         except Exception as error:  # noqa: BLE001 - terminal GUI boundary; the panel must not stay busy
             _LOG.exception("Unexpected comparison failure")
             self.failed.emit(str(error) or type(error).__name__)

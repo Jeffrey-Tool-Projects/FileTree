@@ -37,6 +37,8 @@ class ChangesPanel(QWidget):
         self.stop_button.clicked.connect(self.stop_comparing)
         self._root: Node | None = None
         self._saved: SavedScan | None = None
+        self._stopped = False
+        self.incomplete = False
         self._current: CompareWorker | None = None
         self._running: set[CompareWorker] = set()
         self._wanted: dict[str, object] | None = None  # what was opened and has not been compared yet
@@ -77,9 +79,10 @@ class ChangesPanel(QWidget):
         self._wanted = {"saved": saved}
         self.refresh()
 
-    def set_root(self, root: Node | None) -> None:
+    def set_root(self, root: Node | None, *, partial: bool = False) -> None:
         """Compare this tree from now on (None while a scan runs: the list waits for the result)."""
         self._root = root
+        self._stopped = partial
         if root is None:
             self.stop()
             self._changes = []
@@ -98,6 +101,7 @@ class ChangesPanel(QWidget):
         """Forget the saved scan and hide the comparison."""
         self.stop()
         self._saved = self._wanted = None
+        self.incomplete = False
         self._changes = []
         self.model.set_rows([])
         self._update_summary()
@@ -131,6 +135,7 @@ class ChangesPanel(QWidget):
             return
         self._current = self._wanted = None
         self._saved = saved
+        self.incomplete = self._stopped or worker.incomplete
         self._changes = changes
         self.model.set_rows(changes)
         self._update_summary()
@@ -152,10 +157,15 @@ class ChangesPanel(QWidget):
             return ""
         if root is None:
             return tr("changes_waiting")
-        summary = tr("changes_summary", path=saved.root or tr("multi_roots"), when=saved_time(saved.saved),
-                     before=format_size(saved.size, self.model.unit), now=format_size(root.size, self.model.unit),
-                     change=format_change(root.size - saved.size, self.model.unit),
-                     count=format_count(self.model.rowCount()))
+        path = saved.root or tr("multi_roots")
+        when = saved_time(saved.saved)
+        count = format_count(self.model.rowCount())
+        if self.incomplete:
+            summary = tr("changes_partial", path=path, when=when, count=count)
+        else:
+            summary = tr("changes_summary", path=path, when=when, count=count,
+                         before=format_size(saved.size, self.model.unit), now=format_size(root.size, self.model.unit),
+                         change=format_change(root.size - saved.size, self.model.unit))
         if saved.max_depth is not None:
             summary += " " + tr("changes_depth", depth=str(saved.max_depth))
         return summary
@@ -164,6 +174,6 @@ class ChangesPanel(QWidget):
 def saved_time(saved: str) -> str:
     """When a scan was saved, in the window's date format."""
     try:
-        return format_time(datetime.fromisoformat(saved).timestamp())
-    except ValueError:
+        return format_time(datetime.fromisoformat(saved).timestamp()) or tr("changes_unknown_time")
+    except (ValueError, OverflowError, OSError):
         return tr("changes_unknown_time")

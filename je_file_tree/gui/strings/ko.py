@@ -1743,6 +1743,8 @@ KO: dict[str, str] = {
     'changes_gone': '사라졌다',
     'changes_whole_scan': '(스캔한 폴더)',
     'changes_stop': '비교 끝내기',
+    'changes_partial': ('{when}에 저장한 {path}와 비교했습니다. 스캔이 불완전해 전체 증감은 알 수 없습니다. '
+                        '폴더 {count}개에서 변경을 확인했습니다.'),
     'changes_depth': '비교 깊이는 {depth}단계까지입니다(0은 루트만 비교).',
     'changes_running': '비교 중…',
     'changes_waiting': '스캔이 완료되면 비교가 이루어집니다.',
@@ -2097,6 +2099,7 @@ KO: dict[str, str] = {
     "change_colour_grew_lot": "25% 넘게 커짐",
     "change_colour_grew": "커짐",
     "change_colour_same": "변화 없음",
+    "change_colour_unconfirmed": "변화 없음 또는 알 수 없음",
     "change_colour_shrank": "작아짐",
     "change_colour_shrank_lot": "25% 넘게 작아짐",
     "change_colour_none": "저장된 스캔과 비교하면 변화가 색으로 표시됩니다",

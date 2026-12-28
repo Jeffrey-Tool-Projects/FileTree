@@ -63,6 +63,11 @@ def test_limited_comparison_identifies_the_last_level(window, qapp, tmp_path, sa
     _wait(qapp, lambda: not panel.busy)
     assert panel.changes == []
     assert i18n.tr("changes_depth", depth="0") in panel.summary.text()
+    window.results.charts.set_colour_mode(BY_CHANGE)
+    window.results._update_chart_controls()
+    labels = [label.accessibleName() for label in window.results._legend.labels()]
+    assert i18n.tr("change_colour_same") not in labels
+    assert i18n.tr("change_colour_unconfirmed") in labels
 
 
 def test_a_comparison_colours_the_charts_and_stopping_it_greys_them(window, qapp, tmp_path):

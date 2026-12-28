@@ -177,6 +177,8 @@ depends on none of them. What it promises to the outside:
   It passes their folder indexes to `core.compare.compare_saved` without opening the recorded paths.
 - **Saved scans.** JSON with `"format": "file-tree/1"`. Older saved scans must stay readable.
   A bounded export records `max_depth`. Comparisons stop at the shallowest recorded limit.
+  Folder errors mark the affected totals as unknown. A live comparison or a computer overview
+  can still use fully read branches. Offline `compare` requires two complete inputs.
 - **Windows of the program used from other code.** Closing is asynchronous. Keep a `MainWindow` until it
   emits `shutdown_finished`; do not delete it straight after `close()`.
 - **`--background`.** It hides the window only if the user turned the monitor on and a tray exists. It never
