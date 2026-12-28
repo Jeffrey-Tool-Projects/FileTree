@@ -135,15 +135,19 @@ def spreadsheet_text(cell: str) -> str:
     return "'" + cell if dangerous else cell
 
 
-def export_json(root: Node, target: str | os.PathLike[str], max_depth: int | None = None) -> None:
+def export_json(root: Node, target: str | os.PathLike[str], max_depth: int | None = None, *,
+                partial: bool = False) -> None:
     """Write the folder tree (files left out) as nested JSON, down to ``max_depth`` levels.
 
     The file doubles as a saved scan to compare a later scan with (``core/compare.py``); ``saved`` is
     when it was written.
+    Set ``partial`` if the scan was incomplete, even when the omitted entries lie below ``max_depth``.
     Named ``size`` remains the comparison basis; counted fields and the mode flag are additive.
     """
     metadata = {"format": JSON_FORMAT, "saved": _iso_time(time.time()),
                 "hard_link_accounting": root.accounting is not None}
+    if partial:
+        metadata["partial"] = True
     if max_depth is not None:
         if type(max_depth) is not int or max_depth < 0:
             raise ValueError("expected a non-negative folder depth")

@@ -430,6 +430,7 @@ All of these are under **File → Export**. A file is replaced only when the new
 | Command | What it does |
 |---|---|
 | `scan` | Scans, exports and compares with an earlier JSON export. |
+| `compare` | Compares two saved folder trees without scanning the source folders. |
 | `search` | Finds entries by name, size, age, type, owner and depth, and with `--contains` files by the text inside them. |
 | `duplicates` | Lists files with the same content. |
 | `cleanup` | Lists clean-up candidates with their rule and risk. |
@@ -440,6 +441,7 @@ All of these are under **File → Export**. A file is replaced only when the new
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -456,7 +458,11 @@ The three reports of the window can be saved with `scan`: `--html`, `--folder-pa
 
 `scan --max-depth 1` saves the root and its immediate subfolders in `--json` and `--folders`. Use `0` for the root alone. Folder sizes still include deeper files. Comparisons stop at the shallowest saved limit. The `changes` record gives that limit as `max_depth`, or `null` for all levels.
 
-These options work with every command except `disks`:
+Run `compare old.json tree.json` with the earlier scan first. Use two single-folder scans or two combined scans. FileTree matches relative folder paths and keeps each combined source separate. It rejects scans marked incomplete. Each input can be up to 512 MiB.
+
+The `changes` record lists the largest changes by absolute size. `--min-change 10M` keeps increases and decreases of at least 10 MiB. `--max-depth 1` limits the detail to the root and its immediate subfolders. `count` is the number of matching changes and `listed` is the number shown after `--limit` (default 1,000). An empty path represents the root. A missing folder has a `null` size. Use `net_change` for the total change in bytes. Adding rows would count subfolders twice.
+
+The following options apply to commands that scan a folder.
 
 | Option | Meaning |
 |---|---|

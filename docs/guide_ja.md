@@ -430,6 +430,7 @@ Windows では、**オプション → エクスプローラー統合…** で�
 | コマンド | 内容 |
 |---|---|
 | `scan` | スキャン、出力、以前に出力した JSON との比較。 |
+| `compare` | 元のフォルダーを再スキャンせずに、保存した 2 つのフォルダー ツリーを比較します。 |
 | `search` | 名前、サイズ、時期、種類、所有者、深さで項目を探します。`--contains` を付けると、ファイルの中の文字列でも探せます。 |
 | `duplicates` | 内容が同じファイルを一覧にします。 |
 | `cleanup` | 整理の候補を、ルールとリスク付きで一覧にします。 |
@@ -440,6 +441,7 @@ Windows では、**オプション → エクスプローラー統合…** で�
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -456,7 +458,11 @@ je-file-tree-cli disks
 
 `scan --max-depth 1` を指定すると、`--json` と `--folders` はルートとその直下のフォルダーだけを出力します。`0` はルートのみです。サイズには下の階層のファイルも含まれます。比較は保存した階層の上限のうち最も浅いところまでです。`changes` の `max_depth` に上限が表示され、`null` は無制限を意味します。
 
-次のオプションは、`disks` 以外のすべてのコマンドで使えます。
+`compare old.json tree.json` は古いスキャンを先に指定します。両方とも単一フォルダーのスキャンか、両方とも複数の場所をまとめたスキャンを使います。フォルダーは相対パスで照合し、複数の場所は場所ごとに比較します。各ファイルの上限は 512 MiB です。不完全と記録されたスキャンはオフラインで比較できません。
+
+`changes` には増減の絶対値が大きい順に並びます。`--min-change 10M` は 10 MiB 以上の増減に絞り、`--max-depth 1` はルートとその直下だけを表示します。`count` は一致した件数、`listed` は `--limit` 適用後の表示件数です。既定では最大 1,000 件です。空のパスはルートを、サイズの `null` はそのスキャンにフォルダーがないことを示します。全体の増減は `net_change` でバイト単位で確認できます。各行を足すとサブフォルダーが重複します。
+
+次のオプションはフォルダーをスキャンするコマンドで使えます。
 
 | オプション | 意味 |
 |---|---|

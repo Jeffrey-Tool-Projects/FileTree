@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from je_file_tree.core import export
-from je_file_tree.core.compare import SavedScanError, compare, folder_key, load_saved
+from je_file_tree.core.compare import SavedScanError, compare, compare_saved, folder_key, load_saved
 from je_file_tree.core.formatting import format_change
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
@@ -54,6 +54,47 @@ def test_growth_new_and_gone_folders(sample_tree: Path, tmp_path: Path) -> None:
 def test_nothing_changed_lists_nothing(sample_tree: Path, tmp_path: Path) -> None:
     saved = load_saved(_saved(tmp_path, sample_tree))
     assert compare(scan(sample_tree).root, saved) == []
+
+
+def test_offline_changes_preserve_sign_and_distinguish_absent_from_empty(tmp_path):
+    old = Node("old", True, size=12, children=[Node("a", True, size=12), Node("empty", True)])
+    new = Node("new", True, size=9, children=[Node("b", True, size=9), Node("new-empty", True)])
+    target = tmp_path / "scan.json"
+    export.export_json(old, target)
+    before = load_saved(target)
+    export.export_json(new, target)
+    after = load_saved(target)
+    changes = compare_saved(before, after)
+    assert [(row.path, row.before, row.after) for row in changes] == [
+        ("b", None, 9), ("empty", 0, None), ("new-empty", None, 0), ("", 12, 9), ("a", 12, None),
+    ]
+    assert all(row.node is None for row in changes)
+    assert compare_saved(before, before) == []
+    assert [row.change for row in compare_saved(before, after, max_depth=0)] == [-3]
+    with pytest.raises(ValueError):
+        compare_saved(before, after, max_depth=-1)
+
+
+def test_offline_combined_scans_match_sources_independently(tmp_path):
+    root = Node("", True, size=10, children=[])
+    for name, size in (("/mnt/photo", 2), ("/mnt/video", 8)):
+        source = Node(name, True, size=size, parent=root)
+        source.children = [Node("work", True, size=size, parent=source)]
+        root.children.append(source)
+    target = tmp_path / "combined.json"
+    export.export_json(root, target)
+    before = load_saved(target)
+    root.children.reverse()
+    for source, size in zip(root.children, [3, 7], strict=True):
+        source.size = source.children[0].size = size
+    export.export_json(root, target)
+    after = load_saved(target)
+    assert [(row.path, row.change) for row in compare_saved(before, after)] == [
+        ("/mnt/photo", 5), ("/mnt/photo/work", 5), ("/mnt/video", -5), ("/mnt/video/work", -5),
+    ]
+    export.export_json(root.children[0], target)
+    with pytest.raises(SavedScanError):
+        compare_saved(after, load_saved(target))
 
 
 @pytest.mark.parametrize("depth", [0, 1])

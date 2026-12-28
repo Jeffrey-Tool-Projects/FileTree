@@ -14,14 +14,15 @@ import threading
 from collections.abc import Sequence
 from typing import TextIO
 
-from je_file_tree.cli_reports import REPORTS, check_arguments, survey_disks
+from je_file_tree.cli_reports import REPORTS, check_arguments, size_argument, survey_disks
 from je_file_tree.core import export
 from je_file_tree.core.analysis import summarise
-from je_file_tree.core.compare import SavedScan, compare, load_saved
+from je_file_tree.core.compare import FolderChange, SavedScan, compare, compare_saved, comparison_depth, load_saved
 from je_file_tree.core.capacity import capacity_ledger
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.report import prepare_report, write_html
 from je_file_tree.core.report_page import prepare_tree, write_page
+from je_file_tree.core.scan_overview import import_scan
 from je_file_tree.core.scanner import MAX_SCAN_WORKERS, ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.multi_scan import MAX_ROOTS, scan_roots
 from je_file_tree.core.treemap_png import DEFAULT_SIZE, MAX_SIDE, render_png
@@ -48,6 +49,14 @@ def _parser() -> argparse.ArgumentParser:
     for kind in ("folders", "largest", "json", "compare"):
         scanning.add_argument(f"--{kind}")
     _add_export_options(scanning)
+    offline = commands.add_parser("compare", help="compare two saved JSON scans without scanning again")
+    offline.add_argument("before", metavar="BEFORE", help="earlier folder tree JSON")
+    offline.add_argument("after", metavar="AFTER", help="later folder tree JSON")
+    offline.add_argument("--limit", type=_positive, default=1000, metavar="N",
+                         help="list up to N changes, largest magnitude first (default 1000)")
+    offline.add_argument("--max-depth", type=_depth, metavar="N", help="compare down to level N (0: root only)")
+    offline.add_argument("--min-change", type=size_argument, default=0, metavar="SIZE",
+                         help="list growth or shrinkage of at least SIZE, such as 10M")
     for name, (text, add, _report) in REPORTS.items():
         reporting = commands.add_parser(name, help=text)
         _add_scan_options(reporting)
@@ -192,7 +201,8 @@ def _write_reports(args: argparse.Namespace, result: ScanResult, interrupted: bo
         write_xlsx(report, args.excel)
 
 
-def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | None, interrupted: bool) -> None:
+def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | None, interrupted: bool,
+             coverage: Coverage) -> None:
     if args.folders:
         export.export_folders_csv(result.root, args.folders, args.max_depth, args.sort, split=args.split_names)
     if args.largest or args.file_types:
@@ -203,16 +213,37 @@ def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | No
         if args.file_types:
             export.export_types_csv(summary.extensions, args.file_types, args.types_sort)
     if args.json:
-        export.export_json(result.root, args.json, args.max_depth)
+        partial = interrupted or not coverage.complete or bool(coverage.unsafe)
+        export.export_json(result.root, args.json, args.max_depth, partial=partial)
     if args.treemap:
         export.write_bytes(args.treemap, render_png(result.root, *args.treemap_size))
     if any(getattr(args, name) for name in _REPORT_FILES):
         _write_reports(args, result, interrupted)
     if saved is not None:
-        changes = sorted(compare(result.root, saved), key=lambda change: -abs(change.change))[:args.limit]
-        _emit(sys.stdout, {"kind": "changes", "saved": saved.saved, "max_depth": saved.max_depth,
-                           "changes": [{"path": change.path, "before": change.before, "after": change.after,
-                                        "change": change.change} for change in changes]})
+        _emit(sys.stdout, _changes(compare(result.root, saved), saved.saved, saved.max_depth, args.limit))
+
+
+def _changes(rows: list[FolderChange], saved: str, depth: int | None, limit: int) -> dict:
+    rows.sort(key=lambda row: -abs(row.change))
+    listed = [{"path": row.path, "before": row.before, "after": row.after, "change": row.change}
+              for row in rows[:limit]]
+    return {"kind": "changes", "saved": saved, "max_depth": depth, "count": len(rows),
+            "listed": len(listed), "changes": listed}
+
+
+def _offline_comparison(args: argparse.Namespace) -> int:
+    before = import_scan(args.before).scan
+    after = import_scan(args.after).scan
+    depth = comparison_depth(before, after, max_depth=args.max_depth)
+    rows = compare_saved(before, after, max_depth=depth)
+    if args.min_change:
+        rows = [row for row in rows if abs(row.change) >= args.min_change]
+    report = _changes(rows, before.saved, depth, args.limit)
+    _emit(sys.stdout, report | {"format": "file-tree-cli/1", "current": after.saved,
+                                "before_root": before.root, "after_root": after.root,
+                                "before_bytes": before.size, "after_bytes": after.size,
+                                "net_change": after.size - before.size})
+    return OK
 
 
 def _summary(result: ScanResult, coverage: Coverage, interrupted: bool) -> dict:
@@ -236,7 +267,7 @@ def _summary(result: ScanResult, coverage: Coverage, interrupted: bool) -> dict:
 
 
 def _disks(cancel: threading.Event) -> int:
-    """The one command without a scan: its record, or the reason the system gave none."""
+    """Report physical disks or the reason the system gave none."""
     document, problem = survey_disks(cancel)
     if document is None:
         return INTERRUPTED
@@ -258,7 +289,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     cancel = threading.Event()
 
     def interrupt(_number: int, _frame: object) -> None:
-        if cancel.is_set():
+        if args.command == "compare" or cancel.is_set():
             raise KeyboardInterrupt
         cancel.set()
 
@@ -266,6 +297,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "disks":
             return _disks(cancel)
+        if args.command == "compare":
+            return _offline_comparison(args)
         if not _usable(args):
             return INVALID_ARGUMENTS
         saved = load_saved(args.compare) if getattr(args, "compare", None) else None
@@ -276,7 +309,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             _emit(sys.stderr, {"kind": "scan_errors", "entries": result.errors})
         complete = OK if coverage.complete else INCOMPLETE
         if args.command == "scan":
-            _reports(args, result, saved, interrupted)
+            _reports(args, result, saved, interrupted, coverage)
         elif not interrupted:
             complete = _report(args, result, coverage, cancel) or complete
         return INTERRUPTED if interrupted or cancel.is_set() else complete

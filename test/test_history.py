@@ -24,8 +24,22 @@ def test_saved_history_is_compatible_and_records_incomplete_coverage(sample_tree
     partial = scan(sample_tree, options=ScanOptions(exclude=("code",))).root
     second = store.save(partial)
     assert second.incomplete
+    saved = load_history(second)
+    assert saved.partial and load_saved(second.path) == saved
     read = store.read(str(sample_tree), limit=1)
     assert read.count == 2 and read.entries == [second] and read.invalid == 0
+
+
+def test_history_cannot_hide_a_recorded_error_with_a_complete_header(tmp_path, sample_tree):
+    store = ScanHistory(tmp_path / "history")
+    partial = scan(sample_tree, options=ScanOptions(exclude=("code",))).root
+    entry = store.save(partial)
+    header, rest = entry.path.read_text(encoding="utf-8").split("\n", 1)
+    entry.path.write_text(header.replace('"incomplete": true', '"incomplete": false') + "\n" + rest,
+                          encoding="utf-8", newline="")
+    refreshed = store.read(str(sample_tree)).entries[0]
+    assert not refreshed.incomplete
+    assert load_saved(entry.path).partial and load_history(refreshed).partial
 
 
 def test_global_retention_drops_oldest_metadata_across_roots_and_preserves_foreign_files(tmp_path):

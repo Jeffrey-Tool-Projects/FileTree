@@ -430,6 +430,7 @@ Shift+Delete 會直接移除選取的項目，不經過資源回收筒。**這�
 | 指令 | 作用 |
 |---|---|
 | `scan` | 掃描、匯出，以及和先前匯出的 JSON 比較。 |
+| `compare` | 直接比較兩份已儲存的資料夾樹，不必重新掃描來源資料夾。 |
 | `search` | 依名稱、大小、時間、類型、擁有者和深度尋找項目；加上 `--contains` 可依檔案中的文字尋找。 |
 | `duplicates` | 列出內容相同的檔案。 |
 | `cleanup` | 列出可清理的項目、規則和風險。 |
@@ -440,6 +441,7 @@ Shift+Delete 會直接移除選取的項目，不經過資源回收筒。**這�
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -456,7 +458,11 @@ je-file-tree-cli disks
 
 `scan --max-depth 1` 讓 `--json` 和 `--folders` 只匯出根資料夾及其下一層。設為 `0` 只匯出根資料夾。容量仍包含更深層的檔案。比較時以各份掃描中最淺的深度上限為準。`changes` 紀錄的 `max_depth` 會列出這個上限，`null` 表示不限層數。
 
-下列選項適用於 `disks` 以外的所有指令：
+執行 `compare old.json tree.json`，先放較早的掃描檔。兩份都要是單一資料夾掃描，或都是合併掃描。FileTree 依相對路徑配對資料夾，合併掃描會分別比對各個來源。每份檔案上限為 512 MiB。標示為不完整的掃描檔無法進行離線比較。
+
+`changes` 紀錄會依變化量的絕對值由大到小排列。`--min-change 10M` 只列出增加或減少至少 10 MiB 的項目。`--max-depth 1` 只列出根資料夾及其下一層。`count` 是符合條件的筆數，`listed` 是套用 `--limit` 後列出的筆數（預設最多 1,000 筆）。空路徑代表根資料夾，`null` 代表該次掃描沒有這個資料夾。請用 `net_change` 查看整體增減的位元組數，直接加總各列會重複計入子資料夾。
+
+以下選項適用於會掃描資料夾的指令。
 
 | 選項 | 意思 |
 |---|---|
