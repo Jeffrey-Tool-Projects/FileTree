@@ -64,6 +64,18 @@ def test_threshold_counts_all_matching_folders_before_limiting(pair, capsys, thr
     assert report["net_change"] == -1024
 
 
+@pytest.mark.parametrize(("kind", "paths"), [
+    ("all", ["two", "one", "", "empty", "空"]), ("growth", ["one"]), ("shrink", ["two", ""]),
+    ("added", ["空"]), ("removed", ["empty"]),
+])
+def test_kind_distinguishes_direction_from_missing_folders(pair, capsys, kind, paths):
+    assert cli.main(["compare", *pair, "--kind", kind]) == cli.OK
+    report = json.loads(capsys.readouterr().out)
+    assert report["count"] == report["listed"] == len(paths)
+    assert [row["path"] for row in report["changes"]] == paths
+    assert report["net_change"] == -1024
+
+
 def test_shared_depth_applies_in_both_directions_and_can_be_lowered(sample_tree, tmp_path, capsys):
     short, full = str(tmp_path / "short.json"), str(tmp_path / "full.json")
     export_json(scan(sample_tree).root, short, 1)
@@ -129,7 +141,8 @@ def test_missing_malformed_and_oversized_inputs_produce_only_an_error(tmp_path, 
     assert not capsys.readouterr().out
 
 
-@pytest.mark.parametrize("option", [["--limit", "0"], ["--max-depth", "-1"], ["--min-change", "NaN"], ["--gentle"]])
+@pytest.mark.parametrize("option", [["--limit", "0"], ["--max-depth", "-1"], ["--min-change", "NaN"],
+                                    ["--kind", "invalid"], ["--gentle"]])
 def test_invalid_comparison_arguments_exit_two(pair, option):
     with pytest.raises(SystemExit) as error:
         cli.main(["compare", *pair, *option])
@@ -171,6 +184,29 @@ def test_csv_includes_all_matches_before_limiting_stdout(pair, tmp_path, capsys)
     assert _csv_rows(target) == [["", "4096", "3072", "-1024"]]
     assert cli.main(["compare", *pair, "--min-change", "3K", "--csv", str(target)]) == cli.OK
     assert _csv_rows(target) == []
+
+
+def test_path_search_combines_with_kind_and_size_before_ranking(tmp_path, capsys):
+    before = _save(tmp_path / "old.json", {"name": "old", "size": 11, "children": [
+        {"name": "Straße", "size": 11, "children": [{"name": "物-old", "size": 11}]}]})
+    after = _save(tmp_path / "new.json", {"name": "new", "size": 25, "children": [
+        {"name": "Straße", "size": 10, "children": [
+            {"name": "物-A", "size": 6}, {"name": "物-B", "size": 3}, {"name": "物-C", "size": 1}]},
+        {"name": r"Straße\物", "size": 15}]})
+    target = tmp_path / "results.csv"
+    args = ["compare", before, after, "--breakdown", "--limit", "1", "--kind", "growth",
+            "--path-contains", "STRASSE/物", "--min-change", "3"]
+    assert cli.main(args) == cli.OK
+    preview = capsys.readouterr()
+    report = json.loads(preview.out)
+    assert report["count"] == 2 and report["listed"] == 1 and report["net_change"] == 14
+    assert report["changes"] == [{"path": "Straße/物-A", "before": None, "after": 6, "change": 6}]
+    assert cli.main([*args, "--csv", str(target)]) == cli.OK
+    assert capsys.readouterr() == preview
+    assert _csv_rows(target) == [["Straße/物-A", "", "6", "6"], ["Straße/物-B", "", "3", "3"]]
+    assert cli.main(["compare", before, after, "--path-contains", r"e\物"]) == cli.OK
+    literal = json.loads(capsys.readouterr().out)
+    assert [row["path"] for row in literal["changes"]] == [r"Straße\物"]
 
 
 def test_breakdown_csv_counts_each_byte_once_and_keeps_empty_folders(pair, tmp_path, capsys):

@@ -131,10 +131,11 @@ def export_types_csv(stats: Iterable[Any], target: str | os.PathLike[str], sort:
     return _write_csv(target, TYPE_COLUMNS, rows)
 
 
-def export_changes_csv(changes: Iterable[FolderChange], target: str | os.PathLike[str]) -> int:
-    """Write folder changes in the given order, leaving missing sizes blank. Return the row count."""
+def export_changes_csv(changes: Iterable[FolderChange], target: str | os.PathLike[str], *,
+                       cancel: threading.Event | None = None) -> int:
+    """Write changes in order, leaving missing sizes blank. Return the count or raise InterruptedError if stopped."""
     rows = ([spreadsheet_text(row.path), row.before, row.after, row.change] for row in changes)
-    return _write_csv(target, CHANGE_COLUMNS, rows)
+    return _write_csv(target, CHANGE_COLUMNS, rows, cancel=cancel)
 
 
 def write_bytes(target: str | os.PathLike[str], data: bytes) -> None:
@@ -302,6 +303,8 @@ def _write_csv(target: str | os.PathLike[str], header: tuple[str, ...],
         writer = csv.writer(stream)
         writer.writerow(header)
         for row in rows:
+            if cancel is not None and cancel.is_set():
+                raise InterruptedError("Export stopped")
             writer.writerow(row)
             count += 1
     return count
@@ -314,6 +317,8 @@ def _atomic_file(target: str | os.PathLike[str], *, encoding: str,
 
     A lone surrogate in a file name (Windows and Linux allow them) is written as ``\\udXXX``, which JSON reads back.
     """
+    if cancel is not None and cancel.is_set():
+        raise InterruptedError("Export stopped")
     target = os.fspath(target)
     folder = os.path.dirname(os.path.abspath(target))
     handle, temporary = tempfile.mkstemp(prefix=".file-tree-", suffix=".tmp", dir=folder)

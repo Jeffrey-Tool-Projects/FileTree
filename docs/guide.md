@@ -443,6 +443,7 @@ je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tre
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
 je-file-tree-cli compare old.json tree.json --breakdown --max-depth 2
+je-file-tree-cli compare old.json tree.json --kind growth --path-contains Photos
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -469,7 +470,9 @@ The `changes` record lists the largest changes by absolute size. `--min-change 1
 
 Add `--breakdown` to count each byte once. If `Trips/Taipei` grows by 4 MiB, only `Trips/Taipei` shows that gain. With `--max-depth 1`, `Trips` includes the extra 4 MiB instead. Each folder above the last level shows the bytes of its own files. In this mode, zero can mean all the bytes are in subfolders. The signed changes add up to `net_change` when you include every row without filters.
 
-Add `--csv changes.csv` to save every match after the size and depth filters. `--limit` only shortens the terminal list. The CSV has four columns, `path`, `before_bytes`, `after_bytes` and `change_bytes`. A blank size means the folder was absent. `0` means the folder existed and the selected calculation gave zero bytes. Use a new filename or an existing regular file distinct from both inputs.
+Use `--kind growth` for increases or `--kind shrink` for decreases. These include folders that appeared or disappeared with a nonzero size. `--kind added` and `--kind removed` check whether the folder existed, so they also find empty folders. The default is `--kind all`. `--path-contains Photos` matches that text anywhere in the recorded path, ignoring case. Use `/` between levels. Filters apply before ranking and exporting. `net_change` still covers the whole scan.
+
+Add `--csv changes.csv` to save every match after filtering. `--limit` only shortens the terminal list. The CSV has four columns, `path`, `before_bytes`, `after_bytes` and `change_bytes`. A blank size means the folder was absent. `0` means the folder existed and the selected calculation gave zero bytes. Use a new filename or an existing regular file distinct from both inputs.
 
 For a long list, `--limit` also saves memory. Without a CSV request, FileTree keeps only that many changes for ranking. Both saved scans still need to fit in memory. A CSV request sorts all matching rows together.
 

@@ -443,6 +443,7 @@ je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tre
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
 je-file-tree-cli compare old.json tree.json --breakdown --max-depth 2
+je-file-tree-cli compare old.json tree.json --kind growth --path-contains Photos
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -469,7 +470,9 @@ je-file-tree-cli disks
 
 `--breakdown`을 추가하면 각 바이트를 한 번만 계산합니다. 예를 들어 `여행/타이베이` 폴더가 4 MiB 늘어나면 증가분은 해당 폴더에만 표시됩니다. `--max-depth 1`로 제한하면 이 4 MiB는 `여행`에 포함됩니다. 마지막 단계 위의 폴더는 바로 아래에 있는 파일만 계산하므로 크기가 0이어도 하위 폴더에 파일이 있을 수 있습니다. 필터 없이 모든 행의 증감을 합하면 `net_change`와 일치합니다.
 
-`--csv changes.csv`를 추가하면 크기와 깊이 조건에 맞는 변경 사항을 모두 저장합니다. `--limit`은 터미널에 표시할 개수만 제한합니다. CSV 열은 `path`, `before_bytes`, `after_bytes`, `change_bytes`입니다. 크기가 비어 있으면 해당 시점에 폴더가 없었고 `0`이면 폴더는 있었지만 선택한 계산 방식에서 크기가 0바이트였습니다. 새 파일 이름을 지정하거나 두 입력 파일과 다른 일반 파일을 선택하세요.
+`--kind growth`는 용량이 늘어난 항목을, `--kind shrink`는 줄어든 항목을 표시합니다. 크기가 0이 아닌 폴더의 추가와 삭제도 포함합니다. `--kind added`와 `--kind removed`는 폴더의 존재 여부로 판단하므로 빈 폴더도 찾습니다. 기본값은 `--kind all`입니다. `--path-contains Photos`는 대소문자를 구분하지 않고 경로 어디에든 Photos가 포함된 항목을 찾습니다. 경로 구분자로 `/`를 사용하세요. 필터를 적용한 다음 정렬하고 내보냅니다. `net_change`는 항상 전체 스캔의 증감을 나타냅니다.
+
+`--csv changes.csv`를 추가하면 지정한 조건에 맞는 변경 사항을 모두 저장합니다. `--limit`은 터미널에 표시할 개수만 제한합니다. CSV 열은 `path`, `before_bytes`, `after_bytes`, `change_bytes`입니다. 크기가 비어 있으면 해당 시점에 폴더가 없었고 `0`이면 폴더는 있었지만 선택한 계산 방식에서 크기가 0바이트였습니다. 새 파일 이름을 지정하거나 두 입력 파일과 다른 일반 파일을 선택하세요.
 
 변경 사항이 많으면 `--limit`으로 메모리 사용량도 줄일 수 있습니다. CSV를 요청하지 않으면 정렬할 때 지정한 개수만큼만 변경 사항을 보관합니다. 두 스캔은 모두 메모리에 불러와야 합니다. CSV로 내보낼 때는 조건에 맞는 모든 항목을 함께 정렬합니다.
 
