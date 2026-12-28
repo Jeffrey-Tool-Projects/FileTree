@@ -446,7 +446,7 @@ Windows では、**オプション → エクスプローラー統合…** で�
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
-je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli scan D:\ --compare old.json --kind growth --limit 20 --csv growth.csv
 je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
 je-file-tree-cli compare old.json tree.json --breakdown --max-depth 2
 je-file-tree-cli compare old.json tree.json --kind growth --path-contains Photos
@@ -471,6 +471,8 @@ je-file-tree-cli disks
 `scan --compare old.json` では、新しい JSON を含め、出力ごとに別のファイルを指定します。たとえば `--json today.json` を追加します。FileTree はファイル名の日付と時刻を展開してから、すべての出力先を確認します。入力ファイルまたはそのハードリンクを置き換える指定があると、スキャンもレポートの書き換えも行わず、終了コード 2 を返します。
 
 FileTree はスキャンの完了後と各レポートの保存直前に、出力先を再確認します。処理中に入力ファイルをレポートの保存先に移した場合、競合を検出した時点で出力を中止し、そのファイルを残します。保存済みのレポートもそのまま残ります。処理中に競合を検出した場合の終了コードは 3 です。
+
+`scan --compare` では、`--kind`、`--min-change`、`--path-contains` で変更を絞り込めます。`--limit 20` で表示を 20 件に制限しても、`--csv growth.csv` には一致した全件を保存します。絞り込みはスキャン結果や他のレポートに影響しません。スキャンが不完全な場合、CSV に含まれるのは確認できた変更のみです。使用前に `changes` レコードの `partial` または終了コードを確認してください。
 
 `compare old.json tree.json` は古いスキャンを先に指定します。両方とも単一フォルダーのスキャンか、両方とも複数の場所をまとめたスキャンを使います。フォルダーは相対パスで照合し、複数の場所は場所ごとに比較します。各ファイルの上限は 512 MiB です。不完全と記録されたスキャンはオフラインで比較できません。
 

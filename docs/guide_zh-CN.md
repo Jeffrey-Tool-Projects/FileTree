@@ -446,7 +446,7 @@ Shift+Delete 会直接移除选中的项目，不经过回收站。**这个操�
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
-je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli scan D:\ --compare old.json --kind growth --limit 20 --csv growth.csv
 je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
 je-file-tree-cli compare old.json tree.json --breakdown --max-depth 2
 je-file-tree-cli compare old.json tree.json --kind growth --path-contains Photos
@@ -471,6 +471,8 @@ je-file-tree-cli disks
 使用 `scan --compare old.json` 时，每份输出都要使用不同的文件，包括新扫描的 JSON。例如可加上 `--json today.json`。FileTree 会先展开文件名中的日期与时间，再检查各个目标文件。如果输出会替换源文件或指向它的硬链接，命令会返回退出码 2，不会开始扫描或改写任何报告。
 
 FileTree 会在扫描结束后以及每份报告保存前再次检查目标文件。如果在导出期间将源文件移到报告的保存位置，程序发现冲突时就会停止导出并保留源文件。此前已保存的报告也会保留。处理期间发现冲突时，命令会返回退出码 3。
+
+执行 `scan --compare` 时，可用 `--kind`、`--min-change` 和 `--path-contains` 筛选变化。即使 `--limit 20` 只显示 20 条，`--csv growth.csv` 仍会保存所有匹配项。筛选不影响扫描结果和其他报告。扫描不完整时，CSV 只列出能确认的变化。使用前请检查 `changes` 记录中的 `partial` 或命令的退出代码。
 
 运行 `compare old.json tree.json`，把较早的扫描文件放在前面。两份都要是单个文件夹扫描，或都是合并扫描。FileTree 按相对路径匹配文件夹，合并扫描会分别比较各个来源。每份文件上限为 512 MiB。标记为不完整的扫描文件无法进行离线比较。
 

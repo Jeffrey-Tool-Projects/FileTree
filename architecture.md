@@ -62,7 +62,7 @@ Two rules hold the layers together:
 | Start with | Goes to | Result |
 |---|---|---|
 | `je-file-tree [folder]`, `python -m je_file_tree`, `python start_file_tree.py` | `gui.app.run` | Opens the window and scans the folder if one is given |
-| `je-file-tree-cli <command>`, `python -m je_file_tree.cli` | `cli.main` | Newline-delimited JSON on standard output, and an exit code; never changes files |
+| `je-file-tree-cli <command>`, `python -m je_file_tree.cli` | `cli.main` | Newline-delimited JSON on standard output and an exit code. Writes reports to explicitly requested destinations. |
 | `python tools/build_nuitka.py` | Nuitka | A stand-alone program in `build/`; see the [build guide](nuitka.md) |
 
 The functions other Python code is meant to call:
@@ -206,9 +206,11 @@ depends on none of them. What it promises to the outside:
   against both opened inputs.
   Both `compare` and `scan --compare` pass their iterators to `core.change_report.collect_changes`.
   It applies the requested kind, size and path filters before counting and ranking matches.
-  It keeps up to `--limit` rows by absolute change. The offline CLI sorts all CSV matches
-  once for `core.export.export_changes_csv` and returns the leading rows.
-  The overall net change comes from the two root sizes, so filters leave it unchanged.
+  Both commands keep up to `--limit` rows by absolute change. With `--csv`, the CLI sorts
+  all matches once for `core.export.export_changes_csv` and returns the leading rows.
+  Live comparisons pass only confirmed changes to the collector. The JSON record and
+  exit code signal incomplete coverage. Filters leave the scan and its other exports
+  unchanged. Offline `net_change` still uses the two root sizes.
 - **Saved scans.** JSON with `"format": "file-tree/1"`. Older saved scans must stay readable.
   A bounded export records `max_depth`. Comparisons stop at the shallowest recorded limit.
   Folder errors mark the affected totals as unknown. A live comparison or a computer overview

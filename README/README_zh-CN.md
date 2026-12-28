@@ -92,7 +92,7 @@ Windows 可以用 `py -3` 代替 `python`。从源代码运行请看[使用指�
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
-je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli scan D:\ --compare old.json --kind growth --limit 20 --csv growth.csv
 je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
@@ -102,7 +102,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
 
 执行 `compare` 时可加上 `--breakdown`，让每个字节只计算一次。`--kind growth --path-contains Photos` 可找出路径包含 Photos 且容量增加的项目。`--limit 20` 显示增减幅度最大的 20 条，`--csv changes.csv` 保存所有符合条件的项目。
-用 `scan --compare old.json` 比较时，请用不同的文件名保存新扫描，例如 `--json today.json`。
+`scan --compare` 和 `compare` 都能使用相同条件筛选变化，并用 `--csv` 导出。用 `scan --compare old.json` 比较时，请用不同的文件名保存新扫描，例如 `--json today.json`。
 在命令后面加上 `--help` 可以查看选项；输出格式和退出代码请看[使用指南](../docs/guide_zh-CN.md#命令行)。
 要直接打开窗口并扫描某个文件夹，请运行 `je-file-tree D:\Projects`。
 

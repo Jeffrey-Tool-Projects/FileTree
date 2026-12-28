@@ -446,7 +446,7 @@ All of these are under **File → Export**. A file is replaced only when the new
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
-je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli scan D:\ --compare old.json --kind growth --limit 20 --csv growth.csv
 je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
 je-file-tree-cli compare old.json tree.json --breakdown --max-depth 2
 je-file-tree-cli compare old.json tree.json --kind growth --path-contains Photos
@@ -471,6 +471,8 @@ If either scan is incomplete, `scan --compare` marks `changes` as `partial` and 
 With `scan --compare old.json`, use a separate file for each export, including the new JSON. For example, pass `--json today.json`. FileTree checks the names after expanding date and time placeholders. If an output would replace the input or a hard link to it, the command exits with code 2 before scanning or changing any report.
 
 FileTree checks the destinations again after the scan and just before saving each report. If you move an input to a report’s destination during the export, FileTree stops when it detects the conflict and leaves that input intact. Reports already saved stay in place. A conflict detected during processing returns exit code 3.
+
+With `scan --compare`, use `--kind`, `--min-change` and `--path-contains` to filter the changes. `--csv growth.csv` saves every match, even if `--limit 20` shows only 20. These filters leave the scan and other reports intact. If the scan is incomplete, the CSV includes only confirmed changes. Check `partial` in the `changes` record or the exit code before using the file.
 
 Run `compare old.json tree.json` with the earlier scan first. Use two single-folder scans or two combined scans. FileTree matches relative folder paths and keeps each combined source separate. It rejects scans marked incomplete. Each input can be up to 512 MiB.
 
