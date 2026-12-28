@@ -110,6 +110,7 @@ def test_computers_keep_unknown_sizes_and_spreads_blank(qapp, sample_tree, tmp_p
             target = tmp_path / f"comparison.{kind}"
             monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, path=target: (str(path), ""))
             dialog._export(kind)
+            _wait(qapp, lambda: dialog._current is None)
         with (tmp_path / "comparison.csv").open(encoding="utf-8-sig", newline="") as stream:
             table = list(csv.reader(stream))
         assert ["code", "150", "", ""] in table

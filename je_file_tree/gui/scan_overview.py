@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from collections.abc import Sequence
@@ -29,7 +30,7 @@ from PySide6.QtWidgets import (
 from je_file_tree.core.compare import ComparisonCancelledError, SavedScanError
 from je_file_tree.core.export import ReportTarget, export_table_csv
 from je_file_tree.core.formatting import format_count, format_size
-from je_file_tree.core.report import Report, ReportTable, write_html
+from je_file_tree.core.report import Report, ReportCancelledError, ReportTable, check_cancel, write_html
 from je_file_tree.core.scan_overview import (
     DEFAULT_DEPTH,
     MAX_LABEL,
@@ -50,6 +51,7 @@ from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
 
+_LOG = logging.getLogger(__name__)
 _MAX_DEPTH = 50
 _SORT = Qt.ItemDataRole.UserRole
 
@@ -84,6 +86,74 @@ class OverviewWorker(QThread):
             self.ready.emit(result, failed)
 
 
+def _header(scans: Sequence[ImportedScan]) -> tuple[str, ...]:
+    return (tr("column_folder"), *(scan.label for scan in scans), tr("overview_scans_spread"))
+
+
+def _total(item: ImportedScan, unit: str) -> str:
+    return tr("history_incomplete") if item.scan.partial else format_size(item.scan.size, unit)
+
+
+def _size_text(line: OverviewRow, column: int, size: int | None, unit: str, unknown: str) -> str:
+    if size is not None:
+        return format_size(size, unit)
+    return unknown if column == len(line.sizes) or column in line.unknown_columns else "—"
+
+
+class _OverviewWriter(QThread):
+    """Save the displayed overview using the labels and unit captured at selection."""
+
+    def __init__(self, result: Overview, kind: str, target: str, unit: str, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.result, self.kind, self.target, self.unit = result, kind, target, unit
+        self.cancel = threading.Event()
+        self.saved = self.blocked = False
+        self.error: str | None = None
+        self.header = _header(result.scans)
+        self.title, self.note = tr("action_scan_overview"), tr("overview_scans_hint")
+        self.folders, self.total, self.unknown = tr("column_folders"), tr("overview_scans_total"), tr("size_unknown")
+        self.scans = ReportTable(
+            tr("overview_scans_list"),
+            (tr("overview_scans_label"), tr("column_path"), tr("history_time"), tr("column_size")),
+            tuple((item.label, item.scan.root or tr("multi_roots"), saved_time(item.scan.saved), _total(item, unit))
+                  for item in result.scans), len(result.scans))
+
+    def run(self) -> None:
+        """Check the destination and publish only a complete, uncancelled report."""
+        try:
+            check_cancel(self.cancel)
+            sources = (item.source for item in self.result.scans if item.source is not None)
+            output = ReportTarget.checked(self.target, sources)
+            if self.kind == "csv":
+                rows = ([line.path, *("" if size is None else str(size) for size in (*line.sizes, line.spread))]
+                        for line in self.result.rows)
+                export_table_csv(self.header, rows, output, cancel=self.cancel)
+            else:
+                write_html(self._report(), [], output, cancel=self.cancel)
+        except ReportCancelledError:
+            return
+        except ValueError:
+            self.blocked = True
+        except OSError as error:
+            if not self.cancel.is_set():
+                self.error = str(error) or type(error).__name__
+        except Exception as error:  # noqa: BLE001 - terminal GUI boundary for unexpected writer failures
+            _LOG.exception("Unexpected overview export failure")
+            self.error = str(error) or type(error).__name__
+        else:
+            self.saved = True
+
+    def _report(self) -> Report:
+        rows = []
+        for line in self.result.rows:
+            check_cancel(self.cancel)
+            sizes = (_size_text(line, column, size, self.unit, self.unknown)
+                     for column, size in enumerate((*line.sizes, line.spread)))
+            rows.append((line.path or self.total, *sizes))
+        folders = ReportTable(self.folders, self.header, tuple(rows), self.result.count)
+        return Report(self.title, self.note, (self.scans, folders))
+
+
 class _Number(QTableWidgetItem):
     def __lt__(self, other: QTableWidgetItem) -> bool:
         return self.data(_SORT) < other.data(_SORT)
@@ -99,8 +169,8 @@ class ScanOverviewDialog(WorkerDialog):
         self.unit, self._closed = unit, False
         self._scans: list[ImportedScan] = []
         self._overview: Overview | None = None
-        self._current: OverviewWorker | None = None
-        self._running: set[OverviewWorker] = set()
+        self._current: OverviewWorker | _OverviewWriter | None = None
+        self._running: set[OverviewWorker | _OverviewWriter] = set()
         hint = QLabel(tr("overview_scans_hint"))
         hint.setWordWrap(True)
         self.list = QListWidget()
@@ -169,6 +239,8 @@ class ScanOverviewDialog(WorkerDialog):
 
     def add_files(self, files: Sequence[str]) -> None:
         """Read more saved scans on a worker, up to the limit."""
+        if self._closed or isinstance(self._current, _OverviewWriter):
+            return
         waiting = self._current.files if self._current is not None else []  # these are read again with the new ones
         room = max(0, MAX_SCANS - len(self._scans) - len(waiting))
         if files:
@@ -192,18 +264,21 @@ class ScanOverviewDialog(WorkerDialog):
             self._refresh([])
 
     def _refresh(self, files: list[str], *, dropped: int = 0) -> None:
-        if self._closed:
+        if self._closed or isinstance(self._current, _OverviewWriter):
             return
         if self._current is not None:
             files = [*self._current.files, *files]
             self._current.cancel.set()
         worker = OverviewWorker(self._scans, files, self.depth.value(), self)
         worker.ready.connect(lambda result, failed: self._ready(worker, result, failed, dropped))
+        self._start(worker, tr("overview_scans_reading"))
+
+    def _start(self, worker: OverviewWorker | _OverviewWriter, status: str) -> None:
         worker.finished.connect(lambda: self._running.discard(worker))
         worker.finished.connect(worker.deleteLater)
         self._current = worker
         self._running.add(worker)
-        self.status.setText(tr("overview_scans_reading"))
+        self.status.setText(status)
         self._update_buttons()
         worker.start()
 
@@ -228,35 +303,30 @@ class ScanOverviewDialog(WorkerDialog):
 
     # --- the table and reports ---------------------------------------------------
 
-    def _header(self) -> list[str]:
-        return [tr("column_folder"), *(scan.label for scan in self._scans), tr("overview_scans_spread")]
-
     def _fill(self) -> None:
         row = self.list.currentRow()
         self.list.clear()
         for scan in self._scans:
             item = QListWidgetItem(tr("overview_scans_item", label=scan.label, saved=saved_time(scan.scan.saved),
-                                      size=self._total(scan)))
+                                      size=_total(scan, self.unit)))
             item.setToolTip(scan.scan.root or tr("multi_roots"))
             self.list.addItem(item)
         self.list.setCurrentRow(min(row, len(self._scans) - 1))
         rows = self._overview.rows if self._overview is not None else ()
-        header = self._header()
+        header = _header(self._scans)
         self.table.setSortingEnabled(False)
         self.table.clear()
         self.table.setColumnCount(len(header))
         self.table.setHorizontalHeaderLabels(header)
         self.table.setRowCount(len(rows))
+        unknown = tr("size_unknown")
         for number, line in enumerate(rows):
             self.table.setItem(number, 0, QTableWidgetItem(line.path or tr("overview_scans_total")))
             for column, size in enumerate((*line.sizes, line.spread)):
-                text = self._size_text(line, column, size)
+                text = _size_text(line, column, size, self.unit, unknown)
                 self.table.setItem(number, column + 1, self._size_item(text, size))
         self.table.setColumnWidth(0, text_scaled(380))
         self.table.setSortingEnabled(True)
-
-    def _total(self, item: ImportedScan) -> str:
-        return tr("history_incomplete") if item.scan.partial else format_size(item.scan.size, self.unit)
 
     def _show_changes(self) -> None:
         if self._closed or not self.changes.isEnabled():
@@ -268,11 +338,6 @@ class ScanOverviewDialog(WorkerDialog):
             dialog.shutdown()
             dialog.deleteLater()
 
-    def _size_text(self, line: OverviewRow, column: int, size: int | None) -> str:
-        if size is not None:
-            return format_size(size, self.unit)
-        return tr("size_unknown") if column == len(line.sizes) or column in line.unknown_columns else "—"
-
     def _size_item(self, text: str, size: int | None) -> QTableWidgetItem:
         item = _Number(text)
         item.setData(_SORT, -1 if size is None else size)
@@ -281,47 +346,39 @@ class ScanOverviewDialog(WorkerDialog):
 
     def _export(self, kind: str) -> None:
         result = self._overview
-        if result is None:
+        if self._closed or self._current is not None or result is None:
             return
         target, _ = QFileDialog.getSaveFileName(self, tr(f"overview_scans_{kind}"), f"computers.{kind}",
                                                 tr(f"{kind}_filter"))
-        if self._closed or not target:
+        if self._closed or self._current is not None or self._overview is not result or not target:
             return
-        try:
-            sources = (item.source for item in result.scans if item.source is not None)
-            output = ReportTarget.checked(target, sources)
-            if kind == "csv":
-                rows = ([line.path, *("" if size is None else str(size) for size in (*line.sizes, line.spread))]
-                        for line in result.rows)
-                export_table_csv(self._header(), rows, output)
-            else:
-                write_html(self._report(result), [], output)
-        except ValueError:
-            QMessageBox.warning(self, tr("export_title"), tr("overview_scans_output"))
-            return
-        except OSError as error:
-            QMessageBox.warning(self, tr("export_title"), tr("export_failed", reason=str(error)))
-            return
-        self.status.setText(tr("export_done", count=format_count(len(result.rows)), path=os.path.normpath(target)))
+        worker = _OverviewWriter(result, kind, target, self.unit, self)
+        worker.finished.connect(self._export_done)
+        self._start(worker, tr("export_running", path=os.path.normpath(target)))
 
-    def _report(self, result: Overview) -> Report:
-        scans = ReportTable(tr("overview_scans_list"),
-                            (tr("overview_scans_label"), tr("column_path"), tr("history_time"), tr("column_size")),
-                            tuple((scan.label, scan.scan.root or tr("multi_roots"), saved_time(scan.scan.saved),
-                                   self._total(scan)) for scan in result.scans),
-                            len(result.scans))
-        folders = ReportTable(tr("column_folders"), tuple(self._header()),
-                              tuple((line.path or tr("overview_scans_total"),
-                                     *(self._size_text(line, column, size)
-                                       for column, size in enumerate((*line.sizes, line.spread))))
-                                    for line in result.rows),
-                              result.count)
-        return Report(tr("action_scan_overview"), tr("overview_scans_hint"), (scans, folders))
+    def _export_done(self) -> None:
+        worker = self._current
+        if self._closed or not isinstance(worker, _OverviewWriter):
+            return
+        self._current = None
+        self._update_buttons()
+        if worker.saved:
+            self.status.setText(tr("export_done", count=format_count(len(worker.result.rows)),
+                                   path=os.path.normpath(worker.target)))
+        elif worker.blocked or worker.error is not None:
+            message = tr("overview_scans_output") if worker.blocked else tr("export_failed", reason=worker.error)
+            self.status.setText(message)
+            QMessageBox.warning(self, tr("export_title"), message)
+        else:
+            self.status.setText(tr("saved_stopped"))
 
     def _update_buttons(self) -> None:
         chosen = 0 <= self.list.currentRow() < len(self._scans)
         idle = self._current is None
-        self.add.setEnabled(len(self._scans) < MAX_SCANS)
+        writing = isinstance(self._current, _OverviewWriter)
+        self.list.setEnabled(not writing)
+        self.depth.setEnabled(not writing)
+        self.add.setEnabled(not writing and len(self._scans) < MAX_SCANS)
         self.rename.setEnabled(chosen and idle)
         self.remove.setEnabled(chosen and idle)
         self.changes.setEnabled(idle and len(self._scans) > 1)

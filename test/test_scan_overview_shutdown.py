@@ -99,6 +99,53 @@ def test_workspace_quit_cancels_nested_comparison_or_export(workspace, qapp, fil
         release.set()
 
 
+@pytest.mark.parametrize("kind", ["csv", "html"])
+def test_close_overview_during_publication_preserves_previous_report(qapp, files, tmp_path, monkeypatch, kind):
+    dialog = ScanOverviewDialog("B")
+    dialog.add_files([str(path) for path in files])
+    _wait(qapp, lambda: dialog._current is None)
+    dialog.list.setCurrentRow(0)
+    dialog.show()
+    target = tmp_path / f"report.{kind}"
+    target.write_bytes(b"previous report")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[2]))
+    entered, release = threading.Event(), threading.Event()
+    check, gui = export.check_report_target, threading.get_ident()
+    checks = []
+
+    def hold(*args):
+        checks.append(threading.get_ident() != gui)
+        if len(checks) == 2:
+            entered.set()
+            if checks[-1]:
+                release.wait(5)
+        return check(*args)
+
+    monkeypatch.setattr(export, "check_report_target", hold)
+    try:
+        getattr(dialog, kind).click()
+        _wait(qapp, entered.is_set)
+        assert checks == [True, True]
+        controls = (dialog.list, dialog.add, dialog.rename, dialog.remove, dialog.depth,
+                    dialog.changes, dialog.csv, dialog.html)
+        assert not any(control.isEnabled() for control in controls)
+        worker = dialog._current
+        dialog.add_files([str(files[0])])
+        assert dialog._current is worker
+        dialog.reject()
+        assert dialog.isVisible() and worker.cancel.is_set()
+        QTimer.singleShot(0, release.set)
+        _wait(qapp, lambda: not dialog.isVisible())
+        assert release.is_set() and not warnings
+        assert target.read_bytes() == b"previous report" and not list(tmp_path.glob(".file-tree-*.tmp"))
+    finally:
+        release.set()
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
 @pytest.mark.parametrize("action", ["add", "rename", "csv", "html"])
 def test_overview_discards_picker_results_arriving_after_close(qapp, files, tmp_path, monkeypatch, action):
     dialog = ScanOverviewDialog("B")
