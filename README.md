@@ -68,7 +68,7 @@ To cancel while FileTree reads or compares a saved scan, choose **Stop comparing
 Even with the original drive disconnected, **Compare computers** can show up to 16 saved JSON scans side by side.
 Choose **Changes between scans…** to find what grew or shrank between two saved scans, even on the same computer.
 Save CSV and HTML reports in a separate file to keep your scans intact.
-Quitting FileTree stops unfinished comparisons and CSV exports in this window.
+You can stop a comparison or its CSV export even while FileTree sorts a large report. Quitting FileTree also stops both operations.
 
 ![FileTree after a scan: pages in the sidebar, the folder tree next to it, and the scan dashboard with the largest folders and what can be cleaned](docs/images/main_window_en.png)
 

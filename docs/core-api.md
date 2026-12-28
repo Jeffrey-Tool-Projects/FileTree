@@ -296,10 +296,17 @@ report = collect_changes(iter_saved_changes(before, after), limit=20, filters=fi
 size, so a new empty directory matches `added`. `min_change` is an inclusive threshold in
 bytes on the absolute change. `path_contains` matches literal text using Unicode case folding.
 All filters apply before ranking. Equal magnitudes put increases first, then sort by path.
-With a `csv` destination the collector sorts all matches in memory and saves them in that
-order. Check the destination against the inputs with `check_report_target` first.
-For a cancellable report, pass the same event to the iterator and the collector.
-`collect_changes` raises `ComparisonCancelledError` if either step detects cancellation.
+Without `csv`, the collector keeps only the leading matches. With `csv`, it sorts all
+matches in memory and saves them in that order. Check the destination against the inputs
+with `check_report_target` first.
+
+For a cancellable report, pass the same event to the iterator and the collector. The
+collector sorts batches of up to 8,192 matches and merges them while writing the CSV.
+It checks for cancellation between batches and during the write. If it detects a stop
+before replacing the destination, it raises `ComparisonCancelledError` and leaves the
+previous file intact. A stop after replacement leaves the export successful.
+Run `python -m tools.measure_comparison --csv` to measure peak Python allocations
+beyond the two loaded scans and check the full file and the preview against a single sort.
 
 For a live `compare`, you can pass the coverage of the same unchanged tree. The comparison
 skips unreliable totals, including the ancestors of unreadable folders. A missing row can

@@ -5,7 +5,7 @@ from itertools import chain
 
 import pytest
 
-from je_file_tree.core import export
+from je_file_tree.core import change_report, export
 from je_file_tree.core.change_report import ChangeFilter, ChangeReport, collect_changes
 from je_file_tree.core.compare import ComparisonCancelledError, FolderChange
 
@@ -25,6 +25,26 @@ def test_invalid_query_cannot_be_mistaken_for_all_changes():
         ChangeFilter(min_change=-1)
     with pytest.raises(ValueError):
         collect_changes([], limit=0)
+
+
+@pytest.mark.parametrize("threshold", [0, 5, 8, 9])
+def test_csv_merges_matches_in_global_order_and_limits_only_the_preview(tmp_path, monkeypatch, threshold):
+    monkeypatch.setattr(change_report, "_RUN_SIZE", 2)
+    first = FolderChange("Data/a", None, None, 5)
+    second = FolderChange("Data/a", None, 0, 5)
+    upper = FolderChange("Data/A", None, 2, 7)
+    removed = FolderChange("data/b", None, 5, None)
+    largest = FolderChange("=Data/large", None, 8, 0)
+    empty = FolderChange("Data/empty", None, None, 0)
+    rows = [first, empty, removed, FolderChange("other", None, None, 99), upper, second, largest]
+    expected = tuple(row for row in (largest, upper, first, second, removed, empty) if abs(row.change) >= threshold)
+    filters = ChangeFilter(min_change=threshold, path_contains="DATA/")
+    reference = tmp_path / "reference.csv"
+    target = tmp_path / "changes.csv"
+    collect_changes(rows, limit=3, filters=filters, csv=reference)
+    report = collect_changes(iter(rows), limit=3, filters=filters, csv=target, cancel=threading.Event())
+    assert report == ChangeReport(len(expected), expected[:3])
+    assert target.read_bytes() == reference.read_bytes()
 
 
 def test_cancelled_before_work_does_not_read_rows_or_open_an_export(tmp_path):
@@ -58,7 +78,9 @@ def test_cancel_during_selection_stops_even_if_every_change_is_filtered_out(tmp_
     assert not target.exists()
 
 
-def test_cancel_at_end_of_input_stops_before_starting_csv(tmp_path, monkeypatch):
+@pytest.mark.parametrize("run_size", [1, 2])
+def test_cancel_at_end_of_input_stops_before_starting_csv(tmp_path, monkeypatch, run_size):
+    monkeypatch.setattr(change_report, "_RUN_SIZE", run_size)
     cancel = threading.Event()
 
     def rows():
@@ -73,7 +95,54 @@ def test_cancel_at_end_of_input_stops_before_starting_csv(tmp_path, monkeypatch)
         collect_changes(rows(), limit=1, csv=tmp_path / "changes.csv", cancel=cancel)
 
 
+def test_cancel_during_sort_stops_before_reading_the_next_run(tmp_path, monkeypatch):
+    cancel = threading.Event()
+    order = change_report._magnitude_order
+
+    def rows():
+        yield FolderChange("a", None, 0, 2)
+        yield FolderChange("b", None, 0, 1)
+        pytest.fail("read beyond the cancelled run")
+
+    def stop(row):
+        cancel.set()
+        return order(row)
+
+    monkeypatch.setattr(change_report, "_RUN_SIZE", 2)
+    monkeypatch.setattr(change_report, "_magnitude_order", stop)
+    target = tmp_path / "changes.csv"
+    with pytest.raises(ComparisonCancelledError):
+        collect_changes(rows(), limit=1, csv=target, cancel=cancel)
+    assert not target.exists()
+
+
+def test_unrelated_csv_interruption_propagates(tmp_path, monkeypatch):
+    def interrupt(*args, **kwargs):
+        raise InterruptedError("unrelated I/O")
+
+    monkeypatch.setattr(export, "export_changes_csv", interrupt)
+    with pytest.raises(InterruptedError, match="unrelated I/O"):
+        collect_changes([], limit=1, csv=tmp_path / "changes.csv", cancel=threading.Event())
+
+
+def test_stop_after_atomic_csv_replacement_returns_success(tmp_path, monkeypatch):
+    cancel = threading.Event()
+    writer = export.export_changes_csv
+
+    def stop_after_write(*args, **kwargs):
+        count = writer(*args, **kwargs)
+        cancel.set()
+        return count
+
+    monkeypatch.setattr(export, "export_changes_csv", stop_after_write)
+    row = FolderChange("a", None, 0, 2)
+    target = tmp_path / "changes.csv"
+    assert collect_changes([row], limit=1, csv=target, cancel=cancel) == ChangeReport(1, (row,))
+    assert target.read_bytes().endswith(b"a,0,2,2\r\n")
+
+
 def test_cancel_during_csv_stops_formatting_and_preserves_previous_target(tmp_path, monkeypatch):
+    monkeypatch.setattr(change_report, "_RUN_SIZE", 2)
     cancel = threading.Event()
     target = tmp_path / "changes.csv"
     target.write_bytes(b"previous")
