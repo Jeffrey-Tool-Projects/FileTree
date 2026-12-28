@@ -442,6 +442,7 @@ Windows では、**オプション → エクスプローラー統合…** で�
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
+je-file-tree-cli compare old.json tree.json --breakdown --max-depth 2
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -464,9 +465,11 @@ je-file-tree-cli disks
 
 通常のファイルを使ってください。FileTree はファイルを開いた後にサイズを再確認します。Linux で `a\b` という名前のフォルダーと `a` の中の `b` は、Windows で比較しても別々に扱います。
 
-`changes` には増減の絶対値が大きい順に並びます。`--min-change 10M` は 10 MiB 以上の増減に絞り、`--max-depth 1` はルートとその直下だけを表示します。`count` は一致した件数、`listed` は `--limit` 適用後の表示件数です。既定では最大 1,000 件です。空のパスはルートを、サイズの `null` はそのスキャンにフォルダーがないことを示します。全体の増減は `net_change` でバイト単位で確認できます。各行を足すとサブフォルダーが重複します。
+`changes` には増減の絶対値が大きい順に並びます。`--min-change 10M` は 10 MiB 以上の増減に絞り、`--max-depth 1` はルートとその直下だけを表示します。`count` は一致した件数、`listed` は `--limit` 適用後の表示件数です。既定では最大 1,000 件です。空のパスはルートを、サイズの `null` はそのスキャンにフォルダーがないことを示します。全体の増減は `net_change` でバイト単位で確認できます。既定では各フォルダーにサブフォルダーのサイズも含むため、各行を足すと重複する場合があります。
 
-`--csv changes.csv` を追加すると、サイズと階層の条件に合う変更をすべて保存します。`--limit` は端末の表示件数にだけ適用されます。CSV の列は `path`、`before_bytes`、`after_bytes`、`change_bytes` です。サイズ欄が空白ならその時点でフォルダーが存在せず、`0` なら中身が空です。出力先には新しいファイル名か、入力した 2 つのファイルとは別の通常ファイルを指定してください。
+`--breakdown` を付けると各バイトを一度だけ集計します。たとえば `旅行/台北` が 4 MiB 増えた場合、増加分は `旅行/台北` にだけ表示されます。`--max-depth 1` を指定すると、この 4 MiB は `旅行` に含まれます。最下層より上のフォルダーでは直下のファイルだけを数えるため、サイズがゼロでもサブフォルダーにファイルがある場合があります。絞り込みをせずに全行の増減を合計すると `net_change` と一致します。
+
+`--csv changes.csv` を追加すると、サイズと階層の条件に合う変更をすべて保存します。`--limit` は端末の表示件数にだけ適用されます。CSV の列は `path`、`before_bytes`、`after_bytes`、`change_bytes` です。サイズ欄が空白ならその時点でフォルダーが存在せず、`0` ならフォルダーは存在し、選択した集計方法でのサイズがゼロです。出力先には新しいファイル名か、入力した 2 つのファイルとは別の通常ファイルを指定してください。
 
 変更が多い場合、`--limit` でメモリ使用量を抑えられます。CSV を指定しない場合は、並べ替えのために保持する変更を指定した件数に絞ります。2 つのスキャンは全体をメモリに読み込みます。CSV に保存するときは条件に合う全件をまとめて並べ替えます。
 

@@ -442,6 +442,7 @@ Shift+Delete 会直接移除选中的项目，不经过回收站。**这个操�
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
+je-file-tree-cli compare old.json tree.json --breakdown --max-depth 2
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -464,9 +465,11 @@ je-file-tree-cli disks
 
 请使用常规文件。FileTree 打开文件后会再次检查大小。在 Linux 上，名为 `a\b` 的文件夹和 `a` 下的 `b` 是两个不同的文件夹，在 Windows 上比较时也会分开计算。
 
-`changes` 记录按变化量的绝对值从大到小排列。`--min-change 10M` 只列出增加或减少至少 10 MiB 的项目。`--max-depth 1` 只列出根文件夹及其下一层。`count` 是符合条件的条数，`listed` 是应用 `--limit` 后列出的条数（默认最多 1,000 条）。空路径代表根文件夹，`null` 表示该次扫描中没有这个文件夹。请用 `net_change` 查看整体增减的字节数，直接累加各行会重复计算子文件夹。
+`changes` 记录按变化量的绝对值从大到小排列。`--min-change 10M` 只列出增加或减少至少 10 MiB 的项目。`--max-depth 1` 只列出根文件夹及其下一层。`count` 是符合条件的条数，`listed` 是应用 `--limit` 后列出的条数（默认最多 1,000 条）。空路径代表根文件夹，`null` 表示该次扫描中没有这个文件夹。请用 `net_change` 查看整体增减的字节数。默认容量包含子文件夹，直接累加各行可能会重复计算。
 
-加上 `--csv changes.csv` 可保存所有符合大小和深度条件的变化。`--limit` 只限制终端列出的条数。CSV 的四个字段为 `path`、`before_bytes`、`after_bytes` 和 `change_bytes`。大小栏为空表示当时没有该文件夹，`0` 表示文件夹为空。请指定新文件名，或选择两个输入文件以外的常规文件。
+加上 `--breakdown` 可让每个字节只计算一次。假设 `旅行/台北` 增加了 4 MiB，只有 `旅行/台北` 会列出这笔增量。如果设为 `--max-depth 1`，这 4 MiB 就会合并到 `旅行`。最后一层以上的文件夹只计算直接存放的文件大小。此时即使数值为零，子文件夹中仍可能有文件。未筛选且包含所有行时，各行增减量之和等于 `net_change`。
+
+加上 `--csv changes.csv` 可保存所有符合大小和深度条件的变化。`--limit` 只限制终端列出的条数。CSV 的四个字段为 `path`、`before_bytes`、`after_bytes` 和 `change_bytes`。大小栏为空表示当时没有该文件夹，`0` 表示文件夹存在，按所选方式计算的容量为零。请指定新文件名，或选择两个输入文件以外的常规文件。
 
 变化很多时，`--limit` 还能减少内存用量。未指定 CSV 时，只需保留指定条数的变化来排序。两份扫描仍需完整载入内存。导出 CSV 时会将所有符合条件的项目一起排序。
 

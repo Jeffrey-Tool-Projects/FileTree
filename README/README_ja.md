@@ -99,7 +99,7 @@ je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
 
-`compare --limit 20` は増減の大きい順に 20 件を表示します。`--csv changes.csv` を追加すると、条件に合う全件を保存できます。
+`compare --limit 20` は増減の大きい順に 20 件を表示します。`--csv changes.csv` を追加すると、条件に合う全件を保存できます。`--breakdown` を付けると、各バイトを重複なく集計できます。
 コマンドの後に `--help` を付けるとオプションを確認できます。出力形式と終了コードは[使い方ガイド](../docs/guide_ja.md#コマンドライン)で説明しています。
 フォルダーを指定してウィンドウを開くには、`je-file-tree D:\Projects` を実行します。
 

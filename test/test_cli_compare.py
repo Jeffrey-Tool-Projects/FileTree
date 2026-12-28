@@ -41,6 +41,7 @@ def test_offline_compare_prints_one_report_without_qt_or_a_live_root(pair):
     assert result.returncode == cli.OK and not result.stderr
     report = json.loads(result.stdout)
     assert report["format"] == "file-tree-cli/1" and report["kind"] == "changes"
+    assert "breakdown" not in report
     assert (report["before_root"], report["after_root"]) == ("offline-old", "offline-new")
     assert (report["saved"], report["current"]) == ("old", "new")
     assert (report["before_bytes"], report["after_bytes"], report["net_change"]) == (4096, 3072, -1024)
@@ -73,6 +74,10 @@ def test_shared_depth_applies_in_both_directions_and_can_be_lowered(sample_tree,
         report = json.loads(capsys.readouterr().out)
         assert report["max_depth"] == 1
         assert [(row["path"], row["change"]) for row in report["changes"]] == [("", delta), ("code", delta)]
+        assert cli.main(["compare", first, last, "--breakdown"]) == cli.OK
+        breakdown = json.loads(capsys.readouterr().out)
+        assert breakdown["max_depth"] == 1 and breakdown["net_change"] == delta
+        assert [(row["path"], row["change"]) for row in breakdown["changes"]] == [("code", delta)]
     assert cli.main(["compare", full, short, "--max-depth", "0"]) == cli.OK
     report = json.loads(capsys.readouterr().out)
     assert report["max_depth"] == 0 and [row["path"] for row in report["changes"]] == [""]
@@ -166,6 +171,36 @@ def test_csv_includes_all_matches_before_limiting_stdout(pair, tmp_path, capsys)
     assert _csv_rows(target) == [["", "4096", "3072", "-1024"]]
     assert cli.main(["compare", *pair, "--min-change", "3K", "--csv", str(target)]) == cli.OK
     assert _csv_rows(target) == []
+
+
+def test_breakdown_csv_counts_each_byte_once_and_keeps_empty_folders(pair, tmp_path, capsys):
+    target = tmp_path / "changes.csv"
+    args = ["compare", *pair, "--breakdown", "--limit", "1", "--csv", str(target)]
+    assert cli.main(args) == cli.OK
+    report = json.loads(capsys.readouterr().out)
+    assert report["breakdown"] is True and report["listed"] == 1 and report["count"] == 4
+    assert report["changes"] == [{"path": "two", "before": 2048, "after": 0, "change": -2048}]
+    rows = _csv_rows(target)
+    assert rows == [["two", "2048", "0", "-2048"], ["one", "2048", "3072", "1024"],
+                    ["empty", "0", "", "0"], ["空", "", "0", "0"]]
+    assert sum(int(row[-1]) for row in rows) == report["net_change"] == -1024
+    assert cli.main([*args, "--min-change", "2K"]) == cli.OK
+    filtered = json.loads(capsys.readouterr().out)
+    assert filtered["count"] == 1 and filtered["net_change"] == -1024 and _csv_rows(target) == rows[:1]
+
+
+def test_breakdown_rejects_impossible_child_totals_before_saving(pair, tmp_path, capsys):
+    bad = _save(tmp_path / "bad.json", {"name": "root", "size": 5, "children": [
+        {"name": "a", "size": 3}, {"name": "b", "size": 3}]})
+    assert cli.main(["compare", pair[0], bad]) == cli.OK
+    capsys.readouterr()
+    target = tmp_path / "changes.csv"
+    target.write_bytes(b"keep")
+    for first, second in ((pair[0], bad), (bad, pair[0])):
+        assert cli.main(["compare", first, second, "--breakdown", "--csv", str(target)]) == cli.IO_ERROR
+        captured = capsys.readouterr()
+        assert not captured.out and json.loads(captured.err)["kind"] == "error"
+        assert target.read_bytes() == b"keep"
 
 
 def test_large_ties_have_the_same_order_in_live_offline_and_csv_results(tmp_path, capsys):

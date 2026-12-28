@@ -253,29 +253,65 @@ def _change_order(row: FolderChange) -> tuple[int, str, str]:
     return -row.change, row.path.lower(), row.path
 
 
-def compare_saved(before: SavedScan, after: SavedScan, *, max_depth: int | None = None) -> list[FolderChange]:
-    """List changes between two complete saved scans, largest growth first."""
-    return sorted(iter_saved_changes(before, after, max_depth=max_depth), key=_change_order)
+def compare_saved(before: SavedScan, after: SavedScan, *, max_depth: int | None = None,
+                  breakdown: bool = False, cancel: threading.Event | None = None) -> list[FolderChange]:
+    """List changes between complete scans, largest growth first. A breakdown counts each byte once."""
+    rows = iter_saved_changes(before, after, max_depth=max_depth, breakdown=breakdown, cancel=cancel)
+    changes = sorted(rows, key=_change_order)
+    _check(cancel)
+    return changes
 
 
-def iter_saved_changes(before: SavedScan, after: SavedScan, *,
-                       max_depth: int | None = None) -> Iterator[FolderChange]:
-    """Yield unsorted changes without looking up any recorded path or collecting all results."""
+def iter_saved_changes(before: SavedScan, after: SavedScan, *, max_depth: int | None = None,
+                       breakdown: bool = False, cancel: threading.Event | None = None) -> Iterator[FolderChange]:
+    """Yield changes in scan order. A breakdown excludes visible subfolders from each folder's size."""
+    _check(cancel)
     if before.partial or after.partial:
         raise SavedScanError("cannot compare incomplete saved scans")
     before.check_scope(combined=after.root is None)
     depth = comparison_depth(before, after, max_depth=max_depth)
-    for key, current in after.folders.items():
-        give_way()
-        if depth is not None and current.depth > depth:
-            continue
+    earlier = _direct_sizes(before, depth, cancel) if breakdown else {}
+    later = _direct_sizes(after, depth, cancel) if breakdown else {}
+    for key, current in _visible_folders(after, depth, cancel):
         previous = before.folders.get(key)
-        if previous is None or previous.size != current.size:
-            yield FolderChange(current.path, None, None if previous is None else previous.size, current.size)
-    for key, previous in before.folders.items():
+        old_size = None if previous is None else earlier.get(key, previous.size)
+        new_size = later.get(key, current.size)
+        if old_size != new_size:
+            yield FolderChange(current.path, None, old_size, new_size)
+    for key, previous in _visible_folders(before, depth, cancel):
+        if key not in after.folders:
+            yield FolderChange(previous.path, None, earlier.get(key, previous.size), None)
+
+
+def _visible_folders(scan: SavedScan, depth: int | None,
+                     cancel: threading.Event | None) -> Iterator[tuple[str, SavedFolder]]:
+    _check(cancel)
+    for key, folder in scan.folders.items():
         give_way()
-        if key not in after.folders and (depth is None or previous.depth <= depth):
-            yield FolderChange(previous.path, None, previous.size, None)
+        _check(cancel)
+        if depth is None or folder.depth <= depth:
+            yield key, folder
+    _check(cancel)
+
+
+def _direct_sizes(scan: SavedScan, depth: int | None, cancel: threading.Event | None) -> dict[str, int]:
+    """Subtract each visible child's full size once. Leaves and folders at the cutoff keep their totals."""
+    direct: dict[str, int] = {}
+    for key, folder in _visible_folders(scan, depth, cancel):
+        if not key:
+            continue
+        parent_key = _parent_key(key)
+        parent = scan.folders.get(parent_key)
+        if parent is None or parent.depth + 1 != folder.depth:
+            raise SavedScanError(f"folder {folder.path!r} has no matching parent")
+        remaining = direct.get(parent_key, parent.size) - folder.size
+        if remaining < 0:
+            where = parent.path or scan.root or "the combined scan"
+            raise SavedScanError(f"subfolder sizes exceed the size of {where!r}")
+        direct[parent_key] = remaining
+    if scan.root is None and depth != 0 and direct.get("", scan.size):
+        raise SavedScanError("combined scan size does not match its sources")
+    return direct
 
 
 def _parent_key(key: str) -> str:
