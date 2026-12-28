@@ -255,7 +255,7 @@ class ScanDashboard(QWidget):
             root_name = self.results.outcome.result.root.name or tr("multi_roots")
             rows = [f"{format_change(row.change, unit)}   {row.path or root_name}" for row in panel.changes[:3]
                     if row.change > 0]
-            label = "\n".join(rows) or tr("interface_no_growth")
+            label = "\n".join(rows) or tr("history_incomplete" if panel.incomplete else "interface_no_growth")
         self.growth.setText(label)
 
     def _capacity(self, unit: str) -> None:

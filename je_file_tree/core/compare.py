@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+from collections.abc import Container
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.export import JSON_FORMAT
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
@@ -40,6 +42,24 @@ class SavedScan:
     folders: dict[str, SavedFolder]  # relative keys, scoped by source for combined scans
     max_depth: int | None = None
     partial: bool = False
+    omissions: frozenset[str] = frozenset()
+    _unknown: frozenset[str] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_unknown", _unknown_totals(self.omissions))
+
+    def check_scope(self, *, combined: bool) -> None:
+        """Refuse a comparison between relative folder names and absolute source paths."""
+        if (self.root is None) != combined:
+            raise SavedScanError("cannot compare a combined scan with a single folder")
+
+    def knows(self, key: str) -> bool:
+        """Whether a folder's size or absence can be established within the exported depth."""
+        if not self.partial:
+            return True
+        if not self.omissions or self.max_depth is not None or key in self._unknown:
+            return False
+        return key in self.folders or not _missing_below_error(key, self.omissions, self.folders)
 
     @property
     def size(self) -> int:
@@ -89,9 +109,9 @@ def load_saved(file: str | os.PathLike[str]) -> SavedScan:
     if limit is not None and (type(limit) is not int or limit < 0):
         raise SavedScanError("invalid maximum folder depth")
     partial = _partial(document)
-    folders, depth, errors = _folders_of(top, limit)
+    folders, depth, omissions = _folders_of(top, limit)
     return SavedScan(None if virtual else top["name"], saved if isinstance(saved, str) else "",
-                     folders, depth, partial or errors)
+                     folders, depth, partial or bool(omissions), omissions)
 
 
 def _partial(document: dict[str, Any]) -> bool:
@@ -112,13 +132,13 @@ def _child_key(parent: str, name: str, virtual: bool) -> str:
     return f"{parent}/{folder_key(name)}" if parent else folder_key(name)
 
 
-def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, SavedFolder], int | None, bool]:
+def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, SavedFolder], int | None, frozenset[str]]:
     """Older exports lack a depth limit but still count subfolders below the last exported level."""
     folders: dict[str, SavedFolder] = {}
     stack = [(top, "", "", 0)]
     deepest = 0
     inferred = -1
-    errors = False
+    omissions: set[str] = set()
     while stack:
         entry, path, key, depth = stack.pop()
         where = path or top["name"]
@@ -127,7 +147,8 @@ def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, Saved
         if limit is not None and depth > limit:
             raise SavedScanError("folder beyond the maximum depth")
         folders[key] = SavedFolder(path, _size_of(entry, where), depth)
-        errors |= entry.get("error") is not None
+        if entry.get("error") is not None:
+            omissions.add(key)
         children = _children_of(entry, where)
         deepest = max(deepest, depth)
         count = entry.get("folders")
@@ -141,7 +162,7 @@ def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, Saved
                           _child_key(key, name, entry is top and not top["name"]), depth + 1))
     if limit is None and inferred == deepest:
         limit = inferred
-    return folders, limit, errors
+    return folders, limit, frozenset(omissions)
 
 
 def _size_of(entry: dict[str, Any], where: str) -> int:
@@ -181,8 +202,7 @@ def compare_saved(before: SavedScan, after: SavedScan, *, max_depth: int | None 
     """Compare two complete saved scans by folder, without looking up any recorded path."""
     if before.partial or after.partial:
         raise SavedScanError("cannot compare incomplete saved scans")
-    if (before.root is None) != (after.root is None):
-        raise SavedScanError("cannot compare a combined scan with a single folder")
+    before.check_scope(combined=after.root is None)
     depth = comparison_depth(before, after, max_depth=max_depth)
     changes = []
     for key, current in after.folders.items():
@@ -200,8 +220,38 @@ def compare_saved(before: SavedScan, after: SavedScan, *, max_depth: int | None 
     return changes
 
 
-def compare(root: Node, saved: SavedScan) -> list[FolderChange]:
-    """Every folder that changed since ``saved``: the biggest growth first, the biggest shrink last."""
+def _parent_key(key: str) -> str:
+    """A combined source ends in NUL and is a direct child of the total, even on a nested path."""
+    return "" if key.endswith("\0") else key.rpartition("/")[0]
+
+
+def _unknown_totals(omissions: frozenset[str]) -> frozenset[str]:
+    unknown: set[str] = set()
+    for omitted in omissions:
+        key = omitted
+        while key not in unknown:
+            unknown.add(key)
+            if not key:
+                break
+            key = _parent_key(key)
+    return frozenset(unknown)
+
+
+def _missing_below_error(key: str, omissions: Container[str], present: Container[str]) -> bool:
+    if not omissions:
+        return False
+    while key:
+        key = _parent_key(key)
+        if key in present:
+            return key in omissions
+    return False
+
+
+def compare(root: Node, saved: SavedScan, *, coverage: Coverage | None = None) -> list[FolderChange]:
+    """List reliable folder changes, largest growth first. Coverage must describe the current tree."""
+    saved.check_scope(combined=root.path is None)
+    coverage = coverage or coverage_of(root)
+    omissions: set[str] = set()
     changes: list[FolderChange] = []
     seen: set[str] = set()
     stack = [(root, "", "", 0)]
@@ -209,8 +259,10 @@ def compare(root: Node, saved: SavedScan) -> list[FolderChange]:
         give_way()
         folder, path, key, depth = stack.pop()
         seen.add(key)
+        if folder.error is not None:
+            omissions.add(key)
         before = saved.folders.get(key)
-        if before is None or before.size != folder.size:
+        if folder not in coverage.unsafe and saved.knows(key) and (before is None or before.size != folder.size):
             changes.append(FolderChange(path, folder, None if before is None else before.size, folder.size))
         if depth == saved.max_depth:
             continue
@@ -219,6 +271,7 @@ def compare(root: Node, saved: SavedScan) -> list[FolderChange]:
                 stack.append((child, f"{path}/{child.name}" if path else child.name,
                               _child_key(key, child.name, folder is root and not root.name), depth + 1))
     changes.extend(FolderChange(gone.path, None, gone.size, None)
-                   for key, gone in saved.folders.items() if key not in seen)
+                   for key, gone in saved.folders.items()
+                   if key not in seen and saved.knows(key) and not _missing_below_error(key, omissions, seen))
     changes.sort(key=_change_order)
     return changes

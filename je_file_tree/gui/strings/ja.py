@@ -1837,6 +1837,8 @@ JA: dict[str, str] = {
     'changes_gone': '消えた',
     'changes_whole_scan': '(スキャンしたフォルダー)',
     'changes_stop': '比較を終了',
+    'changes_partial': ('{when} に保存した {path} と比較。スキャンが不完全なため、全体の増減は不明です。'
+                        '{count} 個のフォルダーで変更を確認しました。'),
     'changes_depth': '比較する階層は {depth} までです（0 はルートのみ）。',
     'changes_running': '比較中…',
     'changes_waiting': 'スキャンが完了すると、比較が行われます。',
@@ -2200,6 +2202,7 @@ JA: dict[str, str] = {
     "change_colour_grew_lot": "25% を超える増加",
     "change_colour_grew": "増加",
     "change_colour_same": "変化なし",
+    "change_colour_unconfirmed": "変化なし、または不明",
     "change_colour_shrank": "減少",
     "change_colour_shrank_lot": "25% を超える減少",
     "change_colour_none": "保存したスキャンと比較すると、変化が色で表示されます",

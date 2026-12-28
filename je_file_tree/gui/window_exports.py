@@ -171,7 +171,7 @@ class ExportActions:
         writers: dict[str, Callable[[], int]] = {
             "folders": lambda: export.export_folders_csv(root, target),
             "largest": lambda: export.export_files_csv(largest, target),
-            "json": lambda: _write_json(root, target),
+            "json": lambda: _write_json(root, target, outcome.partial),
         }
         worker = ExportWorker(writers[kind], self)
         worker.done.connect(lambda count: self._export_done(target, count))
@@ -188,9 +188,9 @@ class ExportActions:
         self.statusBar().showMessage(tr("export_done", count=count, path=target), STATUS_TIMEOUT_MS)
 
 
-def _write_json(root: Node, target: str) -> int:
+def _write_json(root: Node, target: str, partial: bool) -> int:
     """Write the folder tree as JSON; returns the number of folders written."""
-    export.export_json(root, target)
+    export.export_json(root, target, partial=partial)
     return root.dir_count + 1
 
 

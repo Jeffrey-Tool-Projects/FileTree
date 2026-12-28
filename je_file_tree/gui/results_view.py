@@ -268,7 +268,7 @@ class ResultsView(ResultsBuilding, ResultsLists, ResultsPanes, ResultsSummary, Q
         self.programs.imported = outcome.result.reader == IMPORTED_READER
         for panel in (self.users, self.programs, self.ai, self.git):
             panel.set_root(root, partial=outcome.partial)
-        self.changes.set_root(root)
+        self.changes.set_root(root, partial=outcome.partial)
         self._update_texts()
         self.selection_changed.emit(self.selected_node())  # its size is final now
 

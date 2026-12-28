@@ -35,6 +35,7 @@ from je_file_tree.core.scan_overview import (
     MAX_SCANS,
     ImportedScan,
     Overview,
+    OverviewRow,
     import_scan,
     overview,
     unique_label,
@@ -203,6 +204,8 @@ class ScanOverviewDialog(WorkerDialog):
                  tr("overview_scans_summary", shown=format_count(len(result.rows)), count=format_count(result.count))]
         if result is not None and result.depth < worker.depth:
             parts.append(tr("changes_depth", depth=str(result.depth)))
+        if any(item.scan.partial for item in self._scans):
+            parts.append(tr("compare_incomplete"))
         if dropped > 0:
             parts.append(tr("overview_scans_limit", limit=str(MAX_SCANS)))
         if failed:
@@ -220,7 +223,7 @@ class ScanOverviewDialog(WorkerDialog):
         self.list.clear()
         for scan in self._scans:
             item = QListWidgetItem(tr("overview_scans_item", label=scan.label, saved=saved_time(scan.scan.saved),
-                                      size=format_size(scan.scan.size, self.unit)))
+                                      size=self._total(scan)))
             item.setToolTip(scan.scan.root or tr("multi_roots"))
             self.list.addItem(item)
         self.list.setCurrentRow(min(row, len(self._scans) - 1))
@@ -233,13 +236,22 @@ class ScanOverviewDialog(WorkerDialog):
         self.table.setRowCount(len(rows))
         for number, line in enumerate(rows):
             self.table.setItem(number, 0, QTableWidgetItem(line.path or tr("overview_scans_total")))
-            for column, size in enumerate((*line.sizes, line.spread), start=1):
-                self.table.setItem(number, column, self._size_item(size))
+            for column, size in enumerate((*line.sizes, line.spread)):
+                text = self._size_text(line, column, size)
+                self.table.setItem(number, column + 1, self._size_item(text, size))
         self.table.setColumnWidth(0, text_scaled(380))
         self.table.setSortingEnabled(True)
 
-    def _size_item(self, size: int | None) -> QTableWidgetItem:
-        item = _Number("—" if size is None else format_size(size, self.unit))
+    def _total(self, item: ImportedScan) -> str:
+        return tr("history_incomplete") if item.scan.partial else format_size(item.scan.size, self.unit)
+
+    def _size_text(self, line: OverviewRow, column: int, size: int | None) -> str:
+        if size is not None:
+            return format_size(size, self.unit)
+        return tr("size_unknown") if column == len(line.sizes) or column in line.unknown_columns else "—"
+
+    def _size_item(self, text: str, size: int | None) -> QTableWidgetItem:
+        item = _Number(text)
         item.setData(_SORT, -1 if size is None else size)
         item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         return item
@@ -254,9 +266,9 @@ class ScanOverviewDialog(WorkerDialog):
             return
         try:
             if kind == "csv":
-                export_table_csv(self._header(), [[line.path, *("" if size is None else str(size) for size in
-                                                                line.sizes), str(line.spread)]
-                                                  for line in result.rows], target)
+                rows = ([line.path, *("" if size is None else str(size) for size in (*line.sizes, line.spread))]
+                        for line in result.rows)
+                export_table_csv(self._header(), rows, target)
             else:
                 write_html(self._report(result), [], target)
         except OSError as error:
@@ -268,12 +280,13 @@ class ScanOverviewDialog(WorkerDialog):
         scans = ReportTable(tr("overview_scans_list"),
                             (tr("overview_scans_label"), tr("column_path"), tr("history_time"), tr("column_size")),
                             tuple((scan.label, scan.scan.root or tr("multi_roots"), saved_time(scan.scan.saved),
-                                   format_size(scan.scan.size, self.unit)) for scan in result.scans),
+                                   self._total(scan)) for scan in result.scans),
                             len(result.scans))
         folders = ReportTable(tr("column_folders"), tuple(self._header()),
                               tuple((line.path or tr("overview_scans_total"),
-                                     *("—" if size is None else format_size(size, self.unit)
-                                       for size in (*line.sizes, line.spread))) for line in result.rows),
+                                     *(self._size_text(line, column, size)
+                                       for column, size in enumerate((*line.sizes, line.spread))))
+                                    for line in result.rows),
                               result.count)
         return Report(tr("action_scan_overview"), tr("overview_scans_hint"), (scans, folders))
 

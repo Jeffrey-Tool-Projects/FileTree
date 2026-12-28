@@ -212,15 +212,17 @@ def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | No
             export.export_files_csv(largest, args.largest, split=args.split_names)
         if args.file_types:
             export.export_types_csv(summary.extensions, args.file_types, args.types_sort)
+    partial = interrupted or not coverage.complete or bool(coverage.unsafe)
     if args.json:
-        partial = interrupted or not coverage.complete or bool(coverage.unsafe)
         export.export_json(result.root, args.json, args.max_depth, partial=partial)
     if args.treemap:
         export.write_bytes(args.treemap, render_png(result.root, *args.treemap_size))
     if any(getattr(args, name) for name in _REPORT_FILES):
         _write_reports(args, result, interrupted)
     if saved is not None:
-        _emit(sys.stdout, _changes(compare(result.root, saved), saved.saved, saved.max_depth, args.limit))
+        rows = compare(result.root, saved, coverage=coverage)
+        report = _changes(rows, saved.saved, saved.max_depth, args.limit)
+        _emit(sys.stdout, report | {"partial": partial or saved.partial})
 
 
 def _changes(rows: list[FolderChange], saved: str, depth: int | None, limit: int) -> dict:
@@ -302,6 +304,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not _usable(args):
             return INVALID_ARGUMENTS
         saved = load_saved(args.compare) if getattr(args, "compare", None) else None
+        if saved is not None:
+            saved.check_scope(combined=bool(args.also))
         result, interrupted = _run_scan(args, cancel)
         coverage = coverage_of(result.root)
         _emit(sys.stdout, _summary(result, coverage, interrupted))
@@ -310,6 +314,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         complete = OK if coverage.complete else INCOMPLETE
         if args.command == "scan":
             _reports(args, result, saved, interrupted, coverage)
+            if saved is not None and (saved.partial or coverage.unsafe):
+                complete = INCOMPLETE
         elif not interrupted:
             complete = _report(args, result, coverage, cancel) or complete
         return INTERRUPTED if interrupted or cancel.is_set() else complete
