@@ -564,7 +564,7 @@ On macOS use ⌘ instead of Ctrl, and ⌘R to scan again. Change the keys under 
 
 ## What the numbers mean
 
-- **Units.** 1 KB is 1,024 bytes, as in Windows Explorer. **View → Size unit** can fix the unit or count 1,000 bytes per KB, as macOS does.
+- **Units.** 1 KB is 1,024 bytes, as in Windows Explorer. **View → Size unit** can fix the unit or count 1,000 bytes per KB, as macOS does. FileTree rounds values in KB and larger units to one decimal place, including very large readings from saved scans and folder budgets. For exact byte counts, export the comparison as CSV or hover over a budget amount.
 - **Size and On disk.** Size is the length of the files. On disk is what they take: whole clusters, less for compressed files, nothing for files kept only online. It can be an estimate.
 - **Links.** Symbolic links, junctions and mounted folders are listed but not followed.
 - **Hard links.** A file with several names is counted once per name unless you turn on **Count observed hard links once**.

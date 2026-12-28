@@ -138,6 +138,11 @@ Both comparison tables size the three numeric columns from the font and give rem
 space to the folder column. `PathTailDelegate` shortens long paths only while painting.
 Lists with a text search box use `TableProxy`, which adds cached text matching to that row map.
 
+`core.formatting` converts recorded sizes using the selected base for both
+comparisons and budget readings. From 2⁵³ bytes in magnitude, it uses integer
+arithmetic to round scaled values to the nearest tenth, with ties going to
+the even digit. The byte value used for comparison and export stays intact.
+
 The Changes summary measures its wrapped text at the current width, including long paths
 with no spaces. The list reserves room for a row and its header or for one tile.
 The analysis pane reserves enough height to scroll that item into view while Changes is open.
