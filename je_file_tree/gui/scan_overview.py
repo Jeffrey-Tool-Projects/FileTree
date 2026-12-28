@@ -8,7 +8,7 @@ import threading
 from collections.abc import Sequence
 from dataclasses import replace
 
-from PySide6.QtCore import QThread, Qt, Signal
+from PySide6.QtCore import QThread, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialogButtonBox,
@@ -60,16 +60,16 @@ _SORT = Qt.ItemDataRole.UserRole
 class OverviewWorker(QThread):
     """Read new files, then put every scan side by side."""
 
-    ready = Signal(object, object)
-
     def __init__(self, scans: Sequence[ImportedScan], files: Sequence[str], depth: int, parent: QWidget) -> None:
         super().__init__(parent)
         self.scans, self.files, self.depth = list(scans), list(files), depth
+        self.failed: list[str] = []
+        self.result: Overview | None = None
         self.cancel = threading.Event()
+        self.superseded = threading.Event()
 
     def run(self) -> None:
-        """Emit the overview (None when no scan is left) and the files that could not be read."""
-        scans, failed = list(self.scans), []
+        """Finish accepted imports even when a change makes this calculation obsolete."""
         for file in self.files:
             if self.cancel.is_set():
                 return
@@ -78,13 +78,12 @@ class OverviewWorker(QThread):
             except ComparisonCancelledError:
                 return
             except (OSError, SavedScanError) as error:
-                failed.append(f"{file}: {error}")
+                self.failed.append(f"{file}: {error}")
                 continue
-            label = unique_label(imported.label, [scan.label for scan in scans])
-            scans.append(replace(imported, label=label))
-        result = overview(scans, depth=self.depth, cancel=self.cancel) if scans else None
-        if not self.cancel.is_set():
-            self.ready.emit(result, failed)
+            label = unique_label(imported.label, [scan.label for scan in self.scans])
+            self.scans.append(replace(imported, label=label))
+        if self.scans and not self.superseded.is_set():
+            self.result = overview(self.scans, depth=self.depth, cancel=self.superseded)
 
 
 def _header(scans: Sequence[ImportedScan]) -> tuple[str, ...]:
@@ -170,6 +169,9 @@ class ScanOverviewDialog(WorkerDialog):
         fit_window(self, 1100, 620)
         self.unit, self._closed = unit, False
         self._scans: list[ImportedScan] = []
+        self._pending: list[str] = []
+        self._failed: list[str] = []
+        self._limited = False
         self._overview: Overview | None = None
         self._current: OverviewWorker | _OverviewWriter | None = None
         self._running: set[OverviewWorker | _OverviewWriter] = set()
@@ -188,7 +190,7 @@ class ScanOverviewDialog(WorkerDialog):
         self.depth.setRange(1, _MAX_DEPTH)
         self.depth.setValue(DEFAULT_DEPTH)
         self.depth.setPrefix(tr("overview_scans_depth") + " ")
-        self.depth.valueChanged.connect(lambda _value: self._refresh([]))
+        self.depth.valueChanged.connect(self._refresh)
         self.table = QTableWidget(0, 0)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -239,14 +241,24 @@ class ScanOverviewDialog(WorkerDialog):
         files, _ = QFileDialog.getOpenFileNames(self, tr("overview_scans_add"), "", tr("json_filter"))
         self.add_files(files)
 
+    def _room(self) -> int:
+        # Reserve every accepted position until the batch (including its errors) is displayed.
+        reading = len(self._current.files) if isinstance(self._current, OverviewWorker) else 0
+        return MAX_SCANS - len(self._scans) - len(self._failed) - reading - len(self._pending)
+
     def add_files(self, files: Sequence[str]) -> None:
-        """Read more saved scans on a worker, up to the limit."""
-        if self._closed or isinstance(self._current, _OverviewWriter):
+        """Queue only new selections, preserving their order and explicit duplicates."""
+        if self._closed or not files or isinstance(self._current, _OverviewWriter):
             return
-        waiting = self._current.files if self._current is not None else []  # these are read again with the new ones
-        room = max(0, MAX_SCANS - len(self._scans) - len(waiting))
-        if files:
-            self._refresh(list(files[:room]), dropped=len(files) - room)
+        room = self._room()
+        if not room and self._current is None:
+            self.status.setText(tr("overview_scans_limit", limit=str(MAX_SCANS)))
+            return
+        if len(files) > room:
+            self._limited = True
+        if room:
+            self._pending.extend(files[:room])
+            self._refresh()
 
     def _rename(self) -> None:
         row = self.list.currentRow()
@@ -257,26 +269,28 @@ class ScanOverviewDialog(WorkerDialog):
         others = [scan.label for index, scan in enumerate(self._scans) if index != row]
         if not self._closed and accepted and label.strip():
             self._scans[row] = replace(self._scans[row], label=unique_label(label[:MAX_LABEL], others))
-            self._refresh([])
+            self._refresh()
 
     def _remove(self) -> None:
         row = self.list.currentRow()
         if 0 <= row < len(self._scans):
             del self._scans[row]
-            self._refresh([])
+            self._refresh()
 
-    def _refresh(self, files: list[str], *, dropped: int = 0) -> None:
+    def _refresh(self) -> None:
         if self._closed or isinstance(self._current, _OverviewWriter):
             return
         if self._current is not None:
-            files = [*self._current.files, *files]
-            self._current.cancel.set()
-        worker = OverviewWorker(self._scans, files, self.depth.value(), self)
-        worker.ready.connect(lambda result, failed: self._ready(worker, result, failed, dropped))
+            self._current.superseded.set()
+            self._update_buttons()
+            return
+        worker = OverviewWorker(self._scans, self._pending, self.depth.value(), self)
+        self._pending.clear()
         self._start(worker, tr("overview_scans_reading"))
 
     def _start(self, worker: OverviewWorker | _OverviewWriter, status: str) -> None:
         worker.finished.connect(lambda: self._running.discard(worker))
+        worker.finished.connect(self._ready if isinstance(worker, OverviewWorker) else self._export_done)
         worker.finished.connect(worker.deleteLater)
         self._current = worker
         self._running.add(worker)
@@ -284,11 +298,17 @@ class ScanOverviewDialog(WorkerDialog):
         self._update_buttons()
         worker.start()
 
-    def _ready(self, worker: OverviewWorker, result: Overview | None, failed: list[str], dropped: int) -> None:
-        if self._closed or worker is not self._current:
+    def _ready(self) -> None:
+        worker = self._current
+        if self._closed or not isinstance(worker, OverviewWorker):
             return
-        self._current, self._overview = None, result
-        self._scans = list(result.scans) if result is not None else []
+        self._current = None
+        self._scans = worker.scans
+        self._failed.extend(worker.failed)
+        if worker.superseded.is_set():
+            self._refresh()
+            return
+        self._overview = result = worker.result
         self._fill()
         parts = [tr("overview_scans_empty") if result is None else
                  tr("overview_scans_summary", shown=format_count(len(result.rows)), count=format_count(result.count))]
@@ -296,10 +316,12 @@ class ScanOverviewDialog(WorkerDialog):
             parts.append(tr("changes_depth", depth=str(result.depth)))
         if any(item.scan.partial for item in self._scans):
             parts.append(tr("compare_incomplete"))
-        if dropped > 0:
+        if self._limited:
             parts.append(tr("overview_scans_limit", limit=str(MAX_SCANS)))
-        if failed:
-            parts.append(tr("overview_scans_failed") + "\n" + "\n".join(failed[:MAX_SCANS]))
+        if self._failed:
+            parts.append(tr("overview_scans_failed") + "\n" + "\n".join(self._failed))
+        self._failed.clear()
+        self._limited = False
         self.status.setText("\n".join(parts))
         self._update_buttons()
 
@@ -354,7 +376,6 @@ class ScanOverviewDialog(WorkerDialog):
         if self._closed or self._current is not None or self._overview is not result or not target:
             return
         worker = _OverviewWriter(result, kind, target, sources, self.unit, self)
-        worker.finished.connect(self._export_done)
         self._start(worker, tr("export_running", path=os.path.normpath(target)))
 
     def _export_done(self) -> None:
@@ -379,7 +400,7 @@ class ScanOverviewDialog(WorkerDialog):
         writing = isinstance(self._current, _OverviewWriter)
         self.list.setEnabled(not writing)
         self.depth.setEnabled(not writing)
-        self.add.setEnabled(not writing and len(self._scans) < MAX_SCANS)
+        self.add.setEnabled(not writing and self._room() > 0)
         self.rename.setEnabled(chosen and idle)
         self.remove.setEnabled(chosen and idle)
         self.changes.setEnabled(idle and len(self._scans) > 1)
@@ -391,9 +412,12 @@ class ScanOverviewDialog(WorkerDialog):
     def shutdown(self, *, wait: bool = True) -> None:
         """Invalidate queued replies and join every owned worker."""
         self._closed, self._current = True, None
+        self._pending.clear()
         self.shutdown_dialogs(wait=wait)
         for worker in self._running.copy():
             worker.cancel.set()
+            if isinstance(worker, OverviewWorker):
+                worker.superseded.set()
             if wait:
                 wait_for(worker)
 
