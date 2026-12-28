@@ -1647,6 +1647,10 @@ EN: dict[str, str] = {
     "changes_gone": "gone",
     "changes_whole_scan": "(the scanned folder)",
     "changes_stop": "Stop comparing",
+    "changes_filter": "Filter…",
+    "changes_filter_count": "{shown} / {count}",
+    "changes_filter_empty": "No changes match. Reset the filters to see all changes.",
+    "changes_filtering": "Filtering changes…",
     "changes_partial": ("Compared with {path}, saved {when}. Incomplete scan. "
                         "Total change unknown. Confirmed folder changes: {count}."),
     "changes_depth": "Comparison depth limited to {depth} (0 means the root only).",

@@ -10,6 +10,42 @@ from je_file_tree.core.change_report import ChangeFilter, ChangeReport, collect_
 from je_file_tree.core.compare import ComparisonCancelledError, FolderChange
 
 
+def test_matching_preserves_input_order_and_missing_sides_without_ranking():
+    empty = FolderChange("Straße/empty", None, None, 0)
+    big = FolderChange("STRASSE/big", None, None, 5)
+    rows = [empty, FolderChange("Straße/tiny", None, 0, 1), big, FolderChange("else", None, None, 2)]
+    filters = ChangeFilter(kind="added", path_contains="strasse/")
+    assert list(filters.matching(iter(rows))) == [empty, big]
+    assert list(ChangeFilter("growth", 5).matching(rows)) == [big]
+    assert collect_changes(rows, limit=1, filters=filters) == ChangeReport(2, (big,))
+
+
+def test_matching_honours_cancellation_before_input_and_at_the_end():
+    cancel = threading.Event()
+
+    def rows():
+        yield FolderChange("x", None, 1, 2)
+        cancel.set()
+
+    with pytest.raises(ComparisonCancelledError):
+        list(ChangeFilter("removed").matching(rows(), cancel=cancel))
+    unread = iter([FolderChange("x", None, 1, 2)])
+    with pytest.raises(ComparisonCancelledError):
+        next(ChangeFilter().matching(unread, cancel=cancel))
+    assert next(unread).path == "x"
+
+
+def test_paused_matching_stops_before_consuming_another_row():
+    cancel = threading.Event()
+    source = iter([FolderChange("a", None, 0, 1), FolderChange("b", None, 0, 1)])
+    matches = ChangeFilter().matching(source, cancel=cancel)
+    assert next(matches).path == "a"
+    cancel.set()
+    with pytest.raises(ComparisonCancelledError):
+        next(matches)
+    assert next(source).path == "b"
+
+
 def test_filter_reaches_past_a_thousand_larger_changes_and_counts_all_matches():
     larger = (FolderChange(str(index), None, 0, 100) for index in range(1001))
     last = FolderChange("data/last", None, 5, None)

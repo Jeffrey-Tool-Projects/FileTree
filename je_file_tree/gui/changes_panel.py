@@ -2,19 +2,44 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import datetime
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QPushButton, QTableView, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import (
+    QDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton, QTableView, QToolButton, QVBoxLayout, QWidget,
+)
 
+from je_file_tree.core.change_report import ChangeFilter
 from je_file_tree.core.compare import FolderChange, SavedScan
 from je_file_tree.core.export import ReportInput
 from je_file_tree.core.formatting import format_change, format_count, format_size, format_time
 from je_file_tree.core.node import Node
 from je_file_tree.gui.cards import CardSwitch
+from je_file_tree.gui.change_filters import ChangeFilterDialog
+from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import CompareWorker, wait_for
 from je_file_tree.gui.tables import ChangesModel
+
+_FILTER_BATCH = 4096
+
+
+@dataclass(slots=True)
+class _Filtering:
+    filters: ChangeFilter
+    changes: list[FolderChange]
+    saved: SavedScan | None = None
+    incomplete: bool = False
+    position: int = 0
+    matches: list[FolderChange] = field(default_factory=list)
+
+    def advance(self) -> bool:
+        """Bound input visits per event even when nothing matches."""
+        batch = self.changes[self.position:self.position + _FILTER_BATCH]
+        self.matches.extend(self.filters.matching(batch))
+        self.position += len(batch)
+        return self.position == len(self.changes)
 
 
 class ChangesPanel(QWidget):
@@ -46,10 +71,14 @@ class ChangesPanel(QWidget):
         self._saved: SavedScan | None = None
         self._stopped = False
         self.incomplete = False
-        self._current: CompareWorker | None = None
+        self._current: CompareWorker | _Filtering | None = None
         self._running: set[CompareWorker] = set()
         self._wanted: dict[str, object] | None = None  # what was opened and has not been compared yet
         self._changes: list[FolderChange] = []
+        self._filters = ChangeFilter()
+        self._dialog: ChangeFilterDialog | None = None
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._filter_next)
         bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
         bar.addWidget(self.summary, 1)
@@ -58,7 +87,8 @@ class ChangesPanel(QWidget):
         layout.setContentsMargins(0, 4, 0, 0)
         layout.addLayout(bar)
         layout.addWidget(self.progress)
-        self.cards = CardSwitch(table, "changes")
+        self.cards = CardSwitch(table, "changes", corner=self._filter_bar(), empty_text=self._empty_text)
+        self.empty_hint = EmptyHint(table, self._empty_text)
         layout.addWidget(self.cards, 1)
         layout.addStretch()
         self.retranslate()
@@ -73,7 +103,7 @@ class ChangesPanel(QWidget):
         wanted = self._wanted or {}
         sources = tuple(scan.source for scan in (self._saved, wanted.get("saved"))
                         if isinstance(scan, SavedScan) and scan.source is not None)
-        source = self._current.source if self._current is not None else None
+        source = self._current.source if isinstance(self._current, CompareWorker) else None
         if source is not None:
             return (*sources, source)
         opening = wanted.get("file")
@@ -81,13 +111,46 @@ class ChangesPanel(QWidget):
 
     @property
     def busy(self) -> bool:
-        """Whether a comparison is running whose result will be shown."""
+        """Whether a comparison or list filter is preparing new rows."""
         return self._current is not None
 
     @property
     def changes(self) -> list[FolderChange]:
-        """The changes on screen."""
+        """All confirmed changes, including rows hidden by the list filter."""
         return self._changes
+
+    def _filter_bar(self) -> QWidget:
+        bar = QWidget()
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.filter_button = QPushButton()
+        self.filter_button.clicked.connect(self._edit_filters)
+        self.match_count = QLabel()
+        self.clear_button = QToolButton()
+        self.clear_button.setText("×")
+        self.clear_button.clicked.connect(lambda: self._display(_Filtering(ChangeFilter(), self._changes)))
+        layout.addWidget(self.filter_button)
+        layout.addWidget(self.match_count)
+        layout.addWidget(self.clear_button)
+        layout.addStretch(1)
+        return bar
+
+    def _empty_text(self) -> str:
+        return tr("changes_filter_empty") if self._filters != ChangeFilter() else ""
+
+    def _edit_filters(self) -> None:
+        if self._dialog is None:
+            self._dialog = ChangeFilterDialog(self._filters, self)
+            self._dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            self._dialog.finished.connect(self._edited)
+            self._dialog.open()
+
+    def _edited(self, result: int) -> None:
+        dialog, self._dialog = self._dialog, None
+        if result == QDialog.DialogCode.Accepted and dialog is not None:
+            filters = dialog.filters()
+            if filters != self._filters:
+                self._display(_Filtering(filters, self._changes))
 
     def open(self, file: str) -> None:
         """Read the saved scan ``file`` and compare the tree with it (``failed`` when it is not one)."""
@@ -126,6 +189,7 @@ class ChangesPanel(QWidget):
         """Forget the saved scan and hide the comparison."""
         self.stop()
         self._saved = self._wanted = None
+        self._filters = ChangeFilter()
         self.incomplete = False
         self._changes = []
         self.model.set_rows([])
@@ -134,6 +198,8 @@ class ChangesPanel(QWidget):
 
     def stop(self, *, wait: bool = False) -> None:
         """Cancel all comparisons. Optionally wait until their threads have ended."""
+        if self._dialog is not None:
+            self._dialog.reject()
         if self.busy:
             self._set_current(None)
         for worker in self._running.copy():
@@ -144,12 +210,19 @@ class ChangesPanel(QWidget):
     def retranslate(self) -> None:
         """Re-read every translated text (and the sizes, after a change of unit)."""
         self.stop_button.setText(tr("changes_stop"))
-        self.progress.setAccessibleName(tr("changes_running"))
+        self.filter_button.setText(tr("changes_filter"))
+        self.filter_button.setAccessibleName(tr("changes_filter"))
+        self.clear_button.setToolTip(tr("saved_reset"))
+        self.clear_button.setAccessibleName(tr("saved_reset"))
+        self.empty_hint.refresh()
+        self.cards.refresh_hint()
         self.model.refresh()
         self._update_summary()
 
     def _run(self, worker: CompareWorker) -> None:
-        if self._current is not None:
+        if self._dialog is not None:
+            self._dialog.reject()
+        if isinstance(self._current, CompareWorker):
             self._current.cancel.set()
         worker.done.connect(lambda saved, changes: self._done(worker, saved, changes))
         worker.failed.connect(lambda reason: worker is self._current and self._failed(reason))
@@ -159,9 +232,13 @@ class ChangesPanel(QWidget):
         self._set_current(worker)
         worker.start()
 
-    def _set_current(self, worker: CompareWorker | None) -> None:
+    def _set_current(self, work: CompareWorker | _Filtering | None) -> None:
         was_busy = self.busy
-        self._current = worker
+        self._current = work
+        if isinstance(work, _Filtering):
+            self._timer.start(0)
+        else:
+            self._timer.stop()
         self._update_summary()
         if self.busy != was_busy:
             self.busy_changed.emit(self.busy)
@@ -169,13 +246,44 @@ class ChangesPanel(QWidget):
     def _done(self, worker: CompareWorker, saved: SavedScan, changes: list[FolderChange]) -> None:
         if worker is not self._current:
             return
-        self._wanted = None
-        self._saved = saved
-        self.incomplete = worker.incomplete
-        self._changes = changes
-        self.model.set_rows(changes)
+        self._wanted = {"saved": saved}
+        self._display(_Filtering(self._filters, changes, saved, worker.incomplete))
+
+    def _display(self, work: _Filtering) -> None:
+        if work.filters == ChangeFilter():
+            self._publish(work, work.changes)
+        elif work.advance():
+            self._publish(work, work.matches)
+        else:
+            self._set_current(work)
+
+    def _filter_next(self) -> None:
+        work = self._current
+        if isinstance(work, _Filtering) and work.advance():
+            self._publish(work, work.matches)
+
+    def _publish(self, work: _Filtering, rows: list[FolderChange]) -> None:
+        selected = self.table.selectionModel().selectedRows()
+        keep = self.model.row_at(selected[0].row()) if selected and work.saved is None else None
+        if work.saved is not None:
+            self._wanted = None
+            self._saved = work.saved
+            self.incomplete = work.incomplete
+            self._changes = work.changes
+        self._filters = work.filters
+        self.model.set_rows(rows)
+        restored = None
+        if keep is not None:
+            for index in range(self.model.rowCount()):
+                if self.model.row_at(index) is keep:
+                    restored = self.table.model().index(index, 0)
+                    self.table.setCurrentIndex(restored)
+                    break
         self._set_current(None)
-        self.shown.emit(True)
+        if restored is not None:
+            self.cards.active.scrollTo(restored)
+        if work.saved is not None:
+            self.shown.emit(True)
 
     def _failed(self, reason: str) -> None:
         self._wanted = None
@@ -184,10 +292,20 @@ class ChangesPanel(QWidget):
 
     def _update_summary(self) -> None:
         self.summary.setText(self._summary_text())
+        filtered = self._filters != ChangeFilter()
+        self.match_count.setText(tr("changes_filter_count", shown=format_count(self.model.rowCount()),
+                                    count=format_count(len(self._changes))))
+        self.match_count.setVisible(filtered)
+        self.clear_button.setVisible(filtered)
+        self.filter_button.setEnabled(self._saved is not None)
+        self.progress.setAccessibleName(tr("changes_filtering" if isinstance(self._current, _Filtering)
+                                           else "changes_running"))
         self.progress.setVisible(self.busy)
         self.cards.setVisible(not self.busy)
 
     def _summary_text(self) -> str:
+        if isinstance(self._current, _Filtering):
+            return tr("changes_filtering")
         if self._current is not None:
             return tr("changes_running")
         saved, root = self._saved, self._root
@@ -197,7 +315,7 @@ class ChangesPanel(QWidget):
             return ""
         path = saved.root or tr("multi_roots")
         when = saved_time(saved.saved)
-        count = format_count(self.model.rowCount())
+        count = format_count(len(self._changes))
         if self.incomplete:
             summary = tr("changes_partial", path=path, when=when, count=count)
         else:

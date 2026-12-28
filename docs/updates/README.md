@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-22 | 2026-12-28 | 在變化頁依路徑、類型和容量篩選 | #done #compare #gui | [2026-12-c](2026-12-c.md) |
 | U-20261228-21 | 2026-12-28 | 縮短變化清單重新顯示的等待時間 | #done #gui #performance | [2026-12-c](2026-12-c.md) |
 | U-20261228-20 | 2026-12-28 | 即時掃描可篩選變化並匯出完整清單 | #done #cli #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-19 | 2026-12-28 | 報表寫完後再次核對來源才替換檔案 | #done #compare #export | [2026-12-c](2026-12-c.md) |

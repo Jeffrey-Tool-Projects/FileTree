@@ -114,6 +114,11 @@ The Changes tiles and table share a selection and a `TableSortProxy` row map.
 `ChangesModel` orders rows and keeps persistent indexes on the same folders during a sort.
 Lists with a text search box use `TableProxy`, which adds cached text matching to that row map.
 
+`ChangesPanel` keeps all confirmed changes for the summary and charts. A filter reads
+the same list in batches through `ChangeFilter.matching`, without reopening either source.
+The panel publishes the visible rows together, then the current list can be exported.
+Starting a comparison or stopping the current one cancels any pending filter.
+
 ### Clean-up suggestions
 
 `CleanupWorker` runs `core.cleanup.find_cleanup` after a scan. The rules are data in
