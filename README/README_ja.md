@@ -102,7 +102,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
 
 `compare` に `--breakdown` を付けると、各バイトを一度だけ集計します。`--kind growth --path-contains Photos` は、パスに Photos を含み、容量が増えた項目を探します。`--limit 20` で増減の大きい順に 20 件を表示し、`--csv changes.csv` で一致した全件を保存できます。
-`scan --compare` でも `compare` と同じ条件で変更を絞り込み、`--csv` で保存できます。`scan --compare old.json` で比較する場合は、`--json today.json` のように別のファイル名で新しいスキャンを保存します。
+`scan --compare` でも `compare` と同じ条件で変更を絞り込み、`--csv` で保存できます。`scan --compare old.json` で比較する場合は、`--json today.json` のように別のファイル名で新しいスキャンを保存します。ファイル名が重複すると、スキャン前のエラーに該当するオプションが表示されます。
 コマンドの後に `--help` を付けるとオプションを確認できます。出力形式と終了コードは[使い方ガイド](../docs/guide_ja.md#コマンドライン)で説明しています。
 フォルダーを指定してウィンドウを開くには、`je-file-tree D:\Projects` を実行します。
 

@@ -116,7 +116,10 @@ def test_live_comparison_rejects_input_collisions_before_scanning(tmp_path, samp
     args = ["scan", str(sample_tree), "--compare", str(old), side, str(report), option, str(tmp_path / "old%%.json")]
     assert cli.main(args) == cli.INVALID_ARGUMENTS
     captured = capsys.readouterr()
-    assert not captured.out and json.loads(captured.err)["kind"] == "error"
+    error = json.loads(captured.err)
+    assert not captured.out and error["kind"] == "error"
+    assert option in error["reason"] and "--compare" in error["reason"] and "different file" in error["reason"]
+    assert side not in error["reason"] and str(old) not in error["reason"]
     assert old.read_bytes() == original and report.read_bytes() == b"previous"
 
 
@@ -205,6 +208,23 @@ def test_invalid_scan_or_compare_and_export_failure_return_three(tmp_path: Path,
     (tmp_path / "invalid.json").write_text("{}", encoding="utf-8")
     assert cli.main(["scan", str(tmp_path), "--compare", str(tmp_path / "invalid.json")]) == cli.IO_ERROR
     assert cli.main(["scan", str(tmp_path), "--json", str(tmp_path / "missing" / "tree.json")]) == cli.IO_ERROR
+
+
+@pytest.mark.parametrize("command", ["scan", "compare"])
+def test_comparison_help_explains_which_files_to_save_separately(command, capsys, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "58")
+    with pytest.raises(SystemExit) as result:
+        cli.main([command, "--help"])
+    assert result.value.code == cli.OK
+    output = capsys.readouterr().out
+    help_text = " ".join(output.split())
+    assert "regardless of --limit" in help_text
+    if command == "scan":
+        example = "je-file-tree-cli scan data --compare old.json --json today.json --csv changes.csv"
+        assert example in output.splitlines()
+        assert "--largest and listed changes" in help_text
+    else:
+        assert "complete" in help_text and "separate" in help_text
 
 
 def test_invalid_arguments_exit_two() -> None:

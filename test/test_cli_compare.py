@@ -279,7 +279,8 @@ def test_invalid_csv_or_either_input_does_not_write_anything(pair, tmp_path, cap
     original = [Path(file).read_bytes() for file in pair]
     assert cli.main(["compare", *pair, "--csv", target]) == cli.INVALID_ARGUMENTS
     captured = capsys.readouterr()
-    assert not captured.out and json.loads(captured.err)["kind"] == "error"
+    error = json.loads(captured.err)
+    assert not captured.out and error["kind"] == "error" and "--csv" in error["reason"]
     assert [Path(file).read_bytes() for file in pair] == original
 
 

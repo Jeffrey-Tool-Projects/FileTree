@@ -46,13 +46,23 @@ def _positive(value: str) -> int:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="je-file-tree-cli")
     commands = parser.add_subparsers(dest="command", required=True)
-    scanning = commands.add_parser("scan", help="scan, export and compare")
-    _add_scan_options(scanning)
-    for kind in ("folders", "largest", "json", "compare"):
-        scanning.add_argument(f"--{kind}")
+    scanning = commands.add_parser(
+        "scan", help="scan, export and compare",
+        description="Keep --compare and all outputs in separate files.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="je-file-tree-cli scan data --compare old.json --json today.json --csv changes.csv",
+    )
+    _add_scan_options(scanning, limit_help="limit --largest and listed changes to N rows each (default %(default)s)")
+    scanning.add_argument("--folders", metavar="CSV", help="save folder sizes as CSV")
+    scanning.add_argument("--largest", metavar="CSV", help="save the largest files as CSV")
+    scanning.add_argument("--json", metavar="FILE", help="save the new folder tree as JSON")
+    scanning.add_argument("--compare", metavar="FILE", help="compare this scan with a saved JSON scan")
     _add_export_options(scanning)
     _add_change_options(scanning, live=True)
-    offline = commands.add_parser("compare", help="compare two saved JSON scans without scanning again")
+    offline = commands.add_parser(
+        "compare", help="compare two saved JSON scans without scanning again",
+        description="Compare two complete JSON scans. Use a separate file for --csv.",
+    )
     offline.add_argument("before", metavar="BEFORE", help="earlier folder tree JSON")
     offline.add_argument("after", metavar="AFTER", help="later folder tree JSON")
     offline.add_argument("--limit", type=_positive, default=1000, metavar="N",
@@ -117,11 +127,11 @@ def _add_export_options(parser: argparse.ArgumentParser) -> None:
                         help="language of --html, --folder-page and --excel (default en)")
 
 
-def _add_scan_options(parser: argparse.ArgumentParser) -> None:
+def _add_scan_options(parser: argparse.ArgumentParser, *, limit_help: str | None = None) -> None:
     parser.add_argument("root")
     parser.add_argument("--also", action="append", default=[], metavar="ROOT")
     parser.add_argument("--workers", type=_positive, default=2, help=f"scan threads (1-{MAX_SCAN_WORKERS})")
-    parser.add_argument("--limit", type=_positive, default=1000)
+    parser.add_argument("--limit", type=_positive, default=1000, metavar="N" if limit_help else None, help=limit_help)
     parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--no-hidden", action="store_true")
     parser.add_argument("--gentle", action="store_true")
@@ -144,22 +154,39 @@ def _expand_exports(args: argparse.Namespace, when: datetime) -> None:
             setattr(args, name, expand_name(getattr(args, name), when))
 
 
+def _check_comparison_target(target: str, sources: Iterable[export.ReportInput], options: str) -> None:
+    try:
+        export.check_report_target(target, sources)
+    except ValueError as error:
+        raise ValueError(f"{error} ({options})") from error
+
+
 def _check_exports(args: argparse.Namespace, loaded: export.ReportInput | None = None) -> None:
     targets = {name: path for name in _EXPORTS if (path := getattr(args, name)) is not None}
-    if len({export.export_destination(target) for target in targets.values()}) != len(targets):
-        raise ValueError("each export needs a different filename")
+    options = {f"--{name.replace('_', '-')}": path for name, path in targets.items()}
+    destinations: dict[str, list[str]] = {}
+    for option, target in options.items():
+        try:
+            destination = export.export_destination(target)
+        except ValueError as error:
+            raise ValueError(f"{error} ({option})") from error
+        destinations.setdefault(destination, []).append(option)
+    for flags in destinations.values():
+        if len(flags) > 1:
+            raise ValueError(f"each export needs a different filename ({', '.join(flags)})")
     if loaded is not None:
         for name, target in targets.items():
             setattr(args, name, export.ReportTarget.checked(target, (loaded,)))
     elif args.compare and targets:
         source = export.ReportInput(os.path.realpath(args.compare))
-        for target in targets.values():
-            export.check_report_target(target, (source,))
+        for option, target in options.items():
+            _check_comparison_target(target, (source,), f"{option} with --compare")
 
 
 def _comparison_csv(target: str, before: str, after: str) -> str:
     target = expand_name(target, datetime.now())  # noqa: DTZ005 - use local time for export names
-    export.check_report_target(target, (export.ReportInput(os.path.realpath(path)) for path in (before, after)))
+    sources = (export.ReportInput(os.path.realpath(path)) for path in (before, after))
+    _check_comparison_target(target, sources, "--csv")
     return target
 
 
@@ -176,7 +203,7 @@ def _usable(args: argparse.Namespace) -> bool:
             raise ValueError(f"--workers cannot exceed {MAX_SCAN_WORKERS}")
         if args.command == "scan":
             if args.compare == "":
-                raise ValueError("expected a saved scan filename")
+                raise ValueError("expected a saved scan filename for --compare")
             options = (args.kind, args.min_change, args.path_contains, args.csv)
             if args.compare is None and any(value is not None for value in options):
                 raise ValueError("--kind, --min-change, --path-contains and --csv require --compare")
