@@ -21,6 +21,7 @@ from je_file_tree.core.report import ReportCancelledError
 from je_file_tree.core.scanner import scan
 from je_file_tree.core.scan_overview import MAX_LABEL, MAX_SCANS, import_scan, overview, unique_label
 from je_file_tree.gui import i18n, scan_overview, window_dialogs
+from je_file_tree.gui.list_transfer import ListCapture
 from je_file_tree.gui.scan_overview import ScanOverviewDialog
 
 
@@ -312,6 +313,35 @@ def test_sorting_does_not_format_every_size(dialog, qapp, tmp_path, monkeypatch)
     assert model.index(499, 0).data(Qt.ItemDataRole.ToolTipRole) == "Folder 499"
     assert model.index(499, 1).data() == "499 B"
     assert "Folder 499" in formatted
+
+
+def test_capture_formats_sorted_rows_without_reading_display_cells(dialog, qapp, files, monkeypatch):
+    reads = []
+
+    class Counted(scan_overview._OverviewModel):
+        def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+            if role == Qt.ItemDataRole.DisplayRole:
+                reads.append((index.row(), index.column()))
+            return super().data(index, role)
+
+    monkeypatch.setattr(scan_overview, "_OverviewModel", Counted)
+    dialog.add_files([str(path) for path in files] * (MAX_SCANS // 2))
+    _wait(qapp, lambda: dialog._current is None)
+    table = dialog.table
+    table.sortByColumn(1, Qt.SortOrder.AscendingOrder)
+    table.selectAll()
+    model = table.model()
+    header = tuple(model.headerData(i, Qt.Orientation.Horizontal) for i in range(model.columnCount()))
+    expected = [[model.index(i, j).data() for j in range(model.columnCount())] for i in range(model.rowCount())]
+    assert reads and expected[0][0] == "Games"
+    reads.clear()
+    capture = ListCapture(table, table, selected=True)
+    ready = []
+    capture.ready.connect(lambda titles, rows: ready.append((titles, rows)))
+    capture.start()
+    _wait(qapp, lambda: bool(ready))
+    assert ready == [(header, expected)]
+    assert not reads
 
 
 def test_changes_button_compares_the_loaded_scans_without_reopening_files(dialog, qapp, files, monkeypatch):

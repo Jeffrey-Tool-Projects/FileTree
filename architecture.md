@@ -305,8 +305,13 @@ depends on none of them. What it promises to the outside:
   1,000 rows for the table and its exports. The status line shows the full count.
   The table model formats cells on demand and sorts by the original Python integers.
   It tracks the sorted column by scan identity or by its role as the path or
-  difference column. Removing that scan restores the original order. Copy uses
-  the visible order. Export reads the original rows from the overview.
+  difference column. Removing that scan restores the original order. Export
+  reads the original rows from the overview. Copy uses the visible order.
+  The overview supplies a row of display text to `gui.list_transfer.ListCapture`
+  using the same column formatters as the table. Other models and proxies still
+  supply individual cells. A full-width selection needs one enabled, selectable
+  cell in the row. Qt decides whether a partial selection covers a row.
+  Selection or model changes cancel the capture before clipboard publication.
   A dialog-owned worker formats and writes this snapshot as CSV or HTML. It checks
   the destination before writing and again before replacement. Closing the overview
   cancels outstanding work and lets the event loop run until the worker exits.
