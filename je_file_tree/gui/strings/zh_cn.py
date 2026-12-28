@@ -1896,7 +1896,7 @@ ZH_CN: dict[str, str] = {
     "overview_scans_depth": "层数：",
     "overview_scans_spread": "差异",
     "overview_scans_total": "（整个扫描）",
-    "overview_scans_empty": "加入保存的扫描即可比较。",
+    "overview_scans_empty": "将本地的 JSON 扫描文件拖到这里，或点击“加入保存的扫描…”。",
     "overview_scans_reading": "读取中…",
     "comparison_status": "比较状态",
     "overview_scans_summary": (

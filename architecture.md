@@ -295,7 +295,9 @@ depends on none of them. What it promises to the outside:
   Offline `compare` requires two complete inputs. With `--breakdown`, the comparison subtracts
   the sizes of visible children in each input before computing deltas. This keeps changes to
   files directly in a parent visible even when its overall size stayed the same.
-  The computer overview queues additions in selection order while an import is running.
+  The computer overview accepts drops of local JSON paths as a copy operation.
+  It checks the URLs without opening files on the UI thread. Dropped paths
+  and picker selections use the same queue, in the order they were added.
   The 16 places include files waiting to be read. A depth change reuses the imported
   scans and their file identities. A burst of changes uses the latest requested depth.
   A failed import leaves the remaining queue intact. The status area shows

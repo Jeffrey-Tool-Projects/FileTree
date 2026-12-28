@@ -2253,7 +2253,7 @@ KO: dict[str, str] = {
     "overview_scans_depth": "단계:",
     "overview_scans_spread": "차이",
     "overview_scans_total": "(전체 스캔)",
-    "overview_scans_empty": "저장된 스캔을 추가하면 비교할 수 있습니다.",
+    "overview_scans_empty": "로컬 JSON 스캔 파일을 여기에 끌어다 놓거나 ‘저장된 스캔 추가…’를 선택하세요.",
     "overview_scans_reading": "읽는 중…",
     "comparison_status": "비교 상태",
     "overview_scans_summary": (

@@ -2121,7 +2121,7 @@ EN: dict[str, str] = {
     "overview_scans_depth": "Levels:",
     "overview_scans_spread": "Difference",
     "overview_scans_total": "(whole scan)",
-    "overview_scans_empty": "Add saved scans to compare them.",
+    "overview_scans_empty": "Drop local JSON scans here or choose “Add saved scans…”.",
     "overview_scans_reading": "Reading…",
     "comparison_status": "Comparison status",
     "overview_scans_summary": (

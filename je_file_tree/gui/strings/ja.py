@@ -2363,7 +2363,7 @@ JA: dict[str, str] = {
     "overview_scans_depth": "階層:",
     "overview_scans_spread": "差",
     "overview_scans_total": "（スキャン全体）",
-    "overview_scans_empty": "保存したスキャンを追加すると比較できます。",
+    "overview_scans_empty": "ローカルの JSON をドロップするか、「保存したスキャンを追加…」で選びます。",
     "overview_scans_reading": "読み取り中…",
     "comparison_status": "比較の状態",
     "overview_scans_summary": (
