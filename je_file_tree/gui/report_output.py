@@ -8,7 +8,7 @@ from collections.abc import Callable
 from PySide6.QtWidgets import QFileDialog, QWidget
 from shiboken6 import isValid
 
-from je_file_tree.core.export import ReportInput, ReportTarget
+from je_file_tree.core.export import ReportInput, ReportTarget, ReportTargetError
 from je_file_tree.gui.i18n import tr
 
 ReportInputs = tuple[ReportInput | str, ...]
@@ -47,8 +47,8 @@ def checked_report(target: str, sources: ReportInputs, *, message: str | None = 
     try:
         resolved = tuple(ReportInput(os.path.realpath(item), os.stat(item)) if isinstance(item, str) else item
                          for item in sources)
-    except OSError as error:
-        raise ValueError(message or str(error)) from error
+    except (OSError, ValueError) as error:
+        raise ReportTargetError(message or str(error)) from error
     return ReportTarget.checked(target, resolved, message=message)
 
 

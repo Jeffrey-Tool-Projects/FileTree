@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.compare import ComparisonCancelledError, SavedScanError
-from je_file_tree.core.export import export_table_csv
+from je_file_tree.core.export import ReportTargetError, export_table_csv
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.report import Report, ReportCancelledError, ReportTable, check_cancel, write_html
 from je_file_tree.core.scan_overview import (
@@ -64,6 +64,7 @@ class OverviewWorker(QThread):
         super().__init__(parent)
         self.scans, self.files, self.depth = list(scans), list(files), depth
         self.failed: list[str] = []
+        self.error: str | None = None
         self.result: Overview | None = None
         self.cancel = threading.Event()
         self.superseded = threading.Event()
@@ -75,15 +76,23 @@ class OverviewWorker(QThread):
                 return
             try:
                 imported = import_scan(file, cancel=self.cancel)
+                label = unique_label(imported.label, [scan.label for scan in self.scans])
+                self.scans.append(replace(imported, label=label))
             except ComparisonCancelledError:
                 return
-            except (OSError, SavedScanError) as error:
-                self.failed.append(f"{file}: {error}")
-                continue
-            label = unique_label(imported.label, [scan.label for scan in self.scans])
-            self.scans.append(replace(imported, label=label))
+            except Exception as error:  # noqa: BLE001 - isolate one failed import from the remaining selections
+                if not isinstance(error, (OSError, SavedScanError)):
+                    _LOG.exception("Unexpected saved scan import failure")
+                self.failed.append(f"{file}: {str(error) or type(error).__name__}")
         if self.scans and not self.superseded.is_set():
-            self.result = overview(self.scans, depth=self.depth, cancel=self.superseded)
+            try:
+                self.result = overview(self.scans, depth=self.depth, cancel=self.superseded)
+            except ComparisonCancelledError:
+                return
+            except Exception as error:  # noqa: BLE001 - return the loaded scans even if aggregation failed
+                if not isinstance(error, (OSError, SavedScanError)):
+                    _LOG.exception("Unexpected scan overview failure")
+                self.error = str(error) or type(error).__name__
 
 
 def _header(scans: Sequence[ImportedScan]) -> tuple[str, ...]:
@@ -133,7 +142,7 @@ class _OverviewWriter(QThread):
                 write_html(self._report(), [], output, cancel=self.cancel)
         except ReportCancelledError:
             return
-        except ValueError:
+        except ReportTargetError:
             self.blocked = True
         except OSError as error:
             if not self.cancel.is_set():
@@ -368,10 +377,16 @@ class ScanOverviewDialog(WorkerDialog):
             return
         self._overview = result = worker.result
         self._fill()
-        parts = [tr("overview_scans_empty") if result is None else
-                 tr("overview_scans_summary", shown=format_count(len(result.rows)), count=format_count(result.count))]
-        if result is not None and result.depth < worker.depth:
-            parts.append(tr("changes_depth", depth=str(result.depth)))
+        parts = []
+        if result is not None:
+            parts.append(tr("overview_scans_summary", shown=format_count(len(result.rows)),
+                            count=format_count(result.count)))
+            if result.depth < worker.depth:
+                parts.append(tr("changes_depth", depth=str(result.depth)))
+        elif worker.error is not None:
+            parts.append(tr("compare_error", reason=worker.error))
+        elif not self._failed:
+            parts.append(tr("overview_scans_empty"))
         if any(item.scan.partial for item in self._scans):
             parts.append(tr("compare_incomplete"))
         if self._limited:
@@ -434,7 +449,7 @@ class ScanOverviewDialog(WorkerDialog):
         if worker.saved:
             self.status.setText(tr("export_done", count=format_count(len(worker.result.rows)),
                                    path=os.path.normpath(worker.target)))
-        elif worker.blocked or worker.error is not None:
+        elif not worker.cancel.is_set() and (worker.blocked or worker.error is not None):
             message = tr("overview_scans_output") if worker.blocked else tr("export_failed", reason=worker.error)
             self.status.setText(message)
             QMessageBox.warning(self, tr("export_title"), message)

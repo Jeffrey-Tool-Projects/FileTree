@@ -85,6 +85,38 @@ def test_two_saved_scans_recheck_the_input_before_comparison_and_replacement(
     assert code == cli.IO_ERROR and not captured.out and json.loads(captured.err)["kind"] == "error"
 
 
+def test_report_conflicts_are_distinct_value_errors_at_selection_and_publication(previous, tmp_path):
+    source = export.ReportInput(os.path.realpath(previous), previous.stat())
+    with pytest.raises(export.ReportTargetError, match="different file") as conflict:
+        export.ReportTarget.checked(previous, [source])
+    assert isinstance(conflict.value, ValueError)
+
+    path = tmp_path / "report.csv"
+    target = export.ReportTarget.checked(path, [source], message="Choose another name")
+    previous.rename(path)
+    with pytest.raises(export.ReportTargetError, match="^Choose another name$") as localized:
+        export.check_publication(target)
+    assert isinstance(localized.value.__cause__, ValueError)
+
+
+@pytest.mark.parametrize("failure", [OSError, InterruptedError])
+def test_report_checks_preserve_io_errors_unless_localized(tmp_path, monkeypatch, failure):
+    path = tmp_path / "report.csv"
+    target = export.ReportTarget.checked(path, ())
+    error = failure("disk unavailable")
+
+    def fail(*args):
+        raise error
+
+    monkeypatch.setattr(export, "check_report_target", fail)
+    with pytest.raises(failure) as original:
+        export.check_publication(target)
+    assert original.value is error
+    with pytest.raises(export.ReportTargetError, match="^Cannot check destination$") as localized:
+        export.ReportTarget.checked(path, (), message="Cannot check destination")
+    assert localized.value.__cause__ is error
+
+
 def test_report_target_keeps_its_original_inputs_when_the_selection_changes(previous, tmp_path):
     path = tmp_path / "tree.png"
     sources = [export.ReportInput(os.path.realpath(previous), previous.stat())]

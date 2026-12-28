@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from collections.abc import Sequence
@@ -18,6 +19,7 @@ from je_file_tree.core.change_report import ChangeFilter, ChangeReport, collect_
 from je_file_tree.core.compare import (
     ComparisonCancelledError, FolderChange, SavedScan, SavedScanError, comparison_depth, iter_saved_changes,
 )
+from je_file_tree.core.export import ReportTargetError
 from je_file_tree.core.formatting import format_change, format_count, format_size
 from je_file_tree.core.scan_overview import DEFAULT_ROWS, ImportedScan
 from je_file_tree.gui.change_filters import field_label, filter_fields
@@ -31,6 +33,8 @@ from je_file_tree.gui.tables import ChangesModel, Column, display_path
 from je_file_tree.gui.text_scale import compact_rows
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
+
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +52,8 @@ class _ComparisonWorker(QThread):
         self.request, self.target, self.sources = request, target, sources
         self.cancel = threading.Event()
         self.report: ChangeReport | None = None
-        self.error: ValueError | OSError | None = None
+        self.error_key: str | None = None
+        self.reason = ""
 
     def run(self) -> None:
         """Run a preview or full export with one cancellation event throughout."""
@@ -61,8 +66,19 @@ class _ComparisonWorker(QThread):
                                           csv=target, cancel=self.cancel)
         except ComparisonCancelledError:
             return
-        except (OSError, ValueError) as error:
-            self.error = error
+        except SavedScanError:
+            self.error_key = "saved_totals_error"
+        except ReportTargetError:
+            self.error_key = "overview_scans_output"
+        except Exception as error:  # noqa: BLE001 - report failed previews and exports without retaining their scans
+            if not isinstance(error, OSError):
+                _LOG.exception("Unexpected saved comparison failure")
+            self.reason = str(error) or type(error).__name__
+            if self.target is None:
+                self.error_key = "compare_error"
+            else:
+                self.error_key = "export_failed"
+                self.reason = f"{self.target}\n{self.reason}"
 
 
 class _SavedChangesModel(ChangesModel):
@@ -299,15 +315,11 @@ class SavedChangesDialog(WorkerDialog):
         self._update_buttons()
 
     def _show_result(self, worker: _ComparisonWorker) -> None:
-        report, target, error = worker.report, worker.target, worker.error
-        if isinstance(error, SavedScanError):
-            self.status.setText(tr("saved_totals_error"))
-        elif isinstance(error, ValueError):
-            self.status.setText(tr("overview_scans_output"))
-        elif isinstance(error, OSError):
-            self.status.setText(tr("export_failed", reason=f"{target}\n{error}"))
-        elif report is not None and target is not None:
+        report, target = worker.report, worker.target
+        if report is not None and target is not None:
             self.status.setText(tr("export_done", count=format_count(report.count), path=os.path.normpath(target)))
+        elif worker.error_key is not None and not worker.cancel.is_set():
+            self.status.setText(tr(worker.error_key, reason=worker.reason))
         elif report is None or worker.cancel.is_set():
             self.status.setText(tr("saved_stopped"))
         else:
