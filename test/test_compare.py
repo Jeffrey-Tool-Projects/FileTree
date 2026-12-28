@@ -118,9 +118,59 @@ def test_offline_combined_scans_match_sources_independently(tmp_path):
     assert [(row.path, row.change) for row in compare_saved(before, after)] == [
         ("/mnt/photo", 5), ("/mnt/photo/work", 5), ("/mnt/video", -5), ("/mnt/video/work", -5),
     ]
+    assert [(row.path, row.change) for row in compare_saved(before, after, breakdown=True)] == [
+        ("/mnt/photo/work", 5), ("/mnt/video/work", -5),
+    ]
+    assert [(row.path, row.change) for row in compare_saved(before, after, breakdown=True, max_depth=1)] == [
+        ("/mnt/photo", 5), ("/mnt/video", -5),
+    ]
     export.export_json(root.children[0], target)
     with pytest.raises(SavedScanError):
         compare_saved(after, load_saved(target))
+
+
+def test_breakdown_uses_direct_sizes_even_when_a_parent_total_stays_the_same(tmp_path):
+    source = tmp_path / "source"
+    project = source / "project"
+    nested = project / "photos"
+    nested.mkdir(parents=True)
+    (project / "file").write_bytes(b"12345")
+    target = tmp_path / "scan.json"
+    export.export_json(scan(source).root, target)
+    before = load_saved(target)
+    (project / "file").rename(nested / "file")
+    (source / "new").write_bytes(b"12")
+    export.export_json(scan(source).root, target)
+    after = load_saved(target)
+
+    rows = compare_saved(before, after, breakdown=True)
+    assert [(row.path, row.before, row.after) for row in rows] == [
+        ("project/photos", 0, 5), ("", 0, 2), ("project", 5, 0),
+    ]
+    assert sum(row.change for row in rows) == after.size - before.size == 2
+    assert compare_saved(before, after, breakdown=True, max_depth=1) == [rows[1]]
+    assert [(row.path, row.before, row.after) for row in compare_saved(before, after, breakdown=True, max_depth=0)] == [
+        ("", 5, 7),
+    ]
+
+
+def test_breakdown_rejects_an_orphan_folder():
+    missing = comparison.SavedScan("old", "", {
+        "": comparison.SavedFolder("", 5), "gone/photos": comparison.SavedFolder("gone/photos", 5, 2),
+    })
+    with pytest.raises(SavedScanError, match="parent"):
+        compare_saved(missing, missing, breakdown=True)
+
+
+def test_breakdown_only_attributes_combined_bytes_to_visible_sources(tmp_path):
+    root = Node("", True, size=8)
+    root.children = [Node("/mnt/photos", True, size=6, parent=root)]
+    target = tmp_path / "invalid.json"
+    export.export_json(root, target)
+    invalid = load_saved(target)
+    with pytest.raises(SavedScanError, match="sources"):
+        compare_saved(invalid, invalid, breakdown=True)
+    assert compare_saved(invalid, invalid, breakdown=True, max_depth=0) == []
 
 
 @pytest.mark.parametrize("depth", [0, 1])
@@ -260,13 +310,59 @@ def test_first_change_can_be_read_without_collecting_removals():
     old = comparison.SavedScan("old", "", EarlierFolders({"": comparison.SavedFolder("", 1)}))
     new = comparison.SavedScan("new", "", {"": comparison.SavedFolder("", 2)})
     root = Node("current", True, size=2)
-    assert next(comparison.iter_saved_changes(old, new)).change == 1
     cancel = threading.Event()
+    offline = comparison.iter_saved_changes(old, new, cancel=cancel)
+    assert next(offline).change == 1
+    cancel.set()
+    with pytest.raises(comparison.ComparisonCancelledError):
+        next(offline)
+    cancel.clear()
     changes = comparison.iter_changes(root, old, cancel=cancel)
     assert next(changes).change == 1
     cancel.set()
     with pytest.raises(comparison.ComparisonCancelledError):
         next(changes)
+
+
+def test_cancelling_during_a_breakdown_stops_before_the_first_result(monkeypatch):
+    saved = comparison.SavedScan("data", "", {"": comparison.SavedFolder("", 0)})
+    cancel = threading.Event()
+    monkeypatch.setattr(comparison, "give_way", cancel.set)
+    with pytest.raises(comparison.ComparisonCancelledError):
+        next(comparison.iter_saved_changes(saved, saved, breakdown=True, cancel=cancel))
+
+
+def test_cancelling_a_breakdown_during_removals_drops_later_rows(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    empty = load_saved(_saved(tmp_path, source))
+    (source / "one").mkdir()
+    (source / "two").mkdir()
+    larger = load_saved(_saved(tmp_path, source))
+    cancel = threading.Event()
+    rows = comparison.iter_saved_changes(larger, empty, breakdown=True, cancel=cancel)
+    assert next(rows).after is None
+    cancel.set()
+    with pytest.raises(comparison.ComparisonCancelledError):
+        next(rows)
+
+
+def test_cancelled_offline_comparison_discards_empty_and_sorted_results(monkeypatch):
+    cancel = threading.Event()
+    old = comparison.SavedScan("old", "", {})
+    new = comparison.SavedScan("new", "", {"": comparison.SavedFolder("", 5)})
+    cancel.set()
+    with pytest.raises(comparison.ComparisonCancelledError):
+        compare_saved(old, old, cancel=cancel)
+    cancel.clear()
+
+    def stop_sort(row):
+        cancel.set()
+        return row.change
+
+    monkeypatch.setattr(comparison, "_change_order", stop_sort)
+    with pytest.raises(comparison.ComparisonCancelledError):
+        compare_saved(old, new, cancel=cancel)
 
 
 def test_a_literal_backslash_in_an_exported_name_never_becomes_a_folder_level(tmp_path):
@@ -281,6 +377,9 @@ def test_a_literal_backslash_in_an_exported_name_never_becomes_a_folder_level(tm
     expected = {("a", None, 7), ("a/b", None, 7), (r"a\b", 7, None)}
     for changes in (compare(current, before), compare_saved(before, after)):
         assert {(row.path, row.before, row.after) for row in changes} == expected
+    assert {(row.path, row.before, row.after) for row in compare_saved(before, after, breakdown=True)} == {
+        ("a", None, 0), ("a/b", None, 7), (r"a\b", 7, None),
+    }
     export.export_json(Node("both", True, size=14, children=[literal, nested]), target)
     assert len(load_saved(target).folders) == 4
 

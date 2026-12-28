@@ -99,7 +99,7 @@ je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
 
-`compare --limit 20` shows the 20 largest changes. Add `--csv changes.csv` to save every match.
+`compare --limit 20` shows the 20 largest changes. Add `--csv changes.csv` to save every match. Add `--breakdown` to count each byte once.
 Add `--help` after a command for its options; the [guide](docs/guide.md#command-line) explains the output and exit codes.
 To open the window on a folder, run `je-file-tree D:\Projects`.
 

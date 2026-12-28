@@ -92,7 +92,7 @@ with TemporaryDirectory() as scratch:
 | `archives` | `read_archive(node, *, reader=zip_members, cancel=None)` | Worker-only guarded ZIP metadata by default; injected readers yield `ArchiveMember`; `ArchiveInventory.children` contains display-only `VirtualEntry` trees, `.files`/`.size` declared totals and `.rejected` omissions; real children/totals unchanged, no extraction; `ArchiveCancelledError` on Stop, OSError on changed/unavailable/unsafe metadata |
 | `search` | `search(root, query, limit=1000, cancel=None, *, now=None)`; `Query` | `SearchResult.matches` contains the largest matches, `.count` counts all matches, `.size` counts overlapping matching paths once |
 | `duplicates` | `find_duplicates(root, *, min_size=..., workers=4, progress=None, cancel=None)` | `DuplicateResult.groups`, `.files_read`, `.bytes_read`, `.skipped`; each `DuplicateGroup` has `.size`, `.files`, `.extra` (logical extra-copy size) |
-| `compare` | `load_saved(file, *, max_bytes=None, cancel=None, expected=None)`, `compare(root, saved, *, coverage=None, interrupted=False, cancel=None)`, `compare_saved(before, after, *, max_depth=None)`, `iter_changes`, `iter_saved_changes` | `SavedScan.root`, `.saved`, `.folders`, `.size`, `.max_depth`, `.partial` and `FolderChange.path`, `.node`, `.before`, `.after`, `.change` |
+| `compare` | `load_saved(file, *, max_bytes=None, cancel=None, expected=None)`, `compare(root, saved, *, coverage=None, interrupted=False, cancel=None)`, `compare_saved(before, after, *, max_depth=None, breakdown=False, cancel=None)`, `iter_changes`, `iter_saved_changes` | `SavedScan.root`, `.saved`, `.folders`, `.size`, `.max_depth`, `.partial` and `FolderChange.path`, `.node`, `.before`, `.after`, `.change` |
 | `history` | `ScanHistory(directory, *, max_bytes=DEFAULT_LIMIT, max_days=0)`, `.save(root, *, cancel=None)`, `.read(root_path, *, limit=1000, cancel=None)`, `load_history(entry, *, cancel=None)` | Application-owned folder metadata only; atomic saved JSON, global oldest-first retention, bounded listing and iterative deep-tree loading; caller keeps the tree stable and excludes stopped scans |
 | `programs` | `registered_programs(*, cancel=None)`, `installed_programs(root, *, partial=False, cancel=None)` | Read-only Windows registrations and bounded game metadata; `Programs.rows`, `.count`, `.issues`; exact recorded-folder matches, separate reported estimates, unknown/unreadable coverage; `None` on cancellation |
 | `file_times` | `files_older_than(root, days, *, clock="accessed", now=None, cancel=None, policy=None)`, `access_policy()` | Bounded recorded-file date query, complete counts/unknowns and NTFS configuration limits; `None` on cancellation |
@@ -258,7 +258,7 @@ The tool checks both results against the original folder sizes.
 
 `iter_changes` and `iter_saved_changes` take the same arguments as `compare` and `compare_saved`
 respectively. They yield unsorted `FolderChange` objects as the walk proceeds. Keep both inputs
-stable until the iterator finishes. Validation runs during iteration. A live walk can raise
+stable until the iterator finishes. Validation runs during iteration. Either walk can raise
 `ComparisonCancelledError` after it has yielded some rows. Discard those rows if a complete
 report is required.
 
@@ -269,6 +269,15 @@ The optional depth can narrow the comparison. The function raises `SavedScanErro
 inputs or a single folder paired with a combined scan. Set `partial=True` when exporting a scan with
 omissions, including ones below the export depth. Recorded folder errors and the history flag
 also mark a loaded scan as incomplete.
+
+Set `breakdown=True` on `compare_saved` or `iter_saved_changes` to count each byte once.
+Each size excludes the immediate child folders listed within the comparison depth. At the
+last visible level the size includes the whole subtree. A directory can have zero bytes of
+its own and still have children. The sum of all unfiltered changes equals
+`after.size - before.size`, including when growth and shrinkage cancel out at the root.
+The breakdown rejects a missing parent or child totals greater than their parent's size.
+It uses an extra subtotal for each visible parent with visible children in either scan.
+The default comparison keeps inclusive folder sizes and needs no subtotal pass.
 
 For a live `compare`, you can pass the coverage of the same unchanged tree. The comparison
 skips unreliable totals, including the ancestors of unreadable folders. A missing row can

@@ -442,6 +442,7 @@ Windows에서는 **옵션 → 탐색기 통합…** 으로 파일 탐색기의 �
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
+je-file-tree-cli compare old.json tree.json --breakdown --max-depth 2
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -464,9 +465,11 @@ je-file-tree-cli disks
 
 일반 파일을 사용하세요. FileTree는 파일을 연 뒤 크기를 다시 확인합니다. Linux에서 이름이 `a\b`인 폴더와 `a` 안의 `b` 폴더는 Windows에서 비교할 때도 구분합니다.
 
-`changes`에는 변화량의 절댓값이 큰 순서대로 표시됩니다. `--min-change 10M`은 10 MiB 이상 늘거나 줄어든 항목만 표시합니다. `--max-depth 1`은 루트와 바로 아래 폴더까지만 표시합니다. `count`는 일치하는 항목 수이고 `listed`는 `--limit` 적용 후 표시한 항목 수입니다. 기본값은 최대 1,000개입니다. 빈 경로는 루트이며 크기가 `null`이면 해당 스캔에 폴더가 없다는 뜻입니다. 전체 증감은 `net_change`에서 바이트 단위로 확인하세요. 각 행을 더하면 하위 폴더가 중복됩니다.
+`changes`에는 변화량의 절댓값이 큰 순서대로 표시됩니다. `--min-change 10M`은 10 MiB 이상 늘거나 줄어든 항목만 표시합니다. `--max-depth 1`은 루트와 바로 아래 폴더까지만 표시합니다. `count`는 일치하는 항목 수이고 `listed`는 `--limit` 적용 후 표시한 항목 수입니다. 기본값은 최대 1,000개입니다. 빈 경로는 루트이며 크기가 `null`이면 해당 스캔에 폴더가 없다는 뜻입니다. 전체 증감은 `net_change`에서 바이트 단위로 확인하세요. 기본적으로 하위 폴더의 크기도 포함하므로 각 행을 더하면 중복 계산할 수 있습니다.
 
-`--csv changes.csv`를 추가하면 크기와 깊이 조건에 맞는 변경 사항을 모두 저장합니다. `--limit`은 터미널에 표시할 개수만 제한합니다. CSV 열은 `path`, `before_bytes`, `after_bytes`, `change_bytes`입니다. 크기가 비어 있으면 해당 시점에 폴더가 없었고 `0`이면 빈 폴더였습니다. 새 파일 이름을 지정하거나 두 입력 파일과 다른 일반 파일을 선택하세요.
+`--breakdown`을 추가하면 각 바이트를 한 번만 계산합니다. 예를 들어 `여행/타이베이` 폴더가 4 MiB 늘어나면 증가분은 해당 폴더에만 표시됩니다. `--max-depth 1`로 제한하면 이 4 MiB는 `여행`에 포함됩니다. 마지막 단계 위의 폴더는 바로 아래에 있는 파일만 계산하므로 크기가 0이어도 하위 폴더에 파일이 있을 수 있습니다. 필터 없이 모든 행의 증감을 합하면 `net_change`와 일치합니다.
+
+`--csv changes.csv`를 추가하면 크기와 깊이 조건에 맞는 변경 사항을 모두 저장합니다. `--limit`은 터미널에 표시할 개수만 제한합니다. CSV 열은 `path`, `before_bytes`, `after_bytes`, `change_bytes`입니다. 크기가 비어 있으면 해당 시점에 폴더가 없었고 `0`이면 폴더는 있었지만 선택한 계산 방식에서 크기가 0바이트였습니다. 새 파일 이름을 지정하거나 두 입력 파일과 다른 일반 파일을 선택하세요.
 
 변경 사항이 많으면 `--limit`으로 메모리 사용량도 줄일 수 있습니다. CSV를 요청하지 않으면 정렬할 때 지정한 개수만큼만 변경 사항을 보관합니다. 두 스캔은 모두 메모리에 불러와야 합니다. CSV로 내보낼 때는 조건에 맞는 모든 항목을 함께 정렬합니다.
 

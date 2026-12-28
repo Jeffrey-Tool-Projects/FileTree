@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-12 | 2026-12-28 | 離線比較可分解各層容量，避免重複計算 | #done #compare #cli | [2026-12-c](2026-12-c.md) |
 | U-20261228-11 | 2026-12-28 | 匯出電腦比較報表時保護已載入的掃描檔 | #done #compare #export #gui | [2026-12-c](2026-12-c.md) |
 | U-20261228-10 | 2026-12-28 | 讀取掃描檔時提早釋放統計欄位，解析期間也能取消 | #done #compare #gui #performance | [2026-12-c](2026-12-c.md) |
 | U-20261228-09 | 2026-12-28 | 比較多台電腦時只保留表格需要的排名資料 | #done #compare #gui #performance | [2026-12-c](2026-12-c.md) |

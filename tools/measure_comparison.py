@@ -107,7 +107,7 @@ def measure(folders: int, limit: int, min_change: int) -> dict[str, int]:
         raise ValueError("Expected positive folder and row counts and a non-negative threshold")
     scans = _scans(folders)
     args = argparse.Namespace(before="before", after="after", limit=limit, min_change=min_change,
-                              max_depth=None, csv=None)
+                              max_depth=None, breakdown=False, csv=None)
     with patch.object(cli, "import_scan", scans.__getitem__), _trace():
         output = StringIO()
         with redirect_stdout(output):

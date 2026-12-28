@@ -190,7 +190,9 @@ depends on none of them. What it promises to the outside:
   Folder errors mark the affected totals as unknown. A live comparison or a computer overview
   can still use fully read branches. The CLI and the Changes page pass the scan's interruption
   flag to `core.compare` so an interrupted tree with no recorded gaps yields no changes.
-  Offline `compare` requires two complete inputs.
+  Offline `compare` requires two complete inputs. With `--breakdown`, the comparison subtracts
+  the sizes of visible children in each input before computing deltas. This keeps changes to
+  files directly in a parent visible even when its overall size stayed the same.
   The computer overview indexes distinct paths at the shared depth and keeps the largest
   1,000 rows for the table and its exports. The status line shows the full count.
   The overview retains the imported JSON file's identity when the user renames its label.

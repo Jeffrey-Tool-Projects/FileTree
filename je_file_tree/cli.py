@@ -58,6 +58,8 @@ def _parser() -> argparse.ArgumentParser:
     offline.add_argument("--limit", type=_positive, default=1000, metavar="N",
                          help="list up to N changes, largest magnitude first (default 1000)")
     offline.add_argument("--max-depth", type=_depth, metavar="N", help="compare down to level N (0: root only)")
+    offline.add_argument("--breakdown", action="store_true",
+                         help="count each byte once, including deeper folders in the last visible level")
     offline.add_argument("--min-change", type=size_argument, default=0, metavar="SIZE",
                          help="list growth or shrinkage of at least SIZE, such as 10M")
     offline.add_argument("--csv", metavar="FILE", help="save all matching changes, regardless of --limit")
@@ -272,10 +274,12 @@ def _offline_comparison(args: argparse.Namespace) -> int:
     before = import_scan(args.before).scan
     after = import_scan(args.after).scan
     depth = comparison_depth(before, after, max_depth=args.max_depth)
-    rows = iter_saved_changes(before, after, max_depth=depth)
+    rows = iter_saved_changes(before, after, max_depth=depth, breakdown=args.breakdown)
     if args.min_change:
         rows = (row for row in rows if abs(row.change) >= args.min_change)
     report = _changes(rows, before.saved, depth, args.limit, csv=args.csv)
+    if args.breakdown:
+        report["breakdown"] = True
     _emit(sys.stdout, report | {"format": "file-tree-cli/1", "current": after.saved,
                                 "before_root": before.root, "after_root": after.root,
                                 "before_bytes": before.size, "after_bytes": after.size,
