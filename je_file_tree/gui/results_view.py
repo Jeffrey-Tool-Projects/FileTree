@@ -129,7 +129,7 @@ class ResultsView(ResultsBuilding, ResultsLists, ResultsPanes, ResultsSummary, Q
         self.changes_model = ChangesModel(self)
         self.changes_table, _ = self._build_table(self.changes_model, _CHANGE_COLUMN)
         self.changes = ChangesPanel(self.changes_table, self.changes_model)
-        self._before_changes = CONTENTS_TAB
+        self._before_changes = self._comparison_request_tab = CONTENTS_TAB
         self._types_combo = QComboBox()
         self._types_proxy = _FileTypesProxy(self)
         self.types_table = self._build_types_table()
