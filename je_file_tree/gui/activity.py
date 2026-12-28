@@ -5,12 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 from datetime import datetime
+from threading import Event
 
 from PySide6.QtCore import QDate, QSettings, Qt, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog, QLabel, QMessageBox, QPushButton,
+    QAbstractItemView, QComboBox, QDialogButtonBox, QLabel, QMessageBox, QPushButton,
     QTableWidget, QTableWidgetItem, QTabWidget, QWidget,
 )
+from shiboken6 import isValid
 
 from je_file_tree.core.export import export_table_csv
 from je_file_tree.core.formatting import format_change, format_size
@@ -19,7 +21,8 @@ from je_file_tree.gui.dialog_cards import DialogRow, dialog_body
 from je_file_tree.gui.home_dashboard import Growth, GrowthWorker, local_period
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
-from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.gui.report_output import ReportInputs, choose_report, report_owner, target_check
+from je_file_tree.gui.scan_worker import ExportWorker, wait_for
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.worker_lifecycle import WorkerDialog, after_threads
 
@@ -121,6 +124,9 @@ class ActivityDialog(WorkerDialog):
         self.setWindowTitle(tr("activity_title"))
         self.store, self.roots, self.unit = store, roots, unit
         self.worker: GrowthWorker | None = None
+        self._writer: ExportWorker | None = None
+        self._write_cancel: Event | None = None
+        self._closing = False
         self.tabs = QTabWidget()
         self.events = _table("history_time", "activity_event", "history_logical", "trend_change")
         _populate(self.events, [notice.cells(unit) for notice in reversed(notices)])
@@ -162,7 +168,8 @@ class ActivityDialog(WorkerDialog):
         fit_window(self, 1060, 560)
 
     def _clear(self) -> None:
-        if QMessageBox.question(self, tr("auto_clear"), tr("auto_clear_prompt")) == QMessageBox.Yes:
+        choice = QMessageBox.question(self, tr("auto_clear"), tr("auto_clear_prompt"))
+        if choice == QMessageBox.Yes and not self._closing:
             self.cleared.emit()
             self.events.setRowCount(0)
             self._status()
@@ -176,12 +183,14 @@ class ActivityDialog(WorkerDialog):
 
     def _status(self) -> None:
         page = self.tabs.currentWidget()
-        self.export.setEnabled(bool(page.rowCount()))
+        self.export.setEnabled(not self._closing and self._write_cancel is None and bool(page.rowCount()))
         self.clear_events.setVisible(page is self.events and bool(page.rowCount()))
         self.status.setText(tr(self._message) if page is self.compare else
                             "" if page.rowCount() else tr("activity_none"))
 
     def _load(self) -> None:
+        if self._closing:
+            return
         self.compare.setRowCount(0)
         if self.store is None or not self.roots:
             self._message = "dash_disabled" if self.store is None else "dash_empty"
@@ -217,23 +226,57 @@ class ActivityDialog(WorkerDialog):
             self.period.setEnabled(True)
         worker.deleteLater()
 
+    def _report_inputs(self, requested: ReportInputs) -> ReportInputs:
+        """The workspace owns this dialog directly. Its current tab collects sources from every tab."""
+        parent = self.parentWidget()
+        owner = report_owner(getattr(parent, "current", parent))
+        return owner._report_inputs(requested) if owner is not None else requested
+
     def _export(self) -> None:
+        if self._closing or self._write_cancel is not None:
+            return
         table = self.tabs.currentWidget()
-        target, _ = QFileDialog.getSaveFileName(self, tr("activity_export"), "FileTree.csv", tr("csv_filter"))
-        if target:
-            columns = range(table.columnCount())
-            header = [table.horizontalHeaderItem(column).text() for column in columns]
-            rows = [[table.item(row, column).text() for column in columns] for row in range(table.rowCount())]
-            try:
-                export_table_csv(header, rows, target)
-            except OSError as error:
-                QMessageBox.warning(self, self.windowTitle(), tr("export_failed", reason=str(error)))
+        columns = range(table.columnCount())
+        header = [table.horizontalHeaderItem(column).text() for column in columns]
+        rows = [[table.item(row, column).text() for column in columns] for row in range(table.rowCount())]
+        cancel = self._write_cancel = Event()
+        self.export.setEnabled(False)
+        target, sources = choose_report(self, tr("activity_export"), "FileTree.csv", tr("csv_filter"))
+        if not target:
+            self._write_cancel = None
+            if isValid(self) and not self._closing:
+                self._status()
+            return
+        check = target_check(target, sources)
+        worker = ExportWorker(lambda: export_table_csv(header, rows, check() or target, cancel=cancel), self)
+        self._writer = worker
+        worker.failed.connect(self._export_failed)
+        worker.finished.connect(lambda: after_threads((worker,), lambda: self._export_finished(worker), self))
+        worker.start()
+
+    def _export_failed(self, reason: str) -> None:
+        if not self._closing:
+            QMessageBox.warning(self, self.windowTitle(), tr("export_failed", reason=reason))
+
+    def _export_finished(self, worker: ExportWorker) -> None:
+        self._writer = None
+        self._write_cancel = None
+        if not self._closing:
+            self._status()
+        worker.deleteLater()
 
     def shutdown(self, *, wait: bool = True) -> None:
+        """Cancel both jobs and any nested prompts before the dialog can be released."""
+        self._closing = True
+        if self._write_cancel is not None:
+            self._write_cancel.set()
         if self.worker is not None:
             self.worker.cancel.set()
-            if wait:
-                wait_for(self.worker)
+        self.shutdown_dialogs(wait=wait)
+        if wait:
+            for worker in (self.worker, self._writer):
+                if worker is not None:
+                    wait_for(worker)
 
     def done(self, result: int) -> None:
         if not self.defer_done(result):

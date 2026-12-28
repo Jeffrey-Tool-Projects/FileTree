@@ -220,6 +220,12 @@ The writing thread checks the target and keeps the checked path through publicat
 Charts in the workspace use the owning window's export workers so the chart widget
 can be replaced while its image is being written.
 
+The workspace owns the notifications and capacity dialog. The dialog asks the
+active tab for all comparison sources and captures the selected table before
+opening the picker. Its CSV writer can run while another tab loads growth data.
+Closing the dialog or quitting the workspace dismisses nested prompts, cancels
+both jobs and waits for their threads to finish.
+
 When an export must preserve saved inputs, the caller passes a `core.export.ReportTarget`
 through to the writer. It carries the destination name and the identities of the opened
 inputs. Text, binary and PDF writers check it again before replacing the file. The chart

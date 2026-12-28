@@ -384,6 +384,8 @@ Scheduled scans only suggest. They never move or delete anything. **File → Sch
 
 **Options → Background tasks…** lists everything that is running, with its progress and time left, and lets you pause, stop or run it again.
 
+Open **Window → Notifications and capacity reports**, select a tab and choose **Export CSV…**. You can switch tabs while FileTree saves the table you selected. If the name belongs to a scan being compared in any tab of this window, choose a different file. Wait for the save to finish before closing the dialog.
+
 ## Drives, programs and other tools
 
 | Tool | Where | What it tells you |
