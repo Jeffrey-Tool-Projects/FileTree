@@ -108,7 +108,7 @@ class ChangesPanel(QWidget):
         """Compare again after the tree changed: with what was opened last, also when it is still being read."""
         wanted = self._wanted or ({"saved": self._saved} if self._saved is not None else None)
         if self._root is not None and wanted is not None:
-            self._run(CompareWorker(self._root, parent=self, **wanted))
+            self._run(CompareWorker(self._root, parent=self, interrupted=self._stopped, **wanted))
 
     def stop_comparing(self) -> None:
         """Forget the saved scan and hide the comparison."""
@@ -159,7 +159,7 @@ class ChangesPanel(QWidget):
             return
         self._wanted = None
         self._saved = saved
-        self.incomplete = self._stopped or worker.incomplete
+        self.incomplete = worker.incomplete
         self._changes = changes
         self.model.set_rows(changes)
         self._set_current(None)

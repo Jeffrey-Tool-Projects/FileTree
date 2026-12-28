@@ -295,21 +295,24 @@ def _missing_below_error(key: str, omissions: Container[str], present: Container
 
 
 def compare(root: Node, saved: SavedScan, *, coverage: Coverage | None = None,
-            cancel: threading.Event | None = None) -> list[FolderChange]:
+            interrupted: bool = False, cancel: threading.Event | None = None) -> list[FolderChange]:
     """List reliable folder changes, largest growth first. Coverage must describe the current tree."""
-    changes = sorted(iter_changes(root, saved, coverage=coverage, cancel=cancel), key=_change_order)
+    rows = iter_changes(root, saved, coverage=coverage, interrupted=interrupted, cancel=cancel)
+    changes = sorted(rows, key=_change_order)
     _check(cancel)
     return changes
 
 
 def iter_changes(root: Node, saved: SavedScan, *, coverage: Coverage | None = None,
-                 cancel: threading.Event | None = None) -> Iterator[FolderChange]:
-    """Yield unsorted live changes, followed by confirmed removals."""
+                 interrupted: bool = False, cancel: threading.Event | None = None) -> Iterator[FolderChange]:
+    """After an interrupted scan, report changes only when the tree identifies the gaps."""
     _check(cancel)
     saved.check_scope(combined=root.path is None)
     coverage = coverage or coverage_of(root, cancel=cancel)
     if coverage is None:
         raise ComparisonCancelledError
+    if interrupted and coverage.complete:
+        return
     omissions: set[str] = set()
     seen: set[str] = set()
     stack = [(root, "", "", 0)]

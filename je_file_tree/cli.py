@@ -249,7 +249,7 @@ def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | No
     if any(getattr(args, name) for name in _REPORT_FILES):
         _write_reports(args, result, interrupted)
     if saved is not None:
-        rows = iter_changes(result.root, saved, coverage=coverage)
+        rows = iter_changes(result.root, saved, coverage=coverage, interrupted=interrupted)
         report = _changes(rows, saved.saved, saved.max_depth, args.limit)
         _emit(sys.stdout, report | {"partial": partial or saved.partial})
 

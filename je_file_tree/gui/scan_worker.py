@@ -274,12 +274,13 @@ class CompareWorker(QThread):
     failed = Signal(str)
 
     def __init__(self, root: Node, *, saved: SavedScan | None = None, file: str | None = None,
-                 parent: QObject | None = None) -> None:
+                 interrupted: bool = False, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._root = root
         self._saved = saved
         self._file = file
-        self.incomplete = False
+        self._interrupted = interrupted
+        self.incomplete = interrupted
         self.cancel = threading.Event()
 
     def run(self) -> None:
@@ -289,8 +290,8 @@ class CompareWorker(QThread):
             coverage = coverage_of(self._root, cancel=self.cancel)
             if coverage is None:
                 return
-            self.incomplete = saved.partial or not coverage.complete or bool(coverage.unsafe)
-            changes = compare(self._root, saved, coverage=coverage, cancel=self.cancel)
+            self.incomplete = self._interrupted or saved.partial or not coverage.complete or bool(coverage.unsafe)
+            changes = compare(self._root, saved, coverage=coverage, interrupted=self._interrupted, cancel=self.cancel)
         except ComparisonCancelledError:
             return
         except SavedScanError as error:

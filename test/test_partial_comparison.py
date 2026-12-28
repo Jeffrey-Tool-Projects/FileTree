@@ -13,7 +13,7 @@ from je_file_tree.core.export import export_json
 from je_file_tree.core.history import ScanHistory, load_history
 from je_file_tree.core.multi_scan import scan_roots
 from je_file_tree.core.scan_overview import import_scan, overview
-from je_file_tree.core.scanner import ScanOptions, scan
+from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, scan
 from je_file_tree.gui import i18n
 from je_file_tree.gui.scan_overview import ScanOverviewDialog
 from je_file_tree.gui.scan_worker import analyse
@@ -121,15 +121,36 @@ def test_computers_keep_unknown_sizes_and_spreads_blank(qapp, sample_tree, tmp_p
         dialog.deleteLater()
 
 
+def test_stop_during_totalling_does_not_report_a_loss_with_no_known_coverage_gaps(
+        sample_tree, tmp_path, capsys, monkeypatch):
+    baseline, target = tmp_path / "baseline.json", tmp_path / "stopped.json"
+    export_json(scan(sample_tree).root, baseline)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    stopped = scan(empty)
+
+    def interrupted(*_args, **_kwargs):
+        raise ScanCancelledError(stopped)
+
+    monkeypatch.setattr(cli, "scan", interrupted)
+    assert cli.main(["scan", str(empty), "--compare", str(baseline), "--json", str(target)]) == cli.INTERRUPTED
+    summary, report = map(json.loads, capsys.readouterr().out.splitlines())
+    assert summary["interrupted"] and report["partial"]
+    assert report["changes"] == [] and report["count"] == report["listed"] == 0
+    assert load_saved(target).partial
+
+
 def test_window_exports_the_interruption_even_without_a_folder_error(window, tmp_path, sample_tree, qapp, monkeypatch):
     target = tmp_path / "stopped.json"
-    window.results.show_outcome(analyse(scan(sample_tree), partial=True))
     baseline = tmp_path / "baseline.json"
     export_json(scan(sample_tree).root, baseline)
+    (sample_tree / "photos" / "more.jpg").write_bytes(b"new")
+    window.results.show_outcome(analyse(scan(sample_tree), partial=True))
     panel = window.results.changes
     panel.open(str(baseline))
     _wait(qapp, lambda: not panel.busy)
     assert "Total change unknown" in panel.summary.text()
+    assert not panel.changes
     window.results.show_dashboard.trigger()
     assert window.results.dashboard.growth.text() == i18n.tr("history_incomplete")
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a: (str(target), ""))
@@ -145,12 +166,14 @@ def test_out_of_range_saved_time_uses_the_unknown_label(stamp):
     assert saved_time(stamp) == i18n.tr("changes_unknown_time")
 
 
-def test_gui_explains_unknown_totals_and_clears_the_warning_after_refresh(window, qapp, tmp_path, sample_tree):
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_gui_explains_unknown_totals_and_clears_the_warning_after_refresh(
+        window, qapp, tmp_path, sample_tree, interrupted):
     old = tmp_path / "before.json"
     export_json(scan(sample_tree).root, old)
     (sample_tree / "photos" / "new.jpg").write_bytes(b"more")
     current = scan(sample_tree, options=ScanOptions(exclude=("code",)))
-    window.results.show_outcome(analyse(current))
+    window.results.show_outcome(analyse(current, partial=interrupted))
     panel = window.results.changes
     panel.open(str(old))
     _wait(qapp, lambda: not panel.busy)
