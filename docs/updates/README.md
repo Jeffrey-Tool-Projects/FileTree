@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-27 | 2026-12-28 | 重新開啟深層掃描檔並保留原始資料 | #done #core #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-26 | 2026-12-28 | 從比較表用鍵盤移到其他控制項 | #done #gui #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-25 | 2026-12-28 | 放大文字後仍能捲到完整的比較結果 | #done #gui #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-24 | 2026-12-28 | 連續比較後回到原本的頁面 | #done #gui #compare | [2026-12-c](2026-12-c.md) |

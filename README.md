@@ -68,7 +68,7 @@ Choose **Stop comparing** on **Changes** to cancel a comparison and return to th
 On **Changes**, choose **Filter…** to narrow the tiles and table by path, change type or minimum size change.
 In a short window, scroll down for the results. **Details** keeps the end of each long path visible.
 Use the arrow keys to move between rows in comparison tables and **Tab** to leave the table.
-Even with the original drive disconnected, **Compare computers** can show up to 16 saved JSON scans side by side.
+**Compare computers** shows up to 16 saved JSON scans side by side, even with deep folder trees or disconnected drives.
 Choose **Changes between scans…** to find what grew or shrank between two saved scans, even on the same computer.
 Use a separate filename for each report. Before saving, FileTree checks again that it won’t replace a scan you’re comparing, including one selected from history.
 You can stop a comparison or its CSV export even while FileTree sorts a large report. Quitting FileTree also stops both operations.

@@ -437,6 +437,100 @@ def test_what_is_not_a_saved_scan_is_refused_with_the_reason(tmp_path: Path, con
         load_saved(target)
 
 
+def test_a_deep_export_reads_back_without_changing_the_recursion_limit(tmp_path: Path) -> None:
+    depth = 8192
+    limit = sys.getrecursionlimit()
+    root = parent = Node("root", True, size=7, children=[])
+    for _ in range(depth):
+        child = Node("x", True, size=7, children=[], parent=parent)
+        parent.children.append(child)
+        parent = child
+    target = tmp_path / "deep.json"
+    export.export_json(root, target)
+    saved = load_saved(target, cancel=threading.Event())
+    assert sys.getrecursionlimit() == limit
+    assert saved.root == "root" and saved.size == 7 and len(saved.folders) == depth + 1
+    leaf = "/".join(["x"] * depth)
+    assert saved.folders[leaf] == comparison.SavedFolder(leaf, 7, depth)
+
+
+def _exhaust_decoder_stack(text, **kwargs):
+    raise RecursionError
+
+
+def test_nested_retry_uses_the_checked_input_even_if_the_file_is_replaced(tmp_path, monkeypatch):
+    target = tmp_path / "scan.json"
+    moved = tmp_path / "original.json"
+    root = {"virtual": True, "name": "", "size": 8, "children": [
+        {"name": "/A", "size": 8, "allocated": 10, "children": [{"name": 'a"b\\c資料', "size": 3, "folders": 1}]}]}
+    document = {"format": export.JSON_FORMAT, "root": root, "saved": "today",
+                "history": {"incomplete": True}, "extra": [False, None, [], {}, -1.25]}
+    text = json.dumps(document, indent=2).replace('"size": 8', '"size": 0, "size": 8')
+    target.write_text(text, encoding="utf-8")
+    expected = load_saved(target)
+
+    def replace(text, **kwargs):
+        target.rename(moved)
+        target.write_text("replacement", encoding="utf-8")
+        raise RecursionError
+
+    monkeypatch.setattr(json, "loads", replace)
+    saved = load_saved(target, expected=target.stat())
+    assert saved == expected
+    assert saved.source.path == os.path.realpath(target)
+    assert os.path.samestat(saved.source.info, moved.stat())
+    with pytest.raises(ValueError, match="different file"):
+        export.check_report_target(str(moved), [saved.source])
+
+
+@pytest.mark.parametrize("extra", ["[1,]", "[1 2]", "[1}", "{1:2}", '{"k"2}', '{"k":3,}', "[1", "[\u00a0]", "[]}{"])
+def test_nested_retry_rejects_invalid_json_even_in_unused_fields(tmp_path, monkeypatch, extra):
+    target = tmp_path / "scan.json"
+    target.write_text('{"format":"file-tree/1","root":{"name":"a","size":1},"extra":' + extra + '}', encoding="utf-8")
+    monkeypatch.setattr(json, "loads", _exhaust_decoder_stack)
+    with pytest.raises(SavedScanError) as error:
+        load_saved(target)
+    assert isinstance(error.value.__cause__, json.JSONDecodeError)
+
+
+@pytest.mark.parametrize("start", ['{"children":[{"size":123,"children":[', '{"extra":[0,123,'])
+def test_nested_retry_can_stop_before_closing_the_first_object(tmp_path, monkeypatch, start):
+    target = tmp_path / "scan.json"
+    target.write_text(start + "456", encoding="utf-8")
+    cancel = threading.Event()
+    raw_decode = json.JSONDecoder.raw_decode
+
+    def interrupt(decoder, text, idx=0):
+        value, end = raw_decode(decoder, text, idx)
+        if value == 123:
+            cancel.set()
+        assert value != 456, "continued decoding after cancellation"
+        return value, end
+
+    monkeypatch.setattr(json, "loads", _exhaust_decoder_stack)
+    monkeypatch.setattr(json.JSONDecoder, "raw_decode", interrupt)
+    with pytest.raises(comparison.ComparisonCancelledError):
+        load_saved(target, cancel=cancel)
+
+
+def test_only_nested_retry_budgets_expanded_paths_including_pending_siblings(tmp_path, monkeypatch):
+    target = tmp_path / "scan.json"
+    root = {"name": "root", "size": 2, "children": [{"name": "one", "size": 1}, {"name": "two", "size": 1}]}
+    target.write_text(json.dumps({"format": export.JSON_FORMAT, "root": root}), encoding="utf-8")
+    monkeypatch.setattr(comparison, "_MAX_NESTED_PATH_BYTES", sys.getsizeof("one", 12))
+    assert len(load_saved(target).folders) == 3
+    monkeypatch.setattr(json, "loads", _exhaust_decoder_stack)
+    with pytest.raises(SavedScanError, match="folder paths"):
+        load_saved(target)
+    root["children"].pop()
+    target.write_text(json.dumps({"format": export.JSON_FORMAT, "root": root}), encoding="utf-8")
+    assert len(load_saved(target).folders) == 2
+    root.update(name="", virtual=True)
+    target.write_text(json.dumps({"format": export.JSON_FORMAT, "root": root}), encoding="utf-8")
+    with pytest.raises(SavedScanError, match="folder paths"):
+        load_saved(target)
+
+
 def test_folders_nested_past_the_parser_are_refused_not_raised(tmp_path: Path) -> None:
     depth = 100_000
     target = tmp_path / "deep.json"

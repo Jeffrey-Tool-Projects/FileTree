@@ -10,18 +10,21 @@ from __future__ import annotations
 import json
 import os
 import stat
+import sys
 import threading
 from collections.abc import Container, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from je_file_tree.core._scan_json import decode_nested
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.export import JSON_FORMAT, ReportInput
 from je_file_tree.core.node import PACE_EVERY, Node
 from je_file_tree.core.pacing import give_way
 
 _UNUSED_EXPORT_FIELDS = frozenset(("allocated", "modified", "accounted_size", "accounted_allocated", "files"))
+_MAX_NESTED_PATH_BYTES = 512 << 20
 
 
 class SavedScanError(ValueError):
@@ -136,19 +139,28 @@ def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | Non
     return data.decode("utf-8"), source
 
 
-def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
-               cancel: threading.Event | None = None, expected: os.stat_result | None = None) -> SavedScan:
-    """Read a saved scan, optionally checking the open file against a byte limit and its earlier stat result."""
+def _decode_saved(text: str, cancel: threading.Event | None) -> tuple[Any, int | None]:
+    """Only the deep retry needs a budget for the paths expanded from short recorded names."""
     def comparison_fields(record: dict[str, Any]) -> dict[str, Any]:
         _check(cancel)
         if "allocated" not in record or "name" not in record:
             return record
         return {key: value for key, value in record.items() if key not in _UNUSED_EXPORT_FIELDS}
 
+    try:
+        return json.loads(text, object_hook=comparison_fields), None
+    except RecursionError:
+        _check(cancel)
+    return decode_nested(text, comparison_fields, lambda: _check(cancel)), _MAX_NESTED_PATH_BYTES
+
+
+def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
+               cancel: threading.Event | None = None, expected: os.stat_result | None = None) -> SavedScan:
+    """Read a saved scan, optionally checking the open file against a byte limit and its earlier stat result."""
     _check(cancel)
     try:
         text, source = _read_saved(Path(file), max_bytes, cancel, expected)
-        document = json.loads(text, object_hook=comparison_fields)
+        document, path_budget = _decode_saved(text, cancel)
         del text
     except (OSError, ValueError) as error:
         raise SavedScanError(str(error)) from error
@@ -167,7 +179,7 @@ def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
     if limit is not None and (type(limit) is not int or limit < 0):
         raise SavedScanError("invalid maximum folder depth")
     partial = _partial(document)
-    folders, depth, omissions = _folders_of(top, limit, cancel)
+    folders, depth, omissions = _folders_of(top, limit, cancel, path_budget)
     return SavedScan(None if virtual else top["name"], saved if isinstance(saved, str) else "",
                      folders, depth, partial or bool(omissions), omissions, source=source)
 
@@ -191,8 +203,17 @@ def child_key(parent: str, name: str, virtual: bool = False) -> str:
     return f"{parent}/{component}" if parent else component
 
 
-def _folders_of(top: dict[str, Any], limit: int | None,
-                cancel: threading.Event | None) -> tuple[dict[str, SavedFolder], int | None, frozenset[str]]:
+def _remaining_path_bytes(budget: int, path: str, key: str) -> int:
+    budget -= sys.getsizeof(path, 4 * len(path))
+    if key is not path:
+        budget -= sys.getsizeof(key, 4 * len(key))
+    if budget < 0:
+        raise SavedScanError("the expanded folder paths are too large")
+    return budget
+
+
+def _folders_of(top: dict[str, Any], limit: int | None, cancel: threading.Event | None,
+                path_budget: int | None) -> tuple[dict[str, SavedFolder], int | None, frozenset[str]]:
     """Older exports lack a depth limit but still count subfolders below the last exported level."""
     folders: dict[str, SavedFolder] = {}
     stack = [(top, "", "", 0)]
@@ -224,8 +245,13 @@ def _folders_of(top: dict[str, Any], limit: int | None,
             if index % PACE_EVERY == 0:
                 _check(cancel)
             name = _child_name(child, where)
-            stack.append((child, f"{path}/{name}" if path else name,
-                          child_key(key, name, entry is top and not top["name"]), depth + 1))
+            child_path = f"{path}/{name}" if path else name
+            lookup = child_key(key, name, entry is top and not top["name"])
+            if lookup == child_path:
+                lookup = child_path
+            if path_budget is not None:
+                path_budget = _remaining_path_bytes(path_budget, child_path, lookup)
+            stack.append((child, child_path, lookup, depth + 1))
     if limit is None and inferred == deepest:
         limit = inferred
     return folders, limit, frozenset(omissions)
