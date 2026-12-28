@@ -4,8 +4,10 @@ import pytest
 from PySide6.QtCore import Qt
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
 
+from je_file_tree.core.compare import SavedFolder, SavedScan
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui.app import create_window
+from je_file_tree.gui.cards import DETAILS, TILES
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.results_view import (
     CLEANUP_TAB, CONTENTS_TAB, DASHBOARD_TAB, DUPLICATES_PAGE, GIT_TAB, SUGGESTIONS_PAGE,
@@ -128,6 +130,77 @@ def test_large_text_keeps_navigation_and_all_tab_controls_reachable(shown, qapp,
     _settle(qapp)
     area = results._analysis
     assert area.viewport().width() + area.horizontalScrollBar().maximum() >= results.tabs.width()
+
+
+@pytest.mark.parametrize("mode", [DETAILS, TILES])
+def test_short_changes_page_can_scroll_to_a_complete_row_after_the_wrapped_summary(shown, qapp, mode):
+    shown.change_language("zh-TW")
+    shown.text_size_menu.choose(200)
+    shown.resize(640, 480)
+    results = shown.results
+    panel = results.changes
+    panel.cards.set_mode(mode)
+    results.compare_saved(SavedScan("December backup " * 4, "", {"": SavedFolder("", 0)}))
+    _wait(qapp, lambda: not panel.busy)
+    _settle(qapp)
+    view = panel.cards.active
+    assert view.model().rowCount() >= 2
+    for page in (results._analysis, shown.pages.currentWidget()):
+        scroll = page.verticalScrollBar()
+        scroll.setValue(scroll.maximum())
+    for row in (0, view.model().rowCount() - 1):
+        index = view.model().index(row, 0)
+        view.scrollTo(index)
+        _settle(qapp)
+        rect = view.visualRect(index)
+        assert rect.isValid() and view.viewport().visibleRegion().boundingRect().contains(rect)
+    wrapped = panel.summary.height()
+    assert wrapped >= panel.summary.heightForWidth(panel.summary.width()) > panel.summary.fontMetrics().height()
+
+    shown.resize(1320, 800)
+    shown.text_size_menu.choose(100)
+    _settle(qapp)
+    assert panel.summary.height() < wrapped
+    assert results._analysis.verticalScrollBar().maximum() == 0
+    results.tabs.setCurrentIndex(CONTENTS_TAB)
+    _settle(qapp)
+    assert results._analysis.minimumHeight() == 0
+
+
+def test_changes_summary_wraps_a_long_path_without_altering_it(shown, qapp):
+    path = "D:\\" + "MainPath\\" * 48 + "A&B\\<label>\\Photos"
+    shown.results.compare_saved(SavedScan(path, "", {"": SavedFolder("", 0)}))
+    panel = shown.results.changes
+    _wait(qapp, lambda: not panel.busy)
+    _settle(qapp)
+    label = panel.summary
+    assert label.textFormat() == Qt.TextFormat.PlainText and path in label.text()
+    metrics = label.fontMetrics()
+    width = metrics.horizontalAdvance("MainPath\\" * 4)
+    assert label.heightForWidth(width) >= 10 * metrics.height()
+    assert label.heightForWidth(width * 2) < label.heightForWidth(width)
+
+
+def test_changes_tile_sort_leaves_room_for_the_view_switch_in_japanese(shown, qapp):
+    shown.change_language("ja")
+    shown.text_size_menu.choose(125)
+    shown.resize(760, 560)
+    results = shown.results
+    panel = results.changes
+    panel.cards.set_mode(TILES)
+    results.compare_saved(SavedScan("Last month", "", {"": SavedFolder("", 0)}))
+    _wait(qapp, lambda: not panel.busy)
+    panel.filter_button.click()
+    dialog = qapp.activeModalWidget()
+    dialog.path.setText("code")
+    dialog.apply.click()
+    _wait(qapp, lambda: not panel.busy)
+    _settle(qapp)
+    assert panel.model.rowCount() == 2 and panel.clear_button.isVisible()
+    assert panel.cards.sort.column.itemText(0) == tr("column_folder")
+    assert results._analysis.horizontalScrollBar().maximum() == 0
+    switch = panel.cards.buttons[DETAILS]
+    assert switch.visibleRegion().boundingRect().width() == switch.width()
 
 
 def test_header_keeps_the_size_and_state_and_drops_counts_that_do_not_fit(shown, qapp):
