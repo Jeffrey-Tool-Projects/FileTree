@@ -139,12 +139,12 @@ class LiveCompareDialog(WorkerDialog):
             (worker,), lambda: worker is self.worker and self._show(result), self))
         worker.failed.connect(lambda reason: after_threads(
             (worker,), lambda: worker is self.worker and self._failed(reason), self))
-        worker.finished.connect(lambda: after_threads(
-            (worker,), lambda: worker is self.worker and self._finished(), self))
-        queue_worker(worker, lambda: not self._closed and self.worker is worker and not worker.cancel.is_set(), self)
+        worker.finished.connect(lambda: after_threads((worker,), lambda: self._finished(worker), self))
+        queue_worker(worker, lambda: not self._closed and self.worker is worker and not worker.cancel.is_set(), self,
+                     discarded=lambda: self._finished(worker))
 
-    def _finished(self) -> None:
-        if not self._closed:
+    def _finished(self, worker: ComparisonWorker) -> None:
+        if not self._closed and worker is self.worker:
             available = self.model.rowCount() > 0
             self.verify.setEnabled(available)
             self.export.setEnabled(available)

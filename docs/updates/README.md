@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-37 | 2026-12-28 | 取消排隊中的內容驗證後可用原選取重試 | #done #gui #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-36 | 2026-12-28 | 搜尋、兩資料夾比較、掃描另存和分析圖表保護使用中的原檔 | #done #gui #export | [2026-12-c](2026-12-c.md) |
 | U-20261228-35 | 2026-12-28 | 關閉匯出分頁後忽略遲來的檔名選擇 | #done #gui #export | [2026-12-c](2026-12-c.md) |
 | U-20261228-34 | 2026-12-28 | 在載入時保留已讀掃描與檔案身分 | #done #gui #compare | [2026-12-c](2026-12-c.md) |

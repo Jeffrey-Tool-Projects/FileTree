@@ -193,6 +193,11 @@ Closing asks every worker to stop and waits without blocking: `worker_lifecycle.
 threads from a timer. A page or dialog whose worker may still run is deleted through `retire_widget`, after
 the thread has ended, because Qt ends the whole program when a running thread object is destroyed.
 
+When `queue_worker` discards a request before it starts, the thread cannot emit
+`finished`. The folder comparison dialog uses the discard callback to restore
+its actions after a queued verification is stopped. A running verification and
+a CSV export report their outcomes separately.
+
 `MainWindow` registers the scan overview while it is open. On application quit, the overview
 propagates cancellation to the pair comparison and dismisses its own dialogs, including
 file pickers. The window waits for its workers through the same thread fence. A late
