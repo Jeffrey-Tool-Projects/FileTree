@@ -22,31 +22,31 @@ from je_file_tree.gui.window_settings import STATUS_TIMEOUT_MS
 class ExportActions:
     """Part of ``MainWindow``: saving, printing and reporting what the window shows."""
 
-    def _target_check(self, target: str, requested: tuple[export.ReportInput | str, ...] = ()) -> Callable[[], None]:
+    def _target_check(self, target: str, requested: tuple[export.ReportInput | str, ...] = ()
+                      ) -> Callable[[], export.ReportTarget | None]:
         sources = self.results.changes.report_inputs()
         if requested and requested != sources:
             sources = requested + sources
         message = tr("overview_scans_output")
 
-        def check() -> None:
+        def check() -> export.ReportTarget | None:
             if not sources:
-                return
-            resolved = (export.ReportInput(os.path.realpath(item)) if isinstance(item, str) else item
+                return None
+            resolved = (export.ReportInput(os.path.realpath(item), os.stat(item)) if isinstance(item, str) else item
                         for item in sources)
             try:
-                export.check_report_target(target, resolved)
-            except (OSError, ValueError) as error:
+                return export.ReportTarget.checked(target, resolved, message=message)
+            except OSError as error:
                 raise ValueError(message) from error
 
         return check
 
-    def _export_worker(self, target: str, write: Callable[[], int],
+    def _export_worker(self, target: str, write: Callable[[str | export.ReportTarget], int],
                        requested: tuple[export.ReportInput | str, ...] = ()) -> ExportWorker:
         check = self._target_check(target, requested)
 
         def checked_write() -> int:
-            check()
-            return write()
+            return write(check() or target)
 
         return ExportWorker(checked_write, self)
 
@@ -111,7 +111,7 @@ class ExportActions:
         self._captures.add(capture)
         capture.finished.connect(lambda: self._captures.discard(capture))
         capture.finished.connect(capture.deleteLater)
-        worker = self._export_worker(target, lambda: export.export_table_csv(capture.header, stream.rows(), target),
+        worker = self._export_worker(target, lambda path: export.export_table_csv(capture.header, stream.rows(), path),
                                      requested)
         worker.done.connect(lambda count: self._export_done(target, count))
         worker.failed.connect(lambda reason: self._list_export_failed(capture, reason))
@@ -151,7 +151,7 @@ class ExportActions:
         if not target:
             return
         image = self.results.grab().toImage()
-        worker = self._export_worker(target, lambda: save_view_pdf(image, target))
+        worker = self._export_worker(target, lambda path: save_view_pdf(image, path))
         worker.done.connect(lambda _count: self.statusBar().showMessage(tr("view_pdf_exported", path=target)))
         worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("export_title"),
                                                                  tr("export_failed", reason=reason)))
@@ -176,7 +176,7 @@ class ExportActions:
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, tr("export_title"), tr("export_failed", reason=str(error)))
             return
-        worker = self._export_worker(target, lambda: save_graphic(target, graphic))
+        worker = self._export_worker(target, lambda path: save_graphic(path, graphic))
         worker.done.connect(lambda _count: self.statusBar().showMessage(tr("graphic_exported", path=target)))
         worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("export_title"),
                                                                  tr("export_failed", reason=reason)))
@@ -200,10 +200,10 @@ class ExportActions:
             return
         root = outcome.result.root
         largest = self.results.largest_model.rows()
-        writers: dict[str, Callable[[], int]] = {
-            "folders": lambda: export.export_folders_csv(root, target),
-            "largest": lambda: export.export_files_csv(largest, target),
-            "json": lambda: _write_json(root, target, outcome.partial),
+        writers: dict[str, Callable[[str | export.ReportTarget], int]] = {
+            "folders": lambda path: export.export_folders_csv(root, path),
+            "largest": lambda path: export.export_files_csv(largest, path),
+            "json": lambda path: _write_json(root, path, outcome.partial),
         }
         worker = self._export_worker(target, writers[kind])
         worker.done.connect(lambda count: self._export_done(target, count))
@@ -220,7 +220,7 @@ class ExportActions:
         self.statusBar().showMessage(tr("export_done", count=count, path=target), STATUS_TIMEOUT_MS)
 
 
-def _write_json(root: Node, target: str, partial: bool) -> int:
+def _write_json(root: Node, target: str | os.PathLike[str], partial: bool) -> int:
     """Write the folder tree as JSON; returns the number of folders written."""
     export.export_json(root, target, partial=partial)
     return root.dir_count + 1

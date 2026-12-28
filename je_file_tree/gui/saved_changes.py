@@ -18,7 +18,7 @@ from je_file_tree.core.change_report import CHANGE_KINDS, ChangeFilter, ChangeRe
 from je_file_tree.core.compare import (
     ComparisonCancelledError, FolderChange, SavedScan, SavedScanError, comparison_depth, iter_saved_changes,
 )
-from je_file_tree.core.export import ReportInput, check_report_target
+from je_file_tree.core.export import ReportInput, ReportTarget
 from je_file_tree.core.formatting import format_change, format_count, format_size
 from je_file_tree.core.scan_overview import DEFAULT_ROWS, ImportedScan
 from je_file_tree.core.size_input import INPUT_LIMIT
@@ -55,12 +55,11 @@ class _ComparisonWorker(QThread):
         """Run a preview or full export with one cancellation event throughout."""
         request = self.request
         try:
-            if self.target is not None:
-                check_report_target(self.target, self.sources)
+            target = ReportTarget.checked(self.target, self.sources) if self.target is not None else None
             rows = iter_saved_changes(request.before, request.after, max_depth=request.depth,
                                       breakdown=request.breakdown, cancel=self.cancel)
             self.report = collect_changes(rows, limit=DEFAULT_ROWS, filters=request.filters,
-                                          csv=self.target, cancel=self.cancel)
+                                          csv=target, cancel=self.cancel)
         except ComparisonCancelledError:
             return
         except (OSError, ValueError) as error:

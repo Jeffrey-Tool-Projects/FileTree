@@ -182,6 +182,24 @@ def test_csv_protects_even_an_unselected_input_and_keeps_preview_on_error(qapp, 
     assert "report.csv" in d.status.text() and d.model.rows() and d.csv.isEnabled()
 
 
+def test_csv_protects_an_unselected_scan_moved_while_writing(qapp, open_dialog, scans, tmp_path, monkeypatch):
+    source, target = tmp_path / "Other.json", tmp_path / "result.csv"
+    original = source.read_bytes()
+    d = open_dialog(scans)
+    format_cell = export.spreadsheet_text
+
+    def relocate(text):
+        if source.exists():
+            source.rename(target)
+        return format_cell(text)
+
+    monkeypatch.setattr(export, "spreadsheet_text", relocate)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+    _click(qapp, d, d.csv)
+    assert target.read_bytes() == original and d.status.text() == tr("overview_scans_output")
+    assert d.model.rows() and d.csv.isEnabled() and not list(tmp_path.glob(".file-tree-*.tmp"))
+
+
 def test_csv_protects_an_alias_of_a_detached_input(qapp, open_dialog, scans, tmp_path, monkeypatch):
     source, alias = tmp_path / "Other.json", tmp_path / "alias.csv"
     try:
