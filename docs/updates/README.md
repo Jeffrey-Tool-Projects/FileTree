@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-33 | 2026-12-28 | 總覽和兩次掃描的報表也保護其他分頁的原檔 | #done #gui #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-32 | 2026-12-28 | 總覽表在背景匯出，關閉時可取消 | #done #gui #compare #performance | [2026-12-c](2026-12-c.md) |
 | U-20261228-31 | 2026-12-28 | 跨分頁保護正在比較的掃描檔 | #done #gui #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-30 | 2026-12-28 | 從檢視切換按鈕直接進入並排清單 | #done #gui | [2026-12-c](2026-12-c.md) |

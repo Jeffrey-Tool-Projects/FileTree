@@ -201,8 +201,9 @@ selection cannot launch a new import or export after shutdown begins.
 Each `ChangesPanel` tracks the displayed scan and any pending replacement, including
 scans from history. `ExportActions` reads these from the tabs in `OperationGroup.windows`
 on the GUI thread. A standalone window contributes just its own comparison.
-The export keeps the file identities and pending filenames from before and after
-the save dialog. A list waiting for cleanup results includes any new sources when
+`gui.report_output` looks up the owning window through the widget's Qt parents.
+It collects file identities and pending filenames before and after the save dialog.
+A list waiting for cleanup results includes any new sources when
 capture starts. The worker resolves pending names and checks the destination.
 Ending a comparison releases its inputs only for future requests.
 
@@ -278,7 +279,8 @@ depends on none of them. What it promises to the outside:
   The overview retains the imported JSON file's identity when the user renames its label.
   The CLI and both dialogs check report destinations with `core.export.check_report_target`.
   This protects every loaded scan, including those outside the selected pair, against
-  replacement through its filename or a hard link.
+  replacement through its filename or a hard link. Both dialogs include the workspace's
+  active comparison files alongside their own inputs for the lifetime of each export.
   History, growth reports and comparisons build keys one name at a time with `core.compare.child_key`.
   This preserves literal backslashes in names from POSIX scans.
 - **Windows of the program used from other code.** Closing is asynchronous. Keep a `MainWindow` until it
