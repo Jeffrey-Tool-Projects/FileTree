@@ -300,6 +300,9 @@ depends on none of them. What it promises to the outside:
   and picker selections use the same queue, in the order they were added.
   The 16 places include files waiting to be read. A depth change reuses the imported
   scans and their file identities. A burst of changes uses the latest requested depth.
+  The dialog retains the displayed scans and depth until the next table is ready.
+  Stop cancels the current batch and clears its queue. It restores the displayed
+  inputs without reopening a file or replacing the model and its selection.
   A failed import leaves the remaining queue intact. The status area shows
   the scan limit and failed imports before the folder count. Both comparison
   dialogs display status messages as selectable, scrollable plain text.
@@ -320,8 +323,10 @@ depends on none of them. What it promises to the outside:
   cell in the row. Qt decides whether a partial selection covers a row.
   Selection or model changes cancel the capture before clipboard publication.
   A dialog-owned worker formats and writes this snapshot as CSV or HTML. It checks
-  the destination before writing and again before replacement. Closing the overview
-  cancels outstanding work and lets the event loop run until the worker exits.
+  the destination before writing and again before replacement. Stop leaves the
+  previous file intact up to replacement. A completed save takes precedence
+  over a pending stop. Closing the overview cancels outstanding work and lets
+  the event loop run until the worker exits.
   The overview opens `gui.saved_changes.SavedChangesDialog` with the same loaded scans.
   Its worker takes two complete scans, computes their common depth and passes
   `iter_saved_changes` to `collect_changes`. Neither the overview's depth nor its row

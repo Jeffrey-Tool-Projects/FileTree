@@ -14,7 +14,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialogButtonBox, QFileDialog, QHeaderView, QInputDialog
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit pytest fixture re-export
-from je_file_tree.core import compare, scan_overview as module
+from je_file_tree.core import compare, export, scan_overview as module
 from je_file_tree.core.compare import SavedScanError
 from je_file_tree.core.export import JSON_FORMAT, export_json
 from je_file_tree.core.node import Node
@@ -654,6 +654,12 @@ def test_failed_overview_keeps_scans_but_clears_old_rows_until_retry(dialog, qap
     assert dialog.status.text() == i18n.tr("compare_error", reason="MemoryError")
     assert dialog.list.count() == 2 and dialog.changes.isEnabled()
     assert not dialog.table.model().rowCount() and not dialog.csv.isEnabled() and not dialog.html.isEnabled()
+    dialog.list.setCurrentRow(1)
+    dialog.remove.click()
+    dialog.stop.click()
+    _wait(qapp, lambda: dialog._current is None)
+    assert dialog.depth.value() == 3 and len(dialog._scans) == 2
+    assert dialog.changes.isEnabled() and not dialog.csv.isEnabled()
     dialog.depth.setValue(4)
     _wait(qapp, lambda: dialog._current is None)
     assert dialog.table.model().rowCount() and dialog.csv.isEnabled() and dialog.html.isEnabled()
@@ -751,6 +757,91 @@ def test_depth_changes_during_comparison_only_show_the_latest_result(dialog, qap
     assert depths == [initial, 3] and dialog._overview.depth == 3
 
 
+def test_stop_discards_all_unshown_imports_and_accepts_a_new_batch(dialog, qapp, files, tmp_path, monkeypatch):
+    dialog.show()
+    dialog.add_files([str(files[0])])
+    _wait(qapp, lambda: dialog._current is None)
+    assert not dialog.stop.isEnabled()
+    first = dialog._scans[0]
+    files[0].rename(tmp_path / "offline.json")
+    busy = str(_save(tmp_path / "busy.json", {"Work": 12}))
+    started, release = threading.Event(), threading.Event()
+    reads = []
+
+    def hold(file, **kwargs):
+        reads.append(file)
+        if file == busy:
+            started.set()
+            release.wait(10)
+        return import_scan(file, **kwargs)
+
+    monkeypatch.setattr(scan_overview, "import_scan", hold)
+    missing = str(tmp_path / "missing.json")
+    dialog.add_files([str(files[1]), missing])
+    dialog.add_files([busy])
+    try:
+        _wait(qapp, started.is_set)
+        dialog.add_files([busy] * MAX_SCANS)
+        dialog.depth.setValue(4)
+        worker = dialog._current
+        dialog.stop.click()
+        assert dialog.isVisible() and worker.cancel.is_set() and worker.superseded.is_set()
+        assert dialog.status.text() == i18n.tr("saved_stopping")
+        assert not any(control.isEnabled() for control in (dialog.stop, dialog.add, dialog.depth, dialog.csv))
+        dialog.add_files([busy])
+        assert _send_scan_drop(qapp, dialog, [QUrl.fromLocalFile(busy)]) == [None] * 3
+        assert not dialog._pending
+    finally:
+        release.set()
+    _wait(qapp, lambda: dialog._current is None)
+    assert dialog.status.text() == i18n.tr("saved_stopped")
+    assert dialog.list.count() == 1 and dialog._scans[0] is first and dialog.csv.isEnabled()
+    dialog.add_files([str(files[1])])
+    _wait(qapp, lambda: dialog._current is None)
+    assert [item.label for item in dialog._scans] == ["Desk", "Laptop"]
+    assert reads == [str(files[1]), missing, busy, str(files[1])]
+    assert dialog.status.text() == i18n.tr("overview_scans_summary", shown="5", count="5")
+
+
+@pytest.mark.parametrize("action", ["rename", "remove", "depth"])
+def test_stop_ignores_late_results_and_keeps_the_displayed_comparison(dialog, qapp, files, monkeypatch, action):
+    dialog.add_files(list(map(str, files)))
+    _wait(qapp, lambda: dialog._current is None)
+    dialog.list.setCurrentRow(1)
+    dialog.table.sortByColumn(2, Qt.SortOrder.DescendingOrder)
+    dialog.table.selectRow(2)
+    result, model = dialog._overview, dialog.table.model()
+    depth = dialog.depth.value()
+    ready, release = threading.Event(), threading.Event()
+
+    def hold(*args, **kwargs):
+        computed = overview(*args, **kwargs)
+        ready.set()
+        release.wait(10)
+        return computed
+
+    monkeypatch.setattr(scan_overview, "overview", hold)
+    monkeypatch.setattr(QInputDialog, "getText", lambda *args, **kwargs: ("Changed", True))
+    try:
+        if action == "depth":
+            dialog.depth.setValue(depth + 1)
+        else:
+            getattr(dialog, action).click()
+        _wait(qapp, ready.is_set)
+        dialog.stop.click()
+        assert dialog._current.superseded.is_set()
+    finally:
+        release.set()
+    _wait(qapp, lambda: dialog._current is None)
+    assert dialog.status.text() == i18n.tr("saved_stopped")
+    assert dialog.table.model() is model and dialog._overview is result
+    assert dialog.list.currentRow() == 1 and dialog.depth.value() == depth
+    assert len(dialog._scans) == 2 and dialog._scans[1] is result.scans[1]
+    assert dialog.table.horizontalHeader().sortIndicatorSection() == 2
+    assert [index.row() for index in dialog.table.selectionModel().selectedRows()] == [2]
+    assert dialog.changes.isEnabled() and dialog.rename.isEnabled() and dialog.remove.isEnabled()
+
+
 def test_closing_the_overview_stops_indexing_the_current_file(dialog, qapp, files, monkeypatch):
     started, release = threading.Event(), threading.Event()
     visited = []
@@ -806,6 +897,44 @@ def test_reports_hold_exact_bytes_and_escape_names(dialog, qapp, tmp_path, monke
     assert "<b>bold</b>" not in html and "&lt;b&gt;bold&lt;/b&gt;" in html
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: ("", ""))
     dialog._export("csv")
+
+
+@pytest.mark.parametrize("kind", ["csv", "html"])
+@pytest.mark.parametrize("published", [False, True])
+def test_stop_export_reports_whether_replacement_happened(dialog, qapp, files, monkeypatch, kind, published):
+    dialog.add_files(list(map(str, files)))
+    _wait(qapp, lambda: dialog._current is None)
+    target = files[0].with_suffix(f".{kind}")
+    target.write_bytes(b"keep")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+    warnings = []
+    monkeypatch.setattr(scan_overview.QMessageBox, "warning", lambda *args: warnings.append(args[2]))
+    publication = export._publish
+    started, release = threading.Event(), threading.Event()
+
+    def hold(*args):
+        if published:
+            publication(*args)
+        started.set()
+        release.wait(10)
+        if not published:
+            publication(*args)
+
+    monkeypatch.setattr(export, "_publish", hold)
+    getattr(dialog, kind).click()
+    try:
+        _wait(qapp, started.is_set)
+        dialog.stop.click()
+        assert dialog._current.cancel.is_set() and not dialog.stop.isEnabled()
+    finally:
+        release.set()
+    _wait(qapp, lambda: dialog._current is None)
+    assert not warnings and not list(target.parent.glob(".file-tree-*.tmp"))
+    assert dialog.csv.isEnabled() and dialog.html.isEnabled() and not dialog.stop.isEnabled()
+    if published:
+        assert target.read_bytes() != b"keep" and str(target) in dialog.status.text()
+    else:
+        assert target.read_bytes() == b"keep" and dialog.status.text() == i18n.tr("saved_stopped")
 
 
 def test_export_discards_a_selection_if_the_overview_changed(dialog, qapp, files, tmp_path, monkeypatch):

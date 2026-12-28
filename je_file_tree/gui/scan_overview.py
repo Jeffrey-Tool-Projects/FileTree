@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QThread, Qt, QUrl
+from PySide6.QtCore import QEvent, QSignalBlocker, QThread, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -267,14 +267,14 @@ class ScanOverviewDialog(WorkerDialog):
         fit_window(self, 1100, 620)
         self.unit, self._closed = unit, False
         self._scans: list[ImportedScan] = []
+        self._shown_scans: tuple[ImportedScan, ...] = ()
+        self._shown_depth = DEFAULT_DEPTH
         self._pending: list[str] = []
         self._failed: list[str] = []
         self._limited = False
         self._overview: Overview | None = None
         self._current: OverviewWorker | _OverviewWriter | None = None
         self._running: set[OverviewWorker | _OverviewWriter] = set()
-        hint = QLabel(tr("overview_scans_hint"))
-        hint.setWordWrap(True)
         self.list = QListWidget()
         self.list.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
         self.list.setAccessibleName(tr("overview_scans_list"))
@@ -309,10 +309,12 @@ class ScanOverviewDialog(WorkerDialog):
         self.csv, self.html = QPushButton(tr("overview_scans_csv")), QPushButton(tr("overview_scans_html"))
         self.csv.clicked.connect(lambda: self._export("csv"))
         self.html.clicked.connect(lambda: self._export("html"))
-        self._assemble(hint)
+        self._assemble()
         self._update_buttons()
 
-    def _assemble(self, hint: QLabel) -> None:
+    def _assemble(self) -> None:
+        hint = QLabel(tr("overview_scans_hint"))
+        hint.setWordWrap(True)
         for button in (self.add, self.rename, self.remove):
             button.setAutoDefault(False)
         edit = QHBoxLayout()
@@ -325,6 +327,8 @@ class ScanOverviewDialog(WorkerDialog):
         top = QHBoxLayout()
         top.addWidget(self.list, 1)
         top.addLayout(side)
+        self.stop = QPushButton(tr("action_stop"))
+        self.stop.clicked.connect(self._stop)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
         summary = QHBoxLayout()
@@ -332,7 +336,7 @@ class ScanOverviewDialog(WorkerDialog):
         self.changes.setAutoDefault(False)
         summary.addWidget(self.changes)
         bottom = QHBoxLayout()
-        for button in (self.csv, self.html):
+        for button in (self.csv, self.html, self.stop):
             button.setAutoDefault(False)
             bottom.addWidget(button)
         bottom.addWidget(close, 1)
@@ -379,9 +383,14 @@ class ScanOverviewDialog(WorkerDialog):
         reading = len(self._current.files) if isinstance(self._current, OverviewWorker) else 0
         return MAX_SCANS - len(self._scans) - len(self._failed) - reading - len(self._pending)
 
+    def _can_load(self) -> bool:
+        worker = self._current
+        return not self._closed and (worker is None or
+                                     isinstance(worker, OverviewWorker) and not worker.cancel.is_set())
+
     def add_files(self, files: Sequence[str]) -> None:
         """Queue only new selections, preserving their order and explicit duplicates."""
-        if self._closed or not files or isinstance(self._current, _OverviewWriter):
+        if not files or not self._can_load():
             return
         room = self._room()
         if not room and self._current is None:
@@ -412,7 +421,7 @@ class ScanOverviewDialog(WorkerDialog):
             self._refresh()
 
     def _refresh(self) -> None:
-        if self._closed or isinstance(self._current, _OverviewWriter):
+        if not self._can_load():
             return
         if self._current is not None:
             self._current.superseded.set()
@@ -432,11 +441,31 @@ class ScanOverviewDialog(WorkerDialog):
         self._update_buttons()
         worker.start()
 
+    def _stop(self) -> None:
+        worker = self._current
+        if worker is None:
+            return
+        worker.cancel.set()
+        if isinstance(worker, OverviewWorker):
+            worker.superseded.set()
+            self._pending.clear()
+            self._failed.clear()
+            self._limited = False
+        self.status.setText(tr("saved_stopping"))
+        self._update_buttons()
+
     def _ready(self) -> None:
         worker = self._current
         if self._closed or not isinstance(worker, OverviewWorker):
             return
         self._current = None
+        if worker.cancel.is_set():
+            self._scans = list(self._shown_scans)
+            with QSignalBlocker(self.depth):
+                self.depth.setValue(self._shown_depth)
+            self.status.setText(tr("saved_stopped"))
+            self._update_buttons()
+            return
         self._scans = worker.scans
         self._failed.extend(worker.failed)
         if worker.superseded.is_set():
@@ -489,6 +518,8 @@ class ScanOverviewDialog(WorkerDialog):
             header.resizeSection(0, header.minimumSectionSize())
 
     def _fill(self) -> None:
+        self._shown_scans = tuple(self._scans)
+        self._shown_depth = self.depth.value()
         row = self.list.currentRow()
         self.list.clear()
         for scan in self._scans:
@@ -550,10 +581,12 @@ class ScanOverviewDialog(WorkerDialog):
     def _update_buttons(self) -> None:
         chosen = 0 <= self.list.currentRow() < len(self._scans)
         idle = self._current is None
-        writing = isinstance(self._current, _OverviewWriter)
-        self.list.setEnabled(not writing)
-        self.depth.setEnabled(not writing)
-        self.add.setEnabled(not writing and self._room() > 0)
+        can_load = self._can_load()
+        self.stop.setVisible(not idle)
+        self.stop.setEnabled(self._current is not None and not self._current.cancel.is_set())
+        self.list.setEnabled(can_load)
+        self.depth.setEnabled(can_load)
+        self.add.setEnabled(can_load and self._room() > 0)
         self.rename.setEnabled(chosen and idle)
         self.remove.setEnabled(chosen and idle)
         self.changes.setEnabled(idle and len(self._scans) > 1)
