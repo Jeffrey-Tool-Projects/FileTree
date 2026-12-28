@@ -203,6 +203,8 @@ scans from history. `ExportActions` reads these from the tabs in `OperationGroup
 on the GUI thread. A standalone window contributes just its own comparison.
 `gui.report_output` looks up the owning window through the widget's Qt parents.
 It collects file identities and pending filenames before and after the save dialog.
+If the originating widget is gone or its window has begun closing, the selection
+is discarded. The window still waits for exports it has already started.
 A list waiting for cleanup results includes any new sources when
 capture starts. The worker resolves pending names and checks the destination.
 Ending a comparison releases its inputs only for future requests.

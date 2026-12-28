@@ -3,7 +3,8 @@
 import threading
 
 import pytest
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
 from test_scan_overview import files as files  # noqa: PLC0414 - explicit fixture re-export
@@ -14,6 +15,7 @@ from je_file_tree.core.scanner import scan
 from je_file_tree.gui import graphics_export, printing, scan_worker
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.report_dialog import ReportDialog
+from je_file_tree.gui.report_output import choose_report
 from je_file_tree.gui.results_view import LARGEST_TAB
 from je_file_tree.gui.saved_changes import SavedChangesDialog
 from je_file_tree.gui.scan_overview import ScanOverviewDialog
@@ -130,6 +132,44 @@ def test_saved_reports_protect_their_inputs_and_peer_comparisons(
     finally:
         overview.shutdown()
         overview.deleteLater()
+
+
+@pytest.mark.parametrize("quit_workspace", [True, False])
+def test_save_dialog_discards_a_late_selection_only_if_its_tab_closes(
+        workspace, qapp, compared_tabs, tmp_path, monkeypatch, quit_workspace):
+    _, second, _, notices = compared_tabs
+    target = tmp_path / "report.csv"
+    target.write_bytes(b"old report")
+
+    def choose(*_):
+        if quit_workspace:
+            workspace.quit_application()
+            _wait(qapp, lambda: workspace._close_ready)
+        else:
+            workspace.close_tab(0)
+            _wait(qapp, lambda: workspace.tabs.count() == 1)
+        return str(target), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
+    second.export_results("folders")
+    _wait_exports(qapp, second)
+    assert not notices
+    if quit_workspace:
+        assert workspace._close_ready and target.read_bytes() == b"old report"
+    else:
+        assert target.read_bytes().startswith(b"\xef\xbb\xbfpath,")
+
+
+def test_save_dialog_ignores_a_selection_after_its_parent_is_deleted(qapp, monkeypatch):
+    parent = QWidget()
+
+    def choose(*_):
+        parent.deleteLater()
+        QCoreApplication.sendPostedEvents(parent, QEvent.Type.DeferredDelete)
+        return "report.csv", ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
+    assert choose_report(parent, "Export", "report.csv", "*.csv") == ("", ())
 
 
 def test_save_dialog_keeps_the_comparison_shown_when_opened(window, qapp, compared, monkeypatch):

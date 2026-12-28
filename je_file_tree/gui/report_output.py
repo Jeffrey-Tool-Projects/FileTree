@@ -6,6 +6,7 @@ import os
 from collections.abc import Callable
 
 from PySide6.QtWidgets import QFileDialog, QWidget
+from shiboken6 import isValid
 
 from je_file_tree.core.export import ReportInput, ReportTarget
 from je_file_tree.gui.i18n import tr
@@ -13,20 +14,32 @@ from je_file_tree.gui.i18n import tr
 ReportInputs = tuple[ReportInput | str, ...]
 
 
-def _workspace_inputs(owner: QWidget | None, previous: ReportInputs = ()) -> ReportInputs:
-    while owner is not None:
-        inputs = getattr(owner, "_report_inputs", None)
-        if inputs is not None:
-            return inputs(previous)
-        owner = owner.parentWidget()
-    return previous
+def report_owner(widget: QWidget | None) -> QWidget | None:
+    """Find the nearest window supplying comparison inputs for this widget."""
+    while widget is not None and isValid(widget):
+        if getattr(widget, "_report_inputs", None) is not None:
+            return widget
+        widget = widget.parentWidget()
+    return None
+
+
+def _closing(owner: QWidget | None) -> bool:
+    return owner is not None and (not isValid(owner) or getattr(owner, "_closing", False))
 
 
 def choose_report(parent: QWidget, title: str, name: str, file_filter: str) -> tuple[str, ReportInputs]:
     """Keep the workspace inputs from both sides of the save dialog's nested event loop."""
-    requested = _workspace_inputs(parent)
+    owner = report_owner(parent)
+    if not isValid(parent) or _closing(owner):
+        return "", ()
+    requested = owner._report_inputs(()) if owner is not None else ()
     target, _ = QFileDialog.getSaveFileName(parent, title, name, file_filter)
-    return target, _workspace_inputs(parent, requested) if target else ()
+    if not target or not isValid(parent) or _closing(owner):
+        return "", ()
+    current = report_owner(parent)
+    if _closing(current):
+        return "", ()
+    return target, current._report_inputs(requested) if current is not None else requested
 
 
 def checked_report(target: str, sources: ReportInputs, *, message: str | None = None) -> ReportTarget:

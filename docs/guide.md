@@ -404,7 +404,7 @@ On Windows, **Options → Explorer integration…** adds **Scan with FileTree** 
 
 ## Exports and reports
 
-All of these are under **File → Export**. A file is replaced only when the new one is complete.
+All of these are under **File → Export**. A file is replaced only when the new one is complete. If the tab closes while you are choosing a file, FileTree ignores the selection. To keep the report, wait for the save to finish before closing the tab.
 
 | Export | Holds |
 |---|---|
