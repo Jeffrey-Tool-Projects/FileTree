@@ -287,6 +287,10 @@ depends on none of them. What it promises to the outside:
   scans and their file identities. A burst of changes uses the latest requested depth.
   The overview indexes distinct paths at the shared depth and keeps the largest
   1,000 rows for the table and its exports. The status line shows the full count.
+  The table model formats cells on demand and sorts by the original Python integers.
+  It tracks the sorted column by scan identity or by its role as the path or
+  difference column. Removing that scan restores the original order. Copy uses
+  the visible order. Export reads the original rows from the overview.
   A dialog-owned worker formats and writes this snapshot as CSV or HTML. It checks
   the destination before writing and again before replacement. Closing the overview
   cancels outstanding work and lets the event loop run until the worker exits.

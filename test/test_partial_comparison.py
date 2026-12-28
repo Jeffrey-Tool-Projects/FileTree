@@ -104,8 +104,9 @@ def test_computers_keep_unknown_sizes_and_spreads_blank(qapp, sample_tree, tmp_p
         dialog.add_files([str(full), str(short)])
         _wait(qapp, lambda: dialog._current is None)
         assert i18n.tr("compare_incomplete") in dialog.status.text()
-        code = next(i for i in range(dialog.table.rowCount()) if dialog.table.item(i, 0).text() == "code")
-        assert [dialog.table.item(code, i).text() for i in (2, 3)] == [i18n.tr("size_unknown")] * 2
+        model = dialog.table.model()
+        code = next(i for i in range(model.rowCount()) if model.index(i, 0).data() == "code")
+        assert [model.index(code, i).data() for i in (2, 3)] == [i18n.tr("size_unknown")] * 2
         for kind in ("csv", "html"):
             target = tmp_path / f"comparison.{kind}"
             monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, path=target: (str(path), ""))
