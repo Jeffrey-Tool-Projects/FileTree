@@ -9,10 +9,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from html import escape
 
-from PySide6.QtCore import QThread, Qt, Slot
+from PySide6.QtCore import QSize, QThread, Qt, Slot
+from PySide6.QtGui import QTextOption
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDialogButtonBox, QGridLayout, QHBoxLayout,
-    QLabel, QPushButton, QSizePolicy, QSpinBox, QTableView, QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QComboBox, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout,
+    QLabel, QPushButton, QSizePolicy, QSpinBox, QTableView, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from je_file_tree.core.change_report import ChangeFilter, ChangeReport, collect_changes
@@ -91,6 +92,40 @@ class _SavedChangesModel(ChangesModel):
                 replace(after, title_key="saved_after"), change)
 
 
+class ComparisonStatus(QTextEdit):
+    """Give long scan paths and error details two lines, with the rest available by scrolling."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setAccessibleName(tr("comparison_status"))
+        self.setReadOnly(True)
+        self.setAcceptDrops(False)
+        self.setAcceptRichText(False)
+        self.setTabChangesFocus(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.document().setDocumentMargin(0)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt
+        """Follow the current text size even when the window is already open."""
+        return QSize(1, 2 * self.fontMetrics().lineSpacing() + 6)
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt
+        """Keep room for the result table."""
+        return self.minimumSizeHint()
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt
+        """Show file names literally and start each message at the top."""
+        self.setPlainText(text)
+        self.verticalScrollBar().setValue(0)
+
+    def text(self) -> str:
+        """Return the complete message, including lines outside the viewport."""
+        return self.toPlainText()
+
+
 def _message() -> QLabel:
     label = QLabel()
     label.setTextFormat(Qt.TextFormat.PlainText)
@@ -114,7 +149,7 @@ class SavedChangesDialog(WorkerDialog):
         self.model = _SavedChangesModel(self)
         self.model.unit = unit
         self.table = self._make_table()
-        self.summary, self.status = _message(), _message()
+        self.summary, self.status = _message(), ComparisonStatus()
         self.before, self.after = self._selector(0), self._selector(1)
         self.swap = QPushButton(tr("saved_swap"))
         self.swap.clicked.connect(self._swap)
@@ -215,6 +250,7 @@ class SavedChangesDialog(WorkerDialog):
         layout.addWidget(self.table, 1)
         layout.addWidget(self.status)
         layout.addLayout(bottom)
+        QWidget.setTabOrder(close.button(QDialogButtonBox.StandardButton.Close), self.status)
 
     def _read_request(self) -> _Request:
         first, second = self.before.currentIndex(), self.after.currentIndex()

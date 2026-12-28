@@ -298,11 +298,13 @@ depends on none of them. What it promises to the outside:
   The computer overview queues additions in selection order while an import is running.
   The 16 places include files waiting to be read. A depth change reuses the imported
   scans and their file identities. A burst of changes uses the latest requested depth.
-  A failed import adds the filename and reason to the status and leaves the remaining
-  queue intact. If aggregation fails, the dialog keeps the scans and clears the table.
+  A failed import leaves the remaining queue intact. The status area shows
+  the scan limit and failed imports before the folder count. Both comparison
+  dialogs display status messages as selectable, scrollable plain text.
+  If aggregation fails, the dialog keeps the scans and clears the table.
   Changing depth retries the calculation with those scans.
   The overview indexes distinct paths at the shared depth and keeps the largest
-  1,000 rows for the table and its exports. The status line shows the full count.
+  1,000 rows for the table and its exports. The full count is independent of sorting.
   The table model formats cells on demand and sorts by the original Python integers.
   The folder column uses the remaining width and keeps the tail of the path
   visible. The row header uses the current folder cell for its tooltip, including

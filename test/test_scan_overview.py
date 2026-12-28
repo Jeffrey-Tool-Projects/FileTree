@@ -9,8 +9,9 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QFileDialog, QHeaderView, QInputDialog
+from PySide6.QtWidgets import QDialogButtonBox, QFileDialog, QHeaderView, QInputDialog
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit pytest fixture re-export
 from je_file_tree.core import compare, scan_overview as module
@@ -200,6 +201,56 @@ def _check_comparison_navigation(table, qapp):
     assert table.currentIndex().row() == 0
 
 
+def _check_status_navigation(dialog, action, qapp):
+    dialog.resize(760, 560)
+    dialog.show()
+    dialog.table.setFocus()
+    qapp.processEvents()
+    size = dialog.size()
+    message = "<b>report</b> & " + "a" * 500 + "\nlast line"
+    status = dialog.status
+    status.setText(message)
+    qapp.processEvents()
+    assert dialog.size() == size and dialog.focusWidget() is dialog.table
+    QTest.keyClick(dialog.table, Qt.Key.Key_Tab)
+    assert dialog.focusWidget() is action
+    close = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Close)
+    close.setFocus()
+    QTest.keyClick(close, Qt.Key.Key_Tab)
+    assert dialog.focusWidget() is status
+    assert status.isReadOnly() and status.accessibleName() and not status.acceptDrops()
+    assert status.text() == message
+    assert status.horizontalScrollBar().maximum() == 0
+    status.moveCursor(QTextCursor.MoveOperation.End)
+    qapp.processEvents()
+    assert status.verticalScrollBar().value() > 0 and status.viewport().rect().intersects(status.cursorRect())
+    QTest.keyClick(status, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    assert status.textCursor().selection().toPlainText() == message
+    status.setText("retry\n" + message)
+    assert status.verticalScrollBar().value() == 0 and not status.textCursor().hasSelection()
+    QTest.keyClick(status, Qt.Key.Key_Tab)
+    assert dialog.focusWidget() is not status
+
+
+def test_overview_status_wraps_and_preserves_keyboard_order(dialog, qapp, files):
+    dialog.add_files(list(map(str, files)))
+    _wait(qapp, lambda: dialog._current is None)
+    _check_status_navigation(dialog, dialog.changes, qapp)
+
+
+def test_import_warnings_precede_the_overview_without_losing_details(dialog, qapp, files, tmp_path):
+    broken = tmp_path / "broken.json"
+    broken.write_text("{}", encoding="utf-8")
+    dialog.add_files([*map(str, files), str(files[0]), *([str(broken)] * MAX_SCANS)])
+    _wait(qapp, lambda: dialog._current is None)
+    dialog.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+    text = dialog.status.text()
+    summary = i18n.tr("overview_scans_summary", shown="5", count="5")
+    assert text.index(i18n.tr("overview_scans_limit", limit=str(MAX_SCANS))) < text.index(summary)
+    assert text.index(i18n.tr("overview_scans_failed")) < text.index(summary)
+    assert text.count(broken.name) == MAX_SCANS - 3
+
+
 def test_overview_table_keyboard_navigation(dialog, qapp, files):
     dialog.add_files([str(file) for file in files])
     _wait(qapp, lambda: dialog._current is None)
@@ -237,6 +288,19 @@ def large_overview(qapp, closed_windows_gone):
         dialog.reject()
         dialog.deleteLater()
         controller.apply(previous)
+
+
+def test_overview_actions_leave_room_for_a_row_when_text_grows(large_overview, qapp, files):
+    dialog = large_overview
+    dialog.add_files([str(files[0])] * MAX_SCANS)
+    _wait(qapp, lambda: dialog._current is None)
+    dialog.resize(780, 560)
+    for percent in (100, 200):
+        text_size_controller().apply(percent)
+        qapp.processEvents()
+        assert dialog.rename.y() == dialog.remove.y()
+        assert dialog.list.height() == dialog.depth.geometry().bottom() - dialog.add.y() + 1
+        assert dialog.table.viewport().height() >= dialog.table.rowHeight(0)
 
 
 def test_overview_keeps_distinct_folder_and_scan_name_endings(large_overview, qapp, tmp_path):

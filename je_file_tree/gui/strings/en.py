@@ -2123,9 +2123,9 @@ EN: dict[str, str] = {
     "overview_scans_total": "(whole scan)",
     "overview_scans_empty": "Add saved scans to compare them.",
     "overview_scans_reading": "Reading…",
+    "comparison_status": "Comparison status",
     "overview_scans_summary": (
-        "Showing {shown} of {count} folders, the largest first. “—” means a scan does"
-        " not have the folder."
+        "Showing the largest {shown} of {count} folders. “—” means a scan does not have the folder."
     ),
     "overview_scans_limit": "At most {limit} scans can be compared.",
     "overview_scans_failed": "These files could not be read:",

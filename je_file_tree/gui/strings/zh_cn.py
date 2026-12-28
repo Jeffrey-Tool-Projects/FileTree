@@ -1898,9 +1898,9 @@ ZH_CN: dict[str, str] = {
     "overview_scans_total": "（整个扫描）",
     "overview_scans_empty": "加入保存的扫描即可比较。",
     "overview_scans_reading": "读取中…",
+    "comparison_status": "比较状态",
     "overview_scans_summary": (
-        "显示 {count} 个文件夹中的 {shown} 个，由大到小。“—”表示该扫描没有这个文件夹"
-        "。"
+        "共 {count} 个文件夹，显示其中最大的 {shown} 个。“—”表示该扫描没有这个文件夹。"
     ),
     "overview_scans_limit": "最多可比较 {limit} 份扫描。",
     "overview_scans_failed": "下列文件无法读取：",

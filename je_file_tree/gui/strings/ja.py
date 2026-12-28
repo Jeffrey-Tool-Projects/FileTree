@@ -2365,9 +2365,10 @@ JA: dict[str, str] = {
     "overview_scans_total": "（スキャン全体）",
     "overview_scans_empty": "保存したスキャンを追加すると比較できます。",
     "overview_scans_reading": "読み取り中…",
+    "comparison_status": "比較の状態",
     "overview_scans_summary": (
-        "{count} 個のフォルダーのうち {shown} 個を大きい順に表示しています。「—」は"
-        "そのスキャンにフォルダーがないことを示します。"
+        "{count} 個のフォルダーのうち、サイズが大きい上位 {shown} 個を表示しています。"
+        "「—」はそのスキャンにフォルダーがないことを示します。"
     ),
     "overview_scans_limit": "比較できるスキャンは {limit} 件までです。",
     "overview_scans_failed": "次のファイルを読み取れませんでした:",
