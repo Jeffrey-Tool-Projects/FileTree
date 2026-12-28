@@ -68,7 +68,7 @@ You can stop a scan at any time. FileTree keeps the results and marks the scan a
 - **Compare saved scans.** Press **Ctrl+K**, search for **Changes between scans** and press **Enter**. In **Compare computers**, add two complete JSON scans and choose **Changes between scans…**. The overview holds up to 16 scans. After loading the scans, you can adjust the depth to explore folders with the drives disconnected. CSV and HTML reports save in the background.
 - **Compare two folders.** Choose **File → Compare two folders…** to see the differences. You can stop checking file contents and retry or export the list.
 
-Save reports, search results and charts under new names. FileTree protects scans used for comparison in every tab of this window. Wait for the save to finish before closing the tab. Press **F1** for help.
+Save reports, search results and charts under new names. FileTree protects scans used for comparison in every tab of this window, including when you save a CSV from **Window → Notifications and capacity reports**. Wait for the save to finish before closing the tab or dialog. Press **F1** for help.
 
 ![FileTree after a scan: pages in the sidebar, the folder tree next to it, and the scan dashboard with the largest folders and what can be cleaned](docs/images/main_window_en.png)
 
