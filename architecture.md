@@ -121,6 +121,11 @@ shares a display path with its lookup key only when the strings match exactly.
 Closing Changes returns to the last page outside Changes where a comparison started.
 If the user moved to another page in the meantime, that page stays selected.
 
+Before a scan, `CommandPalette` can already open the computer overview. It matches each
+search word against the menu path and tooltip. The localized tooltip names JSON and the
+button for comparing a saved pair, so both searches reach the same action. The built-in
+guide inserts the translated menu and control labels through `help_dialog.label`.
+
 The Changes tiles and table share a selection and a `TableSortProxy` row map.
 `ChangesModel` orders rows and keeps persistent indexes on the same folders during a sort.
 Both comparison tables size the three numeric columns from the font and give remaining

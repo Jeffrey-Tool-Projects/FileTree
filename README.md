@@ -62,16 +62,12 @@ On Windows you can type `py -3` instead of `python`. The [guide](docs/guide.md#i
 2. **Look at the dashboard.** One bar shows how the largest folders share the space, and the cards under it lead to what can be cleaned, duplicates, large files and problems.
 3. **Go deeper.** The folder tree is on the left and the pages are in the sidebar: **Folder contents**, **Chart**, **Search**, **Largest files** and more. Double-click a folder to open it.
 
-You can stop a scan at any time. What was read so far stays on screen, marked as incomplete.
-If a scan stops early or skips a folder, FileTree shows only the changes it can confirm.
-Choose **Stop comparing** on **Changes** to cancel a comparison and return to the page you started from.
-On **Changes**, choose **Filter…** to narrow the tiles and table by path, change type or minimum size change.
-In a short window, scroll down for the results. **Details** keeps the end of each long path visible.
-Use the arrow keys to move between rows in comparison tables and **Tab** to leave the table.
-**Compare computers** shows up to 16 saved JSON scans side by side, even with deep folder trees or disconnected drives.
-Choose **Changes between scans…** to find what grew or shrank between two saved scans, even on the same computer.
-Use a separate filename for each report. Before saving, FileTree checks again that it won’t replace a scan you’re comparing, including one selected from history.
-You can stop a comparison or its CSV export even while FileTree sorts a large report. Quitting FileTree also stops both operations.
+You can stop a scan at any time. FileTree keeps what it has read, marks the scan as incomplete and shows only confirmed changes.
+
+- **Compare the current scan.** Choose **File → Compare with a saved scan…**. On **Changes**, use **Filter…** to narrow the list by path, change type or minimum size change. **Stop comparing** takes you back to the page you started from.
+- **Compare saved scans.** Press **Ctrl+K**, search for **Changes between scans** and press **Enter**. In **Compare computers**, add two complete JSON scans and choose **Changes between scans…**. You can view up to 16 scans side by side, including deep folder trees, even with the drives disconnected.
+
+Save each report under a different filename to protect the original scans. Press **F1** for the steps.
 
 ![FileTree after a scan: pages in the sidebar, the folder tree next to it, and the scan dashboard with the largest folders and what can be cleaned](docs/images/main_window_en.png)
 

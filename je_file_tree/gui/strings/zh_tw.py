@@ -1882,7 +1882,7 @@ ZH_TW: dict[str, str] = {
     "dev_tools_copy_clean": "複製清理指令",
     "dev_tools_copied": "已複製：{command}",
     "action_scan_overview": "比較多台電腦…",
-    "action_scan_overview_tip": "把多台電腦儲存的掃描並排比較",
+    "action_scan_overview_tip": "並排比較同一台或多台電腦的 JSON 掃描檔，也能查看兩次掃描的變化",
     "overview_scans_hint": (
         "加入這台或其他電腦匯出的資料夾樹（JSON）。依各次掃描的相對路徑比對資料夾。"
         "這裡只能比較記錄的容量，無法開啟、移動或刪除項目。"

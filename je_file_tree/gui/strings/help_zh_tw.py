@@ -51,9 +51,13 @@ Backspace 回到上一層，Alt+Left 與 Alt+Right 上一頁／下一頁。掃�
 </ul>
 <h2>追蹤變化</h2>
 <ul>
-<li><b>{menu_file} → {action_compare}</b>：先用<i>{menu_export} → {action_export_json}</i>把掃描存起來，之後再
-和新的掃描比較。
-<b>{tab_changes}</b>分頁會列出每個變大或變小的資料夾。</li>
+<li>用「<b>{menu_file} → {menu_export} → {action_export_json}</b>」儲存掃描。下次掃描後，
+選「<b>{menu_file} → {action_compare}</b>」並開啟先前的檔案。在「<b>{tab_changes}</b>」分頁，
+可用「<i>{changes_filter}</i>」縮小範圍，或按「<i>{changes_stop}</i>」。</li>
+<li>要直接比較兩份掃描檔，請開啟「<b>{menu_file} → {action_scan_overview}</b>」。
+按「<i>{overview_scans_add}</i>」載入兩份完整的 JSON 掃描檔，再按「<b>{saved_changes}</b>」。
+勾選「<i>{saved_breakdown}</i>」，上層資料夾就不會重複計入子資料夾的增減量。
+「<i>{saved_csv}</i>」會包含預覽以外的結果。請用新檔名儲存，保留兩份原檔。</li>
 <li><b>{action_history}</b>：資料夾隨時間的成長。</li>
 <li><b>{action_folder_budgets}</b>：替資料夾設定容量上限，並顯示超出多少。</li>
 <li><b>{menu_options} → {action_follow_changes}</b>：資料夾有變動時自動重新讀取那些資料夾。</li>
