@@ -1903,6 +1903,7 @@ ZH_CN: dict[str, str] = {
     "overview_scans_item": "{label} — {size}（{saved}）",
     "overview_scans_csv": "保存为 CSV…",
     "overview_scans_html": "保存为 HTML…",
+    "overview_scans_output": "请选择与已加载的扫描文件不同的普通文件来保存报表。",
     "menu_zip": "归档成 ZIP…",
     "zip_title": "归档文件夹",
     "zip_filter": "ZIP 压缩包 (*.zip)",

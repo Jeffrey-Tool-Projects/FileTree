@@ -2,6 +2,7 @@
 
 import csv
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -149,6 +150,18 @@ def test_import_rechecks_size_if_the_file_grows_after_listing(tmp_path, monkeypa
         import_scan(path)
 
 
+def test_import_refuses_the_wrong_file_identity_when_a_scan_is_replaced(files, monkeypatch):
+    original = module.load_saved
+
+    def swap(path, **kwargs):
+        os.replace(files[1], path)
+        return original(path, **kwargs)
+
+    monkeypatch.setattr(module, "load_saved", swap)
+    with pytest.raises(SavedScanError, match="replaced"):
+        import_scan(files[0])
+
+
 @pytest.fixture
 def dialog(qapp):
     made = ScanOverviewDialog("B")
@@ -255,6 +268,49 @@ def test_a_failed_export_says_so(dialog, qapp, files, tmp_path, monkeypatch):
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(tmp_path / "missing" / "x.csv"), ""))
     dialog._export("csv")
     assert len(told) == 1
+
+
+@pytest.mark.parametrize("kind", ["csv", "html"])
+def test_report_never_replaces_a_loaded_scan_even_after_renaming(dialog, qapp, files, monkeypatch, kind):
+    dialog.add_files([str(file) for file in files])
+    _wait(qapp, lambda: dialog._current is None)
+    dialog.list.setCurrentRow(1)
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("Another name", True))
+    dialog.rename.click()
+    _wait(qapp, lambda: dialog._current is None)
+    assert dialog._scans[1].label == "Another name"
+    warnings = []
+    monkeypatch.setattr("je_file_tree.gui.scan_overview.QMessageBox.warning", lambda *args: warnings.append(args[2]))
+    for file in files:
+        original = file.read_bytes()
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args, target=file: (str(target), ""))
+        getattr(dialog, kind).click()
+        assert file.read_bytes() == original
+    assert warnings == [i18n.tr("overview_scans_output")] * 2
+
+
+@pytest.mark.parametrize("kind", ["csv", "html"])
+def test_report_recognises_a_detached_input_by_identity_and_path(dialog, qapp, files, tmp_path, monkeypatch, kind):
+    source = files[0]
+    alias = tmp_path / f"linked.{kind}"
+    try:
+        alias.hardlink_to(source)
+    except OSError as error:
+        pytest.skip(f"Hard links unavailable: {error}")
+    dialog.add_files([str(source)])
+    _wait(qapp, lambda: dialog._current is None)
+    original = source.read_bytes()
+    moved = source.rename(tmp_path / "detached.json")
+    warnings = []
+    monkeypatch.setattr("je_file_tree.gui.scan_overview.QMessageBox.warning", lambda *args: warnings.append(args[2]))
+    report = tmp_path / f"report.{kind}"
+    for target in (alias, source, report):
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args, path=target: (str(path), ""))
+        getattr(dialog, kind).click()
+    assert alias.read_bytes() == original and os.path.samefile(alias, moved)
+    assert not source.exists()
+    assert report.stat().st_size > 0
+    assert warnings == [i18n.tr("overview_scans_output")] * 2
 
 
 def test_imported_scans_never_become_nodes(files):

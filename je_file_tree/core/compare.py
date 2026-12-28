@@ -101,8 +101,9 @@ def folder_key(path: str) -> str:
     return os.path.normcase(path.replace("\\", "/").strip("/")).replace("\\", "/")
 
 
-def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | None) -> str:
-    if max_bytes is None and cancel is None:
+def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | None,
+                expected: os.stat_result | None = None) -> str:
+    if max_bytes is None and cancel is None and expected is None:
         return path.read_text(encoding="utf-8")
     if max_bytes is not None and (type(max_bytes) is not int or max_bytes < 0):
         raise SavedScanError("invalid scan file size limit")
@@ -114,6 +115,8 @@ def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | Non
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode):
             raise SavedScanError("expected a regular scan file")
+        if expected is not None and not os.path.samestat(expected, info):
+            raise SavedScanError("the scan file was replaced before it could be read")
         if max_bytes is not None and info.st_size > max_bytes:
             raise SavedScanError("the file is too large")
         data = bytearray()
@@ -130,8 +133,8 @@ def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | Non
 
 
 def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
-               cancel: threading.Event | None = None) -> SavedScan:
-    """Read a saved scan. A byte limit restricts the input to a regular file of that size or less."""
+               cancel: threading.Event | None = None, expected: os.stat_result | None = None) -> SavedScan:
+    """Read a saved scan, optionally checking the open file against a byte limit and its earlier stat result."""
     def comparison_fields(record: dict[str, Any]) -> dict[str, Any]:
         _check(cancel)
         if "allocated" not in record or "name" not in record:
@@ -140,7 +143,7 @@ def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
 
     _check(cancel)
     try:
-        document = json.loads(_read_saved(Path(file), max_bytes, cancel), object_hook=comparison_fields)
+        document = json.loads(_read_saved(Path(file), max_bytes, cancel, expected), object_hook=comparison_fields)
     except (OSError, ValueError) as error:
         raise SavedScanError(str(error)) from error
     except RecursionError as error:

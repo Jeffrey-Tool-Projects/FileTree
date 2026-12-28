@@ -2260,6 +2260,7 @@ KO: dict[str, str] = {
     "overview_scans_item": "{label} — {size}({saved})",
     "overview_scans_csv": "CSV로 저장…",
     "overview_scans_html": "HTML로 저장…",
+    "overview_scans_output": "불러온 스캔 파일과 다른 일반 파일을 보고서 저장 위치로 선택하세요.",
     "menu_zip": "ZIP으로 보관…",
     "zip_title": "폴더 보관",
     "zip_filter": "ZIP 압축 파일 (*.zip)",

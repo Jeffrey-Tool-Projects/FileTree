@@ -1,8 +1,8 @@
 """Put saved scans of several computers side by side, folder by folder; only numbers and text, never entries.
 
 A saved scan (*Export → Folder tree (JSON)*) holds folder paths below its own scanned folder. Folders are matched
-by those paths, so ``Users/me/Downloads`` of two computers shares a row. Nothing here refers to a file that exists
-on this computer, so nothing here can be opened, moved or removed.
+by those paths, so ``Users/me/Downloads`` of two computers shares a row. Only the imported JSON file itself
+has a local identity, used to protect it when saving reports.
 """
 
 from __future__ import annotations
@@ -12,10 +12,11 @@ import os
 import stat
 import threading
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from je_file_tree.core.compare import SavedScan, SavedScanError, comparison_depth, load_saved
+from je_file_tree.core.export import ReportInput
 from je_file_tree.core.pacing import give_way
 
 MAX_SCANS = 16
@@ -31,6 +32,7 @@ class ImportedScan:
 
     label: str
     scan: SavedScan
+    source: ReportInput | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +75,9 @@ def import_scan(file: str | os.PathLike[str], *, cancel: threading.Event | None 
         raise SavedScanError("expected a regular scan file")
     if info.st_size > MAX_BYTES:
         raise SavedScanError("the file is too large")
-    return ImportedScan(path.stem[:MAX_LABEL] or "scan", load_saved(path, max_bytes=MAX_BYTES, cancel=cancel))
+    source = ReportInput(os.path.realpath(path), info)
+    scan = load_saved(path, max_bytes=MAX_BYTES, cancel=cancel, expected=info)
+    return ImportedScan(path.stem[:MAX_LABEL] or "scan", scan, source)
 
 
 def unique_label(label: str, taken: Sequence[str]) -> str:
