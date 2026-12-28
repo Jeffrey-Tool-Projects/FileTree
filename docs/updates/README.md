@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-40 | 2026-12-28 | 正確換算特大掃描與資料夾預算的容量 | #done #core #gui | [2026-12-c](2026-12-c.md) |
 | U-20261228-39 | 2026-12-28 | 調整比較深度時按需顯示儲存格並保留排序欄位 | #done #compare #gui #perf | [2026-12-c](2026-12-c.md) |
 | U-20261228-38 | 2026-12-28 | 通知與容量報表匯出時保留各分頁的比較原檔 | #done #gui #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-37 | 2026-12-28 | 取消排隊中的內容驗證後可用原選取重試 | #done #gui #compare | [2026-12-c](2026-12-c.md) |

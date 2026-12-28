@@ -7,7 +7,7 @@ from PySide6.QtCore import QSettings, Qt
 from PySide6.QtTest import QTest
 
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetObservation
-from je_file_tree.core.formatting import format_size
+from je_file_tree.core.formatting import DECIMAL, format_size, set_size_base, size_base
 from je_file_tree.gui.app import create_workspace
 from je_file_tree.gui.folder_budget_dialog import FolderBudgetDialog
 from je_file_tree.gui.folder_budget_store import FolderBudgetStore
@@ -232,3 +232,19 @@ def test_large_persisted_observation_reopens_without_float_overflow(tmp_path, qa
     assert dialog.table.item(0, 3).text().endswith(' KB')
     assert tr('budget_over') in dialog.table.item(0, 6).text()
     dialog.reject()
+
+
+def test_large_observation_uses_the_decimal_display_setting(tmp_path, qapp):
+    dialog, store = _dialog(tmp_path, qapp)
+    previous = size_base()
+    try:
+        set_size_base(DECIMAL)
+        store.put('data', str(tmp_path / 'data'), 1000)
+        assert dialog.table.item(0, 3).text() == tr('budget_unknown')
+        _publish(store, 10 ** 330)
+        assert dialog.table.item(0, 3).text() == f'{10 ** 315:,}.0 PB'
+        dialog.set_unit('KB')
+        assert dialog.table.item(0, 5).text() == f'{10 ** 327 - 1:,}.0 KB'
+    finally:
+        set_size_base(previous)
+        dialog.reject()
