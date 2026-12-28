@@ -2133,6 +2133,8 @@ EN: dict[str, str] = {
     "overview_scans_csv": "Save as CSV…",
     "overview_scans_html": "Save as HTML…",
     "overview_scans_output": "Choose a regular report file different from the loaded scan files.",
+    "report_source_unavailable": ("Cannot check a comparison file. "
+                                  "Wait for it to load or stop comparing, then save again."),
     "saved_changes": "Changes between scans…",
     "saved_after": "After",
     "saved_swap": "Swap",

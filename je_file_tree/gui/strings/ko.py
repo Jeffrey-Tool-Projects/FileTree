@@ -2265,6 +2265,8 @@ KO: dict[str, str] = {
     "overview_scans_csv": "CSV로 저장…",
     "overview_scans_html": "HTML로 저장…",
     "overview_scans_output": "불러온 스캔 파일과 다른 일반 파일을 보고서 저장 위치로 선택하세요.",
+    "report_source_unavailable": ("비교할 스캔 파일을 확인할 수 없습니다. 불러오기가 끝날 때까지 기다리거나 "
+                                  "‘비교 끝내기’를 선택한 다음 다시 저장하세요."),
     "saved_changes": "스캔 간 변경 사항…",
     "saved_after": "이후",
     "saved_swap": "바꾸기",

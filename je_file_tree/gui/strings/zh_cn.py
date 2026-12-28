@@ -1908,6 +1908,7 @@ ZH_CN: dict[str, str] = {
     "overview_scans_csv": "保存为 CSV…",
     "overview_scans_html": "保存为 HTML…",
     "overview_scans_output": "请选择与已加载的扫描文件不同的普通文件来保存报表。",
+    "report_source_unavailable": "无法核对用于比较的扫描文件。请等待加载完成或点击“结束比较”，然后重新保存。",
     "saved_changes": "查看两次扫描的变化…",
     "saved_after": "之后",
     "saved_swap": "交换",
