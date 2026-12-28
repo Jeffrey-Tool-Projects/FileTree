@@ -264,6 +264,9 @@ depends on none of them. What it promises to the outside:
   files directly in a parent visible even when its overall size stayed the same.
   The computer overview indexes distinct paths at the shared depth and keeps the largest
   1,000 rows for the table and its exports. The status line shows the full count.
+  A dialog-owned worker formats and writes this snapshot as CSV or HTML. It checks
+  the destination before writing and again before replacement. Closing the overview
+  cancels outstanding work and lets the event loop run until the worker exits.
   The overview opens `gui.saved_changes.SavedChangesDialog` with the same loaded scans.
   Its worker takes two complete scans, computes their common depth and passes
   `iter_saved_changes` to `collect_changes`. Neither the overview's depth nor its row

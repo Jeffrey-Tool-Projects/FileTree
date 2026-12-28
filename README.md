@@ -65,7 +65,7 @@ On Windows you can type `py -3` instead of `python`. The [guide](docs/guide.md#i
 You can stop a scan at any time. FileTree keeps the results and marks the scan as incomplete. If a folder is unreadable, **Changes** skips uncertain totals for that folder and its parents and shows what it can confirm elsewhere.
 
 - **Compare the current scan.** Choose **File → Compare with a saved scan…**. On **Changes**, use **Filter…** to narrow the list by path, change type or minimum size change. **Stop comparing** takes you back to the page you started from. Press **Tab** from the view buttons to move into the list.
-- **Compare saved scans.** Press **Ctrl+K**, search for **Changes between scans** and press **Enter**. In **Compare computers**, add two complete JSON scans and choose **Changes between scans…**. You can view up to 16 scans side by side, including deep folder trees, even with the drives disconnected.
+- **Compare saved scans.** Press **Ctrl+K**, search for **Changes between scans** and press **Enter**. In **Compare computers**, add two complete JSON scans and choose **Changes between scans…**. You can view up to 16 scans side by side, including deep folder trees, even with the drives disconnected. The overview saves CSV and HTML reports in the background.
 
 Give each report a different filename. When you export scan results, FileTree checks the scans being compared in every tab of this window. Press **F1** for the steps.
 

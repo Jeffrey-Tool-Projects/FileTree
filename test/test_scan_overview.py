@@ -16,6 +16,7 @@ from je_file_tree.core import compare, scan_overview as module
 from je_file_tree.core.compare import SavedScanError
 from je_file_tree.core.export import JSON_FORMAT, export_json
 from je_file_tree.core.node import Node
+from je_file_tree.core.report import ReportCancelledError
 from je_file_tree.core.scanner import scan
 from je_file_tree.core.scan_overview import MAX_LABEL, MAX_SCANS, import_scan, overview, unique_label
 from je_file_tree.gui import i18n, window_dialogs
@@ -311,7 +312,9 @@ def test_reports_hold_exact_bytes_and_escape_names(dialog, qapp, tmp_path, monke
         target = tmp_path / f"out.{kind}"
         monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args, path=target: (str(path), ""))
         dialog._export(kind)
-        assert target.exists()
+        _wait(qapp, lambda: dialog._current is None)
+        assert target.exists() and str(target) in dialog.status.text()
+        assert dialog.add.isEnabled() and dialog.depth.isEnabled() and dialog.list.isEnabled()
     with (tmp_path / "out.csv").open(encoding="utf-8-sig", newline="") as stream:
         rows = list(csv.reader(stream))
     assert rows[0][1] == "'=cmdx" and ["'=SUM(A1)", "5", "0"] in rows
@@ -321,14 +324,80 @@ def test_reports_hold_exact_bytes_and_escape_names(dialog, qapp, tmp_path, monke
     dialog._export("csv")
 
 
-def test_a_failed_export_says_so(dialog, qapp, files, tmp_path, monkeypatch):
+def test_export_discards_a_selection_if_the_overview_changed(dialog, qapp, files, tmp_path, monkeypatch):
+    target = tmp_path / "keep.csv"
+    target.write_bytes(b"keep")
+    dialog.add_files([str(files[0])])
+    _wait(qapp, lambda: dialog._current is None)
+
+    def choose(*_):
+        dialog.add_files([str(files[1])])
+        _wait(qapp, lambda: dialog._current is None)
+        return str(target), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
+    dialog.csv.click()
+    _wait(qapp, lambda: dialog._current is None)
+    assert len(dialog._scans) == 2 and target.read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize("kind", ["csv", "html"])
+def test_a_failed_export_says_so(dialog, qapp, files, tmp_path, monkeypatch, kind):
     dialog.add_files([str(files[0])])
     _wait(qapp, lambda: dialog._current is None)
     told = []
     monkeypatch.setattr("je_file_tree.gui.scan_overview.QMessageBox.warning", lambda *args: told.append(args[2]))
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(tmp_path / "missing" / "x.csv"), ""))
-    dialog._export("csv")
-    assert len(told) == 1
+    target = tmp_path / "missing" / f"x.{kind}"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(target), ""))
+    dialog._export(kind)
+    _wait(qapp, lambda: dialog._current is None)
+    assert len(told) == 1 and dialog.csv.isEnabled() and dialog.html.isEnabled()
+
+    def interrupted(*args, **kwargs):
+        raise InterruptedError("disk error")
+
+    monkeypatch.setattr("je_file_tree.core.export.check_report_target", interrupted)
+    dialog._export(kind)
+    _wait(qapp, lambda: dialog._current is None)
+    assert told[1:] == [i18n.tr("export_failed", reason="disk error")]
+
+
+@pytest.mark.parametrize(("kind", "failure", "reason"), [
+    ("csv", csv.Error, "bad field"),
+    ("html", RuntimeError, "format failed"),
+    ("csv", MemoryError, ""),
+    ("html", ReportCancelledError, ""),
+    ("csv", InterruptedError, ""),
+])
+def test_unsaved_overview_reports_the_failure_and_allows_retry(
+        dialog, qapp, files, monkeypatch, kind, failure, reason):
+    target = files[0].with_suffix(f".{kind}")
+    target.write_bytes(b"previous report")
+    dialog.add_files([str(files[0])])
+    _wait(qapp, lambda: dialog._current is None)
+    warnings = []
+    monkeypatch.setattr("je_file_tree.gui.scan_overview.QMessageBox.warning", lambda *args: warnings.append(args[2]))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+
+    def fail(*args, cancel):
+        if failure is InterruptedError:
+            cancel.set()
+        raise failure(reason)
+
+    with monkeypatch.context() as patch:
+        writer = "export_table_csv" if kind == "csv" else "write_html"
+        patch.setattr(f"je_file_tree.gui.scan_overview.{writer}", fail)
+        getattr(dialog, kind).click()
+        _wait(qapp, lambda: dialog._current is None)
+    assert target.read_bytes() == b"previous report"
+    if failure in (ReportCancelledError, InterruptedError):
+        assert dialog.status.text() == i18n.tr("saved_stopped") and not warnings
+    else:
+        assert warnings == [i18n.tr("export_failed", reason=reason or failure.__name__)]
+        assert dialog.status.text() == warnings[0]
+    getattr(dialog, kind).click()
+    _wait(qapp, lambda: dialog._current is None)
+    assert target.read_bytes() != b"previous report" and str(target) in dialog.status.text()
 
 
 @pytest.mark.parametrize("kind", ["csv", "html"])
@@ -346,6 +415,7 @@ def test_report_never_replaces_a_loaded_scan_even_after_renaming(dialog, qapp, f
         original = file.read_bytes()
         monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args, target=file: (str(target), ""))
         getattr(dialog, kind).click()
+        _wait(qapp, lambda: dialog._current is None)
         assert file.read_bytes() == original
     assert warnings == [i18n.tr("overview_scans_output")] * 2
 
@@ -368,6 +438,7 @@ def test_report_recognises_a_detached_input_by_identity_and_path(dialog, qapp, f
     for target in (alias, source, report):
         monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args, path=target: (str(path), ""))
         getattr(dialog, kind).click()
+        _wait(qapp, lambda: dialog._current is None)
     assert alias.read_bytes() == original and os.path.samefile(alias, moved)
     assert not source.exists()
     assert report.stat().st_size > 0
