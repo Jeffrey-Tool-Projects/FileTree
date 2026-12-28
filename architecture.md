@@ -112,6 +112,8 @@ stop before the second folder lookup on a 50,000-folder tree avoided 49,999 rema
 
 The Changes tiles and table share a selection and a `TableSortProxy` row map.
 `ChangesModel` orders rows and keeps persistent indexes on the same folders during a sort.
+Both comparison tables size the three numeric columns from the font and give remaining
+space to the folder column. `PathTailDelegate` shortens long paths only while painting.
 Lists with a text search box use `TableProxy`, which adds cached text matching to that row map.
 
 `ChangesPanel` keeps all confirmed changes for the summary and charts. A filter reads

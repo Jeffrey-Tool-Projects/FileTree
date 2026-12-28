@@ -11,7 +11,7 @@ from html import escape
 from PySide6.QtCore import QThread, Qt, Slot
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout,
-    QHeaderView, QLabel, QPushButton, QSizePolicy, QSpinBox, QTableView, QVBoxLayout, QWidget,
+    QLabel, QPushButton, QSizePolicy, QSpinBox, QTableView, QVBoxLayout, QWidget,
 )
 
 from je_file_tree.core.change_report import ChangeFilter, ChangeReport, collect_changes
@@ -22,13 +22,13 @@ from je_file_tree.core.export import ReportInput, ReportTarget
 from je_file_tree.core.formatting import format_change, format_count, format_size
 from je_file_tree.core.scan_overview import DEFAULT_ROWS, ImportedScan
 from je_file_tree.gui.change_filters import field_label, filter_fields
-from je_file_tree.gui.changes_panel import saved_time
+from je_file_tree.gui.changes_panel import configure_change_columns, saved_time
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.search_ranges import exact_bytes
 from je_file_tree.gui.tables import ChangesModel, Column
-from je_file_tree.gui.text_scale import compact_rows, text_scaled
+from je_file_tree.gui.text_scale import compact_rows
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
 
@@ -154,11 +154,7 @@ class SavedChangesDialog(WorkerDialog):
         header.setSortIndicatorClearable(True)
         header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         table.setSortingEnabled(True)
-        header.setMinimumSectionSize(text_scaled(55))
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        width = max(text_scaled(88), table.fontMetrics().horizontalAdvance("−1,023.9 MB") + text_scaled(8))
-        for column in (1, 2, 3):
-            table.setColumnWidth(column, width)
+        configure_change_columns(table)
         install_copy(table)
         return table
 
