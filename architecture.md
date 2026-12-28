@@ -110,6 +110,10 @@ building the index. Stopping or replacing a comparison cancels the
 previous worker. Only the current worker can publish rows and re-enable list export. A controlled
 stop before the second folder lookup on a 50,000-folder tree avoided 49,999 remaining visits.
 
+The Changes tiles and table share a selection and a `TableSortProxy` row map.
+`ChangesModel` orders rows and keeps persistent indexes on the same folders during a sort.
+Lists with a text search box use `TableProxy`, which adds cached text matching to that row map.
+
 ### Clean-up suggestions
 
 `CleanupWorker` runs `core.cleanup.find_cleanup` after a scan. The rules are data in

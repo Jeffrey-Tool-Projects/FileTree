@@ -2,11 +2,13 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import SIGNAL, QCoreApplication, QEvent, QItemSelectionModel
+from PySide6.QtCore import SIGNAL, QCoreApplication, QEvent, QItemSelectionModel, Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import QApplication, QTableView
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - shared pytest fixture
+from je_file_tree.core.compare import FolderChange
+from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui.cards import DETAILS, TABLE_FIRST, TILE_ROLE, TILES, CardSwitch, RowTileDelegate, Tile
 from je_file_tree.gui.main_window import MainWindow
@@ -73,6 +75,27 @@ def test_tiles_share_selection_activation_and_the_keyboard_with_the_table(window
     assert [node.name for node in results.focused_selection()] == [outcome.largest[0].name]
     cards.tiles.doubleClicked.emit(first)  # forwarded to the table's own connection
     assert results.selected_node() is first.data(NODE_ROLE)
+
+
+def test_change_cards_keep_the_selected_folder_through_sorting_and_reset_on_replacement(window: MainWindow) -> None:
+    panel = window.results.changes
+    cards = panel.cards
+    node = Node("Photos", True, size=55)
+    grew = FolderChange(node.name, node, 12, 55)
+    gone = FolderChange("Archive", None, 90, None)
+    panel.model.set_rows([gone, grew])
+    cards.set_mode(TILES)
+    first = cards.tiles.model().index(0, 0)
+    assert first.data(NODE_ROLE) is node
+    cards.tiles.setCurrentIndex(first)
+    cards.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+    cards.set_mode(DETAILS)
+    selected, = cards.table.selectionModel().selectedRows()
+    assert selected.row() == 1 and selected.data(NODE_ROLE) is node
+    panel.model.set_rows([grew, gone])
+    cards.set_mode(TILES)
+    assert not cards.tiles.selectionModel().hasSelection()
+    assert cards.tiles.model().index(0, 0).data(TILE_ROLE).title == "Archive"
 
 
 def test_the_switch_keeps_the_cursor_and_is_remembered(window: MainWindow, qapp: QApplication,
