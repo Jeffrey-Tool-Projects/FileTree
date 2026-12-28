@@ -8,8 +8,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QTextCursor
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialogButtonBox, QFileDialog, QHeaderView, QInputDialog
 
@@ -175,6 +175,71 @@ def dialog(qapp):
     yield made
     made.reject()
     made.deleteLater()
+
+
+def _send_scan_drop(qapp, target, urls, actions=Qt.DropAction.CopyAction | Qt.DropAction.MoveAction):
+    mime = QMimeData()
+    mime.setUrls(urls)
+    accepted = []
+    for kind in (QDragEnterEvent, QDragMoveEvent, QDropEvent):
+        event = kind(QPointF(3, 3), actions, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier)
+        qapp.sendEvent(target, event)
+        accepted.append(event.dropAction() if event.isAccepted() else None)
+    return accepted
+
+
+@pytest.mark.parametrize("surface", ["table", "list"])
+def test_dropped_scans_always_use_copy_and_keep_the_selection_order(dialog, qapp, files, tmp_path, surface):
+    first = _save(tmp_path / "相片 #1 + 25%.JSON", {"Users": 42})
+    chosen = [first, files[1], first]
+    originals = [p.read_bytes() for p in chosen]
+    dialog.show()
+    urls = [QUrl.fromLocalFile(str(p)) for p in chosen]
+    assert _send_scan_drop(qapp, getattr(dialog, surface).viewport(), urls) == [Qt.DropAction.CopyAction] * 3
+    _wait(qapp, lambda: dialog._current is None)
+    assert [s.label for s in dialog._scans] == [first.stem, "Laptop", f"{first.stem} (2)"]
+    assert [p.read_bytes() for p in chosen] == originals
+
+
+def test_move_only_or_mixed_drops_leave_the_whole_selection_out(dialog, qapp, files, monkeypatch):
+    submitted = []
+    monkeypatch.setattr(dialog, "add_files", submitted.append)
+    dialog.show()
+    scan = QUrl.fromLocalFile(str(files[0]))
+    assert _send_scan_drop(qapp, dialog, [scan], Qt.DropAction.MoveAction) == [None] * 3
+    for url in ("file:relative.json", "file://host/share/a.json", "file:////host/share/a.json",
+                "webdavs:///C:/share/a.json", "https://example.invalid/a.json", "file:///C:/a%00b.json",
+                scan.toString() + "#fragment", scan.toString() + "?query", scan.toString() + ".txt"):
+        assert _send_scan_drop(qapp, dialog, [scan, QUrl(url)]) == [None] * 3, url
+    assert not submitted
+
+
+def test_drop_rechecks_the_add_action_and_source(dialog, qapp, files, tmp_path, monkeypatch):
+    dialog.add_files([str(files[0])])
+    _wait(qapp, lambda: dialog._current is None)
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(files[1]))])
+    args = QPointF(3, 3), Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    entered = QDragEnterEvent(*args)
+    dialog.dragEnterEvent(entered)
+    assert entered.isAccepted()
+
+    def rejected(source=None):
+        event = QDropEvent(*args)
+        event.source = lambda: source
+        dialog.dropEvent(event)
+        assert not event.isAccepted()
+
+    rejected(dialog.table)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(tmp_path / "report.csv"), ""))
+    dialog.csv.click()
+    rejected()
+    _wait(qapp, lambda: dialog._current is None)
+    dialog.add_files([str(files[0])] * (MAX_SCANS - 1))
+    rejected()
+    _wait(qapp, lambda: dialog._current is None)
+    assert len(dialog._scans) == MAX_SCANS
+    rejected()
 
 
 def _check_comparison_navigation(table, qapp):

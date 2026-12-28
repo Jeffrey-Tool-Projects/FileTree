@@ -7,9 +7,11 @@ import os
 import threading
 from collections.abc import Sequence
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QThread, Qt
+from PySide6.QtCore import QEvent, QThread, Qt, QUrl
+from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialogButtonBox,
@@ -59,6 +61,22 @@ from je_file_tree.gui.worker_lifecycle import WorkerDialog
 
 _LOG = logging.getLogger(__name__)
 _MAX_DEPTH = 50
+
+
+def _dropped_files(urls: Sequence[QUrl]) -> list[str]:
+    """Accept a whole selection of local JSON paths. The import worker checks the files."""
+    files = []
+    for url in urls:
+        if (not url.isValid() or url.scheme() != "file" or not url.isLocalFile()
+                or url.authority() or url.hasQuery() or url.hasFragment()):
+            return []
+        name = url.toLocalFile()
+        path = Path(name)
+        if (not path.is_absolute() or name.replace("\\", "/").startswith("//")
+                or "\0" in name or not name.casefold().endswith(".json")):
+            return []
+        files.append(str(path))
+    return files
 
 
 class OverviewWorker(QThread):
@@ -245,6 +263,7 @@ class ScanOverviewDialog(WorkerDialog):
     def __init__(self, unit: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("action_scan_overview"))
+        self.setAcceptDrops(True)
         fit_window(self, 1100, 620)
         self.unit, self._closed = unit, False
         self._scans: list[ImportedScan] = []
@@ -326,6 +345,30 @@ class ScanOverviewDialog(WorkerDialog):
         QWidget.setTabOrder(close.button(QDialogButtonBox.StandardButton.Close), self.status)
 
     # --- scans ----------------------------------------------------------------
+
+    def _accept_drop(self, event: QDropEvent) -> list[str]:
+        if (not self._closed and self.add.isEnabled() and event.source() is None
+                and event.possibleActions() & Qt.DropAction.CopyAction):
+            files = _dropped_files(event.mimeData().urls())
+            if files:
+                event.setDropAction(Qt.DropAction.CopyAction)
+                event.accept()
+                return files
+        event.ignore()
+        return []
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        """Accept references to saved scans as copies."""
+        self._accept_drop(event)
+
+    def dragMoveEvent(self, event: QDragMoveEvent) -> None:
+        """Keep the copy action even when a modifier proposes moving the files."""
+        self._accept_drop(event)
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        """Queue the files if the dialog can still accept the drop."""
+        if files := self._accept_drop(event):
+            self.add_files(files)
 
     def _choose_files(self) -> None:
         files, _ = QFileDialog.getOpenFileNames(self, tr("overview_scans_add"), "", tr("json_filter"))

@@ -1895,7 +1895,7 @@ ZH_TW: dict[str, str] = {
     "overview_scans_depth": "層數：",
     "overview_scans_spread": "差異",
     "overview_scans_total": "（整個掃描）",
-    "overview_scans_empty": "加入儲存的掃描即可比較。",
+    "overview_scans_empty": "將本機的 JSON 掃描檔拖到這裡，或按「加入儲存的掃描…」。",
     "overview_scans_reading": "讀取中…",
     "comparison_status": "比較狀態",
     "overview_scans_summary": (
