@@ -201,8 +201,22 @@ class _TableModel(QAbstractTableModel, Generic[Row]):
         return None
 
 
-class TableProxy(QSortFilterProxyModel):
+class TableSortProxy(QSortFilterProxyModel):
+    """Let Qt map rows and the source table maintain their order."""
+
+    def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
+        """Delegate result sorting without Qt comparing Python cell values repeatedly."""
+        model = self.sourceModel()
+        if isinstance(model, _TableModel):
+            model.sort(column, order)
+        else:
+            super().sort(column, order)
+
+
+class TableProxy(TableSortProxy):
     """Filter a captured result table while its source owns stable row sorting."""
+
+    _needle: str | None = None
 
     def setFilterFixedString(self, pattern: str) -> None:  # noqa: N802 - Qt slot
         """Qt: filter on any column containing ``pattern``, matched against the source's cached row text."""
@@ -222,19 +236,11 @@ class TableProxy(QSortFilterProxyModel):
     def filterAcceptsRow(self, source_row: int, source_parent: QModelIndex | QPersistentModelIndex) -> bool:
         """Qt: one cached-text match per row instead of a ``data`` call for every cell."""
         model = self.sourceModel()
-        needle = getattr(self, '_needle', None)
+        needle = self._needle
         if (needle is None or not isinstance(model, _TableModel) or self.filterKeyColumn() != -1
                 or source_parent.isValid()):
             return super().filterAcceptsRow(source_row, source_parent)
         return not needle or needle in model.filter_text(source_row)
-
-    def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
-        """Delegate result sorting without Qt comparing Python cell values repeatedly."""
-        model = self.sourceModel()
-        if isinstance(model, _TableModel):
-            model.sort(column, order)
-        else:
-            super().sort(column, order)
 
 
 class LargestFilesModel(_TableModel[Node]):
