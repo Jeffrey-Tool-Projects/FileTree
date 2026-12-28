@@ -210,6 +210,23 @@ def test_cancel_can_interrupt_the_pass_over_disappeared_folders():
         compare(Node("current", True), saved, cancel=event)
 
 
+def test_first_change_can_be_read_without_collecting_removals():
+    class EarlierFolders(dict):
+        def items(self):
+            pytest.fail("the caller stopped before the removals pass")
+
+    old = comparison.SavedScan("old", "", EarlierFolders({"": comparison.SavedFolder("", 1)}))
+    new = comparison.SavedScan("new", "", {"": comparison.SavedFolder("", 2)})
+    root = Node("current", True, size=2)
+    assert next(comparison.iter_saved_changes(old, new)).change == 1
+    cancel = threading.Event()
+    changes = comparison.iter_changes(root, old, cancel=cancel)
+    assert next(changes).change == 1
+    cancel.set()
+    with pytest.raises(comparison.ComparisonCancelledError):
+        next(changes)
+
+
 def test_a_literal_backslash_in_an_exported_name_never_becomes_a_folder_level(tmp_path):
     target = tmp_path / "scan.json"
     literal = Node(r"a\b", True, size=7)

@@ -98,6 +98,7 @@ je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
 
+`compare --limit 20`은 증감 폭이 큰 순서로 20개를 표시합니다. `--csv changes.csv`를 추가하면 조건에 맞는 항목을 모두 저장할 수 있습니다.
 명령 뒤에 `--help`를 붙이면 옵션을 볼 수 있습니다. 출력 형식과 종료 코드는 [사용 가이드](../docs/guide_ko.md#명령줄)에서 설명합니다.
 폴더를 지정해 창을 열려면 `je-file-tree D:\Projects`를 실행하세요.
 

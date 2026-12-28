@@ -468,6 +468,8 @@ The `changes` record lists the largest changes by absolute size. `--min-change 1
 
 Add `--csv changes.csv` to save every match after the size and depth filters. `--limit` only shortens the terminal list. The CSV has four columns, `path`, `before_bytes`, `after_bytes` and `change_bytes`. A blank size means the folder was absent. `0` means it was empty. Use a new filename or an existing regular file distinct from both inputs.
 
+For a long list, `--limit` also saves memory. Without a CSV request, FileTree keeps only that many changes for ranking. Both saved scans still need to fit in memory. A CSV request sorts all matching rows together.
+
 The following options apply to commands that scan a folder.
 
 | Option | Meaning |

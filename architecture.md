@@ -178,10 +178,11 @@ depends on none of them. What it promises to the outside:
 - **Console output.** One JSON document per line, with the exit codes listed in the
   [guide](docs/guide.md#command-line).
   The `compare` command reads two saved scans through `core.scan_overview.import_scan`.
-  It passes their folder indexes to `core.compare.compare_saved` without opening the recorded paths.
+  It passes their folder indexes to `core.compare.iter_saved_changes` without opening the recorded paths.
   Both the command and the computer overview cap each input at 512 MiB during the read.
-  The command sends all matching rows to `core.export.export_changes_csv` when requested.
-  Its `--limit` applies only to the JSON list on standard output.
+  Both `compare` and `scan --compare` count changes as they arrive. They keep up to `--limit`
+  rows for the terminal, ranked by absolute change. An offline CSV request sorts the full set of
+  matches once for `core.export.export_changes_csv` and prints the leading rows.
 - **Saved scans.** JSON with `"format": "file-tree/1"`. Older saved scans must stay readable.
   A bounded export records `max_depth`. Comparisons stop at the shallowest recorded limit.
   Folder errors mark the affected totals as unknown. A live comparison or a computer overview
