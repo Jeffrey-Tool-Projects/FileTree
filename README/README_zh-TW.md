@@ -98,6 +98,7 @@ je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
 
+`compare --limit 20` 會顯示增減幅度最大的 20 筆。加上 `--csv changes.csv` 就能儲存所有符合條件的項目。
 在指令後面加上 `--help` 可以查看選項；輸出格式和結束代碼請看[使用指南](../docs/guide_zh-TW.md#命令列)。
 要直接開啟視窗並掃描某個資料夾，請執行 `je-file-tree D:\Projects`。
 

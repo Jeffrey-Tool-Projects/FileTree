@@ -11,7 +11,7 @@ import json
 import os
 import stat
 import threading
-from collections.abc import Container
+from collections.abc import Container, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -243,25 +243,28 @@ def _change_order(row: FolderChange) -> tuple[int, str, str]:
 
 
 def compare_saved(before: SavedScan, after: SavedScan, *, max_depth: int | None = None) -> list[FolderChange]:
-    """Compare two complete saved scans by folder, without looking up any recorded path."""
+    """List changes between two complete saved scans, largest growth first."""
+    return sorted(iter_saved_changes(before, after, max_depth=max_depth), key=_change_order)
+
+
+def iter_saved_changes(before: SavedScan, after: SavedScan, *,
+                       max_depth: int | None = None) -> Iterator[FolderChange]:
+    """Yield unsorted changes without looking up any recorded path or collecting all results."""
     if before.partial or after.partial:
         raise SavedScanError("cannot compare incomplete saved scans")
     before.check_scope(combined=after.root is None)
     depth = comparison_depth(before, after, max_depth=max_depth)
-    changes = []
     for key, current in after.folders.items():
         give_way()
         if depth is not None and current.depth > depth:
             continue
         previous = before.folders.get(key)
         if previous is None or previous.size != current.size:
-            changes.append(FolderChange(current.path, None, None if previous is None else previous.size, current.size))
+            yield FolderChange(current.path, None, None if previous is None else previous.size, current.size)
     for key, previous in before.folders.items():
         give_way()
         if key not in after.folders and (depth is None or previous.depth <= depth):
-            changes.append(FolderChange(previous.path, None, previous.size, None))
-    changes.sort(key=_change_order)
-    return changes
+            yield FolderChange(previous.path, None, previous.size, None)
 
 
 def _parent_key(key: str) -> str:
@@ -294,13 +297,20 @@ def _missing_below_error(key: str, omissions: Container[str], present: Container
 def compare(root: Node, saved: SavedScan, *, coverage: Coverage | None = None,
             cancel: threading.Event | None = None) -> list[FolderChange]:
     """List reliable folder changes, largest growth first. Coverage must describe the current tree."""
+    changes = sorted(iter_changes(root, saved, coverage=coverage, cancel=cancel), key=_change_order)
+    _check(cancel)
+    return changes
+
+
+def iter_changes(root: Node, saved: SavedScan, *, coverage: Coverage | None = None,
+                 cancel: threading.Event | None = None) -> Iterator[FolderChange]:
+    """Yield unsorted live changes, followed by confirmed removals."""
     _check(cancel)
     saved.check_scope(combined=root.path is None)
     coverage = coverage or coverage_of(root, cancel=cancel)
     if coverage is None:
         raise ComparisonCancelledError
     omissions: set[str] = set()
-    changes: list[FolderChange] = []
     seen: set[str] = set()
     stack = [(root, "", "", 0)]
     while stack:
@@ -312,7 +322,7 @@ def compare(root: Node, saved: SavedScan, *, coverage: Coverage | None = None,
             omissions.add(key)
         before = saved.folders.get(key)
         if folder not in coverage.unsafe and saved.knows(key) and (before is None or before.size != folder.size):
-            changes.append(FolderChange(path, folder, None if before is None else before.size, folder.size))
+            yield FolderChange(path, folder, None if before is None else before.size, folder.size)
         if depth == saved.max_depth:
             continue
         for index, child in enumerate(folder.children):
@@ -321,11 +331,9 @@ def compare(root: Node, saved: SavedScan, *, coverage: Coverage | None = None,
             if child.is_dir and not child.is_link:
                 stack.append((child, f"{path}/{child.name}" if path else child.name,
                               child_key(key, child.name, folder is root and not root.name), depth + 1))
+    _check(cancel)
     for key, gone in saved.folders.items():
         _check(cancel)
         if key not in seen and saved.knows(key) and not _missing_below_error(key, omissions, seen):
-            changes.append(FolderChange(gone.path, None, gone.size, None))
+            yield FolderChange(gone.path, None, gone.size, None)
     _check(cancel)
-    changes.sort(key=_change_order)
-    _check(cancel)
-    return changes

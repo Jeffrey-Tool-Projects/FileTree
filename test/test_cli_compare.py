@@ -168,6 +168,31 @@ def test_csv_includes_all_matches_before_limiting_stdout(pair, tmp_path, capsys)
     assert _csv_rows(target) == []
 
 
+def test_large_ties_have_the_same_order_in_live_offline_and_csv_results(tmp_path, capsys):
+    source = tmp_path / "project"
+    old, new, csv_file = (tmp_path / name for name in ("old.json", "new.json", "changes.csv"))
+    changes = {"zen": 4, "Beta": -4, "ALPHA": 4, "cube": -4, "large": -11, "spare": 11}
+    for name in changes:
+        (source / name).mkdir(parents=True)
+        (source / name / "file").write_bytes(b"x" * 11)
+    export_json(scan(source).root, old)
+    for name, difference in changes.items():
+        (source / name / "file").write_bytes(b"x" * (11 + difference))
+    export_json(scan(source).root, new)
+    expected = ["spare", "large", "ALPHA", "zen", "Beta", "cube"]
+    for limit in (1, 3, 5, 20):
+        option = ["--limit", str(limit)]
+        assert cli.main(["scan", str(source), "--compare", str(old), *option]) == cli.OK
+        live = json.loads(capsys.readouterr().out.splitlines()[1])
+        for output in ([], ["--csv", str(csv_file)]):
+            assert cli.main(["compare", str(old), str(new), *option, *output]) == cli.OK
+            report = json.loads(capsys.readouterr().out)
+            assert live["count"] == report["count"] == len(expected)
+            assert live["changes"] == report["changes"]
+            assert [row["path"] for row in report["changes"]] == expected[:limit]
+        assert [row[0] for row in _csv_rows(csv_file)] == expected
+
+
 def test_csv_distinguishes_missing_from_empty_and_escapes_only_paths(tmp_path, capsys):
     before = _save(tmp_path / "old.json", {"name": "old", "size": 1, "children": [{"name": " =1+1", "size": 1}]})
     after = _save(tmp_path / "new.json", {"name": "new", "size": 0, "children": [{"name": "空,\n白", "size": 0}]})
