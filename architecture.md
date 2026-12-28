@@ -186,7 +186,9 @@ depends on none of them. What it promises to the outside:
 - **Saved scans.** JSON with `"format": "file-tree/1"`. Older saved scans must stay readable.
   A bounded export records `max_depth`. Comparisons stop at the shallowest recorded limit.
   Folder errors mark the affected totals as unknown. A live comparison or a computer overview
-  can still use fully read branches. Offline `compare` requires two complete inputs.
+  can still use fully read branches. The CLI and the Changes page pass the scan's interruption
+  flag to `core.compare` so an interrupted tree with no recorded gaps yields no changes.
+  Offline `compare` requires two complete inputs.
   History, growth reports and comparisons build keys one name at a time with `core.compare.child_key`.
   This preserves literal backslashes in names from POSIX scans.
 - **Windows of the program used from other code.** Closing is asynchronous. Keep a `MainWindow` until it

@@ -92,7 +92,7 @@ with TemporaryDirectory() as scratch:
 | `archives` | `read_archive(node, *, reader=zip_members, cancel=None)` | Worker-only guarded ZIP metadata by default; injected readers yield `ArchiveMember`; `ArchiveInventory.children` contains display-only `VirtualEntry` trees, `.files`/`.size` declared totals and `.rejected` omissions; real children/totals unchanged, no extraction; `ArchiveCancelledError` on Stop, OSError on changed/unavailable/unsafe metadata |
 | `search` | `search(root, query, limit=1000, cancel=None, *, now=None)`; `Query` | `SearchResult.matches` contains the largest matches, `.count` counts all matches, `.size` counts overlapping matching paths once |
 | `duplicates` | `find_duplicates(root, *, min_size=..., workers=4, progress=None, cancel=None)` | `DuplicateResult.groups`, `.files_read`, `.bytes_read`, `.skipped`; each `DuplicateGroup` has `.size`, `.files`, `.extra` (logical extra-copy size) |
-| `compare` | `load_saved(file, *, max_bytes=None, cancel=None)`, `compare(root, saved, *, coverage=None, cancel=None)`, `compare_saved(before, after, *, max_depth=None)`, `iter_changes`, `iter_saved_changes` | `SavedScan.root`, `.saved`, `.folders`, `.size`, `.max_depth`, `.partial` and `FolderChange.path`, `.node`, `.before`, `.after`, `.change` |
+| `compare` | `load_saved(file, *, max_bytes=None, cancel=None)`, `compare(root, saved, *, coverage=None, interrupted=False, cancel=None)`, `compare_saved(before, after, *, max_depth=None)`, `iter_changes`, `iter_saved_changes` | `SavedScan.root`, `.saved`, `.folders`, `.size`, `.max_depth`, `.partial` and `FolderChange.path`, `.node`, `.before`, `.after`, `.change` |
 | `history` | `ScanHistory(directory, *, max_bytes=DEFAULT_LIMIT, max_days=0)`, `.save(root, *, cancel=None)`, `.read(root_path, *, limit=1000, cancel=None)`, `load_history(entry, *, cancel=None)` | Application-owned folder metadata only; atomic saved JSON, global oldest-first retention, bounded listing and iterative deep-tree loading; caller keeps the tree stable and excludes stopped scans |
 | `programs` | `registered_programs(*, cancel=None)`, `installed_programs(root, *, partial=False, cancel=None)` | Read-only Windows registrations and bounded game metadata; `Programs.rows`, `.count`, `.issues`; exact recorded-folder matches, separate reported estimates, unknown/unreadable coverage; `None` on cancellation |
 | `file_times` | `files_older_than(root, days, *, clock="accessed", now=None, cancel=None, policy=None)`, `access_policy()` | Bounded recorded-file date query, complete counts/unknowns and NTFS configuration limits; `None` on cancellation |
@@ -253,6 +253,9 @@ also mark a loaded scan as incomplete.
 For a live `compare`, you can pass the coverage of the same unchanged tree. The comparison
 skips unreliable totals, including the ancestors of unreadable folders. A missing row can
 indicate an addition or removal only if the nearest recorded parent had a complete listing.
+Pass `interrupted=True` to `compare` or `iter_changes` for a scan that stopped early.
+If no folder records where the scan stopped, the comparison returns no changes.
+Set the `cancel` event to stop the comparison itself.
 When a partial saved scan has a depth limit or lacks the locations of the gaps, the result
 contains no confirmed changes. Both comparison functions reject a mismatch between single
 and combined scans.

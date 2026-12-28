@@ -458,7 +458,7 @@ The three reports of the window can be saved with `scan`: `--html`, `--folder-pa
 
 `scan --max-depth 1` saves the root and its immediate subfolders in `--json` and `--folders`. Use `0` for the root alone. Folder sizes still include deeper files. Comparisons stop at the shallowest saved limit. The `changes` record gives that limit as `max_depth`, or `null` for all levels.
 
-If either scan is incomplete, `scan --compare` returns exit code 1 and marks `changes` as `partial`. The Changes page omits uncertain totals. You can still see confirmed changes in other folders. If a saved scan hides where the gaps are, no changes can be confirmed. In Compare computers, the table and HTML report label uncertain sizes and differences as unknown. The CSV leaves those cells blank.
+If either scan is incomplete, `scan --compare` marks `changes` as `partial` and returns exit code 1 (130 if you stopped the scan with Ctrl+C). The Changes page omits uncertain totals. If FileTree can identify the skipped folders, you can still see confirmed changes elsewhere. Otherwise the list stays empty. In Compare computers, the table and HTML report label uncertain sizes and differences as unknown. The CSV leaves those cells blank.
 
 Run `compare old.json tree.json` with the earlier scan first. Use two single-folder scans or two combined scans. FileTree matches relative folder paths and keeps each combined source separate. It rejects scans marked incomplete. Each input can be up to 512 MiB.
 

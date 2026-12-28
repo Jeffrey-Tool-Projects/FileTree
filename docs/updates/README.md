@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-08 | 2026-12-28 | 中斷掃描時只列出有依據的資料夾變化 | #done #compare #cli #gui | [2026-12-c](2026-12-c.md) |
 | U-20261228-07 | 2026-12-28 | 限制命令列比較筆數時只保留排名所需的變化 | #done #compare #cli #performance | [2026-12-c](2026-12-c.md) |
 | U-20261228-06 | 2026-12-28 | 比較開始即可取消，切換來源後清除舊總量 | #done #compare #gui | [2026-12-c](2026-12-c.md) |
 | U-20261228-05 | 2026-12-28 | 離線比較可匯出完整的變化清單 | #done #compare #cli #csv | [2026-12-c](2026-12-c.md) |
