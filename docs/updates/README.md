@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261229-04 | 2026-12-29 | 比較檔暫時無法讀取時提示等候載入或結束比較後再儲存 | #done #gui #export | [2026-12-c](2026-12-c.md) |
 | U-20261229-03 | 2026-12-29 | 命令列指出衝突的輸出參數並示範如何保留比較原檔 | #done #cli #compare | [2026-12-c](2026-12-c.md) |
 | U-20261229-02 | 2026-12-29 | 比較與匯出失敗時保留可重試的掃描與預覽 | #done #gui #compare | [2026-12-c](2026-12-c.md) |
 | U-20261229-01 | 2026-12-29 | 保留比較表格與複製文字中原本會消失的檔名字元 | #done #gui #compare | [2026-12-c](2026-12-c.md) |

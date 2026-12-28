@@ -26,7 +26,7 @@ from je_file_tree.gui.change_filters import field_label, filter_fields
 from je_file_tree.gui.changes_panel import configure_change_columns, saved_time
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
-from je_file_tree.gui.report_output import ReportInputs, checked_report, choose_report
+from je_file_tree.gui.report_output import ReportInputs, ReportSourceError, checked_report, choose_report
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.search_ranges import exact_bytes
 from je_file_tree.gui.tables import ChangesModel, Column, display_path
@@ -68,6 +68,8 @@ class _ComparisonWorker(QThread):
             return
         except SavedScanError:
             self.error_key = "saved_totals_error"
+        except ReportSourceError:
+            self.error_key = "report_source_unavailable"
         except ReportTargetError:
             self.error_key = "overview_scans_output"
         except Exception as error:  # noqa: BLE001 - report failed previews and exports without retaining their scans

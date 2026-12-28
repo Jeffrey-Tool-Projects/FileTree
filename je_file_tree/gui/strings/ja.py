@@ -2375,6 +2375,8 @@ JA: dict[str, str] = {
     "overview_scans_csv": "CSV で保存…",
     "overview_scans_html": "HTML で保存…",
     "overview_scans_output": "レポートの保存先には、読み込んだスキャンとは別の通常ファイルを選んでください。",
+    "report_source_unavailable": ("比較用のスキャンを確認できません。読み込みが終わるのを待つか"
+                                  "「比較を終了」を選び、もう一度保存してください。"),
     "saved_changes": "スキャン間の変化…",
     "saved_after": "以後",
     "saved_swap": "入れ替え",

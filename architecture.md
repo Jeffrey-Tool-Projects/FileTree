@@ -220,6 +220,10 @@ If the originating widget is gone or its window has begun closing, the selection
 is discarded. The window still waits for exports it has already started.
 A list waiting for cleanup results includes any new sources when
 capture starts. The worker resolves pending names and checks the destination.
+If it cannot identify a scan that is still loading, the export stops. Both the
+workspace and the comparison dialogs tell the user to wait for loading to finish
+or stop the comparison before trying again. Loaded scans keep their identities
+so that the source drive can be disconnected.
 Ending a comparison releases its inputs only for future requests.
 
 Full search results, folder comparisons, remote scan snapshots, media lists and

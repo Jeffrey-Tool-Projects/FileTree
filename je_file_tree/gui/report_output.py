@@ -8,10 +8,14 @@ from collections.abc import Callable
 from PySide6.QtWidgets import QFileDialog, QWidget
 from shiboken6 import isValid
 
-from je_file_tree.core.export import ReportInput, ReportTarget, ReportTargetError
+from je_file_tree.core.export import ReportInput, ReportTarget
 from je_file_tree.gui.i18n import tr
 
 ReportInputs = tuple[ReportInput | str, ...]
+
+
+class ReportSourceError(ValueError):
+    """A comparison file still loading could not be identified for an export."""
 
 
 def report_owner(widget: QWidget | None) -> QWidget | None:
@@ -42,21 +46,25 @@ def choose_report(parent: QWidget, title: str, name: str, file_filter: str) -> t
     return target, current._report_inputs(requested) if current is not None else requested
 
 
-def checked_report(target: str, sources: ReportInputs, *, message: str | None = None) -> ReportTarget:
+def checked_report(target: str, sources: ReportInputs, *, message: str | None = None,
+                   source_message: str | None = None) -> ReportTarget:
     """Resolve pending filenames on the worker and keep their identities through publication."""
     try:
         resolved = tuple(ReportInput(os.path.realpath(item), os.stat(item)) if isinstance(item, str) else item
                          for item in sources)
     except (OSError, ValueError) as error:
-        raise ReportTargetError(message or str(error)) from error
+        raise ReportSourceError(source_message or str(error)) from error
     return ReportTarget.checked(target, resolved, message=message)
 
 
 def target_check(target: str, sources: ReportInputs) -> Callable[[], ReportTarget | None]:
     """Prepare a localized worker check for exports that only need guarding during a comparison."""
     message = tr("overview_scans_output")
+    source_message = tr("report_source_unavailable")
 
     def check() -> ReportTarget | None:
-        return checked_report(target, sources, message=message) if sources else None
+        if not sources:
+            return None
+        return checked_report(target, sources, message=message, source_message=source_message)
 
     return check

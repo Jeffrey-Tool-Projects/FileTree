@@ -295,6 +295,47 @@ def test_saved_reports_protect_their_inputs_and_peer_comparisons(
         overview.deleteLater()
 
 
+@pytest.mark.parametrize("kind", ["folders", "csv", "html", "changes"])
+def test_missing_pending_input_explains_how_to_retry_the_same_output(
+        qapp, compared_tabs, files, tmp_path, monkeypatch, kind):
+    first, second, source, notices = compared_tabs
+    pending = tmp_path / "opening.json"
+    inputs = first.results.changes.report_inputs()
+    monkeypatch.setattr(first.results.changes, "report_inputs", lambda: (*inputs, str(pending)))
+    output = tmp_path / "previous.report"
+    output.write_bytes(b"keep")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(output), ""))
+    overview = ScanOverviewDialog("B", second)
+    overview.add_files([str(path) for path in files])
+    _wait(qapp, lambda: overview._current is None)
+    dialog = SavedChangesDialog(overview._scans, "B", overview) if kind == "changes" else overview
+    _wait(qapp, lambda: dialog._current is None)
+
+    def save():
+        if kind == "folders":
+            second.export_results(kind)
+            _wait_exports(qapp, second)
+        else:
+            button = dialog.html if kind == "html" else dialog.csv
+            assert button.isEnabled()
+            button.click()
+            _wait(qapp, lambda: dialog._current is None)
+
+    try:
+        save()
+        assert output.read_bytes() == b"keep"
+        message = notices[0] if kind == "folders" else dialog.status.text()
+        assert tr("overview_scans_output") not in message
+        assert tr("report_source_unavailable") in message
+        notices.clear()
+        pending.write_bytes(source.read_bytes())
+        save()
+        assert output.read_bytes() != b"keep" and source.read_bytes() == pending.read_bytes() and not notices
+    finally:
+        overview.shutdown()
+        overview.deleteLater()
+
+
 @pytest.mark.parametrize("quit_workspace", [True, False])
 def test_save_dialog_discards_a_late_selection_only_if_its_tab_closes(
         workspace, qapp, compared_tabs, tmp_path, monkeypatch, quit_workspace):

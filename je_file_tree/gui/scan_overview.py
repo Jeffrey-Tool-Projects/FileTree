@@ -45,7 +45,7 @@ from je_file_tree.core.scan_overview import (
 from je_file_tree.gui.changes_panel import saved_time
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
-from je_file_tree.gui.report_output import ReportInputs, checked_report, choose_report
+from je_file_tree.gui.report_output import ReportInputs, ReportSourceError, checked_report, choose_report
 from je_file_tree.gui.saved_changes import SavedChangesDialog
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.tables import Column, _TableModel, display_path
@@ -118,7 +118,8 @@ class _OverviewWriter(QThread):
         self.result, self.kind, self.target, self.unit = result, kind, target, unit
         self.sources = sources + tuple(item.source for item in result.scans if item.source is not None)
         self.cancel = threading.Event()
-        self.saved = self.blocked = False
+        self.saved = False
+        self.blocked_key: str | None = None
         self.error: str | None = None
         self.header = _header(result.scans)
         self.title, self.note = tr("action_scan_overview"), tr("overview_scans_hint")
@@ -142,8 +143,10 @@ class _OverviewWriter(QThread):
                 write_html(self._report(), [], output, cancel=self.cancel)
         except ReportCancelledError:
             return
+        except ReportSourceError:
+            self.blocked_key = "report_source_unavailable"
         except ReportTargetError:
-            self.blocked = True
+            self.blocked_key = "overview_scans_output"
         except OSError as error:
             if not self.cancel.is_set():
                 self.error = str(error) or type(error).__name__
@@ -449,8 +452,8 @@ class ScanOverviewDialog(WorkerDialog):
         if worker.saved:
             self.status.setText(tr("export_done", count=format_count(len(worker.result.rows)),
                                    path=os.path.normpath(worker.target)))
-        elif not worker.cancel.is_set() and (worker.blocked or worker.error is not None):
-            message = tr("overview_scans_output") if worker.blocked else tr("export_failed", reason=worker.error)
+        elif not worker.cancel.is_set() and (worker.blocked_key or worker.error is not None):
+            message = tr(worker.blocked_key) if worker.blocked_key else tr("export_failed", reason=worker.error)
             self.status.setText(message)
             QMessageBox.warning(self, tr("export_title"), message)
         else:
