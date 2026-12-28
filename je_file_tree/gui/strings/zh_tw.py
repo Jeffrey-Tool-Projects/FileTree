@@ -1897,9 +1897,9 @@ ZH_TW: dict[str, str] = {
     "overview_scans_total": "（整個掃描）",
     "overview_scans_empty": "加入儲存的掃描即可比較。",
     "overview_scans_reading": "讀取中…",
+    "comparison_status": "比較狀態",
     "overview_scans_summary": (
-        "顯示 {count} 個資料夾中的 {shown} 個，由大到小。「—」表示該掃描沒有這個資料"
-        "夾。"
+        "共 {count} 個資料夾，顯示其中最大的 {shown} 個。「—」表示該掃描沒有這個資料夾。"
     ),
     "overview_scans_limit": "最多可比較 {limit} 份掃描。",
     "overview_scans_failed": "下列檔案無法讀取：",

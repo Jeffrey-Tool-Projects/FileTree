@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QTableView,
     QVBoxLayout,
@@ -48,7 +49,7 @@ from je_file_tree.gui.delegates import PathTailDelegate
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.report_output import ReportInputs, ReportSourceError, checked_report, choose_report
-from je_file_tree.gui.saved_changes import SavedChangesDialog
+from je_file_tree.gui.saved_changes import ComparisonStatus, SavedChangesDialog
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.tables import Column, _TableModel, display_path
 from je_file_tree.gui.text_scale import text_scaled
@@ -256,7 +257,7 @@ class ScanOverviewDialog(WorkerDialog):
         hint = QLabel(tr("overview_scans_hint"))
         hint.setWordWrap(True)
         self.list = QListWidget()
-        self.list.setMaximumHeight(text_scaled(110))
+        self.list.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
         self.list.setAccessibleName(tr("overview_scans_list"))
         self.list.currentRowChanged.connect(lambda _row: self._update_buttons())
         self.add, self.rename, self.remove = (QPushButton(tr(f"overview_scans_{key}"))
@@ -282,9 +283,8 @@ class ScanOverviewDialog(WorkerDialog):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setTabKeyNavigation(False)
         install_copy(self.table)
-        self.status = QLabel(tr("overview_scans_empty"))
-        self.status.setWordWrap(True)
-        self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.status = ComparisonStatus()
+        self.status.setText(tr("overview_scans_empty"))
         self.changes = QPushButton(tr("saved_changes"))
         self.changes.clicked.connect(self._show_changes)
         self.csv, self.html = QPushButton(tr("overview_scans_csv")), QPushButton(tr("overview_scans_html"))
@@ -294,12 +294,15 @@ class ScanOverviewDialog(WorkerDialog):
         self._update_buttons()
 
     def _assemble(self, hint: QLabel) -> None:
-        side = QVBoxLayout()
         for button in (self.add, self.rename, self.remove):
             button.setAutoDefault(False)
-            side.addWidget(button)
+        edit = QHBoxLayout()
+        edit.addWidget(self.rename)
+        edit.addWidget(self.remove)
+        side = QVBoxLayout()
+        side.addWidget(self.add)
+        side.addLayout(edit)
         side.addWidget(self.depth)
-        side.addStretch(1)
         top = QHBoxLayout()
         top.addWidget(self.list, 1)
         top.addLayout(side)
@@ -320,6 +323,7 @@ class ScanOverviewDialog(WorkerDialog):
         layout.addWidget(self.table, 1)
         layout.addLayout(summary)
         layout.addLayout(bottom)
+        QWidget.setTabOrder(close.button(QDialogButtonBox.StandardButton.Close), self.status)
 
     # --- scans ----------------------------------------------------------------
 
@@ -398,6 +402,11 @@ class ScanOverviewDialog(WorkerDialog):
         self._overview = result = worker.result
         self._fill()
         parts = []
+        if self._limited:
+            parts.append(tr("overview_scans_limit", limit=str(MAX_SCANS)))
+        if self._failed:
+            parts.append(tr("overview_scans_failed"))
+            parts.extend(self._failed)
         if result is not None:
             parts.append(tr("overview_scans_summary", shown=format_count(len(result.rows)),
                             count=format_count(result.count)))
@@ -409,10 +418,6 @@ class ScanOverviewDialog(WorkerDialog):
             parts.append(tr("overview_scans_empty"))
         if any(item.scan.partial for item in self._scans):
             parts.append(tr("compare_incomplete"))
-        if self._limited:
-            parts.append(tr("overview_scans_limit", limit=str(MAX_SCANS)))
-        if self._failed:
-            parts.append(tr("overview_scans_failed") + "\n" + "\n".join(self._failed))
         self._failed.clear()
         self._limited = False
         self.status.setText("\n".join(parts))

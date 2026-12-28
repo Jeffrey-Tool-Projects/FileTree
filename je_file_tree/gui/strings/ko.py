@@ -2255,9 +2255,9 @@ KO: dict[str, str] = {
     "overview_scans_total": "(전체 스캔)",
     "overview_scans_empty": "저장된 스캔을 추가하면 비교할 수 있습니다.",
     "overview_scans_reading": "읽는 중…",
+    "comparison_status": "비교 상태",
     "overview_scans_summary": (
-        "폴더 {count}개 중 {shown}개를 큰 순서로 표시합니다. “—”는 그 스캔에 폴더가"
-        " 없다는 뜻입니다."
+        "폴더 {count}개 중 크기가 가장 큰 {shown}개를 표시합니다. “—”는 그 스캔에 폴더가 없다는 뜻입니다."
     ),
     "overview_scans_limit": "최대 {limit}개의 스캔을 비교할 수 있습니다.",
     "overview_scans_failed": "다음 파일을 읽을 수 없습니다:",

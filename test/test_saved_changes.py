@@ -13,7 +13,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QFileDialog, QHeaderView, QStyleOptionViewItem
 
 from test_gui import _wait
-from test_scan_overview import _check_comparison_navigation, _save
+from test_scan_overview import _check_comparison_navigation, _check_status_navigation, _save
 from je_file_tree.core import compare, export
 from je_file_tree.core.formatting import format_change, format_count
 from je_file_tree.core.node import Node
@@ -50,6 +50,11 @@ def open_dialog(qapp):
     for dialog in dialogs:
         dialog.shutdown()
         dialog.deleteLater()
+
+
+def test_saved_status_wraps_and_preserves_keyboard_order(open_dialog, qapp, scans):
+    dialog = open_dialog(scans)
+    _check_status_navigation(dialog, dialog.csv, qapp)
 
 
 def _click(qapp, dialog, button):
