@@ -1883,7 +1883,7 @@ ZH_CN: dict[str, str] = {
     "dev_tools_copy_clean": "复制清理命令",
     "dev_tools_copied": "已复制：{command}",
     "action_scan_overview": "比较多台电脑…",
-    "action_scan_overview_tip": "把多台电脑保存的扫描并排比较",
+    "action_scan_overview_tip": "并排比较同一台或多台电脑的 JSON 扫描文件，也能查看两次扫描的变化",
     "overview_scans_hint": (
         "添加从这台或其他电脑导出的文件夹树（JSON）。按每次扫描的相对路径匹配文件夹。"
         "这里只能比较记录的大小，无法打开、移动或删除项目。"

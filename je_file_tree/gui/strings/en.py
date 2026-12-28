@@ -2108,7 +2108,7 @@ EN: dict[str, str] = {
     "dev_tools_copy_clean": "Copy the command to clean up",
     "dev_tools_copied": "Copied: {command}",
     "action_scan_overview": "Compare computers…",
-    "action_scan_overview_tip": "Put saved scans of several computers side by side",
+    "action_scan_overview_tip": "Compare JSON scans from one or more computers and open Changes between scans",
     "overview_scans_hint": (
         "Add folder trees (JSON) from this computer or another one. FileTree matches paths relative to each "
         "scanned folder. You can compare recorded sizes here. You cannot open, move or delete the entries."

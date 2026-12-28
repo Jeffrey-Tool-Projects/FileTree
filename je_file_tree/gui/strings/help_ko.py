@@ -64,9 +64,14 @@ Enter를 누르면 폴더가 열리고, Backspace는 상위 폴더로, Alt+Left�
 </ul>
 <h2>변화 살펴보기</h2>
 <ul>
-<li><b>{menu_file} → {action_compare}</b>: <i>{menu_export} → {action_export_json}</i>으로 스캔을 저장해 두고
-나중 스캔과 비교합니다.
-<b>{tab_changes}</b> 탭에 커지거나 작아진 폴더가 모두 표시됩니다.</li>
+<li><b>{menu_file} → {menu_export} → {action_export_json}</b>으로 스캔을 저장합니다.
+다음 스캔을 마치면 <b>{menu_file} → {action_compare}</b>에서 이전 파일을 엽니다.
+<b>{tab_changes}</b> 탭에서 <i>{changes_filter}</i>로 목록을 좁히거나 <i>{changes_stop}</i>를 누릅니다.</li>
+<li>다시 스캔하지 않고 비교하려면 <b>{menu_file} → {action_scan_overview}</b>를 엽니다.
+<i>{overview_scans_add}</i>로 누락 없이 완료된 JSON 스캔 두 개를 불러온 뒤 <b>{saved_changes}</b>을 선택합니다.
+<i>{saved_breakdown}</i>을 선택하면 하위 폴더의 크기 변화를 상위 폴더에서 중복 계산하지 않습니다.
+<i>{saved_csv}</i>를 누르면 미리 보기에 표시되지 않은 결과도 저장됩니다.
+두 원본을 유지하려면 새 파일 이름을 사용하세요.</li>
 <li><b>{action_history}</b>: 시간에 따른 폴더 크기 변화입니다.</li>
 <li><b>{action_folder_budgets}</b>: 폴더의 크기 한도를 정하고 얼마나 넘었는지 봅니다.</li>
 <li><b>{menu_options} → {action_follow_changes}</b>: 바뀐 폴더를 자동으로 다시 읽습니다.</li>

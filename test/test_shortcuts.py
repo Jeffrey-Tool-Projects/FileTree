@@ -12,6 +12,7 @@ from test_gui import window as window  # noqa: PLC0414 - explicit pytest fixture
 from je_file_tree.gui import i18n, window_dialogs
 from je_file_tree.gui.app import create_window
 from je_file_tree.gui.command_palette import CommandPalette, ShortcutsDialog, commands, plain
+from je_file_tree.gui.help_dialog import label
 from je_file_tree.gui.shortcuts import FIXED, SHORTCUTS_KEY, TAKEN, load, shortcut_controller, usable
 
 
@@ -159,6 +160,18 @@ def test_every_language_names_the_finder(window):
         window.change_language(language)
         assert i18n.tr("action_palette") in {action.text() for _path, action in commands(window.menuBar())}
     window.change_language("en")
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_finder_opens_saved_comparisons_before_scanning(window, language):
+    window.change_language(language)
+    for query in (label("saved_changes"), "JSON " + label("action_scan_overview")):
+        palette = CommandPalette(window.menuBar(), window)
+        palette.box.setText(query)
+        QTest.keyClick(palette.box, Qt.Key.Key_Return)
+        assert palette.chosen is window._actions["scan_overview"], query
+        palette.deleteLater()
+
 
 def test_pinned_command_is_first_without_triggering_it(window):
     action = window._actions["gentle"]

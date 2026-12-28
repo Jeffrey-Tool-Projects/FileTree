@@ -62,9 +62,13 @@ copy its path, move or rename it, or <i>{menu_rescan_here}</i>.</li>
 </ul>
 <h2>Following changes</h2>
 <ul>
-<li><b>{menu_file} → {action_compare}</b>: save a scan with <i>{menu_export} → {action_export_json}</i>, then
-compare a later
-one with it. The <b>{tab_changes}</b> tab lists every folder that grew or shrank.</li>
+<li>Save a scan with <b>{menu_file} → {menu_export} → {action_export_json}</b>. After your next scan,
+choose <b>{menu_file} → {action_compare}</b> and open the saved file. On <b>{tab_changes}</b>,
+use <i>{changes_filter}</i> to find a folder or <i>{changes_stop}</i> to return to the previous page.</li>
+<li>To compare saved files without scanning again, choose <b>{menu_file} → {action_scan_overview}</b>.
+Use <i>{overview_scans_add}</i> to load two complete JSON scans, then choose <b>{saved_changes}</b>.
+Select <i>{saved_breakdown}</i> to avoid counting a subfolder’s size change again in its parent.
+<i>{saved_csv}</i> includes matches beyond the preview. Use a new filename to keep both scans intact.</li>
 <li><b>{action_history}</b>: how a folder grew over time.</li>
 <li><b>{action_folder_budgets}</b>: a size limit for a folder, and how far it is over.</li>
 <li><b>{menu_options} → {action_follow_changes}</b>: read changed folders again as they change.</li>

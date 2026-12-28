@@ -2239,7 +2239,7 @@ KO: dict[str, str] = {
     "dev_tools_copy_clean": "정리 명령 복사",
     "dev_tools_copied": "복사함: {command}",
     "action_scan_overview": "여러 컴퓨터 비교…",
-    "action_scan_overview_tip": "여러 컴퓨터의 저장된 스캔을 나란히 비교합니다",
+    "action_scan_overview_tip": "한 대 또는 여러 대의 컴퓨터에서 저장한 JSON으로 스캔 간 변경 사항을 확인합니다",
     "overview_scans_hint": (
         "이 컴퓨터나 다른 컴퓨터에서 내보낸 폴더 트리(JSON)를 추가하세요. 스캔한 폴더를 기준으로 "
         "상대 경로가 같은 폴더를 비교합니다. 여기서는 기록된 크기만 비교할 수 있으며 항목을 열거나 "

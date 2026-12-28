@@ -2349,7 +2349,7 @@ JA: dict[str, str] = {
     "dev_tools_copy_clean": "クリーンアップのコマンドをコピー",
     "dev_tools_copied": "コピーしました: {command}",
     "action_scan_overview": "複数のコンピューターを比較…",
-    "action_scan_overview_tip": "複数のコンピューターの保存したスキャンを並べて比較します",
+    "action_scan_overview_tip": "1 台または複数のパソコンで保存した JSON を並べて比較し、スキャン間の変化を確認します",
     "overview_scans_hint": (
         "このコンピューターや別のコンピューターで書き出したフォルダー ツリー (JSON) を追加します。"
         "スキャンしたフォルダーからの相対パスで照合します。ここでは記録された容量だけを比較でき、"
