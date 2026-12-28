@@ -20,7 +20,7 @@ from je_file_tree.core.scanner import scan
 from je_file_tree.gui import changes_panel, file_actions, main_window, scan_worker
 from je_file_tree.gui.bar_chart import BarChartWidget
 from je_file_tree.gui.i18n import tr
-from je_file_tree.gui.results_view import CHANGES_TAB, LARGEST_TAB
+from je_file_tree.gui.results_view import CHANGES_TAB, CONTENTS_TAB, LARGEST_TAB
 from je_file_tree.gui.scan_worker import ScanWorker, analyse
 from je_file_tree.gui.sunburst_widget import SunburstWidget
 
@@ -285,6 +285,33 @@ def test_an_invalid_first_comparison_returns_to_the_previous_page(window, qapp, 
     _wait(qapp, lambda: not results.changes.busy)
     assert not results.tabs.isTabVisible(CHANGES_TAB)
     assert results.tabs.currentIndex() == LARGEST_TAB
+
+
+@pytest.mark.parametrize("replacement", ["history", "missing", "switched_page"])
+def test_stopping_after_a_replacement_returns_to_the_starting_page(window, qapp, sample_tree, tmp_path,
+                                                                  monkeypatch, replacement):
+    _scanned(window, qapp, sample_tree)
+    results = window.results
+    panel = results.changes
+    results.tabs.setCurrentIndex(LARGEST_TAB)
+    results.compare_with(_saved(tmp_path, "first", a=1))
+    _wait(qapp, lambda: not panel.busy)
+    assert results.tabs.currentIndex() == CHANGES_TAB
+    expected = panel.saved
+    if replacement == "missing":
+        monkeypatch.setattr(QMessageBox, "warning", lambda *_args: None)
+        results.compare_with(str(tmp_path / "missing.json"))
+    else:
+        expected = SavedScan("replacement", "", {"": SavedFolder("", 5)})
+        results.compare_saved(expected)
+    _wait(qapp, lambda: not panel.busy)
+    assert panel.saved is expected
+    assert results.tabs.currentIndex() == CHANGES_TAB
+    if replacement == "switched_page":
+        results.tabs.setCurrentIndex(CONTENTS_TAB)
+    panel.stop_button.click()
+    assert not results.tabs.isTabVisible(CHANGES_TAB)
+    assert results.tabs.currentIndex() == (CONTENTS_TAB if replacement == "switched_page" else LARGEST_TAB)
 
 
 def test_a_comparison_being_read_survives_a_change_of_the_tree(window, qapp, sample_tree, tmp_path, monkeypatch):

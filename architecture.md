@@ -110,6 +110,10 @@ building the index. Stopping or replacing a comparison cancels the
 previous worker. Only the current worker can publish rows and re-enable list export. A controlled
 stop before the second folder lookup on a 50,000-folder tree avoided 49,999 remaining visits.
 
+`ResultsView` remembers the page where the latest request started in case loading fails.
+Closing Changes returns to the last page outside Changes where a comparison started.
+If the user moved to another page in the meantime, that page stays selected.
+
 The Changes tiles and table share a selection and a `TableSortProxy` row map.
 `ChangesModel` orders rows and keeps persistent indexes on the same folders during a sort.
 Both comparison tables size the three numeric columns from the font and give remaining

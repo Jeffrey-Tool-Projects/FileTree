@@ -175,20 +175,22 @@ class ResultsSummary:
         self._show_legend()
 
     def _show_comparison(self) -> None:
-        self._before_changes = self.tabs.currentIndex()
+        self._comparison_request_tab = self.tabs.currentIndex()
+        if self._comparison_request_tab != CHANGES_TAB:
+            self._before_changes = self._comparison_request_tab
         self.tabs.setTabVisible(CHANGES_TAB, True)
         self.navigation.refresh()
         self.tabs.setCurrentIndex(CHANGES_TAB)
 
-    def _return_from_changes(self) -> None:
-        if self.tabs.currentIndex() == CHANGES_TAB and self.tabs.isTabVisible(self._before_changes):
-            self.tabs.setCurrentIndex(self._before_changes)
+    def _return_from_changes(self, tab: int) -> None:
+        if self.tabs.currentIndex() == CHANGES_TAB and self.tabs.isTabVisible(tab):
+            self.tabs.setCurrentIndex(tab)
 
     def _compare_failed(self, reason: str) -> None:
         if self.changes.saved is None:
             self._changes_shown(False)
         else:
-            self._return_from_changes()
+            self._return_from_changes(self._comparison_request_tab)
             self._render_dashboard()
         self.compare_failed.emit(reason)
 
@@ -197,7 +199,7 @@ class ResultsSummary:
         self.charts.set_changes(self.changes.changes)
         self._show_legend()
         if not shown:
-            self._return_from_changes()
+            self._return_from_changes(self._before_changes)
         self.tabs.setTabVisible(CHANGES_TAB, shown)
         self.navigation.refresh()
 
