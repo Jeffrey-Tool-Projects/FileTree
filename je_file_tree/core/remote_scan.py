@@ -108,7 +108,7 @@ class RemoteResult:
     seconds: float
     _root: Node = field(repr=False)
 
-    def save(self, target: str) -> None:
+    def save(self, target: str | os.PathLike[str]) -> None:
         """Write the folder tree as a saved scan, atomically."""
         export_json(self._root, target)
 

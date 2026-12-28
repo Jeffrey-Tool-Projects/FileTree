@@ -415,6 +415,8 @@ All of these are under **File → Export**. A file is replaced only when the new
 | Chart on screen (PNG), Bars or sunburst (SVG) | The chart as you see it. |
 | Current view (PDF) | One page, as printed with Ctrl+P. |
 
+FileTree protects scans in use or loading on **Changes** in every tab of this window. This also applies when you export all search results, a folder comparison or the media list, save a remote scan as JSON, or right-click an analysis chart to save it as PNG or SVG. If the filename conflicts, choose another file.
+
 ## Settings
 
 **Options → Settings…** (Ctrl+,) shows every setting in one searchable window, and can export and import them. The most important ones:

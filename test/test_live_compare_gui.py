@@ -4,10 +4,10 @@ import csv
 import time
 
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFileDialog
 
 from test_gui import window as window  # noqa: PLC0414 - explicit pytest fixture re-export
 from je_file_tree.core.live_compare import FolderComparison
-from je_file_tree.gui import live_compare
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.live_compare import LiveCompareDialog
 
@@ -50,7 +50,7 @@ def test_requested_pairs_only_and_csv_export(qapp, tmp_path, monkeypatch):
         assert states[selected] == "identical"
         assert next(state for path, state in states.items() if path != selected) != "identical"
         target = tmp_path / "comparison.csv"
-        monkeypatch.setattr(live_compare.QFileDialog, "getSaveFileName", lambda *_args: (str(target), ""))
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(target), ""))
         dialog.export_rows()
         _wait(qapp, lambda: not dialog._exports)
         with target.open(encoding="utf-8-sig", newline="") as stream:
@@ -79,7 +79,7 @@ def test_choose_comparison_canceled_at_either_folder_starts_no_scan(window, monk
     def choose(*_args):
         calls.append(True)
         return next(choices)
-    monkeypatch.setattr(live_compare.QFileDialog, "getExistingDirectory", choose)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", choose)
     assert window._actions["live_compare"].isEnabled()
     window.compare_live_folders()
     assert len(calls) == 1 and window._worker is None

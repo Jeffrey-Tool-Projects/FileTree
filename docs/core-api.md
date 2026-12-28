@@ -260,6 +260,11 @@ target = ReportTarget.checked("changes.csv", sources)
 export_changes_csv(iter_saved_changes(before, after), target)
 ```
 
+The same checked target works with `live_compare.export_comparison(rows, target)`,
+`remote_scan.RemoteResult.save(target)`, `search_export.export_matches(result, target, cancel)`
+and `media_flags.export_media(entries, target, *, cancel=None)`. Each accepts a string
+or an `os.PathLike[str]`. Only a `ReportTarget` carries the inputs to the final check.
+
 `export.check_report_target(path, sources)` performs one check. It raises `ValueError`
 for an input filename, an alias of the same file, a link or a special file. A scan created
 in memory can have `source=None`. The check never opens paths recorded in the folder tree.
