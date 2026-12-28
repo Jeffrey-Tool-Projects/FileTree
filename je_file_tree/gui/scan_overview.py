@@ -48,7 +48,7 @@ from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.report_output import ReportInputs, checked_report, choose_report
 from je_file_tree.gui.saved_changes import SavedChangesDialog
 from je_file_tree.gui.scan_worker import wait_for
-from je_file_tree.gui.tables import Column, _TableModel
+from je_file_tree.gui.tables import Column, _TableModel, display_path
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
@@ -174,7 +174,7 @@ class _OverviewModel(_TableModel[OverviewRow]):
 
     def __init__(self, scans: Sequence[ImportedScan], rows: Sequence[OverviewRow], unit: str, parent: QWidget) -> None:
         self._scans = tuple(item.scan for item in scans)
-        self._labels = _header(scans) if scans else ()
+        self._labels = tuple(map(display_path, _header(scans))) if scans else ()
         self._size_unit = unit
         super().__init__(parent)
         self.set_rows(rows)
@@ -186,9 +186,9 @@ class _OverviewModel(_TableModel[OverviewRow]):
         total, unknown = tr("overview_scans_total"), tr("size_unknown")
 
         def name(row: OverviewRow) -> str:
-            return row.path or total
+            return display_path(row.path) if row.path else total
 
-        return (Column("column_folder", name, name, tip=name),
+        return (Column("column_folder", name, lambda row: row.path or total, tip=name),
                 *(_size_column(i, self._size_unit, unknown) for i in range(len(self._scans) + 1)))
 
     def headerData(self, section: int, orientation: Qt.Orientation,
@@ -321,10 +321,11 @@ class ScanOverviewDialog(WorkerDialog):
         row = self.list.currentRow()
         if not 0 <= row < len(self._scans):
             return
+        current = display_path(self._scans[row].label)
         label, accepted = QInputDialog.getText(self, tr("overview_scans_rename"), tr("overview_scans_label"),
-                                               text=self._scans[row].label)
+                                               text=current)
         others = [scan.label for index, scan in enumerate(self._scans) if index != row]
-        if not self._closed and accepted and label.strip():
+        if not self._closed and accepted and label != current and label.strip():
             self._scans[row] = replace(self._scans[row], label=unique_label(label[:MAX_LABEL], others))
             self._refresh()
 
@@ -388,9 +389,9 @@ class ScanOverviewDialog(WorkerDialog):
         row = self.list.currentRow()
         self.list.clear()
         for scan in self._scans:
-            item = QListWidgetItem(tr("overview_scans_item", label=scan.label, saved=saved_time(scan.scan.saved),
-                                      size=_total(scan, self.unit)))
-            item.setToolTip(scan.scan.root or tr("multi_roots"))
+            item = QListWidgetItem(tr("overview_scans_item", label=display_path(scan.label),
+                                      saved=saved_time(scan.scan.saved), size=_total(scan, self.unit)))
+            item.setToolTip(display_path(scan.scan.root or tr("multi_roots")))
             self.list.addItem(item)
         self.list.setCurrentRow(min(row, len(self._scans) - 1))
         rows = self._overview.rows if self._overview is not None else ()

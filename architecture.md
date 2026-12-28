@@ -134,6 +134,9 @@ guide inserts the translated menu and control labels through `help_dialog.label`
 
 The Changes tiles and table share a selection and a `TableSortProxy` row map.
 `ChangesModel` orders rows and keeps persistent indexes on the same folders during a sort.
+Comparison views escape lone UTF-16 surrogates before Qt displays or copies their
+text, using the same spelling as CSV. Matching, sorting and file operations keep
+the original paths. The escaped text is only for display.
 Both comparison tables size the three numeric columns from the font and give remaining
 space to the folder column. `PathTailDelegate` shortens long paths only while painting.
 Lists with a text search box use `TableProxy`, which adds cached text matching to that row map.

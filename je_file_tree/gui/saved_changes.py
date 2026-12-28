@@ -27,7 +27,7 @@ from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.report_output import ReportInputs, checked_report, choose_report
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.search_ranges import exact_bytes
-from je_file_tree.gui.tables import ChangesModel, Column
+from je_file_tree.gui.tables import ChangesModel, Column, display_path
 from je_file_tree.gui.text_scale import compact_rows
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
@@ -69,7 +69,7 @@ class _SavedChangesModel(ChangesModel):
     def build_columns(self) -> Sequence[Column[FolderChange]]:
         """Keep the recorded separators and use two historical headings."""
         path, before, after, change = super().build_columns()
-        return (replace(path, text=lambda row: row.path or tr("changes_whole_scan")), before,
+        return (replace(path, text=lambda row: display_path(row.path) or tr("changes_whole_scan")), before,
                 replace(after, title_key="saved_after"), change)
 
 
@@ -135,7 +135,8 @@ class SavedChangesDialog(WorkerDialog):
         combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         for entry in self._scans:
             size = tr("history_incomplete") if entry.scan.partial else format_size(entry.scan.size, self.model.unit)
-            text = tr("overview_scans_item", label=entry.label, size=size, saved=saved_time(entry.scan.saved))
+            text = tr("overview_scans_item", label=display_path(entry.label), size=size,
+                      saved=saved_time(entry.scan.saved))
             combo.addItem(text)
             combo.setItemData(combo.count() - 1, f"<p>{escape(text)}</p>", Qt.ItemDataRole.ToolTipRole)
         combo.setCurrentIndex(index)
