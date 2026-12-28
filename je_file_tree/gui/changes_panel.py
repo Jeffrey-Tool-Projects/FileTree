@@ -23,7 +23,7 @@ from je_file_tree.gui.delegates import PathTailDelegate
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import CompareWorker, wait_for
-from je_file_tree.gui.tables import ChangesModel
+from je_file_tree.gui.tables import ChangesModel, display_path
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
 
@@ -387,7 +387,7 @@ class ChangesPanel(QWidget):
             return tr("changes_waiting")
         if saved is None or root is None:
             return ""
-        path = saved.root or tr("multi_roots")
+        path = display_path(saved.root or tr("multi_roots"))
         when = saved_time(saved.saved)
         count = format_count(len(self._changes))
         if self.incomplete:

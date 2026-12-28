@@ -16,14 +16,16 @@ from test_gui import _wait
 from test_scan_overview import _check_comparison_navigation, _save
 from je_file_tree.core import compare, export
 from je_file_tree.core.formatting import format_change, format_count
+from je_file_tree.core.node import Node
 from je_file_tree.core.scan_overview import DEFAULT_ROWS, import_scan
-from je_file_tree.gui.cards import DETAILS
+from je_file_tree.gui.cards import DETAILS, TILE_ROLE
 from je_file_tree.gui.changes_panel import ChangesPanel
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.results_parts import _table
 from je_file_tree.gui.saved_changes import SavedChangesDialog
 from je_file_tree.gui.tables import ChangesModel, TableSortProxy
 from je_file_tree.gui.text_size import text_size_controller
+from je_file_tree.gui.tree_model import NODE_ROLE
 
 
 @pytest.fixture
@@ -153,6 +155,29 @@ def test_direction_and_recorded_paths_survive_sort_swap_and_pair_selection(qapp,
     d.after.setCurrentIndex(2)
     _click(qapp, d, d.apply)
     assert format_change(-9500, "B") in d.summary.text()
+
+
+def test_saved_paths_keep_original_separators_and_escape_surrogates(tmp_path, open_dialog, scans):
+    old = import_scan(_save(tmp_path / "Desk.json", {"one": (5, {"old\udcff": 5})}))
+    dialog = open_dialog([replace(old, label="Desk\ud800top"), scans[1]])
+    row = next(i for i, item in enumerate(dialog.model.rows()) if item.path == "one/old\udcff")
+    index = dialog.table.model().index(row, 0)
+    assert index.data() == index.data(Qt.ItemDataRole.ToolTipRole) == r"one/old\udcff"
+    assert dialog.before.currentText().startswith(r"Desk\ud800top")
+    assert r"Desk\ud800top" in dialog.before.toolTip()
+
+
+def test_live_change_titles_keep_distinct_names_and_original_nodes(qapp):
+    model = ChangesModel()
+    node = Node("site\udcff", True)
+    model.set_rows([compare.FolderChange(node.name, node, 0, 1), compare.FolderChange("old\ud800", None, 3, None),
+                    compare.FolderChange("", Node("", True), 3, 1)])
+    for row, label in enumerate((r"site\udcff", r"old\ud800")):
+        index = model.index(row, 0)
+        assert index.data() == index.data(Qt.ItemDataRole.ToolTipRole) == label
+        assert index.data(TILE_ROLE).title == label
+    assert model.index(0, 0).data(NODE_ROLE) is node and node.path == "site\udcff"
+    assert model.index(2, 0).data(Qt.ItemDataRole.ToolTipRole) is None
 
 
 def test_long_label_tooltips_follow_pair_and_escape_markup(qapp, open_dialog, scans):

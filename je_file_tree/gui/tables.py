@@ -298,6 +298,11 @@ class LargestFilesModel(_TableModel[Node]):
         return missing if self._adviser is None else show(self._adviser.advice(node))
 
 
+def display_path(path: str) -> str:
+    """Show lone surrogates as in CSV before Qt can drop them from the name."""
+    return path if path.isascii() else path.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 class ChangesModel(_TableModel[FolderChange]):
     """How each folder changed since a saved scan: its size then and now."""
 
@@ -318,7 +323,8 @@ class ChangesModel(_TableModel[FolderChange]):
         if role == NODE_ROLE:
             return row.node
         if role == Qt.ItemDataRole.ToolTipRole:
-            return row.node.path if row.node is not None else row.path
+            path = row.node.path if row.node is not None else row.path
+            return display_path(path) if path is not None else None
         return None
 
     def _size_or(self, size: int | None, missing_key: str) -> str:
@@ -433,7 +439,7 @@ class ProblemsModel(_TableModel[tuple[str, str]]):
 
 
 def _change_folder(change: FolderChange) -> str:
-    return change.path.replace("/", os.sep) if change.path else tr("changes_whole_scan")
+    return display_path(change.path.replace("/", os.sep)) if change.path else tr("changes_whole_scan")
 
 
 def _folder_of(node: Node) -> str:

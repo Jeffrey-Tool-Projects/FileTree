@@ -4,6 +4,7 @@ import csv
 import json
 import os
 import threading
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -244,6 +245,39 @@ def test_sort_by_difference_survives_changed_columns_and_depth(dialog, qapp, fil
     _wait(qapp, lambda: dialog._current is None)
     assert table.horizontalHeader().sortIndicatorOrder() == Qt.SortOrder.DescendingOrder
     assert table.model().index(2, 0).data() == "Users/me/Downloads"
+
+
+def test_unpaired_surrogates_remain_distinct_without_changing_path_order(dialog, qapp, tmp_path):
+    names = ["Spot", "Sp\ud800ot", "Sp🌳ot", "Sp\udcffot"]
+    path = _save(tmp_path / "Desk.json", dict.fromkeys(reversed(names), 1))
+    dialog.add_files([str(path)])
+    _wait(qapp, lambda: dialog._current is None)
+    dialog.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+    model = dialog.table.model()
+    indexes = [model.index(i, 0) for i, row in enumerate(model.rows()) if row.path]
+    assert [model.row_at(i.row()).path for i in indexes] == names
+    expected = ["Spot", r"Sp\ud800ot", "Sp🌳ot", r"Sp\udcffot"]
+    assert [i.data() for i in indexes] == expected
+    assert [i.data(Qt.ItemDataRole.ToolTipRole) for i in indexes] == expected
+
+
+def test_scan_label_and_root_keep_unpaired_surrogates_in_the_original_scan(dialog, qapp, tmp_path, monkeypatch):
+    path = _save(tmp_path / "Desk.json", {"Photos": 1}, root="drive\udcff")
+    scan = replace(import_scan(path), label="Desk\ud800top")
+    monkeypatch.setattr(scan_overview, "import_scan", lambda *_a, **_kw: scan)
+    dialog.add_files([str(path)])
+    _wait(qapp, lambda: dialog._current is None)
+    table = dialog.table.model()
+    assert table.headerData(1, Qt.Orientation.Horizontal) == r"Desk\ud800top"
+    assert table.headerData(1, Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole) == r"Desk\ud800top"
+    assert dialog.list.item(0).text().startswith(r"Desk\ud800top")
+    assert dialog.list.item(0).toolTip() == r"drive\udcff"
+    dialog.list.setCurrentRow(0)
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_a, text: (text, True))
+    dialog.rename.click()
+    _wait(qapp, lambda: dialog._current is None)
+    assert scan_overview._header(dialog._scans)[1] == scan.label
+    assert dialog._scans[0].scan is scan.scan
 
 
 def test_adjacent_sizes_over_signed_64_bits_sort_exactly(dialog, qapp, tmp_path):
