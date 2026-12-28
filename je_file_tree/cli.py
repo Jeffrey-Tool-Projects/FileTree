@@ -11,15 +11,16 @@ import re
 import signal
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import TextIO
 
 from je_file_tree.cli_reports import REPORTS, check_arguments, size_argument, survey_disks
 from je_file_tree.core import export
 from je_file_tree.core.analysis import summarise
 from je_file_tree.core.capacity import capacity_ledger
-from je_file_tree.core.change_report import CHANGE_KINDS, ChangeFilter, ChangeReport, collect_changes
-from je_file_tree.core.compare import SavedScan, comparison_depth, iter_changes, iter_saved_changes, load_saved
+from je_file_tree.core.change_report import CHANGE_KINDS, ChangeFilter, collect_changes
+from je_file_tree.core.compare import (FolderChange, SavedScan, comparison_depth, iter_changes, iter_saved_changes,
+                                       load_saved)
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.report import prepare_report, write_html
 from je_file_tree.core.report_page import prepare_tree, write_page
@@ -32,7 +33,7 @@ from je_file_tree.report_files import LANGUAGES, console_labels, write_xlsx
 OK, INCOMPLETE, INVALID_ARGUMENTS, IO_ERROR, INTERRUPTED = 0, 1, 2, 3, 130
 _PLACEHOLDER = re.compile(r"%([%dt])")
 _REPORT_FILES = ("html", "folder_page", "excel")
-_EXPORTS = ("folders", "largest", "json", "treemap", "file_types", *_REPORT_FILES)
+_EXPORTS = ("folders", "largest", "json", "treemap", "file_types", "csv", *_REPORT_FILES)
 
 
 def _positive(value: str) -> int:
@@ -50,6 +51,7 @@ def _parser() -> argparse.ArgumentParser:
     for kind in ("folders", "largest", "json", "compare"):
         scanning.add_argument(f"--{kind}")
     _add_export_options(scanning)
+    _add_change_options(scanning, live=True)
     offline = commands.add_parser("compare", help="compare two saved JSON scans without scanning again")
     offline.add_argument("before", metavar="BEFORE", help="earlier folder tree JSON")
     offline.add_argument("after", metavar="AFTER", help="later folder tree JSON")
@@ -58,19 +60,24 @@ def _parser() -> argparse.ArgumentParser:
     offline.add_argument("--max-depth", type=_depth, metavar="N", help="compare down to level N (0: root only)")
     offline.add_argument("--breakdown", action="store_true",
                          help="count each byte once, including deeper folders in the last visible level")
-    offline.add_argument("--min-change", type=size_argument, default=0, metavar="SIZE",
-                         help="list growth or shrinkage of at least SIZE, such as 10M")
-    offline.add_argument("--kind", choices=CHANGE_KINDS, default="all",
-                         help="growth and shrink use the sign of the change. Added and removed include empty folders")
-    offline.add_argument("--path-contains", default="", metavar="TEXT",
-                         help="match literal text in the recorded relative path, ignoring case (separator /)")
-    offline.add_argument("--csv", metavar="FILE", help="save all matching changes, regardless of --limit")
+    _add_change_options(offline)
     for name, (text, add, _report) in REPORTS.items():
         reporting = commands.add_parser(name, help=text)
         _add_scan_options(reporting)
         add(reporting)
     commands.add_parser("disks", help="list the physical disks, their health and their volumes; scans nothing")
     return parser
+
+
+def _add_change_options(parser: argparse.ArgumentParser, *, live: bool = False) -> None:
+    changes = parser.add_argument_group("changes (require --compare)" if live else "changes")
+    changes.add_argument("--min-change", type=size_argument, metavar="SIZE",
+                         help="list growth or shrinkage of at least SIZE, such as 10M")
+    changes.add_argument("--kind", choices=CHANGE_KINDS,
+                         help="growth and shrink use the sign of the change. Added and removed include empty folders")
+    changes.add_argument("--path-contains", metavar="TEXT",
+                         help="match literal text in the recorded relative path, ignoring case (separator /)")
+    changes.add_argument("--csv", metavar="FILE", help="save all matching changes, regardless of --limit")
 
 
 def _depth(value: str) -> int:
@@ -168,10 +175,13 @@ def _usable(args: argparse.Namespace) -> bool:
         if args.workers > MAX_SCAN_WORKERS:
             raise ValueError(f"--workers cannot exceed {MAX_SCAN_WORKERS}")
         if args.command == "scan":
-            _expand_exports(args, datetime.now())  # noqa: DTZ005 - local time names the user's files
-            _check_exports(args)
             if args.compare == "":
                 raise ValueError("expected a saved scan filename")
+            options = (args.kind, args.min_change, args.path_contains, args.csv)
+            if args.compare is None and any(value is not None for value in options):
+                raise ValueError("--kind, --min-change, --path-contains and --csv require --compare")
+            _expand_exports(args, datetime.now())  # noqa: DTZ005 - local time names the user's files
+            _check_exports(args)
         check_arguments(args)
     except ValueError as error:
         _emit(sys.stderr, {"kind": "error", "reason": str(error)})
@@ -238,11 +248,14 @@ def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | No
         _write_reports(args, result, interrupted)
     if saved is not None:
         rows = iter_changes(result.root, saved, coverage=coverage, interrupted=interrupted)
-        report = _changes(collect_changes(rows, limit=args.limit), saved.saved, saved.max_depth)
+        report = _changes(args, rows, saved.saved, saved.max_depth)
         _emit(sys.stdout, report | {"partial": partial or saved.partial})
 
 
-def _changes(report: ChangeReport, saved: str, depth: int | None) -> dict:
+def _changes(args: argparse.Namespace, rows: Iterable[FolderChange], saved: str, depth: int | None) -> dict:
+    filters = ChangeFilter(kind=args.kind or "all", min_change=args.min_change or 0,
+                           path_contains=args.path_contains or "")
+    report = collect_changes(rows, limit=args.limit, filters=filters, csv=args.csv)
     listed = [{"path": row.path, "before": row.before, "after": row.after, "change": row.change}
               for row in report.rows]
     return {"kind": "changes", "saved": saved, "max_depth": depth, "count": report.count,
@@ -254,13 +267,10 @@ def _offline_comparison(args: argparse.Namespace) -> int:
     after = import_scan(args.after).scan
     depth = comparison_depth(before, after, max_depth=args.max_depth)
     rows = iter_saved_changes(before, after, max_depth=depth, breakdown=args.breakdown)
-    filters = ChangeFilter(kind=args.kind, min_change=args.min_change, path_contains=args.path_contains)
-    target = args.csv
-    if target is not None:
+    if args.csv is not None:
         sources = (scan.source for scan in (before, after) if scan.source is not None)
-        target = export.ReportTarget.checked(target, sources)
-    selected = collect_changes(rows, limit=args.limit, filters=filters, csv=target)
-    report = _changes(selected, before.saved, depth)
+        args.csv = export.ReportTarget.checked(args.csv, sources)
+    report = _changes(args, rows, before.saved, depth)
     if args.breakdown:
         report["breakdown"] = True
     _emit(sys.stdout, report | {"format": "file-tree-cli/1", "current": after.saved,

@@ -53,7 +53,57 @@ def test_console_comparison_prints_the_biggest_changes(tmp_path: Path, capsys) -
     assert documents[1]["changes"][0]["change"] == 6
 
 
-@pytest.mark.parametrize("option", ["--folders", "--largest", "--json", "--treemap", "--file-types",
+def test_live_filters_rank_all_csv_matches_and_only_limit_the_preview(tmp_path, sample_tree, capsys):
+    photos = sample_tree / "photos"
+    (photos / "older").mkdir()
+    previous = photos / "older" / "file"
+    previous.write_bytes(b"x" * 4096)
+    old, current = tmp_path / "old.json", tmp_path / "today.json"
+    export.export_json(scan(sample_tree).root, old)
+    previous.write_bytes(b"")
+    for name, size in (("large", 3072), ("exact", 1024), ("small", 5)):
+        (photos / name).mkdir()
+        (photos / name / "pic").write_bytes(b"x" * size)
+    (sample_tree / "code" / "extra").write_bytes(b"x" * 5120)
+    target = tmp_path / "changes-%d-%t-%%.csv"
+    largest = tmp_path / "files.csv"
+    args = ["scan", str(sample_tree), "--compare", str(old), "--path-contains", "PHOtOs/", "--kind", "growth",
+            "--min-change", "1K", "--limit", "1", "--csv", str(target), "--largest", str(largest),
+            "--max-depth", "0", "--json", str(current)]
+    assert cli.main(args) == cli.OK
+    summary, report = map(json.loads, capsys.readouterr().out.splitlines())
+    assert summary["logical_bytes"] == 10221 and report["max_depth"] is None
+    assert report["count"] == 2 and report["listed"] == 1
+    assert report["changes"] == [{"path": "photos/large", "before": None, "after": 3072, "change": 3072}]
+    (expanded,) = tmp_path.glob("changes-????????-??????-%.csv")
+    with expanded.open(encoding="utf-8-sig", newline="") as stream:
+        assert list(csv.reader(stream)) == [
+            ["path", "before_bytes", "after_bytes", "change_bytes"],
+            ["photos/large", "", "3072", "3072"], ["photos/exact", "", "1024", "1024"]]
+    with largest.open(encoding="utf-8-sig", newline="") as stream:
+        assert [row["path"] for row in csv.DictReader(stream)] == [str(sample_tree / "code" / "extra")]
+    assert json.loads(current.read_text(encoding="utf-8"))["max_depth"] == 0
+
+
+@pytest.mark.parametrize(("kind", "expected"), [("removed", ["code/empty", "0", "", "0"]),
+                                               ("added", ["code/new", "", "0", "0"])])
+def test_partial_live_csv_includes_empty_folders_and_skips_unknown_changes(
+        tmp_path, sample_tree, capsys, kind, expected):
+    old, target = tmp_path / "old.json", tmp_path / "changes.csv"
+    (sample_tree / "photos" / "unknown").mkdir()
+    export.export_json(scan(sample_tree).root, old)
+    (sample_tree / "code" / "empty").rename(sample_tree / "code" / "new")
+    args = ["scan", str(sample_tree), "--compare", str(old), "--exclude", "photos",
+            "--kind", kind, "--csv", str(target)]
+    assert cli.main(args) == cli.INCOMPLETE
+    summary, report = map(json.loads, capsys.readouterr().out.splitlines())
+    assert summary["partial"] and report["partial"] and report["count"] == 1
+    assert report["changes"][0]["path"] == expected[0]
+    with target.open(encoding="utf-8-sig", newline="") as stream:
+        assert list(csv.reader(stream))[1:] == [expected]
+
+
+@pytest.mark.parametrize("option", ["--folders", "--largest", "--json", "--csv", "--treemap", "--file-types",
                                     "--html", "--folder-page", "--excel"])
 def test_live_comparison_rejects_input_collisions_before_scanning(tmp_path, sample_tree, monkeypatch, capsys, option):
     old = tmp_path / "old%.json"
@@ -165,6 +215,9 @@ def test_invalid_arguments_exit_two() -> None:
 
 
 @pytest.mark.parametrize("args", [
+    ["--kind", "all"], ["--min-change", "0"], ["--path-contains", ""], ["--csv", "report"], ["--csv", ""],
+    ["--compare", "old.json", "--csv", "report", "--json", "./report"],
+    ["--compare", "old.json", "--csv", ""],
     ["--folders", "report", "--json", "./report"],
     ["--largest", "report", "--folders", "report"],
     ["--folders", "report", "--json", ".."],

@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-20 | 2026-12-28 | 即時掃描可篩選變化並匯出完整清單 | #done #cli #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-19 | 2026-12-28 | 報表寫完後再次核對來源才替換檔案 | #done #compare #export | [2026-12-c](2026-12-c.md) |
 | U-20261228-18 | 2026-12-28 | 主視窗匯出保留比較中的掃描與歷史紀錄 | #done #gui #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-17 | 2026-12-28 | 命令列即時比較先檢查所有匯出位置 | #done #cli #compare | [2026-12-c](2026-12-c.md) |
