@@ -370,6 +370,42 @@ def test_add_rename_remove_and_sort(dialog, qapp, files, tmp_path, monkeypatch):
     assert dialog.status.text() == i18n.tr("overview_scans_empty")
 
 
+def test_failed_import_names_the_file_and_keeps_reading(dialog, qapp, files, tmp_path, monkeypatch):
+    broken = str(tmp_path / "broken.json")
+
+    def read(file, **kwargs):
+        if file == broken:
+            raise RuntimeError("index failed")
+        return import_scan(file, **kwargs)
+
+    monkeypatch.setattr(scan_overview, "import_scan", read)
+    dialog.add_files([str(files[0]), broken, str(files[1])])
+    _wait(qapp, lambda: dialog._current is None)
+    assert [scan.label for scan in dialog._scans] == ["Desk", "Laptop"]
+    assert "broken.json: index failed" in dialog.status.text()
+    assert dialog.table.model().rowCount() and dialog.csv.isEnabled() and dialog.changes.isEnabled()
+
+
+def test_failed_overview_keeps_scans_but_clears_old_rows_until_retry(dialog, qapp, files, monkeypatch):
+    dialog.add_files([str(file) for file in files])
+    _wait(qapp, lambda: dialog._current is None)
+    assert dialog.table.model().rowCount() and dialog.csv.isEnabled()
+
+    def fail(*args, **kwargs):
+        raise MemoryError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(scan_overview, "overview", fail)
+        dialog.depth.setValue(3)
+        _wait(qapp, lambda: dialog._current is None)
+    assert dialog.status.text() == i18n.tr("compare_error", reason="MemoryError")
+    assert dialog.list.count() == 2 and dialog.changes.isEnabled()
+    assert not dialog.table.model().rowCount() and not dialog.csv.isEnabled() and not dialog.html.isEnabled()
+    dialog.depth.setValue(4)
+    _wait(qapp, lambda: dialog._current is None)
+    assert dialog.table.model().rowCount() and dialog.csv.isEnabled() and dialog.html.isEnabled()
+
+
 def test_depth_changes_and_quick_additions_keep_every_file(dialog, qapp, files):
     dialog.add_files([str(files[0])])
     dialog.add_files([str(files[1])])  # before the first is read
@@ -559,6 +595,8 @@ def test_a_failed_export_says_so(dialog, qapp, files, tmp_path, monkeypatch, kin
 
 @pytest.mark.parametrize(("kind", "failure", "reason"), [
     ("csv", csv.Error, "bad field"),
+    ("csv", ValueError, "bad amount"),
+    ("html", ValueError, "bad value"),
     ("html", RuntimeError, "format failed"),
     ("csv", MemoryError, ""),
     ("html", ReportCancelledError, ""),

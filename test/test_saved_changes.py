@@ -252,6 +252,45 @@ def test_invalid_breakdown_has_no_stale_preview(qapp, open_dialog, scans, tmp_pa
     assert d.status.text() == tr("saved_totals_error") and not d.model.rows() and not d.csv.isEnabled()
 
 
+@pytest.mark.parametrize("failure", [ValueError("invalid row"), RuntimeError(), InterruptedError("disk error")])
+def test_failed_preview_can_be_retried_without_stale_rows(qapp, open_dialog, scans, monkeypatch, failure):
+    d = open_dialog(scans)
+    preview = _changes(d)
+
+    def fail(*args, **kwargs):
+        raise failure
+
+    with monkeypatch.context() as patch:
+        patch.setattr("je_file_tree.gui.saved_changes.collect_changes", fail)
+        _click(qapp, d, d.apply)
+    assert d.status.text() == tr("compare_error", reason=str(failure) or type(failure).__name__)
+    assert not d.model.rows() and not d.csv.isEnabled() and d.apply.isEnabled()
+    _click(qapp, d, d.apply)
+    assert _changes(d) == preview and d.csv.isEnabled()
+
+
+@pytest.mark.parametrize("failure", [ValueError("bad conversion"), MemoryError(), InterruptedError("disk error")])
+def test_failed_csv_publication_keeps_preview_and_allows_retry(qapp, open_dialog, scans, tmp_path,
+                                                              monkeypatch, failure):
+    d = open_dialog(scans)
+    preview = _changes(d)
+    target = tmp_path / "results.csv"
+    target.write_bytes(b"previous")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+
+    def fail(*args, **kwargs):
+        raise failure
+
+    with monkeypatch.context() as patch:
+        patch.setattr(export, "_publish", fail)
+        _click(qapp, d, d.csv)
+    assert d.status.text() == tr("export_failed", reason=f"{target}\n{str(failure) or type(failure).__name__}")
+    assert target.read_bytes() == b"previous" and not list(tmp_path.glob(".file-tree-*.tmp"))
+    assert _changes(d) == preview and d.csv.isEnabled()
+    _click(qapp, d, d.csv)
+    assert target.read_bytes() != b"previous" and str(target) in d.status.text()
+
+
 def test_csv_uses_every_match_even_beyond_the_visible_limit(qapp, tmp_path, open_dialog, monkeypatch):
     count = DEFAULT_ROWS + 7
     old = _save(tmp_path / "first.json", {"not requested": 1_000_000})

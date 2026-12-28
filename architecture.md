@@ -293,6 +293,9 @@ depends on none of them. What it promises to the outside:
   The computer overview queues additions in selection order while an import is running.
   The 16 places include files waiting to be read. A depth change reuses the imported
   scans and their file identities. A burst of changes uses the latest requested depth.
+  A failed import adds the filename and reason to the status and leaves the remaining
+  queue intact. If aggregation fails, the dialog keeps the scans and clears the table.
+  Changing depth retries the calculation with those scans.
   The overview indexes distinct paths at the shared depth and keeps the largest
   1,000 rows for the table and its exports. The status line shows the full count.
   The table model formats cells on demand and sorts by the original Python integers.
@@ -310,6 +313,11 @@ depends on none of them. What it promises to the outside:
   It checks for cancellation between batches, then merges them into the atomic CSV writer
   and retains the leading rows for display. The CSV includes every match. Changing the
   selection invalidates the preview.
+  The workers return error text or a translation key. They keep exceptions and
+  tracebacks out of the result. A failed preview leaves no rows to export. A failed
+  export leaves the preview available for another attempt. Both dialogs use
+  `ReportTargetError` to distinguish rejected destinations from failures in
+  calculation, formatting or writing.
   The overview retains the imported JSON file's identity when the user renames its label.
   The CLI and both dialogs check report destinations with `core.export.check_report_target`.
   This protects every loaded scan, including those outside the selected pair, against

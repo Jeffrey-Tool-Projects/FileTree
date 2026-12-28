@@ -266,8 +266,13 @@ and `media_flags.export_media(entries, target, *, cancel=None)`. Each accepts a 
 or an `os.PathLike[str]`. Only a `ReportTarget` carries the inputs to the final check.
 
 `export.check_report_target(path, sources)` performs one check. It raises `ValueError`
-for an input filename, an alias of the same file, a link or a special file. A scan created
-in memory can have `source=None`. The check never opens paths recorded in the folder tree.
+for an input filename, an alias of the same file, a link or a special file.
+`ReportTarget.checked` and `export.check_publication` report those rejections as
+`export.ReportTargetError`, a subclass of `ValueError`. An operating system error
+during these checks remains an `OSError` unless you supplied a custom `message`.
+In that case the check raises `ReportTargetError` with your message and chains
+the original error. A scan created in memory can have `source=None`. The check
+never opens paths recorded in the folder tree.
 The final check and the operating system's replacement are separate calls. Other programs
 can still change the destination between them.
 

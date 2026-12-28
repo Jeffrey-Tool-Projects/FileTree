@@ -55,6 +55,10 @@ class ReportInput:
     info: os.stat_result | None = None
 
 
+class ReportTargetError(ValueError):
+    """A report destination failed validation against the protected inputs."""
+
+
 @dataclass(frozen=True, slots=True)
 class ReportTarget(os.PathLike[str]):
     """An output name and the local inputs that must survive publication."""
@@ -81,9 +85,9 @@ def check_publication(target: str | os.PathLike[str]) -> None:
         try:
             check_report_target(target.path, target.sources)
         except (ValueError, OSError) as error:
-            if target.message is None:
+            if target.message is None and isinstance(error, OSError):
                 raise
-            raise ValueError(target.message) from error
+            raise ReportTargetError(str(error) if target.message is None else target.message) from error
 
 
 def export_destination(target: str) -> str:
