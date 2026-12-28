@@ -57,6 +57,7 @@ class Overview:
     scans: tuple[ImportedScan, ...]
     rows: tuple[OverviewRow, ...]
     count: int
+    depth: int
 
 
 def import_scan(file: str | os.PathLike[str]) -> ImportedScan:
@@ -83,17 +84,20 @@ def overview(scans: Sequence[ImportedScan], *, depth: int = DEFAULT_DEPTH, limit
     """The folders down to ``depth`` levels, the largest first; None once cancelled."""
     if not 1 <= len(scans) <= MAX_SCANS or depth < 0 or limit < 1:
         raise ValueError("unusable overview")
+    for item in scans:
+        if item.scan.max_depth is not None:
+            depth = min(depth, item.scan.max_depth)
     names: dict[str, str] = {}
     for item in scans:
         for key, folder in item.scan.folders.items():
             give_way()
             if cancel is not None and cancel.is_set():
                 return None
-            if (key.count("/") + 1 if key else 0) <= depth:
+            if folder.depth <= depth:
                 names.setdefault(key, folder.path)
     rows = []
     for key, path in names.items():
         found = (item.scan.folders.get(key) for item in scans)
         rows.append(OverviewRow(path, tuple(None if folder is None else folder.size for folder in found)))
     rows.sort(key=lambda row: (-row.largest, row.path.lower()))
-    return Overview(tuple(scans), tuple(rows[:limit]), len(rows))
+    return Overview(tuple(scans), tuple(rows[:limit]), len(rows), depth)

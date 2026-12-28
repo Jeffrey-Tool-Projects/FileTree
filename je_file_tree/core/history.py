@@ -499,7 +499,7 @@ def load_history(entry: HistoryEntry, *, cancel: threading.Event | None = None) 
             key = folder_key(path)
             if key in folders:
                 raise ValueError("Ambiguous folder paths in history")
-            folders[key] = SavedFolder(path, data["size"])
+            folders[key] = SavedFolder(path, data["size"], len(stack))
             seen_root = True
             if opened:
                 stack.append(path)

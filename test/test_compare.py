@@ -56,6 +56,65 @@ def test_nothing_changed_lists_nothing(sample_tree: Path, tmp_path: Path) -> Non
     assert compare(scan(sample_tree).root, saved) == []
 
 
+@pytest.mark.parametrize("depth", [0, 1])
+@pytest.mark.parametrize("legacy", [False, True])
+def test_limited_exports_compare_only_recorded_levels(sample_tree, tmp_path, depth, legacy):
+    target = tmp_path / "limited.json"
+    root = scan(sample_tree).root
+    export.export_json(root, target, depth)
+    if legacy:
+        document = json.loads(target.read_text(encoding="utf-8"))
+        document.pop("max_depth", None)
+        target.write_text(json.dumps(document), encoding="utf-8")
+    saved = load_saved(target)
+    assert compare(root, saved) == []
+    assert saved.max_depth == depth
+    (sample_tree / "code" / "empty" / "new.txt").write_bytes(b"new")
+    (sample_tree / "added").mkdir()
+    changes = compare(scan(sample_tree).root, saved)
+    expected = [("", 3), ("code", 3), ("added", 0)] if depth else [("", 3)]
+    assert [(change.path, change.change) for change in changes] == expected
+
+
+def test_explicit_depth_applies_even_when_the_old_tree_was_empty(tmp_path):
+    source = tmp_path / "data"
+    source.mkdir()
+    target = tmp_path / "root.json"
+    export.export_json(scan(source).root, target, 0)
+    (source / "new").mkdir()
+    assert compare(scan(source).root, load_saved(target)) == []
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_old_omissions_with_errors_still_reveal_the_last_saved_level(tmp_path, reverse):
+    target = tmp_path / "old.json"
+    last = {"name": "visible", "size": 1, "folders": 1, "error": "hidden entries omitted"}
+    children = [{"name": "a", "size": 2, "folders": 1}, {"name": "b", "size": 1, "children": [last]}]
+    root = {"name": "data", "size": 3, "children": children[::-1] if reverse else children}
+    target.write_text(json.dumps({"format": export.JSON_FORMAT, "root": root}), encoding="utf-8")
+    assert load_saved(target).max_depth == 2
+
+
+def test_explicit_depth_must_match_omitted_descendants(sample_tree, tmp_path):
+    target = tmp_path / "limited.json"
+    export.export_json(scan(sample_tree).root, target, 1)
+    document = json.loads(target.read_text(encoding="utf-8"))
+    document["max_depth"] = 2
+    target.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(SavedScanError, match="depth"):
+        load_saved(target)
+
+
+@pytest.mark.parametrize("depth", [-1, True, "2", 0, 1.5])
+def test_invalid_or_contradictory_depth_is_refused(tmp_path, sample_tree, depth):
+    target = _saved(tmp_path, sample_tree)
+    document = json.loads(target.read_text(encoding="utf-8"))
+    document["max_depth"] = depth
+    target.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(SavedScanError, match="depth"):
+        load_saved(target)
+
+
 def test_folder_keys_ignore_the_separator_and_trailing_slashes() -> None:
     assert folder_key("a\\b/") == folder_key("a/b") == folder_key("/a/b")
 

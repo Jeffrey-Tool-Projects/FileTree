@@ -152,10 +152,13 @@ class ChangesPanel(QWidget):
             return ""
         if root is None:
             return tr("changes_waiting")
-        return tr("changes_summary", path=saved.root or tr("multi_roots"), when=saved_time(saved.saved),
-                  before=format_size(saved.size, self.model.unit), now=format_size(root.size, self.model.unit),
-                  change=format_change(root.size - saved.size, self.model.unit),
-                  count=format_count(self.model.rowCount()))
+        summary = tr("changes_summary", path=saved.root or tr("multi_roots"), when=saved_time(saved.saved),
+                     before=format_size(saved.size, self.model.unit), now=format_size(root.size, self.model.unit),
+                     change=format_change(root.size - saved.size, self.model.unit),
+                     count=format_count(self.model.rowCount()))
+        if saved.max_depth is not None:
+            summary += " " + tr("changes_depth", depth=str(saved.max_depth))
+        return summary
 
 
 def saved_time(saved: str) -> str:

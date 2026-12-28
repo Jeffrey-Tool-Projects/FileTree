@@ -1743,6 +1743,7 @@ KO: dict[str, str] = {
     'changes_gone': '사라졌다',
     'changes_whole_scan': '(스캔한 폴더)',
     'changes_stop': '비교 끝내기',
+    'changes_depth': '비교 깊이는 {depth}단계까지입니다(0은 루트만 비교).',
     'changes_running': '비교 중…',
     'changes_waiting': '스캔이 완료되면 비교가 이루어집니다.',
     'changes_unknown_time': '알 수 없는 시간에',

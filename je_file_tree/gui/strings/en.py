@@ -1647,6 +1647,7 @@ EN: dict[str, str] = {
     "changes_gone": "gone",
     "changes_whole_scan": "(the scanned folder)",
     "changes_stop": "Stop comparing",
+    "changes_depth": "Comparison depth limited to {depth} (0 means the root only).",
     "changes_running": "Comparing…",
     "changes_waiting": "The comparison follows when the scan is done.",
     "changes_unknown_time": "at an unknown time",

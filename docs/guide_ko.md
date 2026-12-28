@@ -440,6 +440,7 @@ Windows에서는 **옵션 → 탐색기 통합…** 으로 파일 탐색기의 �
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
 je-file-tree-cli scan D:\ --html report.html --folder-page folders.html --excel report.xlsx
@@ -452,6 +453,8 @@ je-file-tree-cli disks
 ```
 
 창의 세 가지 보고서는 `scan`의 `--html`, `--folder-page`, `--excel`로 저장할 수 있습니다. 언어는 `--language`(`en`, `zh-TW`, `zh-CN`, `ja`, `ko`)로 지정합니다. 표의 내용은 같고, HTML 보고서의 그림은 트리맵뿐입니다.
+
+`scan --max-depth 1`을 지정하면 `--json`과 `--folders`에는 루트와 바로 아래 폴더만 저장됩니다. `0`은 루트만 저장합니다. 크기에는 더 깊은 폴더의 파일도 포함됩니다. 비교할 때는 저장된 깊이 제한 중 가장 얕은 값을 적용합니다. `changes`의 `max_depth`는 이 제한을 나타내며 `null`이면 제한이 없습니다.
 
 다음 옵션은 `disks`를 제외한 모든 명령에서 쓸 수 있습니다.
 

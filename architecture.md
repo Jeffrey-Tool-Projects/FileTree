@@ -174,6 +174,7 @@ depends on none of them. What it promises to the outside:
 - **Console output.** One JSON document per line, with the exit codes listed in the
   [guide](docs/guide.md#command-line).
 - **Saved scans.** JSON with `"format": "file-tree/1"`. Older saved scans must stay readable.
+  A bounded export records `max_depth`. Comparisons stop at the shallowest recorded limit.
 - **Windows of the program used from other code.** Closing is asynchronous. Keep a `MainWindow` until it
   emits `shutdown_finished`; do not delete it straight after `close()`.
 - **`--background`.** It hides the window only if the user turned the monitor on and a tray exists. It never

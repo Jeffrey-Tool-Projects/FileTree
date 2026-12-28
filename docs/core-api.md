@@ -92,7 +92,7 @@ with TemporaryDirectory() as scratch:
 | `archives` | `read_archive(node, *, reader=zip_members, cancel=None)` | Worker-only guarded ZIP metadata by default; injected readers yield `ArchiveMember`; `ArchiveInventory.children` contains display-only `VirtualEntry` trees, `.files`/`.size` declared totals and `.rejected` omissions; real children/totals unchanged, no extraction; `ArchiveCancelledError` on Stop, OSError on changed/unavailable/unsafe metadata |
 | `search` | `search(root, query, limit=1000, cancel=None, *, now=None)`; `Query` | `SearchResult.matches` contains the largest matches, `.count` counts all matches, `.size` counts overlapping matching paths once |
 | `duplicates` | `find_duplicates(root, *, min_size=..., workers=4, progress=None, cancel=None)` | `DuplicateResult.groups`, `.files_read`, `.bytes_read`, `.skipped`; each `DuplicateGroup` has `.size`, `.files`, `.extra` (logical extra-copy size) |
-| `compare` | `load_saved(file)`, `compare(root, saved)` | `SavedScan.root`, `.saved`, `.folders`, `.size`; `FolderChange.path`, `.node`, `.before`, `.after`, `.change` |
+| `compare` | `load_saved(file)`, `compare(root, saved)` | `SavedScan.root`, `.saved`, `.folders`, `.size`, `.max_depth` and `FolderChange.path`, `.node`, `.before`, `.after`, `.change` |
 | `history` | `ScanHistory(directory, *, max_bytes=DEFAULT_LIMIT, max_days=0)`, `.save(root, *, cancel=None)`, `.read(root_path, *, limit=1000, cancel=None)`, `load_history(entry, *, cancel=None)` | Application-owned folder metadata only; atomic saved JSON, global oldest-first retention, bounded listing and iterative deep-tree loading; caller keeps the tree stable and excludes stopped scans |
 | `programs` | `registered_programs(*, cancel=None)`, `installed_programs(root, *, partial=False, cancel=None)` | Read-only Windows registrations and bounded game metadata; `Programs.rows`, `.count`, `.issues`; exact recorded-folder matches, separate reported estimates, unknown/unreadable coverage; `None` on cancellation |
 | `file_times` | `files_older_than(root, days, *, clock="accessed", now=None, cancel=None, policy=None)`, `access_policy()` | Bounded recorded-file date query, complete counts/unknowns and NTFS configuration limits; `None` on cancellation |
@@ -219,7 +219,12 @@ once-per-observed-identity accounting does not measure shared extents or directo
 Saved JSON (`file-tree/1`) stores folders and aggregate logical sizes, not a restorable file inventory or
 removal authorization. `compare` matches relative folder paths, normalizing case on Windows; it compares
 sizes, not contents. Missing values are `None`; `.change` treats a missing side as zero. Partial or
-depth-limited reports only describe recorded coverage. CSV is UTF-8 with a BOM and byte-valued size
+depth-limited reports only describe recorded coverage. A bounded JSON export stores its non-negative
+`max_depth` at the top level. The root is level zero. A combined scan counts each source as level one.
+Comparisons stop at the shared depth and retain aggregate sizes. For older exports, a positive
+`folders` count on a last-level folder without listed children reveals a cutoff. Without that
+evidence, `load_saved` treats the depth as unrestricted (`None`).
+CSV is UTF-8 with a BOM and byte-valued size
 columns; JSON is UTF-8. Formatting, whitespace and object field order are not an API contract.
 
 ## Several folders at once

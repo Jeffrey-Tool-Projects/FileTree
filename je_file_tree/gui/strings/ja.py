@@ -1837,6 +1837,7 @@ JA: dict[str, str] = {
     'changes_gone': '消えた',
     'changes_whole_scan': '(スキャンしたフォルダー)',
     'changes_stop': '比較を終了',
+    'changes_depth': '比較する階層は {depth} までです（0 はルートのみ）。',
     'changes_running': '比較中…',
     'changes_waiting': 'スキャンが完了すると、比較が行われます。',
     'changes_unknown_time': '未知の時間に',
