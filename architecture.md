@@ -272,9 +272,10 @@ depends on none of them. What it promises to the outside:
   Both the command and the computer overview cap each input at 512 MiB during the read.
   For `scan --compare`, the CLI expands every output name before checking it against the
   saved input with `core.export.check_report_target`. A collision stops the command before
-  the scan starts. After scanning, the CLI checks all requested destinations against the
-  opened file's identity before writing any reports. The offline command also checks
-  against both opened inputs.
+  the scan starts. The CLI names the options involved in the JSON error's `reason`
+  field. It keeps option names out of the core validators. After scanning, the CLI
+  checks all destinations against the opened file's identity before writing any
+  reports. The offline command checks both opened inputs.
   Both `compare` and `scan --compare` pass their iterators to `core.change_report.collect_changes`.
   It applies the requested kind, size and path filters before counting and ranking matches.
   Both commands keep up to `--limit` rows by absolute change. With `--csv`, the CLI sorts

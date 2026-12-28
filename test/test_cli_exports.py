@@ -97,8 +97,20 @@ def test_bad_export_options_are_refused(tmp_path: Path, capsys, args) -> None:
     capsys.readouterr()
 
 
-def test_two_exports_to_one_file_or_an_empty_name_are_refused(tmp_path: Path, capsys) -> None:
+def test_exports_to_one_file_name_all_conflicting_options_after_expansion(tmp_path: Path, capsys) -> None:
+    same = str(tmp_path / "same%.csv")
+    escaped = str(tmp_path / "same%%.csv")
+    args = ["scan", str(tmp_path), "--file-types", same, "--folders", same, "--folder-page", escaped]
+    assert cli.main(args) == cli.INVALID_ARGUMENTS
+    reason = json.loads(capsys.readouterr().err)["reason"]
+    assert all(option in reason for option in ("--file-types", "--folders", "--folder-page"))
+    assert "different filename" in reason and same not in reason
+
+
+@pytest.mark.parametrize("option", ["--treemap", "--compare"])
+def test_empty_filenames_are_reported_before_duplicate_outputs(tmp_path: Path, capsys, option: str) -> None:
     same = str(tmp_path / "same.csv")
-    assert cli.main(["scan", str(tmp_path), "--file-types", same, "--folders", same]) == cli.INVALID_ARGUMENTS
-    assert cli.main(["scan", str(tmp_path), "--treemap", ""]) == cli.INVALID_ARGUMENTS
-    capsys.readouterr()
+    args = ["scan", str(tmp_path), "--folders", same, "--largest", same, option, ""]
+    assert cli.main(args) == cli.INVALID_ARGUMENTS
+    reason = json.loads(capsys.readouterr().err)["reason"]
+    assert option in reason and "--folders" not in reason
