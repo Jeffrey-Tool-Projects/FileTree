@@ -19,7 +19,7 @@ from je_file_tree.core.pacing import give_way
 
 
 class SavedScanError(ValueError):
-    """The file is not a saved scan that FileTree can read."""
+    """A saved scan could not be read or the scans cannot be compared."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +39,7 @@ class SavedScan:
     saved: str
     folders: dict[str, SavedFolder]  # relative keys, scoped by source for combined scans
     max_depth: int | None = None
+    partial: bool = False
 
     @property
     def size(self) -> int:
@@ -49,7 +50,7 @@ class SavedScan:
 
 @dataclass(frozen=True, slots=True)
 class FolderChange:
-    """A folder that grew, shrank, appeared (``before`` is None) or disappeared (``node`` and ``after`` are None)."""
+    """A changed folder. A missing side is None. Only a live scan supplies a node."""
 
     path: str
     node: Node | None
@@ -87,8 +88,21 @@ def load_saved(file: str | os.PathLike[str]) -> SavedScan:
     limit = document.get("max_depth")
     if limit is not None and (type(limit) is not int or limit < 0):
         raise SavedScanError("invalid maximum folder depth")
-    folders, depth = _folders_of(top, limit)
-    return SavedScan(None if virtual else top["name"], saved if isinstance(saved, str) else "", folders, depth)
+    partial = _partial(document)
+    folders, depth, errors = _folders_of(top, limit)
+    return SavedScan(None if virtual else top["name"], saved if isinstance(saved, str) else "",
+                     folders, depth, partial or errors)
+
+
+def _partial(document: dict[str, Any]) -> bool:
+    partial = document.get("partial", False)
+    history = document.get("history", {})
+    if not isinstance(history, dict) or not isinstance(partial, bool):
+        raise SavedScanError("invalid scan coverage")
+    incomplete = history.get("incomplete", False)
+    if not isinstance(incomplete, bool):
+        raise SavedScanError("invalid history coverage")
+    return partial or incomplete
 
 
 def _child_key(parent: str, name: str, virtual: bool) -> str:
@@ -98,12 +112,13 @@ def _child_key(parent: str, name: str, virtual: bool) -> str:
     return f"{parent}/{folder_key(name)}" if parent else folder_key(name)
 
 
-def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, SavedFolder], int | None]:
+def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, SavedFolder], int | None, bool]:
     """Older exports lack a depth limit but still count subfolders below the last exported level."""
     folders: dict[str, SavedFolder] = {}
     stack = [(top, "", "", 0)]
     deepest = 0
     inferred = -1
+    errors = False
     while stack:
         entry, path, key, depth = stack.pop()
         where = path or top["name"]
@@ -112,6 +127,7 @@ def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, Saved
         if limit is not None and depth > limit:
             raise SavedScanError("folder beyond the maximum depth")
         folders[key] = SavedFolder(path, _size_of(entry, where), depth)
+        errors |= entry.get("error") is not None
         children = _children_of(entry, where)
         deepest = max(deepest, depth)
         count = entry.get("folders")
@@ -125,7 +141,7 @@ def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, Saved
                           _child_key(key, name, entry is top and not top["name"]), depth + 1))
     if limit is None and inferred == deepest:
         limit = inferred
-    return folders, limit
+    return folders, limit, errors
 
 
 def _size_of(entry: dict[str, Any], where: str) -> int:
@@ -145,6 +161,43 @@ def _children_of(entry: dict[str, Any], where: str) -> list[dict[str, Any]]:
         if not isinstance(child, dict) or not isinstance(child.get("name"), str) or not child["name"]:
             raise SavedScanError(f"folder {where!r} has a child without a name")
     return children
+
+
+def comparison_depth(*scans: SavedScan, max_depth: int | None = None) -> int | None:
+    """The shallowest requested or recorded limit, or None when all levels are available."""
+    if max_depth is not None and (type(max_depth) is not int or max_depth < 0):
+        raise ValueError("expected a non-negative folder depth")
+    for saved in scans:
+        if saved.max_depth is not None and (max_depth is None or saved.max_depth < max_depth):
+            max_depth = saved.max_depth
+    return max_depth
+
+
+def _change_order(row: FolderChange) -> tuple[int, str, str]:
+    return -row.change, row.path.lower(), row.path
+
+
+def compare_saved(before: SavedScan, after: SavedScan, *, max_depth: int | None = None) -> list[FolderChange]:
+    """Compare two complete saved scans by folder, without looking up any recorded path."""
+    if before.partial or after.partial:
+        raise SavedScanError("cannot compare incomplete saved scans")
+    if (before.root is None) != (after.root is None):
+        raise SavedScanError("cannot compare a combined scan with a single folder")
+    depth = comparison_depth(before, after, max_depth=max_depth)
+    changes = []
+    for key, current in after.folders.items():
+        give_way()
+        if depth is not None and current.depth > depth:
+            continue
+        previous = before.folders.get(key)
+        if previous is None or previous.size != current.size:
+            changes.append(FolderChange(current.path, None, None if previous is None else previous.size, current.size))
+    for key, previous in before.folders.items():
+        give_way()
+        if key not in after.folders and (depth is None or previous.depth <= depth):
+            changes.append(FolderChange(previous.path, None, previous.size, None))
+    changes.sort(key=_change_order)
+    return changes
 
 
 def compare(root: Node, saved: SavedScan) -> list[FolderChange]:
@@ -167,5 +220,5 @@ def compare(root: Node, saved: SavedScan) -> list[FolderChange]:
                               _child_key(key, child.name, folder is root and not root.name), depth + 1))
     changes.extend(FolderChange(gone.path, None, gone.size, None)
                    for key, gone in saved.folders.items() if key not in seen)
-    changes.sort(key=lambda change: (-change.change, change.path.lower()))
+    changes.sort(key=_change_order)
     return changes

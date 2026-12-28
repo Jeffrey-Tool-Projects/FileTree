@@ -173,6 +173,8 @@ depends on none of them. What it promises to the outside:
   existing ones keep their meaning.
 - **Console output.** One JSON document per line, with the exit codes listed in the
   [guide](docs/guide.md#command-line).
+  The `compare` command reads two saved scans through `core.scan_overview.import_scan`.
+  It passes their folder indexes to `core.compare.compare_saved` without opening the recorded paths.
 - **Saved scans.** JSON with `"format": "file-tree/1"`. Older saved scans must stay readable.
   A bounded export records `max_depth`. Comparisons stop at the shallowest recorded limit.
 - **Windows of the program used from other code.** Closing is asynchronous. Keep a `MainWindow` until it

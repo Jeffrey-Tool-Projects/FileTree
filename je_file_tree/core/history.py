@@ -473,6 +473,7 @@ def load_history(entry: HistoryEntry, *, cancel: threading.Event | None = None) 
     if _read_entry(entry.path) != entry:
         raise ValueError("History changed; refresh the view")
     folders, stack, seen_root = {}, [], False
+    partial = entry.incomplete
     with entry.path.open(encoding="utf-8") as stream:
         _header(stream, entry.path, os.fstat(stream.fileno()))
         for line in iter(lambda: stream.readline(_HEADER_LIMIT + 1), ""):
@@ -491,8 +492,9 @@ def load_history(entry: HistoryEntry, *, cancel: threading.Event | None = None) 
             if piece == "}":
                 if stack or not seen_root or stream.read(1):
                     raise ValueError("Incomplete history tree")
-                return SavedScan(entry.root, entry.saved, folders)
+                return SavedScan(entry.root, entry.saved, folders, partial=partial)
             data, opened = _folder_record(piece, entry, not seen_root)
+            partial |= data.get("error") is not None
             if seen_root and not stack:
                 raise ValueError("Invalid history root")
             path = (stack[-1] + "/" + data["name"]).lstrip("/") if seen_root else ""

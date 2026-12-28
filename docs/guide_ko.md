@@ -430,6 +430,7 @@ Windows에서는 **옵션 → 탐색기 통합…** 으로 파일 탐색기의 �
 | 명령 | 하는 일 |
 |---|---|
 | `scan` | 스캔하고, 내보내고, 이전에 내보낸 JSON과 비교합니다. |
+| `compare` | 원본 폴더를 다시 스캔하지 않고 저장된 폴더 트리 두 개를 비교합니다. |
 | `search` | 이름, 크기, 기간, 형식, 소유자, 깊이로 항목을 찾습니다. `--contains`를 붙이면 파일 안의 텍스트로도 찾습니다. |
 | `duplicates` | 내용이 같은 파일을 나열합니다. |
 | `cleanup` | 정리 후보를 규칙과 위험과 함께 나열합니다. |
@@ -440,6 +441,7 @@ Windows에서는 **옵션 → 탐색기 통합…** 으로 파일 탐색기의 �
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -456,7 +458,11 @@ je-file-tree-cli disks
 
 `scan --max-depth 1`을 지정하면 `--json`과 `--folders`에는 루트와 바로 아래 폴더만 저장됩니다. `0`은 루트만 저장합니다. 크기에는 더 깊은 폴더의 파일도 포함됩니다. 비교할 때는 저장된 깊이 제한 중 가장 얕은 값을 적용합니다. `changes`의 `max_depth`는 이 제한을 나타내며 `null`이면 제한이 없습니다.
 
-다음 옵션은 `disks`를 제외한 모든 명령에서 쓸 수 있습니다.
+`compare old.json tree.json`에서 이전 스캔을 먼저 지정하세요. 두 파일 모두 단일 폴더 스캔이거나 모두 여러 위치를 합친 스캔이어야 합니다. 상대 경로로 폴더를 찾고 여러 위치는 원본별로 비교합니다. 파일당 최대 512 MiB까지 읽을 수 있습니다. 불완전하다고 표시된 스캔은 오프라인에서 비교할 수 없습니다.
+
+`changes`에는 변화량의 절댓값이 큰 순서대로 표시됩니다. `--min-change 10M`은 10 MiB 이상 늘거나 줄어든 항목만 표시합니다. `--max-depth 1`은 루트와 바로 아래 폴더까지만 표시합니다. `count`는 일치하는 항목 수이고 `listed`는 `--limit` 적용 후 표시한 항목 수입니다. 기본값은 최대 1,000개입니다. 빈 경로는 루트이며 크기가 `null`이면 해당 스캔에 폴더가 없다는 뜻입니다. 전체 증감은 `net_change`에서 바이트 단위로 확인하세요. 각 행을 더하면 하위 폴더가 중복됩니다.
+
+다음 옵션은 폴더를 스캔하는 명령에 적용됩니다.
 
 | 옵션 | 뜻 |
 |---|---|

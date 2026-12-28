@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from je_file_tree.core.compare import SavedScan, SavedScanError, load_saved
+from je_file_tree.core.compare import SavedScan, SavedScanError, comparison_depth, load_saved
 from je_file_tree.core.pacing import give_way
 
 MAX_SCANS = 16
@@ -84,9 +84,9 @@ def overview(scans: Sequence[ImportedScan], *, depth: int = DEFAULT_DEPTH, limit
     """The folders down to ``depth`` levels, the largest first; None once cancelled."""
     if not 1 <= len(scans) <= MAX_SCANS or depth < 0 or limit < 1:
         raise ValueError("unusable overview")
-    for item in scans:
-        if item.scan.max_depth is not None:
-            depth = min(depth, item.scan.max_depth)
+    common = comparison_depth(*(item.scan for item in scans))
+    if common is not None:
+        depth = min(depth, common)
     names: dict[str, str] = {}
     for item in scans:
         for key, folder in item.scan.folders.items():

@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-02 | 2026-12-28 | 兩份掃描 JSON 可直接離線比較 | #done #cli #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-01 | 2026-12-28 | 依匯出深度比較掃描，避免誤報新增資料夾 | #done #compare #export | [2026-12-c](2026-12-c.md) |
 | U-20261223-14 | 2026-12-23 | 發行前修正 Excel 寫檔與遮蔽過慢的問題 | #fix #security #sonar #release | [2026-12-c](2026-12-c.md) |
 | U-20261223-13 | 2026-12-23 | 在資源回收筒內容視窗把任何項目放回原位 | #done #trash #restore | [2026-12-c](2026-12-c.md) |
