@@ -3,19 +3,27 @@
 import csv
 from dataclasses import replace
 import threading
+from xml.etree.ElementTree import fromstring
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QBuffer, QIODevice, Qt
+from PySide6.QtGui import QPainter
+from PySide6.QtSvg import QSvgGenerator
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QFileDialog, QHeaderView, QStyleOptionViewItem
 
 from test_gui import _wait
 from test_scan_overview import _save
 from je_file_tree.core import compare, export
 from je_file_tree.core.formatting import format_change, format_count
 from je_file_tree.core.scan_overview import DEFAULT_ROWS, import_scan
+from je_file_tree.gui.cards import DETAILS
+from je_file_tree.gui.changes_panel import ChangesPanel
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.results_parts import _table
 from je_file_tree.gui.saved_changes import SavedChangesDialog
+from je_file_tree.gui.tables import ChangesModel, TableSortProxy
+from je_file_tree.gui.text_size import text_size_controller
 
 
 @pytest.fixture
@@ -49,6 +57,70 @@ def _click(qapp, dialog, button):
 
 def _changes(dialog):
     return [(row.path, row.change) for row in dialog.model.rows()]
+
+
+@pytest.fixture(params=["live", "saved"])
+def large_comparison(request, qapp, closed_windows_gone, open_dialog, scans):
+    controller = text_size_controller()
+    previous = controller.choice
+    controller.apply(200)
+    try:
+        if request.param == "live":
+            model = ChangesModel()
+            proxy = TableSortProxy(model)
+            proxy.setSourceModel(model)
+            panel = ChangesPanel(_table(proxy), model)
+            panel.cards.set_mode(DETAILS)
+        else:
+            panel = open_dialog(scans)
+        panel.resize(5 * panel.table.fontMetrics().horizontalAdvance("Photos/Summer "), panel.height())
+        panel.show()
+        yield panel
+        panel.close()
+        if request.param == "live":
+            panel.deleteLater()
+    finally:
+        controller.apply(previous)
+
+
+def _painted_text(table, index):
+    """Read the text Qt actually draws, including wrapping and elision, without comparing font pixels."""
+    output = QBuffer()
+    assert output.open(QIODevice.OpenModeFlag.WriteOnly)
+    svg = QSvgGenerator()
+    svg.setOutputDevice(output)
+    option = QStyleOptionViewItem()
+    table.initViewItemOption(option)
+    option.rect = table.visualRect(index)
+    with QPainter(svg) as painter:
+        table.itemDelegateForIndex(index).paint(painter, option, index)
+    document = fromstring(bytes(output.data()))  # noqa: S314 - trusted bytes from our own Qt SVG generator
+    return "".join(node.text or "" for node in document.iterfind(".//{*}text"))
+
+
+@pytest.mark.parametrize("prefix", ["", "My Albums/" * 20], ids=["short", "long"])
+def test_large_text_keeps_folder_names_distinct_in_both_comparisons(large_comparison, prefix, qapp):
+    panel = large_comparison
+    table = panel.table
+    paths = {prefix + name: name for name in ("Photos/Trips", "Photos/Summer")}
+    panel.model.set_rows([compare.FolderChange(path, None, 1024, 2048) for path in paths])
+    qapp.processEvents()
+    folders = [table.model().index(row, 0) for row in range(table.model().rowCount())]
+    assert {index.data(Qt.ItemDataRole.ToolTipRole) for index in folders} == set(paths)
+    for index in folders:
+        path = index.data().replace("\\", "/")
+        assert path == index.data(Qt.ItemDataRole.ToolTipRole)
+        assert _painted_text(table, index).replace("\\", "/").endswith(paths[path])
+    assert table.model().columnCount() == 4
+    for column in (1, 2, 3):
+        assert table.columnWidth(column) >= table.fontMetrics().horizontalAdvance("−1,023.9 MB")
+        assert table.horizontalHeader().sectionResizeMode(column) == QHeaderView.ResizeMode.Interactive
+    adjusted = table.columnWidth(3) + table.fontMetrics().height()
+    table.setColumnWidth(3, adjusted)
+    text_size_controller().apply(150)
+    assert table.columnWidth(3) == round(adjusted * 0.75)
+    text_size_controller().apply(200)
+    assert table.columnWidth(3) == adjusted
 
 
 def test_direction_and_recorded_paths_survive_sort_swap_and_pair_selection(qapp, open_dialog, scans):

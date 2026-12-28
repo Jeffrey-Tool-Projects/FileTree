@@ -7,7 +7,7 @@ from datetime import datetime
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton, QTableView, QToolButton, QVBoxLayout, QWidget,
+    QDialog, QHBoxLayout, QHeaderView, QLabel, QProgressBar, QPushButton, QTableView, QToolButton, QVBoxLayout, QWidget,
 )
 
 from je_file_tree.core.change_report import ChangeFilter
@@ -17,12 +17,27 @@ from je_file_tree.core.formatting import format_change, format_count, format_siz
 from je_file_tree.core.node import Node
 from je_file_tree.gui.cards import CardSwitch
 from je_file_tree.gui.change_filters import ChangeFilterDialog
+from je_file_tree.gui.delegates import PathTailDelegate
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import CompareWorker, wait_for
 from je_file_tree.gui.tables import ChangesModel
+from je_file_tree.gui.text_scale import text_scaled
 
 _FILTER_BATCH = 4096
+
+
+def configure_change_columns(table: QTableView) -> None:
+    """Give the folder path the remaining width and keep its nearest folders visible."""
+    header = table.horizontalHeader()
+    header.setStretchLastSection(False)
+    header.setMinimumSectionSize(text_scaled(55))
+    header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+    table.setWordWrap(False)
+    table.setItemDelegateForColumn(0, PathTailDelegate(table))
+    width = max(text_scaled(88), table.fontMetrics().horizontalAdvance("−1,023.9 MB") + text_scaled(8))
+    for column in (1, 2, 3):
+        table.setColumnWidth(column, width)
 
 
 @dataclass(slots=True)
@@ -57,6 +72,7 @@ class ChangesPanel(QWidget):
     def __init__(self, table: QTableView, model: ChangesModel, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.table = table
+        configure_change_columns(table)
         self.model = model
         self.summary = QLabel()
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
