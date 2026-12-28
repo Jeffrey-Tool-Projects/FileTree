@@ -198,11 +198,13 @@ propagates cancellation to the pair comparison and dismisses its own dialogs, in
 file pickers. The window waits for its workers through the same thread fence. A late
 selection cannot launch a new import or export after shutdown begins.
 
-The Changes page keeps a live comparison's selected and pending scans in `ChangesPanel`.
-An export takes a snapshot of their local file identities and any pending filename.
-The export worker checks the destination against that snapshot before writing, including
-when a list capture has to wait for the cleanup results. History comparisons use the same
-check. Ending a comparison releases the filenames for future exports in that tab.
+Each `ChangesPanel` tracks the displayed scan and any pending replacement, including
+scans from history. `ExportActions` reads these from the tabs in `OperationGroup.windows`
+on the GUI thread. A standalone window contributes just its own comparison.
+The export keeps the file identities and pending filenames from before and after
+the save dialog. A list waiting for cleanup results includes any new sources when
+capture starts. The worker resolves pending names and checks the destination.
+Ending a comparison releases its inputs only for future requests.
 
 When an export must preserve saved inputs, the caller passes a `core.export.ReportTarget`
 through to the writer. It carries the destination name and the identities of the opened

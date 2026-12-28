@@ -6,6 +6,7 @@ import pytest
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
+from test_workspace_gui import workspace as workspace  # noqa: PLC0414 - explicit fixture re-export
 from je_file_tree.core import export
 from je_file_tree.core.history import ScanHistory, load_history
 from je_file_tree.core.scanner import scan
@@ -17,6 +18,20 @@ from je_file_tree.gui.results_view import LARGEST_TAB
 
 @pytest.fixture
 def compared(window, qapp, sample_tree, tmp_path, monkeypatch):
+    return _compare(window, qapp, sample_tree, tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def compared_tabs(workspace, qapp, sample_tree, tmp_path, monkeypatch):
+    first = workspace.current
+    source, notices = _compare(first, qapp, sample_tree, tmp_path, monkeypatch)
+    second = workspace.add_tab()
+    second.results.show_outcome(scan_worker.analyse(scan(sample_tree)))
+    _wait(qapp, lambda: not second.results.cleanup.busy)
+    return first, second, source, notices
+
+
+def _compare(window, qapp, sample_tree, tmp_path, monkeypatch):
     source = tmp_path / "before.json"
     export.export_json(scan(sample_tree).root, source)
     (sample_tree / "extra").write_bytes(b"new")
@@ -32,6 +47,83 @@ def compared(window, qapp, sample_tree, tmp_path, monkeypatch):
 
 def _wait_exports(qapp, window):
     _wait(qapp, lambda: not window._captures and not window._exports)
+
+
+@pytest.mark.parametrize("close", [False, True])
+def test_another_tab_protects_comparisons_until_stopped_or_closed(
+        workspace, qapp, compared_tabs, tmp_path, monkeypatch, close):
+    first, second, source, notices = compared_tabs
+    original = source.read_bytes()
+    alias = tmp_path / "alias.json"
+    alias.hardlink_to(source)
+
+    def save(path):
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(path), ""))
+        second.export_results("json")
+        _wait_exports(qapp, second)
+
+    save(source)
+    save(alias)
+    assert source.read_bytes() == original and source.samefile(alias)
+    assert notices == [tr("export_failed", reason=tr("overview_scans_output"))] * 2
+    fresh = tmp_path / "after.json"
+    save(fresh)
+    assert fresh.read_bytes() != original and len(notices) == 2
+    if close:
+        workspace.close_tab(0)
+        _wait(qapp, lambda: workspace.tabs.count() == 1)
+    else:
+        first.results.changes.stop_comparing()
+    save(alias)
+    assert source.read_bytes() == original and not source.samefile(alias) and len(notices) == 2
+
+
+def test_comparisons_in_an_independent_window_do_not_block_exports(window, qapp, compared_tabs, sample_tree):
+    _, _, source, notices = compared_tabs
+    window.results.show_outcome(scan_worker.analyse(scan(sample_tree)))
+    window.export_results("folders")
+    _wait_exports(qapp, window)
+    assert source.read_bytes().startswith(b"\xef\xbb\xbfpath,") and not notices
+
+
+def test_save_dialog_keeps_the_comparison_shown_when_opened(window, qapp, compared, monkeypatch):
+    source, notices = compared
+    original = source.read_bytes()
+
+    def choose(*_):
+        window.results.changes.stop_comparing()
+        return str(source), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
+    window.export_results("folders")
+    _wait_exports(qapp, window)
+    assert source.read_bytes() == original and len(notices) == 1
+
+
+@pytest.mark.parametrize("during_chooser", [False, True])
+def test_deferred_list_protects_a_peer_comparison_at_selection_and_resumption(
+        qapp, compared_tabs, monkeypatch, during_chooser):
+    first, second, source, notices = compared_tabs
+    original = source.read_bytes()
+    first.results.changes.stop_comparing()
+    second.results.tabs.setCurrentIndex(LARGEST_TAB)
+
+    def choose(*_):
+        if during_chooser:
+            first.results.compare_with(str(source))
+        return str(source), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
+    monkeypatch.setattr(second.results, "advice_arriving", lambda _view: True)
+    second.export_list()
+    if during_chooser:
+        first.results.changes.stop_comparing()
+    else:
+        first.results.compare_with(str(source))
+    monkeypatch.setattr(second.results, "advice_arriving", lambda _view: False)
+    second.results.cleanup.summary_changed.emit()
+    _wait_exports(qapp, second)
+    assert source.read_bytes() == original and len(notices) == 1
 
 
 def test_export_workers_refuse_the_active_scan(window, qapp, compared, monkeypatch):
