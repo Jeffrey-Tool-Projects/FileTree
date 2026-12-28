@@ -339,6 +339,7 @@ class SavedChangesDialog(WorkerDialog):
     def shutdown(self, *, wait: bool = True) -> None:
         """Ignore late replies and cancel the running comparison or export."""
         self._closed = True
+        self.shutdown_dialogs(wait=wait)
         if self._current is not None:
             self._current.cancel.set()
             if wait:

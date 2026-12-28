@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
-from PySide6.QtCore import QObject, QThread, QTimer
+from PySide6.QtCore import QObject, Qt, QThread, QTimer
 from PySide6.QtWidgets import QDialog, QWidget
 from shiboken6 import isValid
 
@@ -92,6 +92,24 @@ class WorkerDialog(QDialog):
     def shutdown(self, *, wait: bool = True) -> None:
         """Subclasses invalidate replies/cancel work; join only when ``wait`` is requested."""
         raise NotImplementedError("Worker dialogs must define their owned cancellation lifecycle")
+
+    def shutdown_dialogs(self, *, wait: bool) -> None:
+        """Cancel nested work and dismiss owned prompts before the pickers that opened them."""
+        pending: list[QDialog] = [self]
+        dismiss: list[QDialog] = []
+        while pending:
+            owner = pending.pop()
+            for dialog in owner.findChildren(QDialog, options=Qt.FindChildOption.FindDirectChildrenOnly):
+                if isinstance(dialog, WorkerDialog):
+                    dialog.shutdown(wait=wait)
+                    if not wait:
+                        continue
+                else:
+                    pending.append(dialog)
+                dismiss.append(dialog)
+        for dialog in reversed(dismiss):
+            if isValid(dialog) and dialog.isVisible():
+                dialog.reject()
 
     def pending_source_workers(self) -> tuple[QThread, ...]:
         """Collect the owning window's canceled readers before any approved native execution."""

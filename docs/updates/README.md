@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-15 | 2026-12-28 | 結束主程式時停止比較、匯出並關閉相關視窗 | #done #gui #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-14 | 2026-12-28 | 在視窗中比較兩份已儲存的掃描並匯出全部變化 | #done #gui #compare | [2026-12-c](2026-12-c.md) |
 | U-20261228-13 | 2026-12-28 | 依增減、新增、移除與路徑篩選掃描變化 | #done #compare #cli | [2026-12-c](2026-12-c.md) |
 | U-20261228-12 | 2026-12-28 | 離線比較可分解各層容量，避免重複計算 | #done #compare #cli | [2026-12-c](2026-12-c.md) |

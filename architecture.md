@@ -152,6 +152,11 @@ Closing asks every worker to stop and waits without blocking: `worker_lifecycle.
 threads from a timer. A page or dialog whose worker may still run is deleted through `retire_widget`, after
 the thread has ended, because Qt ends the whole program when a running thread object is destroyed.
 
+`MainWindow` registers the scan overview while it is open. On application quit, the overview
+propagates cancellation to the pair comparison and dismisses its own dialogs, including
+file pickers. The window waits for its workers through the same thread fence. A late
+selection cannot launch a new import or export after shutdown begins.
+
 ## 5. Extension points
 
 - **A language**: a module in `je_file_tree/gui/strings/`, an entry in `i18n.LANGUAGES`, a Qt catalogue in
