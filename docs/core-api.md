@@ -281,6 +281,15 @@ delay cancellation. Callers receive no partial index or change list.
 
 `load_saved` drops unused export statistics while decoding each folder. The index retains
 the logical size and the coverage data needed for comparison. The input file remains intact.
+If the standard decoder reaches its recursion limit, the reader retries on the same text.
+It checks for cancellation as it enters and leaves containers. The retry accepts at most
+16,386 open JSON containers. A regular export uses two for the document and root and
+two per level below the root, allowing 8,192 levels. Extra nested metadata counts too.
+The retry also limits the expanded path and lookup strings to an estimated 512 MiB per
+index, including pending folders. Equal strings share storage. This is separate from
+`max_bytes` and does not cap total process memory. Exceeding either limit raises
+`SavedScanError`.
+
 Run `python -m tools.measure_comparison --load` to create a temporary export and import it
 twice. The first pass measures process CPU time. The second measures peak Python allocations.
 The tool checks both results against the original folder sizes.

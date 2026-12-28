@@ -110,6 +110,13 @@ building the index. Stopping or replacing a comparison cancels the
 previous worker. Only the current worker can publish rows and re-enable list export. A controlled
 stop before the second folder lookup on a 50,000-folder tree avoided 49,999 remaining visits.
 
+Ordinary scans use `json.loads`. On `RecursionError`, `core._scan_json.decode_nested` walks
+the same text with a bounded stack of open containers and pending object keys. The standard
+decoder reads each scalar. Both paths use the same object hook, folder checks and file identity.
+The retry checks cancellation during descent and assembly, limits container depth and charges
+expanded paths against a byte budget before adding them to the work list. The folder index
+shares a display path with its lookup key only when the strings match exactly.
+
 `ResultsView` remembers the page where the latest request started in case loading fails.
 Closing Changes returns to the last page outside Changes where a comparison started.
 If the user moved to another page in the meantime, that page stays selected.
