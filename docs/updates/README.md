@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261229-06 | 2026-12-29 | 多台電腦總覽保留路徑末段，列號可查完整路徑 | #done #gui | [2026-12-c](2026-12-c.md) |
 | U-20261229-05 | 2026-12-29 | 加快「比較多台電腦」的整列複製並保留排序與取消 | #done #gui #performance | [2026-12-c](2026-12-c.md) |
 | U-20261229-04 | 2026-12-29 | 比較檔暫時無法讀取時提示等候載入或結束比較後再儲存 | #done #gui #export | [2026-12-c](2026-12-c.md) |
 | U-20261229-03 | 2026-12-29 | 命令列指出衝突的輸出參數並示範如何保留比較原檔 | #done #cli #compare | [2026-12-c](2026-12-c.md) |
