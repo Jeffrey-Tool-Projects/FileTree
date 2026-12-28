@@ -103,6 +103,10 @@ picture. Selecting an entry in one place selects it everywhere.
 
 Analyses that walk the whole tree, such as clean-up suggestions, search, comparison and duplicates, each run
 on their own worker. Each walk calls `core.pacing.give_way()` once per folder, so the window goes first.
+The Changes page opens when a comparison starts. Its worker shares a cancellation event with the
+file reader, coverage check and folder comparison. Stopping or replacing a comparison cancels the
+previous worker. Only the current worker can publish rows and re-enable list export. A controlled
+stop before the second folder lookup on a 50,000-folder tree avoided 49,999 remaining visits.
 
 ### Clean-up suggestions
 

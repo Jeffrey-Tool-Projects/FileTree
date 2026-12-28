@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from je_file_tree.core.compare import SavedScanError
+from je_file_tree.core.compare import ComparisonCancelledError, SavedScanError
 from je_file_tree.core.export import export_table_csv
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.report import Report, ReportTable, write_html
@@ -69,7 +69,9 @@ class OverviewWorker(QThread):
             if self.cancel.is_set():
                 return
             try:
-                imported = import_scan(file)
+                imported = import_scan(file, cancel=self.cancel)
+            except ComparisonCancelledError:
+                return
             except (OSError, SavedScanError) as error:
                 failed.append(f"{file}: {error}")
                 continue

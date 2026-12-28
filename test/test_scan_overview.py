@@ -9,7 +9,7 @@ import pytest
 from PySide6.QtWidgets import QFileDialog, QInputDialog
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit pytest fixture re-export
-from je_file_tree.core import scan_overview as module
+from je_file_tree.core import compare, scan_overview as module
 from je_file_tree.core.compare import SavedScanError
 from je_file_tree.core.export import JSON_FORMAT, export_json
 from je_file_tree.core.node import Node
@@ -163,6 +163,26 @@ def test_depth_changes_and_quick_additions_keep_every_file(dialog, qapp, files):
     dialog.depth.setValue(3)
     _wait(qapp, lambda: dialog._current is None)
     assert dialog.table.rowCount() == 6
+
+
+def test_closing_the_overview_stops_indexing_the_current_file(dialog, qapp, files, monkeypatch):
+    started, release = threading.Event(), threading.Event()
+    visited = []
+
+    def pause():
+        visited.append(True)
+        started.set()
+        release.wait(10)
+
+    monkeypatch.setattr(compare, "give_way", pause)
+    dialog.add_files([str(file) for file in files])
+    try:
+        _wait(qapp, started.is_set)
+        dialog.shutdown(wait=False)
+    finally:
+        release.set()
+    _wait(qapp, lambda: not dialog._running)
+    assert len(visited) == 1 and not dialog._scans
 
 
 def test_at_most_sixteen_scans(dialog, qapp, files):

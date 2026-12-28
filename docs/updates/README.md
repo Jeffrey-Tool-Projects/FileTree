@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261228-06 | 2026-12-28 | 比較開始即可取消，切換來源後清除舊總量 | #done #compare #gui | [2026-12-c](2026-12-c.md) |
 | U-20261228-05 | 2026-12-28 | 離線比較可匯出完整的變化清單 | #done #compare #cli #csv | [2026-12-c](2026-12-c.md) |
 | U-20261228-04 | 2026-12-28 | 保留跨平台資料夾名稱並在讀檔時檢查匯入大小 | #done #compare #history | [2026-12-c](2026-12-c.md) |
 | U-20261228-03 | 2026-12-28 | 掃描有漏讀時只列出可確認的資料夾變化 | #done #compare #gui | [2026-12-c](2026-12-c.md) |

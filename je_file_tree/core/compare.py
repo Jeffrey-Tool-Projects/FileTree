@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import threading
 from collections.abc import Container
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,12 +18,21 @@ from typing import Any
 
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.export import JSON_FORMAT
-from je_file_tree.core.node import Node
+from je_file_tree.core.node import PACE_EVERY, Node
 from je_file_tree.core.pacing import give_way
 
 
 class SavedScanError(ValueError):
     """A saved scan could not be read or the scans cannot be compared."""
+
+
+class ComparisonCancelledError(Exception):
+    """The caller stopped reading or comparing a saved scan."""
+
+
+def _check(cancel: threading.Event | None) -> None:
+    if cancel is not None and cancel.is_set():
+        raise ComparisonCancelledError
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,10 +99,10 @@ def folder_key(path: str) -> str:
     return os.path.normcase(path.replace("\\", "/").strip("/")).replace("\\", "/")
 
 
-def _read_saved(path: Path, max_bytes: int | None) -> str:
-    if max_bytes is None:
+def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | None) -> str:
+    if max_bytes is None and cancel is None:
         return path.read_text(encoding="utf-8")
-    if type(max_bytes) is not int or max_bytes < 0:
+    if max_bytes is not None and (type(max_bytes) is not int or max_bytes < 0):
         raise SavedScanError("invalid scan file size limit")
 
     def open_input(name: str, flags: int) -> int:
@@ -102,18 +112,27 @@ def _read_saved(path: Path, max_bytes: int | None) -> str:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode):
             raise SavedScanError("expected a regular scan file")
-        if info.st_size > max_bytes:
+        if max_bytes is not None and info.st_size > max_bytes:
             raise SavedScanError("the file is too large")
-        data = stream.read(info.st_size + 1)
+        data = bytearray()
+        while len(data) <= info.st_size:
+            _check(cancel)
+            block = stream.read(min(1 << 20, info.st_size + 1 - len(data)))
+            if not block:
+                break
+            data.extend(block)
         if len(data) != info.st_size:
             raise SavedScanError("the file size changed while reading")
+    _check(cancel)
     return data.decode("utf-8")
 
 
-def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None) -> SavedScan:
+def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
+               cancel: threading.Event | None = None) -> SavedScan:
     """Read a saved scan. A byte limit restricts the input to a regular file of that size or less."""
+    _check(cancel)
     try:
-        document = json.loads(_read_saved(Path(file), max_bytes))
+        document = json.loads(_read_saved(Path(file), max_bytes, cancel))
     except (OSError, ValueError) as error:
         raise SavedScanError(str(error)) from error
     except RecursionError as error:
@@ -131,7 +150,7 @@ def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None) ->
     if limit is not None and (type(limit) is not int or limit < 0):
         raise SavedScanError("invalid maximum folder depth")
     partial = _partial(document)
-    folders, depth, omissions = _folders_of(top, limit)
+    folders, depth, omissions = _folders_of(top, limit, cancel)
     return SavedScan(None if virtual else top["name"], saved if isinstance(saved, str) else "",
                      folders, depth, partial or bool(omissions), omissions)
 
@@ -155,7 +174,8 @@ def child_key(parent: str, name: str, virtual: bool = False) -> str:
     return f"{parent}/{component}" if parent else component
 
 
-def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, SavedFolder], int | None, frozenset[str]]:
+def _folders_of(top: dict[str, Any], limit: int | None,
+                cancel: threading.Event | None) -> tuple[dict[str, SavedFolder], int | None, frozenset[str]]:
     """Older exports lack a depth limit but still count subfolders below the last exported level."""
     folders: dict[str, SavedFolder] = {}
     stack = [(top, "", "", 0)]
@@ -163,6 +183,8 @@ def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, Saved
     inferred = -1
     omissions: set[str] = set()
     while stack:
+        give_way()
+        _check(cancel)
         entry, path, key, depth = stack.pop()
         where = path or top["name"]
         if key in folders:
@@ -172,15 +194,19 @@ def _folders_of(top: dict[str, Any], limit: int | None) -> tuple[dict[str, Saved
         folders[key] = SavedFolder(path, _size_of(entry, where), depth)
         if entry.get("error") is not None:
             omissions.add(key)
-        children = _children_of(entry, where)
+        children = entry.get("children", [])
+        if not isinstance(children, list):
+            raise SavedScanError(f"folder {where!r} has invalid children")
         deepest = max(deepest, depth)
         count = entry.get("folders")
         if not children and type(count) is int and count > 0:
             if limit is not None and depth < limit:
                 raise SavedScanError("missing subfolders before the maximum depth")
             inferred = max(inferred, depth)
-        for child in children:
-            name = child["name"]
+        for index, child in enumerate(children):
+            if index % PACE_EVERY == 0:
+                _check(cancel)
+            name = _child_name(child, where)
             stack.append((child, f"{path}/{name}" if path else name,
                           child_key(key, name, entry is top and not top["name"]), depth + 1))
     if limit is None and inferred == deepest:
@@ -196,15 +222,10 @@ def _size_of(entry: dict[str, Any], where: str) -> int:
     return size
 
 
-def _children_of(entry: dict[str, Any], where: str) -> list[dict[str, Any]]:
-    """A saved folder's subfolders: a list of objects that each have a name."""
-    children = entry.get("children", [])
-    if not isinstance(children, list):
-        raise SavedScanError(f"folder {where!r} has invalid children")
-    for child in children:
-        if not isinstance(child, dict) or not isinstance(child.get("name"), str) or not child["name"]:
-            raise SavedScanError(f"folder {where!r} has a child without a name")
-    return children
+def _child_name(child: object, where: str) -> str:
+    if not isinstance(child, dict) or not isinstance(child.get("name"), str) or not child["name"]:
+        raise SavedScanError(f"folder {where!r} has a child without a name")
+    return child["name"]
 
 
 def comparison_depth(*scans: SavedScan, max_depth: int | None = None) -> int | None:
@@ -270,16 +291,21 @@ def _missing_below_error(key: str, omissions: Container[str], present: Container
     return False
 
 
-def compare(root: Node, saved: SavedScan, *, coverage: Coverage | None = None) -> list[FolderChange]:
+def compare(root: Node, saved: SavedScan, *, coverage: Coverage | None = None,
+            cancel: threading.Event | None = None) -> list[FolderChange]:
     """List reliable folder changes, largest growth first. Coverage must describe the current tree."""
+    _check(cancel)
     saved.check_scope(combined=root.path is None)
-    coverage = coverage or coverage_of(root)
+    coverage = coverage or coverage_of(root, cancel=cancel)
+    if coverage is None:
+        raise ComparisonCancelledError
     omissions: set[str] = set()
     changes: list[FolderChange] = []
     seen: set[str] = set()
     stack = [(root, "", "", 0)]
     while stack:
         give_way()
+        _check(cancel)
         folder, path, key, depth = stack.pop()
         seen.add(key)
         if folder.error is not None:
@@ -289,12 +315,17 @@ def compare(root: Node, saved: SavedScan, *, coverage: Coverage | None = None) -
             changes.append(FolderChange(path, folder, None if before is None else before.size, folder.size))
         if depth == saved.max_depth:
             continue
-        for child in folder.children:
+        for index, child in enumerate(folder.children):
+            if index % PACE_EVERY == 0:
+                _check(cancel)
             if child.is_dir and not child.is_link:
                 stack.append((child, f"{path}/{child.name}" if path else child.name,
                               child_key(key, child.name, folder is root and not root.name), depth + 1))
-    changes.extend(FolderChange(gone.path, None, gone.size, None)
-                   for key, gone in saved.folders.items()
-                   if key not in seen and saved.knows(key) and not _missing_below_error(key, omissions, seen))
+    for key, gone in saved.folders.items():
+        _check(cancel)
+        if key not in seen and saved.knows(key) and not _missing_below_error(key, omissions, seen):
+            changes.append(FolderChange(gone.path, None, gone.size, None))
+    _check(cancel)
     changes.sort(key=_change_order)
+    _check(cancel)
     return changes

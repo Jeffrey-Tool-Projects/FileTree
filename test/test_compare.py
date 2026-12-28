@@ -6,11 +6,12 @@ import json
 import os
 import shutil
 import sys
+import threading
 from pathlib import Path
 
 import pytest
 
-from je_file_tree.core import export
+from je_file_tree.core import compare as comparison, export
 from je_file_tree.core.compare import SavedScanError, compare, compare_saved, folder_key, load_saved
 from je_file_tree.core.formatting import format_change
 from je_file_tree.core.node import Node
@@ -175,6 +176,38 @@ def test_capped_read_refuses_a_change_even_if_the_extra_byte_is_whitespace(tmp_p
     monkeypatch.setattr(os, "fstat", lambda _fd: listed)
     with pytest.raises(SavedScanError, match="changed"):
         load_saved(target, max_bytes=listed.st_size)
+
+
+def test_cancelled_comparison_does_not_open_a_missing_file_or_return_partial_changes(tmp_path):
+    event = threading.Event()
+    event.set()
+    with pytest.raises(comparison.ComparisonCancelledError):
+        load_saved(tmp_path / "absent.json", cancel=event)
+    with pytest.raises(comparison.ComparisonCancelledError):
+        compare(Node("current", True), comparison.SavedScan("old", "", {}), cancel=event)
+
+
+def test_interrupted_indexing_discards_the_saved_scan(tmp_path, sample_tree, monkeypatch):
+    target = _saved(tmp_path, sample_tree)
+    event = threading.Event()
+    monkeypatch.setattr(comparison, "give_way", event.set)
+    with pytest.raises(comparison.ComparisonCancelledError):
+        load_saved(target, cancel=event)
+
+
+def test_cancel_can_interrupt_the_pass_over_disappeared_folders():
+    event = threading.Event()
+
+    class RemovedFolders(dict):
+        def items(self):
+            yield "first", comparison.SavedFolder("first", 1)
+            event.set()
+            yield "second", comparison.SavedFolder("second", 2)
+            pytest.fail("continued after cancellation")
+
+    saved = comparison.SavedScan("old", "", RemovedFolders())
+    with pytest.raises(comparison.ComparisonCancelledError):
+        compare(Node("current", True), saved, cancel=event)
 
 
 def test_a_literal_backslash_in_an_exported_name_never_becomes_a_folder_level(tmp_path):
