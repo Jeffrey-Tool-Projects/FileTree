@@ -239,8 +239,14 @@ to check the rows against a full sort and measure peak Python allocations after 
 Pass a `threading.Event` as `cancel` to `load_saved`, `scan_overview.import_scan` or a live
 `compare`. Setting the event stops work at the next checkpoint and raises
 `compare.ComparisonCancelledError`. Cancellable reads use regular files and check between
-1 MiB blocks. Decoding the JSON and sorting the final list each finish before the next check.
-Callers receive no partial index or change list.
+1 MiB blocks and after each decoded JSON object. A long string or the final sort can still
+delay cancellation. Callers receive no partial index or change list.
+
+`load_saved` drops unused export statistics while decoding each folder. The index retains
+the logical size and the coverage data needed for comparison. The input file remains intact.
+Run `python -m tools.measure_comparison --load` to create a temporary export and import it
+twice. The first pass measures process CPU time. The second measures peak Python allocations.
+The tool checks both results against the original folder sizes.
 
 `iter_changes` and `iter_saved_changes` take the same arguments as `compare` and `compare_saved`
 respectively. They yield unsorted `FolderChange` objects as the walk proceeds. Keep both inputs

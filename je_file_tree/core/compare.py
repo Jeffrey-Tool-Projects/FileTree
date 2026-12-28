@@ -21,6 +21,8 @@ from je_file_tree.core.export import JSON_FORMAT
 from je_file_tree.core.node import PACE_EVERY, Node
 from je_file_tree.core.pacing import give_way
 
+_UNUSED_EXPORT_FIELDS = frozenset(("allocated", "modified", "accounted_size", "accounted_allocated", "files"))
+
 
 class SavedScanError(ValueError):
     """A saved scan could not be read or the scans cannot be compared."""
@@ -130,9 +132,15 @@ def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | Non
 def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
                cancel: threading.Event | None = None) -> SavedScan:
     """Read a saved scan. A byte limit restricts the input to a regular file of that size or less."""
+    def comparison_fields(record: dict[str, Any]) -> dict[str, Any]:
+        _check(cancel)
+        if "allocated" not in record or "name" not in record:
+            return record
+        return {key: value for key, value in record.items() if key not in _UNUSED_EXPORT_FIELDS}
+
     _check(cancel)
     try:
-        document = json.loads(_read_saved(Path(file), max_bytes, cancel))
+        document = json.loads(_read_saved(Path(file), max_bytes, cancel), object_hook=comparison_fields)
     except (OSError, ValueError) as error:
         raise SavedScanError(str(error)) from error
     except RecursionError as error:

@@ -35,3 +35,14 @@ def test_overview_measurement_uses_the_window_limit():
     report = json.loads(result.stdout)
     assert report["limit"] == DEFAULT_ROWS
     assert report["listed"] == report["count"] == 7
+
+
+def test_import_measurement_checks_both_reads_of_the_generated_export():
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "tools.measure_comparison", "--load", "--folders", "12"],
+        capture_output=True, text=True, check=True,
+    )
+    report = json.loads(result.stdout)
+    assert report["count"] == 13
+    assert report["input_bytes"] > 0 and report["peak_bytes"] > 0
+    assert report["cpu_ns"] >= 0

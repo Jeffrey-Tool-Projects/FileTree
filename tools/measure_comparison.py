@@ -1,4 +1,4 @@
-"""Measure peak Python allocations for a CLI report or computer overview after both scans have loaded."""
+"""Measure peak Python allocations during import or while comparing two preloaded scans."""
 
 from __future__ import annotations
 
@@ -8,12 +8,18 @@ from contextlib import contextmanager, redirect_stdout
 import gc
 from io import StringIO
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import threading
+from time import process_time_ns
 import tracemalloc
 from unittest.mock import patch
 
 from je_file_tree import cli
-from je_file_tree.core.compare import SavedFolder, SavedScan
-from je_file_tree.core.scan_overview import DEFAULT_ROWS, ImportedScan, overview
+from je_file_tree.core.compare import SavedFolder, SavedScan, child_key
+from je_file_tree.core.export import export_json
+from je_file_tree.core.node import Node
+from je_file_tree.core.scan_overview import DEFAULT_ROWS, ImportedScan, import_scan, overview
 
 
 def _scans(count: int) -> dict[str, ImportedScan]:
@@ -40,6 +46,40 @@ def _trace() -> Iterator[None]:
         yield
     finally:
         tracemalloc.stop()
+
+
+def _write_sample(source: SavedScan, path: Path) -> None:
+    count = len(source.folders) - 1
+    root = Node("projects", True, size=source.size, file_count=count, dir_count=count, children=[])
+    for folder in source.folders.values():
+        if folder.depth:
+            root.children.append(Node(folder.path, True, size=folder.size, file_count=1, parent=root))
+    root.children.sort(key=lambda node: -node.size)
+    export_json(root, path)
+
+
+def measure_load(folders: int) -> dict[str, int]:
+    """Import one real JSON export twice to measure CPU time without tracing, then peak allocations."""
+    if folders < 1:
+        raise ValueError("Expected a positive folder count")
+    source = _scans(folders)["after"].scan
+    cancel = threading.Event()
+    with TemporaryDirectory(prefix="filetree-measure-") as temp:
+        path = Path(temp) / "projects.json"
+        _write_sample(source, path)
+        size = path.stat().st_size
+        gc.collect()
+        start = process_time_ns()
+        first = import_scan(path, cancel=cancel).scan
+        cpu_ns = process_time_ns() - start
+        with _trace():
+            second = import_scan(path, cancel=cancel).scan
+            peak = tracemalloc.get_traced_memory()[1]
+    if (first != second or first.partial or len(first.folders) != folders + 1
+            or any(first.folders.get(child_key("", name)) != row for name, row in source.folders.items())):
+        raise RuntimeError("The imported folders disagree with the exported scan")
+    return {"folders": folders, "input_bytes": size, "count": len(first.folders),
+            "cpu_ns": cpu_ns, "peak_bytes": peak}
 
 
 def measure_overview(folders: int, limit: int = DEFAULT_ROWS) -> dict[str, int]:
@@ -93,11 +133,16 @@ if __name__ == "__main__":
     parser.add_argument("--folders", type=int, default=100_000)
     parser.add_argument("--limit", type=int, help=f"rows to show (default 20 for CLI, {DEFAULT_ROWS} for overview)")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--load", action="store_true", help="measure importing one saved scan")
     mode.add_argument("--overview", action="store_true", help="measure the Compare computers table")
     mode.add_argument("--min-change", type=int, default=0, help="minimum absolute change in bytes")
     options = parser.parse_args()
     try:
-        if options.overview:
+        if options.load:
+            if options.limit is not None:
+                parser.error("--limit only applies to comparisons")
+            result = measure_load(options.folders)
+        elif options.overview:
             result = measure_overview(options.folders, DEFAULT_ROWS if options.limit is None else options.limit)
         else:
             result = measure(options.folders, 20 if options.limit is None else options.limit, options.min_change)
