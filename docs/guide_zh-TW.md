@@ -441,7 +441,7 @@ Shift+Delete 會直接移除選取的項目，不經過資源回收筒。**這�
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
 je-file-tree-cli scan D:\ --compare old.json --limit 20
-je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20
+je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -465,6 +465,8 @@ je-file-tree-cli disks
 請使用一般檔案。FileTree 開檔後會再次檢查大小。在 Linux 上，名稱為 `a\b` 的資料夾和 `a` 底下的 `b` 是兩個不同的資料夾，在 Windows 比較時也會分開計算。
 
 `changes` 紀錄會依變化量的絕對值由大到小排列。`--min-change 10M` 只列出增加或減少至少 10 MiB 的項目。`--max-depth 1` 只列出根資料夾及其下一層。`count` 是符合條件的筆數，`listed` 是套用 `--limit` 後列出的筆數（預設最多 1,000 筆）。空路徑代表根資料夾，`null` 代表該次掃描沒有這個資料夾。請用 `net_change` 查看整體增減的位元組數，直接加總各列會重複計入子資料夾。
+
+加上 `--csv changes.csv` 可儲存所有符合大小和深度條件的變化。`--limit` 只限制終端機列出的筆數。CSV 的四個欄位為 `path`、`before_bytes`、`after_bytes` 和 `change_bytes`。容量欄空白表示當時沒有該資料夾，`0` 表示資料夾是空的。請指定新檔名，或選擇兩份輸入檔以外的一般檔案。
 
 以下選項適用於會掃描資料夾的指令。
 

@@ -101,7 +101,7 @@ with TemporaryDirectory() as scratch:
 | `compression_ops` | `compress_files(root, files, mode, *, cancel=None, progress=None)` | Caller confirms ≤1,000 exact recorded files; `ntfs`, `xpress8k`, `uncompress`; local Windows NTFS only, current snapshots and ancestor pins; refuses links/cloud/sparse/protected/hard-linked files; no recursive commands; `CompressionResult` retains partial counts, matched before/after allocation, unknowns, failures and cancellation |
 | `owner_id` | `owner_identifier(owner)`, `owner_name(owner)` | Stable uid/SID text and read-only name lookup with raw-identity fallback; None remains unavailable, never inferred from the process account |
 | `allocation` | `allocation_for(root, *, exact_windows=False)`, `blocks_allocation()`, `windows_allocation(cluster, *, exact=False)`, `cluster_size(path)`, `compressed_size(path)` | A file-allocation callable takes `(DirEntry, stat_result)`; optional per-file Windows handle measurements include unflagged WOF, with estimates on failure; Windows-only helpers must be called on Windows |
-| `export` | `export_folders_csv(root, target, max_depth=None, sort=None, *, split=False)`, `export_files_csv(files, target, *, split=False)`, `export_json(root, target, max_depth=None, *, partial=False)` | CSV exports return the row count and append `accounted_size_bytes`, `accounted_allocated_bytes`, `hard_link_accounting` (0/1). JSON returns `None`, adds counted folder fields and a top-level mode flag, retaining named `size` and `file-tree/1`. All exports write atomically to an existing directory. |
+| `export` | `export_folders_csv(root, target, max_depth=None, sort=None, *, split=False)`, `export_files_csv(files, target, *, split=False)`, `export_changes_csv(changes, target)`, `export_json(root, target, max_depth=None, *, partial=False)` | CSV exports return the row count. Folder and file exports append `accounted_size_bytes`, `accounted_allocated_bytes`, `hard_link_accounting` (0/1). JSON returns `None`, adds counted folder fields and a top-level mode flag, retaining named `size` and `file-tree/1`. All exports write atomically to an existing directory. |
 
 `Query` accepts `text`, `min_size`, `max_size`, `changed_within`, `unchanged_for`, `category` and `kind`
 (`"any"`, `"files"` or `"folders"`). Sizes are bytes; age spans are seconds. Conditions combine with AND.
@@ -244,6 +244,11 @@ indicate an addition or removal only if the nearest recorded parent had a comple
 When a partial saved scan has a depth limit or lacks the locations of the gaps, the result
 contains no confirmed changes. Both comparison functions reject a mismatch between single
 and combined scans.
+
+`export_changes_csv` writes an iterable of `FolderChange` objects in the given order. Each row
+has `path`, `before_bytes`, `after_bytes` and signed `change_bytes`. The root has an empty path.
+A missing size produces an empty cell. An empty folder has a numeric zero. Spreadsheet formula
+protection applies to the path so that negative changes remain numbers.
 
 CSV is UTF-8 with a BOM and byte-valued size
 columns; JSON is UTF-8. Formatting, whitespace and object field order are not an API contract.
