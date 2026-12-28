@@ -36,6 +36,7 @@ def configure_change_columns(table: QTableView) -> None:
     header.setStretchLastSection(False)
     header.setMinimumSectionSize(text_scaled(55))
     header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+    table.setTabKeyNavigation(False)
     table.setWordWrap(False)
     table.setItemDelegateForColumn(0, PathTailDelegate(table))
     width = max(text_scaled(88), table.fontMetrics().horizontalAdvance("−1,023.9 MB") + text_scaled(8))

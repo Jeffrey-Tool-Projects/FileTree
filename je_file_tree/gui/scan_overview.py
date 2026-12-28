@@ -120,6 +120,7 @@ class ScanOverviewDialog(WorkerDialog):
         self.table = QTableWidget(0, 0)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setTabKeyNavigation(False)
         install_copy(self.table)
         self.status = QLabel(tr("overview_scans_empty"))
         self.status.setWordWrap(True)

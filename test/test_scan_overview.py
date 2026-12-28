@@ -7,6 +7,8 @@ import threading
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QFileDialog, QInputDialog
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit pytest fixture re-export
@@ -168,6 +170,37 @@ def dialog(qapp):
     yield made
     made.reject()
     made.deleteLater()
+
+
+def _check_comparison_navigation(table, qapp):
+    """Tab in either direction and back without changing the row chosen with the arrows."""
+    window = table.window()
+    table.setFocus()
+    qapp.processEvents()
+    assert window.focusWidget() is table
+    table.setCurrentIndex(table.model().index(0, 0))
+    QTest.keyClick(table, Qt.Key.Key_Down)
+    selected = table.currentIndex()
+    assert selected.row() == 1
+    plain, shift = Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier
+    for leave, back in ((plain, shift), (shift, plain)):
+        QTest.keyClick(table, Qt.Key.Key_Tab, leave)
+        target = window.focusWidget()
+        assert target is not None and target is not table and not table.isAncestorOf(target)
+        assert target.isVisible() and target.isEnabled()
+        QTest.keyClick(target, Qt.Key.Key_Tab, back)
+        assert window.focusWidget() is table
+        assert table.currentIndex() == selected
+        assert table.selectionModel().selectedRows() == [selected]
+    QTest.keyClick(table, Qt.Key.Key_Up)
+    assert table.currentIndex().row() == 0
+
+
+def test_overview_table_keyboard_navigation(dialog, qapp, files):
+    dialog.add_files([str(file) for file in files])
+    _wait(qapp, lambda: dialog._current is None)
+    dialog.show()
+    _check_comparison_navigation(dialog.table, qapp)
 
 
 def test_changes_button_compares_the_loaded_scans_without_reopening_files(dialog, qapp, files, monkeypatch):
