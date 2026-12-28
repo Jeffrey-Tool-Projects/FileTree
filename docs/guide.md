@@ -354,7 +354,7 @@ Rename patterns take `{name}`, `{stem}`, `{ext}`, `{n}` or `{n:3}`, `{date}`, `{
   - Filter by path, kind of change, minimum size or depth, then choose **Apply**. Use `/` between folder names. The totals always cover both whole scans.
   - Select **Count each byte once** to see which folders account for the change. Deeper files count towards the last visible level. **Reset filters** brings back all changes for this pair.
   - The table shows up to 1,000 matches with the largest changes first. The CSV includes every match, even those beyond the preview. It keeps exact byte counts.
-  - **Stop** cancels a comparison or CSV export. Quitting FileTree also closes the scan windows and their file pickers. Cancelling before the new file replaces the old one leaves the previous CSV intact. A completed save stays in place.
+  - **Stop** cancels a comparison or CSV export. Even during sorting, FileTree checks for cancellation between batches. Quitting FileTree also closes the scan windows and their file pickers. Cancelling before the new file replaces the old one leaves the previous CSV intact. A completed save stays in place.
 - **Folder budgets.** **Tools → Folder budgets…** gives a folder a size limit and shows how far it is over.
 - **Follow changes.** **Options → Follow changes** watches the scanned folder and reads changed folders again while FileTree is open.
 

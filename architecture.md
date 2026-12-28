@@ -189,8 +189,8 @@ depends on none of them. What it promises to the outside:
   Both the command and the computer overview cap each input at 512 MiB during the read.
   Both `compare` and `scan --compare` pass their iterators to `core.change_report.collect_changes`.
   It applies the requested kind, size and path filters before counting and ranking matches.
-  It keeps up to `--limit` rows by absolute change. An offline CSV request sorts the full set of
-  matches once for `core.export.export_changes_csv` and returns the leading rows.
+  It keeps up to `--limit` rows by absolute change. The offline CLI sorts all CSV matches
+  once for `core.export.export_changes_csv` and returns the leading rows.
   The overall net change comes from the two root sizes, so filters leave it unchanged.
 - **Saved scans.** JSON with `"format": "file-tree/1"`. Older saved scans must stay readable.
   A bounded export records `max_depth`. Comparisons stop at the shallowest recorded limit.
@@ -206,7 +206,10 @@ depends on none of them. What it promises to the outside:
   Its worker takes two complete scans, computes their common depth and passes
   `iter_saved_changes` to `collect_changes`. Neither the overview's depth nor its row
   limit restricts the comparison. A preview keeps the largest 1,000 matches by absolute
-  change. The CSV includes all matches. Changing the selection invalidates the preview.
+  change. For a cancellable CSV, the worker sorts up to 8,192 matches at a time in memory.
+  It checks for cancellation between batches, then merges them into the atomic CSV writer
+  and retains the leading rows for display. The CSV includes every match. Changing the
+  selection invalidates the preview.
   The overview retains the imported JSON file's identity when the user renames its label.
   The CLI and both dialogs check report destinations with `core.export.check_report_target`.
   This protects every loaded scan, including those outside the selected pair, against
