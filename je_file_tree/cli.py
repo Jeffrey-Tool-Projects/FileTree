@@ -5,23 +5,21 @@ from __future__ import annotations
 import argparse
 import dataclasses
 from datetime import datetime
-import heapq
 import json
 import os
 import re
 import signal
 import sys
 import threading
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Sequence
 from typing import TextIO
 
 from je_file_tree.cli_reports import REPORTS, check_arguments, size_argument, survey_disks
 from je_file_tree.core import export
 from je_file_tree.core.analysis import summarise
-from je_file_tree.core.compare import (
-    FolderChange, SavedScan, comparison_depth, iter_changes, iter_saved_changes, load_saved,
-)
 from je_file_tree.core.capacity import capacity_ledger
+from je_file_tree.core.change_report import CHANGE_KINDS, ChangeFilter, ChangeReport, collect_changes
+from je_file_tree.core.compare import SavedScan, comparison_depth, iter_changes, iter_saved_changes, load_saved
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.report import prepare_report, write_html
 from je_file_tree.core.report_page import prepare_tree, write_page
@@ -62,6 +60,10 @@ def _parser() -> argparse.ArgumentParser:
                          help="count each byte once, including deeper folders in the last visible level")
     offline.add_argument("--min-change", type=size_argument, default=0, metavar="SIZE",
                          help="list growth or shrinkage of at least SIZE, such as 10M")
+    offline.add_argument("--kind", choices=CHANGE_KINDS, default="all",
+                         help="growth and shrink use the sign of the change. Added and removed include empty folders")
+    offline.add_argument("--path-contains", default="", metavar="TEXT",
+                         help="match literal text in the recorded relative path, ignoring case (separator /)")
     offline.add_argument("--csv", metavar="FILE", help="save all matching changes, regardless of --limit")
     for name, (text, add, _report) in REPORTS.items():
         reporting = commands.add_parser(name, help=text)
@@ -234,39 +236,14 @@ def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | No
         _write_reports(args, result, interrupted)
     if saved is not None:
         rows = iter_changes(result.root, saved, coverage=coverage, interrupted=interrupted)
-        report = _changes(rows, saved.saved, saved.max_depth, args.limit)
+        report = _changes(collect_changes(rows, limit=args.limit), saved.saved, saved.max_depth)
         _emit(sys.stdout, report | {"partial": partial or saved.partial})
 
 
-def _magnitude_order(row: FolderChange) -> tuple[int, int, str, str]:
-    change = row.change
-    return -abs(change), -change, row.path.lower(), row.path
-
-
-def _changes(rows: Iterable[FolderChange], saved: str, depth: int | None, limit: int,
-             *, csv: str | None = None) -> dict:
-    """Rank changes for the terminal and optionally write every match.
-
-    With 100,000 changed folders and --limit 20, peak Python allocations for the report fell
-    from 24.2 MiB to 19.2 KiB beyond the two loaded indexes (tools.measure_comparison, Python 3.14).
-    """
-    count = 0
-
-    def counted() -> Iterator[FolderChange]:
-        nonlocal count
-        for row in rows:
-            count += 1
-            yield row
-
-    if csv is None:
-        selected = heapq.nsmallest(limit, counted(), key=_magnitude_order)
-    else:
-        ordered = sorted(rows, key=_magnitude_order)
-        count = export.export_changes_csv(ordered, csv)
-        selected = ordered[:limit]
+def _changes(report: ChangeReport, saved: str, depth: int | None) -> dict:
     listed = [{"path": row.path, "before": row.before, "after": row.after, "change": row.change}
-              for row in selected]
-    return {"kind": "changes", "saved": saved, "max_depth": depth, "count": count,
+              for row in report.rows]
+    return {"kind": "changes", "saved": saved, "max_depth": depth, "count": report.count,
             "listed": len(listed), "changes": listed}
 
 
@@ -275,9 +252,9 @@ def _offline_comparison(args: argparse.Namespace) -> int:
     after = import_scan(args.after).scan
     depth = comparison_depth(before, after, max_depth=args.max_depth)
     rows = iter_saved_changes(before, after, max_depth=depth, breakdown=args.breakdown)
-    if args.min_change:
-        rows = (row for row in rows if abs(row.change) >= args.min_change)
-    report = _changes(rows, before.saved, depth, args.limit, csv=args.csv)
+    filters = ChangeFilter(kind=args.kind, min_change=args.min_change, path_contains=args.path_contains)
+    selected = collect_changes(rows, limit=args.limit, filters=filters, csv=args.csv)
+    report = _changes(selected, before.saved, depth)
     if args.breakdown:
         report["breakdown"] = True
     _emit(sys.stdout, report | {"format": "file-tree-cli/1", "current": after.saved,

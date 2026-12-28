@@ -443,6 +443,7 @@ je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tre
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
 je-file-tree-cli compare old.json tree.json --breakdown --max-depth 2
+je-file-tree-cli compare old.json tree.json --kind growth --path-contains Photos
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -469,7 +470,9 @@ je-file-tree-cli disks
 
 加上 `--breakdown` 可让每个字节只计算一次。假设 `旅行/台北` 增加了 4 MiB，只有 `旅行/台北` 会列出这笔增量。如果设为 `--max-depth 1`，这 4 MiB 就会合并到 `旅行`。最后一层以上的文件夹只计算直接存放的文件大小。此时即使数值为零，子文件夹中仍可能有文件。未筛选且包含所有行时，各行增减量之和等于 `net_change`。
 
-加上 `--csv changes.csv` 可保存所有符合大小和深度条件的变化。`--limit` 只限制终端列出的条数。CSV 的四个字段为 `path`、`before_bytes`、`after_bytes` 和 `change_bytes`。大小栏为空表示当时没有该文件夹，`0` 表示文件夹存在，按所选方式计算的容量为零。请指定新文件名，或选择两个输入文件以外的常规文件。
+用 `--kind growth` 查看容量增加的项目，或用 `--kind shrink` 查看减少的项目。新增或消失的文件夹如果容量不为零，也会列入。`--kind added` 和 `--kind removed` 根据文件夹是否存在判断，空文件夹也能找到。默认值为 `--kind all`。`--path-contains Photos` 匹配路径中任意位置的 Photos，不区分大小写。层级之间请用 `/`。筛选后才会排序和导出，`net_change` 仍代表整体增减。
+
+加上 `--csv changes.csv` 可保存所有符合条件的变化。`--limit` 只限制终端列出的条数。CSV 的四个字段为 `path`、`before_bytes`、`after_bytes` 和 `change_bytes`。大小栏为空表示当时没有该文件夹，`0` 表示文件夹存在，按所选方式计算的容量为零。请指定新文件名，或选择两个输入文件以外的常规文件。
 
 变化很多时，`--limit` 还能减少内存用量。未指定 CSV 时，只需保留指定条数的变化来排序。两份扫描仍需完整载入内存。导出 CSV 时会将所有符合条件的项目一起排序。
 

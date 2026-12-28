@@ -443,6 +443,7 @@ je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tre
 je-file-tree-cli scan D:\ --compare old.json --limit 20
 je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
 je-file-tree-cli compare old.json tree.json --breakdown --max-depth 2
+je-file-tree-cli compare old.json tree.json --kind growth --path-contains Photos
 je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
@@ -469,7 +470,9 @@ je-file-tree-cli disks
 
 `--breakdown` を付けると各バイトを一度だけ集計します。たとえば `旅行/台北` が 4 MiB 増えた場合、増加分は `旅行/台北` にだけ表示されます。`--max-depth 1` を指定すると、この 4 MiB は `旅行` に含まれます。最下層より上のフォルダーでは直下のファイルだけを数えるため、サイズがゼロでもサブフォルダーにファイルがある場合があります。絞り込みをせずに全行の増減を合計すると `net_change` と一致します。
 
-`--csv changes.csv` を追加すると、サイズと階層の条件に合う変更をすべて保存します。`--limit` は端末の表示件数にだけ適用されます。CSV の列は `path`、`before_bytes`、`after_bytes`、`change_bytes` です。サイズ欄が空白ならその時点でフォルダーが存在せず、`0` ならフォルダーは存在し、選択した集計方法でのサイズがゼロです。出力先には新しいファイル名か、入力した 2 つのファイルとは別の通常ファイルを指定してください。
+`--kind growth` で容量が増えた項目、`--kind shrink` で減った項目を表示します。サイズがゼロでないフォルダーの追加や削除も含まれます。`--kind added` と `--kind removed` はフォルダーの有無で判定するため、空のフォルダーも対象です。既定値は `--kind all` です。`--path-contains Photos` は大文字と小文字を区別せず、パスのどこかに Photos を含む項目を探します。階層の区切りには `/` を使います。絞り込んだ後に並べ替えと書き出しを行います。`net_change` は常にスキャン全体の増減です。
+
+`--csv changes.csv` を追加すると、指定した条件に合う変更をすべて保存します。`--limit` は端末の表示件数にだけ適用されます。CSV の列は `path`、`before_bytes`、`after_bytes`、`change_bytes` です。サイズ欄が空白ならその時点でフォルダーが存在せず、`0` ならフォルダーは存在し、選択した集計方法でのサイズがゼロです。出力先には新しいファイル名か、入力した 2 つのファイルとは別の通常ファイルを指定してください。
 
 変更が多い場合、`--limit` でメモリ使用量を抑えられます。CSV を指定しない場合は、並べ替えのために保持する変更を指定した件数に絞ります。2 つのスキャンは全体をメモリに読み込みます。CSV に保存するときは条件に合う全件をまとめて並べ替えます。
 

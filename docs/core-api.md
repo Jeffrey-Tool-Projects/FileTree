@@ -93,6 +93,7 @@ with TemporaryDirectory() as scratch:
 | `search` | `search(root, query, limit=1000, cancel=None, *, now=None)`; `Query` | `SearchResult.matches` contains the largest matches, `.count` counts all matches, `.size` counts overlapping matching paths once |
 | `duplicates` | `find_duplicates(root, *, min_size=..., workers=4, progress=None, cancel=None)` | `DuplicateResult.groups`, `.files_read`, `.bytes_read`, `.skipped`; each `DuplicateGroup` has `.size`, `.files`, `.extra` (logical extra-copy size) |
 | `compare` | `load_saved(file, *, max_bytes=None, cancel=None, expected=None)`, `compare(root, saved, *, coverage=None, interrupted=False, cancel=None)`, `compare_saved(before, after, *, max_depth=None, breakdown=False, cancel=None)`, `iter_changes`, `iter_saved_changes` | `SavedScan.root`, `.saved`, `.folders`, `.size`, `.max_depth`, `.partial` and `FolderChange.path`, `.node`, `.before`, `.after`, `.change` |
+| `change_report` | `ChangeFilter(kind="all", min_change=0, path_contains="")`, `collect_changes(rows, *, limit, filters=ChangeFilter(), csv=None, cancel=None)` | `ChangeReport.count` includes all matches. `.rows` holds up to `limit` matches in descending order of absolute change. |
 | `history` | `ScanHistory(directory, *, max_bytes=DEFAULT_LIMIT, max_days=0)`, `.save(root, *, cancel=None)`, `.read(root_path, *, limit=1000, cancel=None)`, `load_history(entry, *, cancel=None)` | Application-owned folder metadata only; atomic saved JSON, global oldest-first retention, bounded listing and iterative deep-tree loading; caller keeps the tree stable and excludes stopped scans |
 | `programs` | `registered_programs(*, cancel=None)`, `installed_programs(root, *, partial=False, cancel=None)` | Read-only Windows registrations and bounded game metadata; `Programs.rows`, `.count`, `.issues`; exact recorded-folder matches, separate reported estimates, unknown/unreadable coverage; `None` on cancellation |
 | `file_times` | `files_older_than(root, days, *, clock="accessed", now=None, cancel=None, policy=None)`, `access_policy()` | Bounded recorded-file date query, complete counts/unknowns and NTFS configuration limits; `None` on cancellation |
@@ -101,7 +102,7 @@ with TemporaryDirectory() as scratch:
 | `compression_ops` | `compress_files(root, files, mode, *, cancel=None, progress=None)` | Caller confirms ≤1,000 exact recorded files; `ntfs`, `xpress8k`, `uncompress`; local Windows NTFS only, current snapshots and ancestor pins; refuses links/cloud/sparse/protected/hard-linked files; no recursive commands; `CompressionResult` retains partial counts, matched before/after allocation, unknowns, failures and cancellation |
 | `owner_id` | `owner_identifier(owner)`, `owner_name(owner)` | Stable uid/SID text and read-only name lookup with raw-identity fallback; None remains unavailable, never inferred from the process account |
 | `allocation` | `allocation_for(root, *, exact_windows=False)`, `blocks_allocation()`, `windows_allocation(cluster, *, exact=False)`, `cluster_size(path)`, `compressed_size(path)` | A file-allocation callable takes `(DirEntry, stat_result)`; optional per-file Windows handle measurements include unflagged WOF, with estimates on failure; Windows-only helpers must be called on Windows |
-| `export` | `export_folders_csv(root, target, max_depth=None, sort=None, *, split=False)`, `export_files_csv(files, target, *, split=False)`, `export_changes_csv(changes, target)`, `export_json(root, target, max_depth=None, *, partial=False)` | CSV exports return the row count. Folder and file exports append `accounted_size_bytes`, `accounted_allocated_bytes`, `hard_link_accounting` (0/1). JSON returns `None`, adds counted folder fields and a top-level mode flag, retaining named `size` and `file-tree/1`. All exports write atomically to an existing directory. |
+| `export` | `export_folders_csv(root, target, max_depth=None, sort=None, *, split=False)`, `export_files_csv(files, target, *, split=False)`, `export_changes_csv(changes, target, *, cancel=None)`, `export_json(root, target, max_depth=None, *, partial=False)` | CSV exports return the row count. Folder and file exports append `accounted_size_bytes`, `accounted_allocated_bytes`, `hard_link_accounting` (0/1). JSON returns `None`, adds counted folder fields and a top-level mode flag, retaining named `size` and `file-tree/1`. All exports write atomically to an existing directory. |
 
 `Query` accepts `text`, `min_size`, `max_size`, `changed_within`, `unchanged_for`, `category` and `kind`
 (`"any"`, `"files"` or `"folders"`). Sizes are bytes; age spans are seconds. Conditions combine with AND.
@@ -279,6 +280,27 @@ The breakdown rejects a missing parent or child totals greater than their parent
 It uses an extra subtotal for each visible parent with visible children in either scan.
 The default comparison keeps inclusive folder sizes and needs no subtotal pass.
 
+Pass either iterator to `core.change_report.collect_changes` to select a preview.
+For example, to find the 20 largest increases on paths containing “Photos” in a saved pair,
+use the following calls.
+
+```python
+from je_file_tree.core.change_report import ChangeFilter, collect_changes
+from je_file_tree.core.compare import iter_saved_changes
+
+filters = ChangeFilter(kind="growth", path_contains="Photos")
+report = collect_changes(iter_saved_changes(before, after), limit=20, filters=filters)
+```
+
+`growth` and `shrink` test the sign of the change. `added` and `removed` test for a missing
+size, so a new empty directory matches `added`. `min_change` is an inclusive threshold in
+bytes on the absolute change. `path_contains` matches literal text using Unicode case folding.
+All filters apply before ranking. Equal magnitudes put increases first, then sort by path.
+With a `csv` destination the collector sorts all matches in memory and saves them in that
+order. Check the destination against the inputs with `check_report_target` first.
+For a cancellable report, pass the same event to the iterator and the collector.
+`collect_changes` raises `ComparisonCancelledError` if either step detects cancellation.
+
 For a live `compare`, you can pass the coverage of the same unchanged tree. The comparison
 skips unreliable totals, including the ancestors of unreadable folders. A missing row can
 indicate an addition or removal only if the nearest recorded parent had a complete listing.
@@ -293,6 +315,8 @@ and combined scans.
 has `path`, `before_bytes`, `after_bytes` and signed `change_bytes`. The root has an empty path.
 A missing size produces an empty cell. An empty folder has a numeric zero. Spreadsheet formula
 protection applies to the path so that negative changes remain numbers.
+Calling the CSV writer directly raises `InterruptedError` when it detects cancellation
+and leaves the previous destination intact.
 
 CSV is UTF-8 with a BOM and byte-valued size
 columns; JSON is UTF-8. Formatting, whitespace and object field order are not an API contract.

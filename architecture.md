@@ -182,9 +182,11 @@ depends on none of them. What it promises to the outside:
   The `compare` command reads two saved scans through `core.scan_overview.import_scan`.
   It passes their folder indexes to `core.compare.iter_saved_changes` without opening the recorded paths.
   Both the command and the computer overview cap each input at 512 MiB during the read.
-  Both `compare` and `scan --compare` count changes as they arrive. They keep up to `--limit`
-  rows for the terminal, ranked by absolute change. An offline CSV request sorts the full set of
-  matches once for `core.export.export_changes_csv` and prints the leading rows.
+  Both `compare` and `scan --compare` pass their iterators to `core.change_report.collect_changes`.
+  It applies the requested kind, size and path filters before counting and ranking matches.
+  It keeps up to `--limit` rows by absolute change. An offline CSV request sorts the full set of
+  matches once for `core.export.export_changes_csv` and returns the leading rows.
+  The overall net change comes from the two root sizes, so filters leave it unchanged.
 - **Saved scans.** JSON with `"format": "file-tree/1"`. Older saved scans must stay readable.
   A bounded export records `max_depth`. Comparisons stop at the shallowest recorded limit.
   Folder errors mark the affected totals as unknown. A live comparison or a computer overview
