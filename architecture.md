@@ -189,6 +189,8 @@ depends on none of them. What it promises to the outside:
   can still use fully read branches. The CLI and the Changes page pass the scan's interruption
   flag to `core.compare` so an interrupted tree with no recorded gaps yields no changes.
   Offline `compare` requires two complete inputs.
+  The computer overview indexes distinct paths at the shared depth and keeps the largest
+  1,000 rows for the table and its exports. The status line shows the full count.
   History, growth reports and comparisons build keys one name at a time with `core.compare.child_key`.
   This preserves literal backslashes in names from POSIX scans.
 - **Windows of the program used from other code.** Closing is asynchronous. Keep a `MainWindow` until it

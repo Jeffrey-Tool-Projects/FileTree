@@ -230,6 +230,12 @@ the open regular file and rejects a short read or an extra byte. The computer ov
 offline command use a 512 MiB limit per input. Folder matching treats each recorded child name
 as one component. A literal backslash in a POSIX name stays part of the name on Windows too.
 
+`scan_overview.overview` counts distinct paths within the common depth, then selects up to
+`limit` rows by largest known size across scans. The default is 1,000 rows. Its path index
+grows with the number of distinct folders. Only the leading rows stay in memory as it ranks
+them. Cancelling the operation returns `None`. Run `python -m tools.measure_comparison --overview`
+to check the rows against a full sort and measure peak Python allocations after loading.
+
 Pass a `threading.Event` as `cancel` to `load_saved`, `scan_overview.import_scan` or a live
 `compare`. Setting the event stops work at the next checkpoint and raises
 `compare.ComparisonCancelledError`. Cancellable reads use regular files and check between
