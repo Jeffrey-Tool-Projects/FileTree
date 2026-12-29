@@ -25,6 +25,7 @@ from je_file_tree.gui.dialog_cards import DialogRow, FixedRowCards, dialog_body
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.cleanup_text import explanation, source_information, title
 from je_file_tree.gui.scan_worker import wait_for
+from je_file_tree.gui.table_selection import has_selected_rows, iter_selected_rows
 from je_file_tree.gui.undo_worker import OFFER_SECONDS, undo_entry_limit
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
 from je_file_tree.gui.window_fit import fit_window
@@ -314,10 +315,10 @@ class CleanupReview(WorkerDialog):
         self._remove_rows.clicked.connect(self._discard_rows)
 
     def _queue_rows_changed(self) -> None:
-        self._remove_rows.setEnabled(bool(self.view.selectionModel().selectedRows()))
+        self._remove_rows.setEnabled(has_selected_rows(self.view.selectionModel()))
 
     def _discard_rows(self) -> None:
-        nodes = [self.model.nodes[index.row()] for index in self.view.selectionModel().selectedRows()]
+        nodes = [self.model.nodes[row] for row in iter_selected_rows(self.view.selectionModel())]
         if not nodes:
             return
         self._remove_from_queue(nodes)

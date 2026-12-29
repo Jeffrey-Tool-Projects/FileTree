@@ -184,8 +184,10 @@ the estimate for the current checks. Only a change to the underlying candidates 
 `ReviewQueue` decides which entries can join the current scan’s queue. The planner and media list
 use that result to report new and existing entries and keep rejected rows selected for another attempt.
 The queue checks identities and sources again before review.
-The media table and thumbnail grid share one selection model. `MediaFilesModel` reads whole-row
-ranges in selection order and lets Qt determine row membership when a range covers only some cells.
+The media table and thumbnail grid share one selection model. The two queue views and the media
+model use `table_selection` to read whole-row ranges. Partial or split columns fall back to Qt's
+row membership check. The queue page removes entries in display order. In the review dialog,
+highlighting controls list removal independently of the checkboxes.
 
 ### Moving to the Recycle Bin
 
