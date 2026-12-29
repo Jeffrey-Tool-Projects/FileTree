@@ -9,7 +9,7 @@ import struct
 import threading
 
 import pytest
-from PySide6.QtCore import QItemSelectionModel, Qt
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from PIL import Image
@@ -18,6 +18,7 @@ from test_gui import _wait, window as window  # noqa: PLC0414 - explicit fixture
 from test_similar_media import avi, box, mkv, mp4
 from je_file_tree.core import media_distribution as media
 from je_file_tree.core.media_info import read_media, video_dimensions
+from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui.cleanup_review import CleanupReview
 from je_file_tree.gui import i18n, main_window, media_distribution as gui
@@ -248,6 +249,72 @@ def _check_resolution_files(dialog, pictures):
         str(pictures / "one.png"), str(pictures / "two.JPG")}
     dialog.file_table.selectRow(0)
     dialog.back.click()
+
+
+def test_reading_a_whole_media_range_keeps_model_calls_bounded(window, monkeypatch):
+    class CountingModel(gui.MediaFilesModel):
+        calls = 0
+
+        def columnCount(self, *args):  # noqa: N802 - Qt
+            self.calls += 1
+            return super().columnCount(*args)
+
+    monkeypatch.setattr(gui, "MediaFilesModel", CountingModel)
+    queued = []
+    monkeypatch.setattr(window.review_queue, "add", lambda nodes, _source: queued.append(nodes))
+    root = Node("media", True)
+    dialog = gui.MediaDialog(root, "auto", partial=False, parent=window)
+    try:
+        entries = [media.MediaFile(Node(f"{i}.png", False, parent=root, size=i), (12, 16)) for i in range(500)]
+        dialog._open_source(entries, "")
+        dialog.gallery.check.click()
+        model = dialog.files
+        expected = [model.row_at(row) for row in range(len(entries))]
+        model.calls = 0
+        assert dialog._selected_files() == expected
+        dialog.queue_button.click()
+        assert queued == [[entry.node for entry in expected]]
+        assert not dialog.requested_trash
+        assert model.calls < 50
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+def test_media_uses_qt_row_membership_and_order_for_split_and_sorted_selections(window, monkeypatch):
+    queued = []
+    monkeypatch.setattr(window.review_queue, "add", lambda nodes, _source: queued.append(nodes))
+    root = Node("media", True)
+    dialog = gui.MediaDialog(root, "auto", partial=False, parent=window)
+    try:
+        dialog._open_source([media.MediaFile(Node(f"{i}.png", False, parent=root, size=i), (12, 16))
+                             for i in range(12)], "")
+        model = dialog.files
+        selection = dialog.gallery.selectionModel()
+        last = model.columnCount() - 1
+        assert not dialog._selected_files()
+        selection.select(model.index(0, 0), QItemSelectionModel.Select)
+        dialog.queue_button.click()
+        dialog.trash.click()
+        assert not dialog._selected_files() and not queued and not dialog.requested_trash
+        selection.select(QItemSelection(model.index(0, 1), model.index(0, last)), QItemSelectionModel.Select)
+        selection.select(model.index(1, last), QItemSelectionModel.Select)
+        assert dialog._selected_files() == [model.row_at(0)]
+        dialog.queue_button.click()
+        assert queued == [[model.row_at(0).node]]
+        selection.clearSelection()
+        for first, end in ((9, 10), (2, 4), (7, 9)):
+            selection.select(QItemSelection(model.index(first, 0), model.index(end, last)), QItemSelectionModel.Select)
+        for order in (Qt.DescendingOrder, Qt.AscendingOrder):
+            model.sort(1, order)
+            expected = [model.row_at(index.row()) for index in selection.selectedRows()]
+            assert len(expected) == 7
+            assert dialog._selected_files() == expected
+            dialog.queue_button.click()
+            assert queued[-1] == [entry.node for entry in expected] and not dialog.requested_trash
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()
 
 
 def test_queue_selected_media_without_requesting_trash(window, qapp, pictures, monkeypatch):

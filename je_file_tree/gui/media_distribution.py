@@ -275,6 +275,16 @@ class FormatModel(_TableModel[FormatReport]):
 class MediaFilesModel(_TableModel[MediaFile]):
     """Keep the original scanned node attached to the row through every sort."""
 
+    def selected_rows(self, selection: QItemSelectionModel) -> list[int]:
+        """Read whole rows in Qt selection order. Let Qt combine any split column ranges."""
+        # Windows Qt offscreen, 10k media rows, six alternating pairs (U-20261229-22).
+        # Reading a full range took 0.74 ms vs 710.89 ms for selectedRows checking every cell.
+        spans = selection.selection()
+        last = self.columnCount() - 1
+        if any(not span.isValid() or span.left() != 0 or span.right() != last for span in spans):
+            return [index.row() for index in selection.selectedRows()]
+        return [row for span in spans for row in range(span.top(), span.bottom() + 1)]
+
     def build_columns(self) -> tuple[Column[MediaFile], ...]:
         return (
             Column("column_name", lambda f: f.node.name, lambda f: f.node.name.casefold()),
@@ -480,14 +490,14 @@ class MediaDialog(WorkerDialog):
         if self._closed or self.worker is not None or self.gallery.controls.isHidden():
             return
         selection = self.file_table.selectionModel()
-        if (queue := getattr(self.owner, "review_queue", None)) and (rows := selection.selectedRows()):
-            nodes = [self.files.row_at(index.row()).node for index in rows]
+        if (queue := getattr(self.owner, "review_queue", None)) and (rows := self.files.selected_rows(selection)):
+            nodes = [self.files.row_at(row).node for row in rows]
             result = queue.add(nodes, Source.MEDIA)
             if result is not None and not result.rejected:
                 self.file_table.clearSelection()
             elif result is not None and (result.added or result.existing):
                 refused = set(result.rejected)
-                self._keep_selected([index.row() for index, node in zip(rows, nodes, strict=True) if node in refused])
+                self._keep_selected([row for row, node in zip(rows, nodes, strict=True) if node in refused])
             self.queue_status.report(result)
 
     def _keep_selected(self, rows: list[int]) -> None:
@@ -806,7 +816,7 @@ class MediaDialog(WorkerDialog):
         (current if isinstance(current, QTableView) else current.table).setFocus()
 
     def _selected_files(self) -> list[MediaFile]:
-        return [self.files.row_at(index.row()) for index in self.file_table.selectionModel().selectedRows()]
+        return [self.files.row_at(row) for row in self.files.selected_rows(self.file_table.selectionModel())]
 
     def _export(self) -> None:
         """Write every surveyed file, failures and their reasons included, to a CSV file off the GUI thread."""

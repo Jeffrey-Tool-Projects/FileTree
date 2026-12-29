@@ -331,7 +331,7 @@ The other kinds find candidates, not proof. Always look before you decide:
 
 **Picture and video sizes** groups media files by resolution, format, folder, date, duration, codec or camera. Choose **Read pictures and videos** to start. While this page is open it holds the scan, so new scans and file operations wait; **Close this page** releases it.
 
-- Double-click a group, or choose **View files**, to see its files as a list or as thumbnails. Notes mark 4K and 8K, portrait, very long, high bit rate and unusually large files.
+- Double-click a group, or choose **View files**, to see its files as a list or as thumbnails. Notes mark 4K and 8K, portrait, very long, high bit rate and unusually large files. Switching between these views keeps your selection. **Add to review** uses the same selected files in either view.
 - Select two files to compare their technical details.
 - **Media details** explains files that could not be read; **Retry failed and unknown files** tries them again.
 - **Export list…** writes every file to CSV, including the failures.
