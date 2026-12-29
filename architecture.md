@@ -334,8 +334,10 @@ depends on none of them. What it promises to the outside:
   change. If the preview contains every match, the request retains that immutable report.
   The worker exports its ranked rows directly, even if the user sorts the table.
   A new preview or a change to the pair or filters discards the previous report.
-  For larger exports the worker sorts all matches in batches of up to 8,192 in memory.
-  It checks for cancellation between batches, then merges them into the atomic CSV writer.
+  For larger exports the worker sorts batches of up to 8,192 matches in memory.
+  Only the first 1,000 changes in each batch can enter the merged preview.
+  For the remaining changes the worker keeps just the path and the two sizes in separate lists.
+  It checks for cancellation between batches, then merges every match into the atomic CSV writer.
   The workers return error text or a translation key. They keep exceptions and
   tracebacks out of the result. A failed preview leaves no rows to export. A failed
   export leaves the preview available for another attempt. Both dialogs use

@@ -99,7 +99,11 @@ class FolderChange:
     @property
     def change(self) -> int:
         """How much it grew (negative when it shrank)."""
-        return (self.after or 0) - (self.before or 0)
+        return _size_change(self.before, self.after)
+
+
+def _size_change(before: int | None, after: int | None) -> int:
+    return (after or 0) - (before or 0)
 
 
 def folder_key(path: str) -> str:
