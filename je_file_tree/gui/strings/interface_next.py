@@ -43,14 +43,14 @@ _LABELS = {
         "请等待当前分析或文件操作结束后再审核。", "現在の分析またはファイル操作の終了後に確認してください。",
         "현재 분석 또는 파일 작업이 끝난 후 검토하세요."),
     "queue_hint": (
-        "Entries you added are checked; uncheck any to keep. Folders include all contents. "
-        "Select rows and remove them to edit this list; that never deletes files.",
-        "加入的項目已勾選，不想移動的請取消勾選。勾選資料夾會包含所有內容。選取列後可從清單移除，不會刪除檔案。",
-        "添加的项目已勾选，不想移动的请取消勾选。勾选文件夹会包含所有内容。选中行后可从列表移除，不会删除文件。",
-        "追加した項目はチェック済みです。残すものはチェックを外してください。フォルダーは中身も対象です。"
-        "行を選んで一覧から外せますが、ファイルは削除されません。",
-        "추가한 항목은 선택되어 있습니다. 남길 항목은 선택을 해제하세요. 폴더는 내용도 포함됩니다. "
-        "행을 선택해 목록에서 뺄 수 있으며 파일은 삭제되지 않습니다."),
+        "Only checked entries go to confirmation. Folders include all contents. "
+        "Removing highlighted rows from this list leaves the files in place.",
+        "只有勾選的項目會進入確認步驟。勾選資料夾會包含所有內容。從清單移除反白的列不會影響檔案。",
+        "只有勾选的项目会进入确认步骤。勾选文件夹会包含所有内容。从列表移除高亮显示的行不会影响文件。",
+        "チェックした項目だけが確認の対象です。フォルダーは中身も含みます。"
+        "選択した行を一覧から外しても、ファイルは元の場所に残ります。",
+        "체크한 항목만 확인 단계로 넘어갑니다. 폴더는 모든 내용을 포함합니다. "
+        "선택한 행을 목록에서 빼도 파일은 원래 위치에 남습니다."),
     "trash_skip_queue_stale": (
         "The scan or duplicate selection changed. Review the current results.",
         "掃描內容或保留副本已變更，請重新檢查目前結果。", "扫描内容或保留副本已更改，请重新检查当前结果。",

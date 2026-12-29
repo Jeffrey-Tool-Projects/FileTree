@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261229-24 | 2026-12-29 | 審查清單可還原勾選並避免 Enter 誤送出 | #done #gui #cleanup | [2026-12-c](2026-12-c.md) |
 | U-20261229-23 | 2026-12-29 | 釋放空間保留清單位置並即時更新容量目標 | #done #gui #performance | [2026-12-c](2026-12-c.md) |
 | U-20261229-22 | 2026-12-29 | 加快媒體清單與縮圖的大量選取和加入待審 | #done #media #performance | [2026-12-c](2026-12-c.md) |
 | U-20261229-21 | 2026-12-29 | 加入待審時保留未加入項目並顯示實際結果 | #done #queue #gui | [2026-12-c](2026-12-c.md) |
