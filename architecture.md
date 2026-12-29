@@ -104,7 +104,10 @@ picture. Selecting an entry in one place selects it everywhere.
 Analyses that walk the whole tree, such as clean-up suggestions, search, comparison and duplicates, each run
 on their own worker. Each walk calls `core.pacing.give_way()` once per folder, so the window goes first.
 The Changes page opens when a comparison starts. Its worker shares a cancellation event with the
-file reader, JSON decoder, coverage check and folder comparison. For each decoded object,
+file reader, JSON decoder, coverage check and folder comparison. The CLI and the desktop use
+the same saved scan reader. It checks the opened file against the selected regular file before
+reading its contents. The resolved path and file identity stay with the scan for export checks.
+For each decoded object,
 `core.compare.load_saved` checks cancellation and releases unused folder statistics before
 building the index. Stopping or replacing a comparison cancels the
 previous worker. Only the current worker can publish rows and re-enable list export. A controlled

@@ -103,7 +103,7 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 ```
 
 For `compare`, use `--breakdown` to count each byte once. `--kind growth --path-contains Photos` finds increases under paths containing Photos. `--limit 20` shows the 20 largest matches, and `--csv changes.csv` saves them all.
-Both `scan --compare` and `compare` accept the same change filters and `--csv`. With `scan --compare old.json`, save the new scan under a different name, such as `--json today.json`. If names clash, the error before scanning lists the options involved.
+Both `scan --compare` and `compare` accept the same change filters and `--csv`. With `scan --compare old.json`, save the new scan under a different name, such as `--json today.json`. If names clash, the error before scanning lists the options involved. If FileTree reports that a scan was replaced, check the input file before trying again.
 Add `--help` after a command for its options; the [guide](docs/guide.md#command-line) explains the output and exit codes.
 To open the window on a folder, run `je-file-tree D:\Projects`.
 
