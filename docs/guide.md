@@ -228,6 +228,10 @@ The **Removal advice** column in the tree, Largest files and Search answers whet
 
 **Smart cleanup** lists what can usually go, in groups. Each group says why it was found, the risk, and what happens when it goes. Filter by path, rule or risk, tick entries, then choose **Review selection…** for what you ticked or **Review all…** for everything shown.
 
+Filters keep your checks. Only matching entries go to review or the review queue, even in groups too long to fit on screen. Clear the filters to see the other checks again.
+
+In the list, **Ctrl+A** (**⌘A** on macOS) checks every match, including entries in collapsed groups. It leaves review to you. In the search box the shortcut selects the text.
+
 ![Clean-up suggestions in groups, each with its size and reason](../Description/Intro/images/en/09-cleanup.png)
 
 | Suggestion | Left alone for | Risk |

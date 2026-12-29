@@ -67,7 +67,13 @@ class CleanupModel(GroupedListModel):
         super().set_groups(*args, **kwargs)
 
     def mark_tail(self, row: int, selected: bool) -> None:
-        """A whole-group check also checks (or clears) the members not loaded yet."""
+        """Prepare the tail before building the range of loaded rows to select or invert."""
+        if selected and row not in self.tails and self.hidden_count(row):
+            parent = self.index(row, 0)
+            shown = self.rowCount(parent)
+            if self.panel.view.selectionModel().isSelected(self.index(shown - 1, 0, parent)):
+                # Inverting must leave a checked last row. Selecting all must change at least one Qt row.
+                self.expose(row, shown + 1)
         if selected and self.hidden_count(row):
             self.tails.add(row)
         else:
@@ -256,19 +262,17 @@ class CleanupTools(DialogRow):
             return
         model = self.panel.model
         selection = QItemSelection()
-        tails = set()
         for row, group in enumerate(self.panel._listed):
-            if not low or group.details.risk == "low":
+            include = not low or group.details.risk == "low"
+            model.mark_tail(row, include and (not inverse or row not in model.tails))
+            if include:
                 parent = model.index(row, 0)
                 last = model.index(model.rowCount(parent) - 1, model.columnCount() - 1, parent)
                 selection.select(model.index(0, 0, parent), last)
-                if model.hidden_count(row) and (not inverse or row not in model.tails):
-                    tails.add(row)
         selected = self.panel.view.selectionModel()
         if inverse:
             # Qt Toggle on disjoint tree parents can report inconsistent selectedRows().
             selection.merge(selected.selection(), QItemSelectionModel.Deselect)
-        model.tails = tails
         selected.select(selection, QItemSelectionModel.ClearAndSelect)
 
     def check_all(self) -> None:

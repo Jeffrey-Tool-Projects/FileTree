@@ -13,6 +13,7 @@ from je_file_tree.core.native_scan import DISABLED, INCOMPATIBLE, MISSING, REFUS
 from je_file_tree.core.scanner import SLOW_LAYOUT, SLOW_OPTIONS, SLOW_VOLUME
 from je_file_tree.gui.cards import CardSwitch
 from je_file_tree.gui.charts import ChartStack
+from je_file_tree.gui.cleanup_tools import CleanupModel
 from je_file_tree.gui.delegates import ShareBarDelegate
 from je_file_tree.gui.tables import FileTypesModel, TableProxy
 from je_file_tree.gui.text_scale import compact_rows, text_scaled
@@ -119,7 +120,9 @@ def _show_sort(view_header: QHeaderView, column: int, order: Qt.SortOrder) -> No
 
 
 def _selected_in(view: QAbstractItemView) -> list[Node]:
-    """The entries of the rows selected in ``view``."""
+    """Include checked cleanup entries even when their rows have yet to load."""
+    if isinstance(model := view.model(), CleanupModel):
+        return model.panel._selected()
     nodes = (index.data(NODE_ROLE) for index in view.selectionModel().selectedRows(0))
     return [node for node in nodes if isinstance(node, Node)]
 
