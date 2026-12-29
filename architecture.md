@@ -111,6 +111,10 @@ For CLI comparisons, `cli` resolves the optional `FILETREE_SCAN_INPUT_ROOT` dire
 once per command. It checks the saved inputs against that directory and records their resolved
 names and file identities before reading the first scan. The reader checks each selection again
 when opening it. The setting leaves scan and export locations unchanged.
+The offline command passes both loaded scans to the report writer. The default mode of
+`tools.measure_comparison` passes two in-memory scans to the same writer so its allocation
+measurement covers the report. The separate `--load` mode measures file import.
+
 For each decoded object, `core.compare.load_saved` checks cancellation and releases unused
 folder statistics before building the index. Stopping or replacing a comparison cancels the
 previous worker. Only the current worker can publish rows and re-enable list export. A controlled

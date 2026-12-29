@@ -308,6 +308,10 @@ def _offline_comparison(args: argparse.Namespace) -> int:
     second = select_import(args.after, input_root=input_root)
     before = import_scan(args.before, selected=first).scan
     after = import_scan(args.after, selected=second).scan
+    return _comparison_report(args, before, after)
+
+
+def _comparison_report(args: argparse.Namespace, before: SavedScan, after: SavedScan) -> int:
     depth = comparison_depth(before, after, max_depth=args.max_depth)
     rows = iter_saved_changes(before, after, max_depth=depth, breakdown=args.breakdown)
     if args.csv is not None:
