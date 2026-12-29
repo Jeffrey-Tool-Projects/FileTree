@@ -44,7 +44,7 @@ Two rules hold the layers together:
 | Results | `analysis.py`, `capacity.py`, `space_parts.py` | `results_view.py` with `results_build.py`, `results_lists.py`, `results_panes.py`, `results_summary.py`; `scan_dashboard.py`, `result_header.py`, `space_strip.py`, `result_navigation.py` |
 | Folder tree and lists | `node.py`, `newest.py` | `tree_model.py`, `tree_filter.py`, `tables.py`, `grouped_list.py`, `entry_tiles.py` |
 | Charts | `treemap.py`, `sunburst.py`, `tree_layout.py` | `charts.py`, `treemap_widget.py`, `bar_chart.py`, `sunburst_widget.py`, `tree_diagram.py` |
-| Search | `search.py`, `search_terms.py`, `search_logic.py`, `content_search.py` | `search_panel.py`, `search_filters.py`, `search_builder.py`, `content_search.py` |
+| Search | `search.py`, `search_terms.py`, `search_logic.py`, `content_search.py`, `search_export.py` | `search_panel.py`, `search_filters.py`, `search_builder.py`, `content_search.py`, `search_export.py` |
 | Clean-up | `cleanup_catalog.py`, `cleanup.py`, `cleanup_policy.py`, `custom_rules.py`, `advice.py`, `reclaim.py` | `cleanup_panel.py`, `cleanup_review.py`, `reclaim_dialog.py`, `review_queue.py` |
 | Moving and deleting | `operations.py`, `protected.py`, `system_files.py`, `windows_recycle.py`, `permanent_delete.py`, `operation_journal.py`, `trash_restore.py`, `bin_restore.py` | `trash_worker.py`, `permanent_delete.py`, `recent_actions.py`, `trash_undo.py`, `bin_dialog.py`, `put_back.py` |
 | Duplicates | `duplicates.py`, `duplicate_links.py`, `similar_*.py` | `duplicates_panel.py`, `copy_comparison.py` |
@@ -231,6 +231,11 @@ analysis charts use the same report picker. The GUI captures the data to save.
 The writing thread checks the target and keeps the checked path through publication.
 Charts in the workspace use the owning window's export workers so the chart widget
 can be replaced while its image is being written.
+
+Full search exports use the nodes and byte contributions captured in traversal
+order. Consecutive matches with the same parent can reuse a directory prefix.
+The writer drops that prefix when the parent changes or is missing, or when a
+name is empty or contains a slash, backslash or colon.
 
 The workspace owns the notifications and capacity dialog. The dialog asks the
 active tab for all comparison sources and captures the selected table before
