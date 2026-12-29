@@ -198,6 +198,7 @@ class CleanupPanel(QWidget):
         if self._live is None and self._coverage is not None:
             self._live = CleanupRefresh(self.view, self._listed, self.selection, self._deferred, self._groups)
             self.model.nodes_available = False
+            self.model.capture_invalidated.emit()
             self._update_status()
         return self._live is not None
 

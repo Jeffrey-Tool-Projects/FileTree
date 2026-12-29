@@ -11,9 +11,10 @@ from __future__ import annotations
 import atexit
 import csv
 import io
+from collections.abc import Iterator
 
 import shiboken6
-from PySide6.QtCore import QEvent, QMimeData, QModelIndex, QObject, Qt
+from PySide6.QtCore import QEvent, QMimeData, QObject, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QAbstractItemView, QApplication, QWidget
 
@@ -32,14 +33,14 @@ class _ClipboardCapture(ListCapture):
         self._writer.writerow([spreadsheet_text(cell) for cell in self.header])
         self.finished.connect(self._output.close)
 
-    def _capture_row(self, index: QModelIndex) -> list[str] | None:
-        row = super()._capture_row(index)
-        if row is not None:
-            cells = [spreadsheet_text(cell) for cell in row]
-            if not self._active:
-                return None
-            self._writer.writerow(cells)
-        return row
+    def _capture_rows(self, selected: bool) -> Iterator[list[str] | None]:
+        for row in super()._capture_rows(selected):
+            if row is not None:
+                cells = [spreadsheet_text(cell) for cell in row]
+                if not self._active:
+                    return
+                self._writer.writerow(cells)
+            yield row
 
     def encoded_utf8(self) -> bytes:
         """Return the already encoded complete UTF-8 text; the caller owns publication checks."""

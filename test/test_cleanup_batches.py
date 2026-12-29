@@ -7,11 +7,14 @@ from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
 
+from test_gui import _wait
 from je_file_tree.core.cleanup import DETAILS, CleanupGroup
 from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.node import Node
+from je_file_tree.gui import list_transfer
 from je_file_tree.gui.cleanup_panel import CleanupPanel
 from je_file_tree.gui.cleanup_tools import CleanupModel
+from je_file_tree.gui.clipboard_copy import _ClipboardCapture
 from je_file_tree.gui.results_view import ResultsView
 
 
@@ -121,6 +124,108 @@ def test_select_all_shortcut_leaves_held_checks_alone(qapp, monkeypatch):
         QTest.keySequence(panel.view, QKeySequence(QKeySequence.StandardKey.SelectAll))
         assert panel.view.selectionModel().selection() == before
         assert not panel._selected()
+    finally:
+        panel.deleteLater()
+
+
+def _capture(qapp, panel, selected):
+    stream = list_transfer.ListStream()
+    capture = (_ClipboardCapture(panel.view) if selected else
+               list_transfer.ListCapture(panel.view, panel, stream=stream))
+    result = []
+    capture.ready.connect(lambda header, _: result.append(
+        (header, capture.encoded_utf8() if selected else list(stream.rows()))))
+    capture.start()
+    _wait(qapp, lambda: bool(result))
+    capture.deleteLater()
+    return result[0]
+
+
+@pytest.mark.parametrize("selected", [False, True], ids=["csv", "copy"])
+def test_filtered_cleanup_transfer_matches_fully_loaded_groups(qapp, monkeypatch, selected):
+    panel, nodes = _panel(12, 2, monkeypatch)
+    try:
+        monkeypatch.setattr(list_transfer, "_CHUNK_SECONDS", 10)
+        nodes[4].name = "=cache-4\t資料"
+        nodes[-1].name = "filtered-out"
+        panel._groups = [CleanupGroup(key, members, sum(node.size for node in members), DETAILS[key])
+                         for key, members in (("browser_cache", nodes[:6]), ("crash_dumps", nodes[6:]))]
+        panel._rebuild()
+        panel.tools.check_all()
+        panel.tools.search.setText("cache-")
+        panel.tools.order.setCurrentIndex(2)
+        groups = [panel.model.index(row, 0) for row in range(2)]
+        first = panel.model.index(0, 0, groups[0])
+        panel.view.selectionModel().select(first, QItemSelectionModel.Deselect | QItemSelectionModel.Rows)
+        before = set(panel._selected())
+        assert len(before) == 10 and nodes[-1] not in before
+        result = _capture(qapp, panel, selected)
+        assert [panel.model.rowCount(group) for group in groups] == [2, 2]
+        assert set(panel._selected()) == before
+        for row in range(2):
+            panel.model.expose(row, 6)
+        assert result == _capture(qapp, panel, selected)
+        if selected:
+            assert b"'=cache-4" in result[1] and b"filtered-out" not in result[1]
+        else:
+            assert len(result[1]) == 13  # two group headings and eleven matches
+    finally:
+        panel.deleteLater()
+
+
+def test_copying_last_loaded_check_alone_does_not_include_an_unchecked_tail(qapp, monkeypatch):
+    panel, _ = _panel(10, 2, monkeypatch)
+    try:
+        last = panel.model.index(1, 0, panel.model.index(0, 0))
+        panel.view.selectionModel().select(last, QItemSelectionModel.Select | QItemSelectionModel.Rows)
+        _, encoded = _capture(qapp, panel, True)
+        assert b"cache-1" in encoded and encoded.count(b"cache-") == 1
+    finally:
+        panel.deleteLater()
+
+
+def test_deferred_cleanup_exports_all_matches_but_cannot_copy_them_as_checked(qapp, monkeypatch):
+    panel, nodes = _panel(6, 2, monkeypatch)
+    try:
+        panel.tools.check_all()
+        panel.defer_selection()
+        panel.tools.kind.setCurrentIndex(3)
+        panel.view.selectAll()
+        _, rows = _capture(qapp, panel, False)
+        assert [row[0] for row in rows[1:]] == [node.name for node in nodes]
+        _, encoded = _capture(qapp, panel, True)
+        assert b"cache-" not in encoded
+    finally:
+        panel.deleteLater()
+
+
+@pytest.mark.parametrize(("selected", "change"), [
+    (False, "filter"), (False, "checks"), (False, "cards"), (False, "hold"),
+    (True, "checks"), (True, "hold"),
+])
+def test_changing_cleanup_during_unloaded_rows_discards_partial_transfer(qapp, monkeypatch, selected, change):
+    panel, _ = _panel(200, 2, monkeypatch)
+    try:
+        monkeypatch.setattr(list_transfer, "_CHUNK_ROWS", 16)
+        monkeypatch.setattr(list_transfer, "_CHUNK_SECONDS", 10)
+        panel.tools.check_all()
+        capture = _ClipboardCapture(panel.view) if selected else list_transfer.ListCapture(panel.view, panel)
+        ready, failed = [], []
+        capture.ready.connect(lambda *_: ready.append(True))
+        capture.failed.connect(failed.append)
+        capture.start()
+        capture._timer.stop()
+        capture._chunk()
+        assert 3 < len(capture.rows) <= 16 and not capture._complete
+        if change == "checks":
+            panel.tools.clear()
+        elif change == "cards":
+            panel.view.set_cards(not panel.view.cards)
+        elif change == "hold":
+            assert panel.hold_results()
+        else:
+            panel.tools.search.setText("cache-1")
+        assert len(failed) == 1 and not ready and not capture.rows and not capture._active
     finally:
         panel.deleteLater()
 
