@@ -173,6 +173,36 @@ def test_filtered_cleanup_transfer_matches_fully_loaded_groups(qapp, monkeypatch
         panel.deleteLater()
 
 
+@pytest.mark.parametrize("batch", [4, 30], ids=["batched", "fully-loaded"])
+def test_review_and_queue_keep_group_and_row_order_for_disjoint_checks(qapp, monkeypatch, batch):
+    panel, nodes = _panel(30, batch, monkeypatch)
+    try:
+        groups = (("browser_cache", nodes[:12]), ("crash_dumps", nodes[12:22]), ("offline_cache", nodes[22:]))
+        panel._groups = [CleanupGroup(key, members, sum(node.size for node in members), DETAILS[key])
+                         for key, members in groups]
+        panel._rebuild()
+        model, view = panel.model, panel.view
+        first, middle, last = parents = [model.index(row, 0) for row in range(3)]
+        view._toggle_check(first)
+        view._toggle_check(last)
+        for row in (3, 1):
+            view.selectionModel().select(model.index(row, 0, middle),
+                                         QItemSelectionModel.Select | QItemSelectionModel.Rows)
+        loaded = [model.rowCount(parent) for parent in parents]
+        if batch == 4:
+            assert model.canFetchMore(first) and model.canFetchMore(last)
+        reviews, queued = [], []
+        panel.review_requested.connect(reviews.append)
+        panel.queue_requested.connect(queued.append)
+        panel.review_selection()
+        panel.queue_selection()
+        expected = nodes[:12] + [nodes[13], nodes[15]] + nodes[22:]
+        assert reviews == queued == [expected]
+        assert [model.rowCount(parent) for parent in parents] == loaded
+    finally:
+        panel.deleteLater()
+
+
 def test_copying_last_loaded_check_alone_does_not_include_an_unchecked_tail(qapp, monkeypatch):
     panel, _ = _panel(10, 2, monkeypatch)
     try:
