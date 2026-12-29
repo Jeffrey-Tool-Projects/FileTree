@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261229-15 | 2026-12-29 | 比對已儲存掃描時提早結束移除項目檢查 | #done #compare #performance | [2026-12-c](2026-12-c.md) |
 | U-20261229-14 | 2026-12-29 | 搜尋結果匯出重用相鄰檔案的目錄前綴 | #done #search #performance | [2026-12-c](2026-12-c.md) |
 | U-20261229-13 | 2026-12-29 | 減少搜尋結果與表格匯出的重複文字檢查 | #done #export #performance | [2026-12-c](2026-12-c.md) |
 | U-20261229-12 | 2026-12-29 | 多台電腦總覽只為入選的資料夾建立完整列 | #done #compare #performance | [2026-12-c](2026-12-c.md) |

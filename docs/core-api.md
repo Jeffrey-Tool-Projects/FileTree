@@ -330,6 +330,13 @@ stable until the iterator finishes. Validation runs during iteration. Either wal
 `ComparisonCancelledError` after it has yielded some rows. Discard those rows if a complete
 report is required.
 
+After any breakdown subtotals are ready, `iter_saved_changes` checks the newer
+scan for added and resized folders. Each matching key accounts for one folder in
+the older scan, even if its size is unchanged. If any older keys remain, the
+iterator looks for removals in the older scan's order. It stops when it has
+accounted for every older key or exhausted the visible folders. A depth limit
+can hide keys in both scans.
+
 `compare_saved` takes two `SavedScan` objects in chronological order. It reads no source paths.
 Every returned `FolderChange.node` is `None`. Use `.before` and `.after` to tell missing folders
 apart from empty ones. The result lists the largest increase first and the largest decrease last.

@@ -337,8 +337,11 @@ depends on none of them. What it promises to the outside:
   The overview opens `gui.saved_changes.SavedChangesDialog` with the same loaded scans.
   Its worker takes two complete scans, computes their common depth and passes
   `iter_saved_changes` to `collect_changes`. Neither the overview's depth nor its row
-  limit restricts the comparison. A preview keeps the largest 1,000 matches by absolute
-  change. If the preview contains every match, the request retains that immutable report.
+  limit restricts the comparison. The iterator tracks how many older keys remain.
+  Each shared key and each removal reduces that count by one. Once it reaches
+  zero, the iterator can stop looking for removals. A preview keeps the largest
+  1,000 matches by absolute change. If the preview contains every match, the
+  request retains that immutable report.
   The worker exports its ranked rows directly, even if the user sorts the table.
   A new preview or a change to the pair or filters discards the previous report.
   For larger exports the worker sorts batches of up to 8,192 matches in memory.
