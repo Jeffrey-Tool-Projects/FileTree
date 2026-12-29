@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261229-10 | 2026-12-29 | 完整的變化預覽可直接匯出 CSV | #done #compare #performance | [2026-12-c](2026-12-c.md) |
 | U-20261229-09 | 2026-12-29 | 停止匯入、重算或匯出，保留上一次完成的比較 | #done #gui #export | [2026-12-c](2026-12-c.md) |
 | U-20261229-08 | 2026-12-29 | 將本機 JSON 掃描檔直接拖入「比較多台電腦」 | #done #gui | [2026-12-c](2026-12-c.md) |
 | U-20261229-07 | 2026-12-29 | 比較視窗可捲動與複製完整訊息，優先顯示失敗原因 | #done #gui | [2026-12-c](2026-12-c.md) |

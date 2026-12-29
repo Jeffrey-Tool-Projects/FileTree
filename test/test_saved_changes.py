@@ -296,6 +296,42 @@ def test_failed_csv_publication_keeps_preview_and_allows_retry(qapp, open_dialog
     assert target.read_bytes() != b"previous" and str(target) in d.status.text()
 
 
+def test_csv_reuses_complete_preview_in_change_order_until_reapplied(qapp, tmp_path, open_dialog, monkeypatch):
+    locked = False
+
+    class Folders(dict):
+        def items(self):
+            if locked:
+                raise OSError("folder index revisited")
+            return super().items()
+
+    old = import_scan(_save(tmp_path / "first.json", {}))
+    new = import_scan(_save(tmp_path / "second.json", {f"item{i}": i for i in range(DEFAULT_ROWS)}))
+    entries = [replace(item, scan=replace(item.scan, folders=Folders(item.scan.folders))) for item in (old, new)]
+    d = open_dialog(entries)
+    d.path.setText("item")
+    _click(qapp, d, d.apply)
+    assert d.model.rowCount() == DEFAULT_ROWS
+    d.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+    assert d.model.rows()[0].path == "item0"
+    target = tmp_path / "changes.csv"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+    locked = True
+    _click(qapp, d, d.csv)
+    assert d.status.text() == tr("export_done", count=format_count(DEFAULT_ROWS), path=str(target))
+    header = "path,before_bytes,after_bytes,change_bytes\r\n"
+    body = "".join(f"item{i},,{i},{i}\r\n" for i in reversed(range(DEFAULT_ROWS)))
+    assert target.read_bytes() == (header + body).encode("utf-8-sig")
+
+    _click(qapp, d, d.apply)
+    assert not d.csv.isEnabled() and not d.model.rows()
+    locked = False
+    d.path.setText("item0")
+    _click(qapp, d, d.apply)
+    _click(qapp, d, d.csv)
+    assert target.read_bytes() == (header + "item0,,0,0\r\n").encode("utf-8-sig")
+
+
 def test_csv_uses_every_match_even_beyond_the_visible_limit(qapp, tmp_path, open_dialog, monkeypatch):
     count = DEFAULT_ROWS + 7
     old = _save(tmp_path / "first.json", {"not requested": 1_000_000})
