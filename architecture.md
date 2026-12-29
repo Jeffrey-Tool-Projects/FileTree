@@ -178,6 +178,10 @@ in group and row order, placing each checked continuation immediately after its 
 Clipboard and CSV capture share the same time budget. A change to a group heading or the start of
 a live refresh cancels the capture so it cannot combine two versions of the list.
 
+`ReviewQueue` decides which entries can join the current scan’s queue. The planner and media list
+use that result to report new and existing entries and keep rejected rows selected for another attempt.
+The queue checks identities and sources again before review.
+
 ### Moving to the Recycle Bin
 
 Every request, whether from a key press, a suggestion, duplicates, the review queue or a tool, goes through

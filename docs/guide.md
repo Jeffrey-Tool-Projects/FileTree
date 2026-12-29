@@ -264,6 +264,8 @@ From the same page you can:
 
 **Add to review**, in most lists and tools, collects entries in one queue so you can decide on them together. Taking an entry off the queue leaves the file alone. A new scan clears the queue.
 
+In **Free up space** and **Picture and video sizes**, check the result after you add entries. You can see how many were new, already in the queue or unable to join. Entries that could not be added stay selected so you can check them or try again.
+
 The review table lists every path with its size, rule, reason, risk and consequence. Untick what you want to keep, then choose **Continue to confirmation**.
 
 ![The review table: every path with its risk and size, and the details of the selected entry](../Description/Intro/images/en/10-review.png)

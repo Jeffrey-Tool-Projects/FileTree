@@ -33,6 +33,15 @@ class ReviewPlan:
     rejected: list[Node]
 
 
+@dataclass(frozen=True, slots=True)
+class QueueResult:
+    """Outcome for each submitted occurrence, keeping refused nodes in request order."""
+
+    added: int
+    existing: int
+    rejected: tuple[Node, ...]
+
+
 def _ancestors(node: Node):
     parent = node.parent
     while parent is not None:
@@ -84,23 +93,34 @@ class ReviewQueue:
 
     def add(self, nodes: Iterable[Node], source: Source, groups: Sequence[DuplicateGroup] = ()) -> int:
         """Return the number refused. Keep distinct hard-link names for the savings calculation."""
+        return len(self.add_with_result(nodes, source, groups).rejected)
+
+    def add_with_result(self, nodes: Iterable[Node], source: Source,
+                        groups: Sequence[DuplicateGroup] = ()) -> QueueResult:
+        """Record the source on accepted proposals and report which choices need attention."""
         membership = _duplicate_members(groups)
         protected_folders = {parent for member in membership for parent in _ancestors(member)}
         physical = bool(self.root.path)
-        rejected = 0
+        added = existing = 0
+        rejected = []
         for node in nodes:
             group = membership.get(node)
             if (not physical or node is self.root or node.snapshot is None or node.error or node.is_link
                     or not node.is_in(self.root) or not (path := node.path)
                     or source == Source.DUPLICATES and group is None
                     or node in membership and group is None or node in protected_folders):
-                rejected += 1
+                rejected.append(node)
                 continue
-            entry = self._entries.setdefault(node, _Entry(path, node.snapshot, set(), group))
+            entry = self._entries.get(node)
+            if entry is None:
+                self._entries[node] = entry = _Entry(path, node.snapshot, set(), group)
+                added += 1
+            else:
+                existing += 1
             entry.sources.add(source)
             if entry.group is None:
                 entry.group = group
-        return rejected
+        return QueueResult(added, existing, tuple(rejected))
 
     def invalidate_branch(self, folder: Node) -> None:
         """A descendant refresh can expand an approved folder without changing its own snapshot."""

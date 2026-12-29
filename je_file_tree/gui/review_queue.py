@@ -2,12 +2,38 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, Signal
+from collections.abc import Iterable
+
+from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QLabel
 
 from je_file_tree.core.formatting import format_count
-from je_file_tree.core.review_queue import ReviewPlan, ReviewQueue, Source
+from je_file_tree.core.node import Node
+from je_file_tree.core.review_queue import QueueResult, ReviewPlan, ReviewQueue, Source
 from je_file_tree.gui.i18n import tr
+
+
+class QueueStatus(QLabel):
+    """Show the last queue request beside the selection that made it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWordWrap(True)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.hide()
+
+    def report(self, result: QueueResult | None) -> None:
+        """Distinguish a blocked request, a successful addition and a mixed result."""
+        if result is None:
+            text = tr("queue_unavailable")
+        elif result.existing or result.rejected:
+            text = tr("queue_result", added=format_count(result.added), existing=format_count(result.existing),
+                      rejected=format_count(len(result.rejected)))
+        else:
+            text = tr("queue_added", count=format_count(result.added))
+        self.setText(text)
+        self.show()
 
 
 class ReviewController(QObject):
@@ -54,18 +80,20 @@ class ReviewController(QObject):
     def _groups(self):
         return self.window.results.duplicates.verified_groups or ()
 
-    def add(self, nodes, source: Source):
+    def add(self, nodes: Iterable[Node], source: Source) -> QueueResult | None:
+        """Report what entered this scan's queue, or None when the scan cannot accept entries."""
         owner = self.window
         root = owner.results.tree_model.root
         if (owner._closing or owner._worker is not None or root is None or root.path is None
                 or owner.results.outcome is None or root is not owner.results.outcome.result.root):
-            return
+            return None
         if self.queue is None or self.queue.root is not root:
             self.queue = ReviewQueue(root)
-        rejected = self.queue.add(nodes, source, self._groups())
+        result = self.queue.add_with_result(nodes, source, self._groups())
         self.refresh()
         owner.statusBar().showMessage(tr("queue_status", count=format_count(len(self.queue)),
-                                         skipped=format_count(rejected)), 6000)
+                                         skipped=format_count(len(result.rejected))), 6000)
+        return result
 
     def _plan(self) -> ReviewPlan:
         cleanup = {node for group in self.window.results.cleanup.groups for node in group.nodes}

@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QHBoxLayout, QLabel,
                                QProgressBar, QPushButton, QSpinBox, QTreeWidget, QTreeWidgetItem,
                                QTreeWidgetItemIterator, QVBoxLayout, QWidget)
@@ -25,6 +25,7 @@ from je_file_tree.gui.advice_text import dot
 from je_file_tree.gui.cleanup_text import explanation, title
 from je_file_tree.gui.delegates import ShareBarDelegate
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.review_queue import QueueStatus
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.tree_model import NODE_ROLE, SHARE_ROLE
 from je_file_tree.gui.window_fit import fit_window
@@ -141,6 +142,7 @@ class ReclaimDialog(QDialog):
 
     def rebuild(self) -> None:
         """Build the plan for the current target and show it, keeping the checks of entries still listed."""
+        self.queue_status.hide()
         checked = set(self.checked_nodes())
         if self._base is None:  # the steps do not depend on the target: build them once per set of sources
             self._base = build_plan(0, self._sources)
@@ -176,13 +178,18 @@ class ReclaimDialog(QDialog):
     def _queue_checked(self) -> None:
         """Add the checked entries to the review queue and stay open, so a plan can be built up in steps."""
         if (queue := getattr(self.parent(), "review_queue", None)) and (nodes := self.checked_nodes()):
-            queue.add(nodes, Source.RECLAIM)
-            iterator = QTreeWidgetItemIterator(self.tree)
-            while (item := iterator.value()) is not None:
-                if item.data(_ENTRY, NODE_ROLE) in nodes:
-                    item.setCheckState(_ENTRY, Qt.CheckState.Unchecked)
-                iterator += 1
-            self.status.setText(tr("queue_added", count=format_count(len(nodes))))
+            result = queue.add(nodes, Source.RECLAIM)
+            if result is not None and (result.added or result.existing):
+                accepted = set(nodes).difference(result.rejected)
+                with QSignalBlocker(self.tree):
+                    iterator = QTreeWidgetItemIterator(self.tree)
+                    while (item := iterator.value()) is not None:
+                        if item.data(_ENTRY, NODE_ROLE) in accepted:
+                            item.setCheckState(_ENTRY, Qt.CheckState.Unchecked)
+                        iterator += 1
+                self._recount.stop()
+                self._update_selection()
+            self.queue_status.report(result)
 
     def retranslate(self) -> None:
         """Re-read every translated text and rebuild the plan's wording."""
@@ -223,6 +230,8 @@ class ReclaimDialog(QDialog):
         layout.addWidget(self.status)
         layout.addWidget(self.tree, 1)
         layout.addLayout(meter)
+        self.queue_status = QueueStatus()
+        layout.addWidget(self.queue_status)
         layout.addWidget(self.note)
         layout.addLayout(buttons)
 
@@ -231,6 +240,7 @@ class ReclaimDialog(QDialog):
         self.custom.valueChanged.connect(lambda _value: self.rebuild())
         self.share.valueChanged.connect(lambda _value: self.rebuild())
         self.tree.itemChanged.connect(lambda _item, _column: self._recount.start())
+        self.tree.itemChanged.connect(self.queue_status.hide)
         self.tree.currentItemChanged.connect(lambda _current, _previous: self._update_buttons())
         self.tree.itemDoubleClicked.connect(lambda _item, _column: self.show_current())
         self._recount.timeout.connect(self._update_selection)

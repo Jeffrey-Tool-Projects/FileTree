@@ -8,7 +8,10 @@ from functools import partial
 import threading
 import time
 
-from PySide6.QtCore import QBuffer, QEvent, QIODevice, QObject, QSignalBlocker, Qt, Signal, QThread, QTimer
+from PySide6.QtCore import (
+    QBuffer, QEvent, QIODevice, QItemSelection, QItemSelectionModel, QObject, QSignalBlocker, Qt, Signal,
+    QThread, QTimer,
+)
 from PySide6.QtGui import QImageReader, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialogButtonBox, QLabel, QLineEdit, QMessageBox, QProgressBar,
@@ -40,6 +43,7 @@ from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import format_duration, tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.report_output import choose_report, target_check
+from je_file_tree.gui.review_queue import QueueStatus
 from je_file_tree.gui.scan_worker import ExportWorker, wait_for
 from je_file_tree.core.pacing import TaskControl
 from je_file_tree.gui.tables import Column, _TableModel
@@ -345,6 +349,7 @@ class MediaDialog(WorkerDialog):
     def retranslate(self) -> None:
         """Show the page in the current language (``media_retranslate``)."""
         from je_file_tree.gui.media_retranslate import retranslate_media  # noqa: PLC0415 - only on a switch
+        self.queue_status.hide()
         retranslate_media(self)
 
     def _build_breakdown(self) -> None:
@@ -450,6 +455,8 @@ class MediaDialog(WorkerDialog):
         layout.addWidget(self.path)
         layout.addWidget(self.counted)
         layout.addWidget(self.selection)
+        self.queue_status = QueueStatus()
+        layout.addWidget(self.queue_status)
         self.export = QPushButton(tr("media_export"))
         self.export.setEnabled(False)
         self.export.setAutoDefault(False)
@@ -472,11 +479,28 @@ class MediaDialog(WorkerDialog):
     def _queue_files(self) -> None:
         if self._closed or self.worker is not None or self.gallery.controls.isHidden():
             return
-        if (queue := getattr(self.owner, "review_queue", None)) and (entries := self._selected_files()):
-            queue.add([entry.node for entry in entries], Source.MEDIA)
-            # Stay open: more groups can be added before reviewing (UI review, U-20261219-09).
-            self.file_table.clearSelection()
-            self.status.setText(tr("queue_added", count=format_count(len(entries))))
+        selection = self.file_table.selectionModel()
+        if (queue := getattr(self.owner, "review_queue", None)) and (rows := selection.selectedRows()):
+            nodes = [self.files.row_at(index.row()).node for index in rows]
+            result = queue.add(nodes, Source.MEDIA)
+            if result is not None and not result.rejected:
+                self.file_table.clearSelection()
+            elif result is not None and (result.added or result.existing):
+                refused = set(result.rejected)
+                self._keep_selected([index.row() for index, node in zip(rows, nodes, strict=True) if node in refused])
+            self.queue_status.report(result)
+
+    def _keep_selected(self, rows: list[int]) -> None:
+        # Windows Qt offscreen, 5k adjacent rows: selectedRows took 263 ms separately, 9 ms as one range.
+        rows.sort()
+        remaining = QItemSelection()
+        first = 0
+        for pos, row in enumerate(rows):
+            if pos + 1 < len(rows) and rows[pos + 1] == row + 1:
+                continue
+            remaining.select(self.files.index(rows[first], 0), self.files.index(row, self.files.columnCount() - 1))
+            first = pos + 1
+        self.file_table.selectionModel().select(remaining, QItemSelectionModel.ClearAndSelect)
 
     def _build_formats(self) -> None:
         self.formats = FormatModel(self)
@@ -627,6 +651,7 @@ class MediaDialog(WorkerDialog):
         self.group_status.setText(summary)
 
     def _show_details(self, visible: bool) -> None:
+        self.queue_status.hide()
         self.group_row.setVisible(not visible and self.tabs.currentWidget() is self.group_page)
         self.queue_button.setVisible(visible and hasattr(self.owner, "review_queue"))
         for widget in (self.tabs, self.status, self.details, self.read, self.all_files, self.reader_row):
@@ -712,6 +737,7 @@ class MediaDialog(WorkerDialog):
 
     def _schedule_filter(self) -> None:
         # Hidden rows must not remain selected during the debounce interval.
+        self.queue_status.hide()
         self.file_table.clearSelection()
         self.files.set_rows(())
         self._more.stop()
@@ -803,6 +829,7 @@ class MediaDialog(WorkerDialog):
             QMessageBox.warning(self, tr("media_export"), tr("export_failed", reason=reason))
 
     def _selection_changed(self) -> None:
+        self.queue_status.hide()
         entries = self._selected_files()
         self.gallery.selection_changed(len(entries))
         self.preview.stop()
