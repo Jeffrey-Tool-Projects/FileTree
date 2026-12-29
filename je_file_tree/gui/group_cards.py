@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from PySide6.QtCore import (
-    QEvent, QItemSelection, QItemSelectionModel, QModelIndex, QRect, QSize, QTimer, Qt, Signal,
+    QEvent, QItemSelection, QItemSelectionModel, QModelIndex, QPersistentModelIndex, QRect, QSize,
+    QTimer, Qt, Signal,
 )
 from PySide6.QtGui import QIcon, QKeyEvent, QMouseEvent, QPainter, QPalette, QResizeEvent
 from PySide6.QtWidgets import (
@@ -36,21 +37,38 @@ class GroupTree(QTreeView):
 
     def setModel(self, model) -> None:
         """Qt: also expose more members of a long group once its last loaded line scrolls into view."""
+        self._scroll_target = QPersistentModelIndex()
         super().setModel(model)
         if not hasattr(self, "_fetch_timer"):
             self._fetch_timer = QTimer(self)
             self._fetch_timer.setSingleShot(True)
             self._fetch_timer.timeout.connect(self.fetch_visible)
-            self.verticalScrollBar().valueChanged.connect(lambda _value: self._fetch_timer.start(0))
+            self.verticalScrollBar().valueChanged.connect(self._scrolled)
+
+    def _scrolled(self) -> None:
+        self._scroll_target = QPersistentModelIndex()
+        self._fetch_timer.start(0)
+
+    def scrollTo(self, index: QModelIndex, hint: QTreeView.ScrollHint = QTreeView.ScrollHint.EnsureVisible) -> None:
+        """Qt: inserting a batch above a jump destination would push it out of view."""
+        super().scrollTo(index, hint)
+        if hasattr(self, "_fetch_timer"):
+            self._scroll_target = QPersistentModelIndex(index)
+            self._fetch_timer.start(0)
 
     def fetch_visible(self) -> None:
-        """Expose the next batch of every open group whose last loaded line is on screen (visible first)."""
+        """Load visible tails, deferring those above a jump until the user scrolls again."""
         model = self.model()
         if not hasattr(model, "hidden_count"):
             return
         area = self.viewport().rect()
         fetched = False
-        for row in range(model.rowCount()):
+        target = self._scroll_target
+        start = 0
+        if target.isValid() and self.visualRect(target).intersects(area):
+            parent = target.parent()
+            start = parent.row() if parent.isValid() else target.row()
+        for row in range(start, model.rowCount()):
             if not model.hidden_count(row):
                 continue
             parent = model.index(row, 0)

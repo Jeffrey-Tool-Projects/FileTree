@@ -226,7 +226,9 @@ The **Removal advice** column in the tree, Largest files and Search answers whet
 
 ### Smart cleanup
 
-**Smart cleanup** lists what can usually go, in groups. Each group says why it was found, the risk, and what happens when it goes. Filter by path, rule or risk, tick entries, then choose **Review selection…** for what you ticked or **Review all…** for everything shown.
+**Smart cleanup** groups suggestions by rule and explains the risk and consequences. Combine a path or rule name with a risk level and a minimum size. The size filter applies to each entry, including entries exactly at 1, 10 or 100 MiB or 1 GiB. The summary shows the number of matches and their total logical size. Moving them to the bin does not immediately free that space.
+
+Choose **Review selection…** for checked matches or **Review all…** for every match. **Reset filters** clears the search, risk and size filters in one step. It keeps your sort order and leaves your clean-up policy unchanged.
 
 Filters keep your checks. Only matching entries go to review or the review queue, even in groups too long to fit on screen. Clear the filters to see the other checks again.
 

@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261229-18 | 2026-12-29 | 智慧清理依大小篩選並重設條件 | #done #cleanup #gui | [2026-12-c](2026-12-c.md) |
 | U-20261229-17 | 2026-12-29 | 智慧清理複製及匯出涵蓋尚未載入的符合項目 | #done #cleanup #export | [2026-12-c](2026-12-c.md) |
 | U-20261229-16 | 2026-12-29 | 智慧清理分批載入時保留完整勾選與送審範圍 | #done #cleanup #gui | [2026-12-c](2026-12-c.md) |
 | U-20261229-15 | 2026-12-29 | 比對已儲存掃描時提早結束移除項目檢查 | #done #compare #performance | [2026-12-c](2026-12-c.md) |

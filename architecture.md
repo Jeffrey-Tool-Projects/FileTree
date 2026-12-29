@@ -166,6 +166,8 @@ Starting a comparison or stopping the current one cancels any pending filter.
 read completely and places that also hold other data are never suggested. A suggestion gives no permission
 to remove anything.
 
+`CleanupTools` combines rule or path, risk and minimum logical size filters on individual suggestions.
+The cleanup tab totals its matches. The dashboard and planner continue to use all active suggestions.
 `CleanupPanel` keeps checks hidden by a filter separate from matching rows that have yet to load.
 Its model anchors checked rows beyond a batch to the last loaded check. Review, the queue, keyboard
 commands and the context menu use the same selection, including those matching rows.

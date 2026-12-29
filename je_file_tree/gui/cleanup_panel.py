@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from html import escape
 from pathlib import Path
 import time
 
-from PySide6.QtCore import QModelIndex, Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtCore import QDir, QModelIndex, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QPaintEvent, QPainter
+from PySide6.QtWidgets import (
+    QBoxLayout, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
+)
 
 from je_file_tree.core.cleanup import CleanupGroup, GroupReasons
 from je_file_tree.core.cleanup_policy import CleanupPolicy
@@ -27,6 +31,85 @@ from je_file_tree.gui.cleanup_text import candidate_details, explanation, title
 from je_file_tree.gui.bin_labels import bin_caption
 from je_file_tree.gui.scan_worker import CleanupWorker, wait_for
 from je_file_tree.gui.tree_model import NODE_ROLE
+
+
+class _BinTotals(QLabel):
+    """Wrap the status, shortening only the drive path and optional OS error when necessary."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setWordWrap(True)
+        self._root = self._summary = self._error = ""
+
+    def set_snapshot(self, root: str, usage: TrashUsage | None, unit: str) -> None:
+        """Keep the original plain text available to accessibility tools and on hover."""
+        text = bin_caption(root, usage, unit)
+        self._root = QDir.toNativeSeparators(root)
+        error = usage.error if root and usage and not usage.complete else ""
+        self._summary = text.removesuffix("\n" + error)
+        self._error = " ".join(error.splitlines())
+        self.setText(text)
+        self.setAccessibleName(text)
+        details = "<br>".join(escape(text).splitlines())
+        self.setToolTip(f"<p>{details}</p><p>{escape(tr('bin_labels_hint'))}</p>")
+
+    def _display(self, width: int) -> str:
+        if not self._root:
+            return self._summary
+        metrics = self.fontMetrics()
+        root = metrics.elidedText(" ".join(self._root.splitlines()), Qt.ElideMiddle, max(1, width // 2))
+        summary = self._summary.replace(self._root, root, 1)
+        if self._error:
+            summary += "\n" + metrics.elidedText(self._error, Qt.ElideRight, max(1, width))
+        return summary
+
+    def caption_width(self) -> int:
+        """Measure only the status line for sharing space, never for sizing the window."""
+        return self.fontMetrics().horizontalAdvance(self._summary)
+
+    def sizeHint(self) -> QSize:
+        """Do not let a long path or an OS error enlarge the window."""
+        return self.minimumSizeHint()
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(self.fontMetrics().height() * 4, self.fontMetrics().height())
+
+    def heightForWidth(self, width: int) -> int:
+        return self.fontMetrics().boundingRect(0, 0, width, 0, Qt.TextWordWrap, self._display(width)).height()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        with QPainter(self) as painter:
+            painter.setPen(self.palette().color(self.foregroundRole()))
+            flags = int(Qt.AlignVCenter) | int(Qt.TextWordWrap)
+            painter.drawText(self.contentsRect(), flags, self._display(self.width()))
+
+
+class _CleanupTotals(QHBoxLayout):
+    """Share one line when both captions fit, otherwise give the selection its own row."""
+
+    def __init__(self, total: QLabel, bins: _BinTotals, refresh: QPushButton) -> None:
+        super().__init__()
+        self._total, self._bins, self._refresh = total, bins, refresh
+        total.setMinimumWidth(1)
+        self.addWidget(total)
+        self._bin_row = QHBoxLayout()
+        self._bin_row.addWidget(bins, 1)
+        self._bin_row.addWidget(refresh)
+        self.addLayout(self._bin_row, 1)
+
+    def setGeometry(self, rect: QRect) -> None:
+        """Avoid a tall strip of words when even the bin label and button barely fit."""
+        room = rect.width() - self._refresh.sizeHint().width() - self._bin_row.spacing()
+        selected = self._total.fontMetrics().horizontalAdvance(self._total.text())
+        direction = QBoxLayout.Direction
+        stacked = selected + self.spacing() + self._bins.caption_width() > room
+        narrow = stacked and room < self._bins.fontMetrics().height() * 7
+        if stacked != self._total.wordWrap():
+            self._total.setWordWrap(stacked)
+        self._bin_row.setDirection(direction.TopToBottom if narrow else direction.LeftToRight)
+        self.setDirection(direction.TopToBottom if stacked else direction.LeftToRight)
+        super().setGeometry(rect)
 
 
 class CleanupPanel(QWidget):
@@ -80,10 +163,7 @@ class CleanupPanel(QWidget):
         self.policy_button.clicked.connect(self.policy_requested)
         self.bin_refresh = QPushButton()
         self.bin_refresh.clicked.connect(self.bin_refresh_requested)
-        self.bin_totals = QLabel()
-        self.bin_totals.setTextFormat(Qt.TextFormat.PlainText)
-        self.bin_totals.setWordWrap(True)
-        self.bin_totals.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.bin_totals = _BinTotals()
         self._bin_root, self._bin_usage = "", None
         self.select_all.clicked.connect(self.select_all_entries)
         self.select_group.clicked.connect(self.select_current_group)
@@ -128,15 +208,13 @@ class CleanupPanel(QWidget):
         layout.setContentsMargins(0, 4, 0, 0)
         layout.addWidget(self.actions)
         layout.addWidget(self.tools)
-        layout.addWidget(self.status)
+        summary = QHBoxLayout()
+        summary.setSpacing(2)
+        summary.addWidget(self.status, 1)
+        summary.addWidget(self.tools.reset)
+        layout.addLayout(summary)
         layout.addWidget(self.coverage_banner)
-        # The selection total shares the Recycle Bin row: one line fewer before the first suggestion (UI plan #308).
-        bin_bar = QHBoxLayout()
-        bin_bar.addWidget(self.tools.total)
-        bin_bar.addSpacing(12)
-        bin_bar.addWidget(self.bin_totals, 1)
-        bin_bar.addWidget(self.bin_refresh)
-        layout.addLayout(bin_bar)
+        layout.addLayout(_CleanupTotals(self.tools.total, self.bin_totals, self.bin_refresh))
         layout.addWidget(self.view, 3)
         self.activity = ActivityRow()
         layout.addWidget(self.activity)
@@ -246,7 +324,7 @@ class CleanupPanel(QWidget):
     def set_bin_metadata(self, root: str, usage: TrashUsage | None) -> None:
         """Show the scanned drive's independently queried bin metadata, outside cleanup suggestions."""
         self._bin_root, self._bin_usage = root, usage
-        self.bin_totals.setText(bin_caption(root, usage, self.unit))
+        self.bin_totals.set_snapshot(root, usage, self.unit)
 
     def set_policy(self, policy: CleanupPolicy) -> None:
         """Apply settings only to proposals; the scan and its accounting remain unchanged."""
@@ -425,11 +503,13 @@ class CleanupPanel(QWidget):
         self.policy_button.setToolTip(tr("action_cleanup_policy_tip"))
         self.bin_refresh.setText(tr("bin_labels_refresh"))
         self.bin_refresh.setToolTip(tr("bin_labels_hint"))
-        self.bin_totals.setToolTip(tr("bin_labels_hint"))
         self.set_bin_metadata(self._bin_root, self._bin_usage)
         self.model.retranslate()
-        self.model.set_group_labels(self._group_labels())
-        self._update_status()
+        if not self.busy and self.tools.search.text().strip() and self._filtered_groups() != self._listed:
+            self.refilter()
+        else:
+            self.model.set_group_labels(self._group_labels())
+            self._update_status()
         self.actions.retranslate()
 
     def _show(self, worker: CleanupWorker, groups: list[CleanupGroup], coverage: Coverage) -> None:
@@ -474,11 +554,14 @@ class CleanupPanel(QWidget):
         self._selection_actions()
         self._inspect()
 
-    def _rebuild(self) -> None:
+    def _filtered_groups(self) -> list[CleanupGroup]:
         source = self._original or [] if self.tools.deferred else self._groups
         if self.tools.protected:
             source = self._protected
-        self._listed = self.tools.visible(source)
+        return self.tools.visible(source)
+
+    def _rebuild(self) -> None:
+        self._listed = self._filtered_groups()
         self.model.nodes_available = not self.tools.read_only and self._live is None
         self.model.totals.clear()
         labels = self._group_labels()
@@ -493,7 +576,7 @@ class CleanupPanel(QWidget):
                 for group in self._listed]
 
     def _update_status(self) -> None:
-        self.tools.setEnabled(not self.busy)
+        self.tools.update_controls()
         self._inspect()
         has_entries = (bool(self._listed) and self.model.nodes_available and not self.busy
                        and self._root is not None and self._root.path is not None)
@@ -535,7 +618,17 @@ class CleanupPanel(QWidget):
             return tr("cleanup_hint")
         if self._coverage is None:
             return tr("task_cancelled")
-        if self.tools.protected or (self._protected and not self._groups):
+        return self._suggestion_status()
+
+    def _suggestion_status(self) -> str:
+        if self.tools.filtered:
+            if not self._listed:
+                return tr("clean_no_matches")
+            count = sum(len(group.nodes) for group in self._listed)
+            size = sum(group.size for group in self._listed)
+            return tr("clean_inspection" if self.tools.read_only else "clean_matches",
+                      count=format_count(count), size=format_size(size, self.unit))
+        if self._protected and not self._groups:
             count = sum(len(group.nodes) for group in self._protected)
             return tr("clean_protected_count", count=format_count(count))
         if not self._groups:
