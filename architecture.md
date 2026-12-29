@@ -331,10 +331,11 @@ depends on none of them. What it promises to the outside:
   Its worker takes two complete scans, computes their common depth and passes
   `iter_saved_changes` to `collect_changes`. Neither the overview's depth nor its row
   limit restricts the comparison. A preview keeps the largest 1,000 matches by absolute
-  change. For a cancellable CSV, the worker sorts up to 8,192 matches at a time in memory.
-  It checks for cancellation between batches, then merges them into the atomic CSV writer
-  and retains the leading rows for display. The CSV includes every match. Changing the
-  selection invalidates the preview.
+  change. If the preview contains every match, the request retains that immutable report.
+  The worker exports its ranked rows directly, even if the user sorts the table.
+  A new preview or a change to the pair or filters discards the previous report.
+  For larger exports the worker sorts all matches in batches of up to 8,192 in memory.
+  It checks for cancellation between batches, then merges them into the atomic CSV writer.
   The workers return error text or a translation key. They keep exceptions and
   tracebacks out of the result. A failed preview leaves no rows to export. A failed
   export leaves the preview available for another attempt. Both dialogs use
