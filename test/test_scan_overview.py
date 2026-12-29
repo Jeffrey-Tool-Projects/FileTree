@@ -72,16 +72,50 @@ def test_limited_overview_breaks_size_ties_by_path_and_counts_all_folders(tmp_pa
     ]
 
 
+def test_overview_keeps_first_visible_spelling_and_input_order_for_ties():
+    first = module.ImportedScan("First", compare.SavedScan("first", "", {
+        "DATA": compare.SavedFolder("DATA", 50, 2),
+        "data": compare.SavedFolder("data", 50, 1),
+    }))
+    second = module.ImportedScan("Second", compare.SavedScan("second", "", {
+        "DATA": compare.SavedFolder("Data", 50, 1),
+        "skipped": compare.SavedFolder("skipped", 900, 1),
+    }, partial=True, omissions=frozenset({"skipped"})))
+
+    result = overview([first, second, first], depth=1, limit=2)
+    assert result.count == 3
+    assert [(row.path, row.sizes) for row in result.rows] == [
+        ("data", (50, None, 50)),
+        ("Data", (50, 50, 50)),
+    ]
+
+
+def test_cancelling_during_duplicate_names_stops_reading(files):
+    cancel = threading.Event()
+    first = import_scan(files[0])
+
+    class RepeatedFolders(dict):
+        def items(self):
+            cancel.set()
+            yield "", self[""]
+            pytest.fail("kept reading after cancellation")
+
+    repeated = replace(first, scan=replace(first.scan, folders=RepeatedFolders(first.scan.folders)))
+    assert overview([first, repeated], cancel=cancel) is None
+
+
 def test_cancelling_during_the_last_row_discards_the_overview(files, monkeypatch):
     cancel = threading.Event()
     knows = compare.SavedScan.knows
+    missing = module.ImportedScan("Missing", compare.SavedScan("folder", "", {}))
 
     def stop(scan, key):
-        cancel.set()
+        if scan is missing.scan:
+            cancel.set()
         return knows(scan, key)
 
     monkeypatch.setattr(compare.SavedScan, "knows", stop)
-    assert overview([import_scan(files[0])], depth=0, limit=1, cancel=cancel) is None
+    assert overview([import_scan(files[0]), missing], depth=0, limit=1, cancel=cancel) is None
 
 
 def test_combined_sources_take_one_level_regardless_of_path_length(tmp_path):

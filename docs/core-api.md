@@ -283,11 +283,12 @@ already handles the temporary file, final check and replacement. Set `cancel` to
 `threading.Event` and pass an exception class as `cancelled` if your caller needs its own
 cancellation signal.
 
-`scan_overview.overview` counts distinct paths within the common depth, then selects up to
-`limit` rows by largest known size across scans. The default is 1,000 rows. Its path index
-grows with the number of distinct folders. Only the leading rows stay in memory as it ranks
-them. Cancelling the operation returns `None`. Run `python -m tools.measure_comparison --overview`
-to check the rows against a full sort and measure peak Python allocations after loading.
+`scan_overview.overview` counts distinct paths within the common depth as it ranks them
+by the largest known size across scans. It checks for duplicates in the loaded scans
+and keeps the spelling of the first visible occurrence. It builds per-scan sizes and
+unknown columns only for the top `limit` paths (1,000 by default). Cancelling returns
+`None`. Run `python -m tools.measure_comparison --overview` to check the rows against
+a full sort and measure peak Python allocations after loading.
 
 Pass a `threading.Event` as `cancel` to `load_saved`, `scan_overview.import_scan` or a live
 `compare`. Setting the event stops work at the next checkpoint and raises
