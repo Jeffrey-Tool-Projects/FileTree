@@ -268,7 +268,9 @@ As you check entries, the planner updates the selected count, estimated size and
 
 In **Free up space** and **Picture and video sizes**, check the result after you add entries. You can see how many were new, already in the queue or unable to join. Entries that could not be added stay selected so you can check them or try again.
 
-The review table lists every path with its size, rule, reason, risk and consequence. Untick what you want to keep, then choose **Continue to confirmation**.
+The review table shows each path, size, rule, reason, risk and consequence. Only checked entries go to confirmation. **Deselect all** lets you start with an empty selection. If you see **Reset checks**, it restores the checks the remaining entries had when the review opened.
+
+To remove entries from the queue, highlight the rows and choose **Remove selected rows from list**. The files stay where they are. Check the paths and sizes of the entries you want to move, then choose **Continue to confirmation**.
 
 ![The review table: every path with its risk and size, and the details of the selected entry](../Description/Intro/images/en/10-review.png)
 

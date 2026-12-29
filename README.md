@@ -75,7 +75,7 @@ Save reports, search results and charts under new names. FileTree protects compa
 ## Free up space safely
 
 1. Use **Smart cleanup** to filter suggestions by path, risk or size. Open **Free up space** to set a goal.
-2. Tick individual entries or whole groups. Review the paths, sizes, reasons and risks in list order.
+2. Check entries or whole groups and review the paths, sizes, reasons and risks in list order. **Reset checks** restores the initial choices.
 3. Confirm. The entries go to the Recycle Bin, or the Trash on macOS and Linux.
 
 ![The review table: every path with its risk and size, and the details of the selected entry](Description/Intro/images/en/10-review.png)

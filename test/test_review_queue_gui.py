@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from PySide6.QtCore import QItemSelectionModel, Qt
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMenu, QMessageBox
+from PySide6.QtWidgets import QDialog, QMenu, QMessageBox
 import pytest
 
 from je_file_tree.core import windows_restore
@@ -171,8 +171,7 @@ def test_discard_replace_and_rescan_never_dispatch(window, qapp, tmp_path, monke
         assert tr("action_media_distribution").rstrip(".…") in dialog.details.toPlainText()
         _wait(qapp, lambda: dialog.estimate is not None)
         if action == "discard":
-            button = next(b for b in dialog.buttons.buttons()
-                          if dialog.buttons.buttonRole(b) == QDialogButtonBox.ActionRole)
+            button = dialog._remove_rows
             dialog.view.clearSelection()
             assert not button.isEnabled(), "removing from the list follows the highlighted rows, not checks"
             dialog.view.selectRow(0)

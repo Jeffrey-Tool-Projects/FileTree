@@ -193,7 +193,9 @@ Every request, whether from a key press, a suggestion, duplicates, the review qu
 `MainWindow.move_to_trash`:
 
 1. `system_files.py` refuses entries Windows manages.
-2. Suggestions and batches open a review table, where each entry can be unticked.
+2. Suggestions and batches open a review table. `ReviewModel` restores the opening check policy
+   only for rows still present. Highlighted rows control removal from the queue. Only checked rows
+   go to confirmation. Each change clears the previous estimate while the new one is pending.
 3. `protected.py` asks an extra question for system and program folders, then the normal confirmation follows.
 4. `TrashWorker` writes what was approved to the journal, then compares each entry with its scan record just
    before moving it. Anything that changed is skipped and reported.
