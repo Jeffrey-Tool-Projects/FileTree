@@ -46,6 +46,7 @@ fixture creation with your own existing path to inspect real data; keep report f
 ```python
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 
 from je_file_tree.core.analysis import summarise
 from je_file_tree.core.compare import compare, load_saved
@@ -54,6 +55,7 @@ from je_file_tree.core.duplicates import find_duplicates
 from je_file_tree.core.export import export_files_csv, export_folders_csv, export_json
 from je_file_tree.core.scanner import ScanOptions, scan
 from je_file_tree.core.search import Query, search
+from je_file_tree.core.search_export import export_matches
 
 with TemporaryDirectory() as scratch:
     reports = Path(scratch)
@@ -65,9 +67,11 @@ with TemporaryDirectory() as scratch:
     result = scan(folder, options=ScanOptions(workers=2, exclude=(".git",)))
     coverage = coverage_of(result.root)
     summary = summarise(result.root, limit=10)
-    found = search(result.root, Query(text="*.bin", min_size=1024), limit=10)
+    found = search(result.root, Query(text="*.bin", min_size=1024), limit=1, capture=True)
     duplicates = find_duplicates(result.root, min_size=1024, workers=2)
 
+    written = export_matches(found, reports / "matches.csv", Event())
+    print("preview rows:", len(found.matches), "exported rows:", written)
     export_folders_csv(result.root, reports / "folders.csv")
     export_files_csv(summary.largest, reports / "largest.csv")
     export_json(result.root, reports / "before.json")
@@ -90,7 +94,8 @@ with TemporaryDirectory() as scratch:
 | `hard_links` | `account_hard_links(root, *, cancel=None)`; `ScanOptions(count_hard_links=False)` | Optional `ScanResult.hard_links` describes `.aliases`, `.logical_overcount`, `.allocation_overcount`, `.unknown`; worker-only recorded-stat accounting without OS/payload queries; `Node.accounted_size/accounted_allocated` preserve named size/allocation; lexical first observed name contributes, proven aliases count zero; inconsistent/unknown groups stay named; reapply after tree mutation; canceled surveys retain previous accounting |
 | `similar_photos` | `group_similar(signatures, distance=4, *, cancel=None)` | `PhotoSignature(node, value)` holds a 64-bit hash; groups expose `.files` and `.distances` relative to the first representative, not pairwise/equal-content proofs; 0..16-bit threshold, iterative indexed grouping, `PhotoSearchCancelledError` on Stop |
 | `archives` | `read_archive(node, *, reader=zip_members, cancel=None)` | Worker-only guarded ZIP metadata by default; injected readers yield `ArchiveMember`; `ArchiveInventory.children` contains display-only `VirtualEntry` trees, `.files`/`.size` declared totals and `.rejected` omissions; real children/totals unchanged, no extraction; `ArchiveCancelledError` on Stop, OSError on changed/unavailable/unsafe metadata |
-| `search` | `search(root, query, limit=1000, cancel=None, *, now=None)`; `Query` | `SearchResult.matches` contains the largest matches, `.count` counts all matches, `.size` counts overlapping matching paths once |
+| `search` | `search(root, query, limit=1000, cancel=None, *, now=None, capture=False)`, `Query` | `SearchResult.matches` contains the largest matches, `.count` counts all matches, `.size` counts overlapping matching paths once. Set `capture=True` to retain traversal rows for export. Cancellation returns `None`. |
+| `search_export` | `export_matches(result, target, cancel)` | Writes all captured matches in traversal order and returns the number of rows. Pass a `threading.Event` as `cancel`. |
 | `duplicates` | `find_duplicates(root, *, min_size=..., workers=4, progress=None, cancel=None)` | `DuplicateResult.groups`, `.files_read`, `.bytes_read`, `.skipped`; each `DuplicateGroup` has `.size`, `.files`, `.extra` (logical extra-copy size) |
 | `compare` | `load_saved(file, *, max_bytes=None, cancel=None, expected=None)`, `compare(root, saved, *, coverage=None, interrupted=False, cancel=None)`, `compare_saved(before, after, *, max_depth=None, breakdown=False, cancel=None)`, `iter_changes`, `iter_saved_changes` | `SavedScan.root`, `.saved`, `.folders`, `.size`, `.max_depth`, `.partial`, `.source` and `FolderChange.path`, `.node`, `.before`, `.after`, `.change` |
 | `change_report` | `ChangeFilter(kind="all", min_change=0, path_contains="")`, `ChangeFilter.matching(rows, *, cancel=None)`, `collect_changes(rows, *, limit, filters=ChangeFilter(), csv=None, cancel=None)` | `ChangeReport.count` includes all matches. `.rows` holds up to `limit` matches in descending order of absolute change. |
@@ -264,6 +269,14 @@ The same checked target works with `live_compare.export_comparison(rows, target)
 `remote_scan.RemoteResult.save(target)`, `search_export.export_matches(result, target, cancel)`
 and `media_flags.export_media(entries, target, *, cancel=None)`. Each accepts a string
 or an `os.PathLike[str]`. Only a `ReportTarget` carries the inputs to the final check.
+
+For a full search CSV, pass `capture=True` to `search` and keep the tree stable until
+`export_matches` returns. The [example](#example) previews one match and exports both.
+The CSV records each entry's size in `size_bytes`. If a matching ancestor already
+contributes that size to the total, the entry's `counted_bytes` is zero.
+A missing capture, inconsistent row count or changed total raises `ValueError`.
+Cancellation raises `InterruptedError` before publication and leaves any previous
+file in place.
 
 `export.check_report_target(path, sources)` performs one check. It raises `ValueError`
 for an input filename, an alias of the same file, a link or a special file.
