@@ -46,6 +46,7 @@ from je_file_tree.gui.report_output import choose_report, target_check
 from je_file_tree.gui.review_queue import QueueStatus
 from je_file_tree.gui.scan_worker import ExportWorker, wait_for
 from je_file_tree.core.pacing import TaskControl
+from je_file_tree.gui.table_selection import iter_selected_rows
 from je_file_tree.gui.tables import Column, _TableModel
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.window_fit import fit_window
@@ -277,13 +278,7 @@ class MediaFilesModel(_TableModel[MediaFile]):
 
     def selected_rows(self, selection: QItemSelectionModel) -> list[int]:
         """Read whole rows in Qt selection order. Let Qt combine any split column ranges."""
-        # Windows Qt offscreen, 10k media rows, six alternating pairs (U-20261229-22).
-        # Reading a full range took 0.74 ms vs 710.89 ms for selectedRows checking every cell.
-        spans = selection.selection()
-        last = self.columnCount() - 1
-        if any(not span.isValid() or span.left() != 0 or span.right() != last for span in spans):
-            return [index.row() for index in selection.selectedRows()]
-        return [row for span in spans for row in range(span.top(), span.bottom() + 1)]
+        return list(iter_selected_rows(selection))
 
     def build_columns(self) -> tuple[Column[MediaFile], ...]:
         return (

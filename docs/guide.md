@@ -264,7 +264,7 @@ As you check entries, the planner updates the selected count, estimated size and
 
 ### Review queue
 
-**Add to review**, in most lists and tools, collects entries in one queue so you can decide on them together. Taking an entry off the queue leaves the file alone. A new scan clears the queue.
+Use **Add to review** in a list or tool to collect entries from the current scan. In **Review queue**, highlight one or more rows and choose **Remove selected from the list** to leave them out. **Clear review queue** removes every row. Both actions leave the files in place. Starting a new scan clears the queue.
 
 In **Free up space** and **Picture and video sizes**, check the result after you add entries. You can see how many were new, already in the queue or unable to join. Entries that could not be added stay selected so you can check them or try again.
 

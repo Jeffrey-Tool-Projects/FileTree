@@ -10,13 +10,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt
-from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QLabel, QPushButton, QTableView, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QLabel, QPushButton, QTableView, QVBoxLayout, QWidget
 
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.review_queue import Source
+from je_file_tree.gui.dialog_cards import DialogRow
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.table_selection import has_selected_rows, iter_selected_rows
 from je_file_tree.gui.text_scale import text_scaled
 
 if TYPE_CHECKING:
@@ -95,21 +97,17 @@ class ReviewPage(QWidget):
         self.remove.clicked.connect(self._remove_selected)
         self.clear = QPushButton()
         self.clear.clicked.connect(controller.clear.trigger)
-        buttons = QHBoxLayout()
-        for button in (self.review, self.remove, self.clear):
-            buttons.addWidget(button)
-        buttons.addStretch(1)
         self._empty = EmptyHint(self.table, lambda: tr("review_page_empty"))
         layout = QVBoxLayout(self)
         layout.addWidget(self.summary)
         layout.addWidget(self.table, 1)
-        layout.addLayout(buttons)
+        layout.addWidget(DialogRow(self.review, DialogRow(self.remove, self.clear)))
         controller.changed.connect(self.refresh)
         self.retranslate()
 
     def selected_nodes(self) -> list[Node]:
         """Entries selected in the list."""
-        rows = sorted({index.row() for index in self.table.selectionModel().selectedRows()})
+        rows = sorted(set(iter_selected_rows(self.table.selectionModel())))
         return [self.model.rows[row][0] for row in rows if row < len(self.model.rows)]
 
     def _remove_selected(self) -> None:
@@ -131,7 +129,7 @@ class ReviewPage(QWidget):
 
     def _update_buttons(self) -> None:
         self.review.setEnabled(self.controller.open.isEnabled())
-        self.remove.setEnabled(bool(self.table.selectionModel().selectedRows()))
+        self.remove.setEnabled(has_selected_rows(self.table.selectionModel()))
         self.clear.setEnabled(bool(self.model.rows))
 
     def retranslate(self) -> None:
