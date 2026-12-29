@@ -19,7 +19,7 @@ Nothing is removed unless you ask for it and confirm it.
 - **See where the space goes**: a folder tree with sizes, four kinds of chart, the 1,000 largest files, and space by file type and age.
 - **Clean up with reasons**: every suggestion says what it is, how risky it is and what happens when it goes.
 - **Find duplicates**: identical files, and similar photos, videos, audio and documents to compare side by side.
-- **Reach a target**: say how much space you need and get ranked steps, safest first.
+- **Reach a target** by checking suggestions in order of risk. See how much more space you need as you go.
 - **See what grew**: compare with an earlier scan, follow a folder over time, or give a folder a size limit.
 - **Search the whole scan**: by name, size, date or type, for example `size:>1GB ext:mp4,mkv`, then for text inside the files found.
 - **Check drives and programs**: disk health, when a drive will be full, installed programs and what removed ones left behind.

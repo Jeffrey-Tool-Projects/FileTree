@@ -248,14 +248,11 @@ EN: dict[str, str] = {
     "reclaim_action": "Free up space…",
     "reclaim_action_tip": "Plan how to free a chosen amount of space from what this scan found",
     "reclaim_title": "Free up space",
-    "reclaim_hint": (
-        "Choose how much space you need. FileTree lists what this scan already found, the safest first. Nothing is "
-        "selected for you, and nothing is moved until you review it and answer yes."
-    ),
+    "reclaim_hint": "Choose a goal and check entries to review, lowest risk first. You confirm before anything moves.",
     "reclaim_target": "Space to free:",
     "reclaim_custom": "Custom amount",
-    "reclaim_share": "Until the drive has this share free",
-    "reclaim_drive": "The drive had {free} free of {total} when it was scanned.",
+    "reclaim_share": "Free space target",
+    "reclaim_drive": "At scan time, {free} of {total} was free.",
     "reclaim_column_entry": "Step or entry",
     "reclaim_column_total": "Running total",
     "reclaim_step": "{risk}: {title} ({count})",
@@ -269,18 +266,19 @@ EN: dict[str, str] = {
     "reclaim_beyond": "{total} of {target} (past the target)",
     "reclaim_more": "{count} more not listed",
     "reclaim_overlap": "{size} on its own; part of it is already counted in an earlier step.",
-    "reclaim_reached": "These steps could free about {found}, enough for the {target} you asked for.",
-    "reclaim_short": (
-        "These steps could free only about {found}, {short} short of {target}. The large files listed last may make "
-        "up the rest, if you are sure you no longer need them."
-    ),
+    "reclaim_reached": "These steps could free {found}, enough for your {target} goal.",
+    "reclaim_short": "These steps could free {found}, leaving {short} to reach {target}.",
+    "reclaim_already_free": "The drive already had enough free space at scan time.",
     "reclaim_empty": "This scan found nothing that can be proposed.",
     "reclaim_waiting": "Clean-up suggestions are still being looked for; the plan fills in when they are ready.",
     "reclaim_undecided": "{count} duplicate groups are left out: choose the copy to keep in the Duplicates tab first.",
-    "reclaim_selected": "Selected: {selected} of {target}",
+    "reclaim_progress": "Estimated progress toward the free space goal",
+    "reclaim_selected": "{count} checked · Estimated {selected} of {target} · {remaining} left",
+    "reclaim_selected_met": "{count} checked · Estimated {selected} of {target} · Goal met",
+    "reclaim_selected_free": "{count} checked · Estimated {selected} · No extra space needed",
     "reclaim_note": (
-        "These are estimates from the scan. What is really freed can differ: hard links, compressed and cloud files "
-        "take less space than their size, and the Recycle Bin keeps what is moved there until it is emptied."
+        "Hard links, compression and cloud files affect estimates. "
+        "Files use space until the Recycle Bin is emptied."
     ),
     "reclaim_show": "Show in tree",
     "reclaim_review": "Review and move to Recycle Bin…",

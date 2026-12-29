@@ -218,14 +218,11 @@ JA: dict[str, str] = {
     "reclaim_action": "空き容量を増やす…",
     "reclaim_action_tip": "このスキャンで見つかった項目から、指定した容量を空ける計画を立てます",
     "reclaim_title": "空き容量を増やす",
-    "reclaim_hint": (
-        "必要な容量を選んでください。FileTree はこのスキャンで見つかった項目を、安全なものから順に表示します。自動で"
-        "選択されるものはなく、確認して「はい」と答えるまで何も移動しません。"
-    ),
+    "reclaim_hint": "目標を設定し、確認する項目を選びます。リスクの低い順に並び、移動前に確認があります。",
     "reclaim_target": "空ける容量:",
     "reclaim_custom": "任意の容量",
-    "reclaim_share": "ドライブの空きがこの割合になるまで",
-    "reclaim_drive": "スキャン時、ドライブは {total} 中 {free} が空いていました。",
+    "reclaim_share": "空き容量の割合",
+    "reclaim_drive": "スキャン時の空き容量は {total} 中 {free} です。",
     "reclaim_column_entry": "ステップまたは項目",
     "reclaim_column_total": "累計",
     "reclaim_step": "{risk}: {title} ({count})",
@@ -238,19 +235,17 @@ JA: dict[str, str] = {
     "reclaim_beyond": "{total} / {target}(目標超過)",
     "reclaim_more": "ほかに {count} 件(表示していません)",
     "reclaim_overlap": "単独では {size}。一部は前のステップで計上済みです。",
-    "reclaim_reached": "これらのステップで約 {found} を空けられ、指定した {target} に届きます。",
-    "reclaim_short": (
-        "これらのステップで空けられるのは約 {found} で、{target} まで {short} "
-        "足りません。不要だと確かな場合は、最後に並ぶ大きなファイルで補える場合があります。"
-    ),
+    "reclaim_reached": "これらのステップで約 {found} を空けられ、目標の {target} に届きます。",
+    "reclaim_short": "見込みは {found} で、目標の {target} まであと {short} です。",
+    "reclaim_already_free": "スキャン時の空き容量がすでに目標を満たしています。",
     "reclaim_empty": "このスキャンでは提案できる項目が見つかりませんでした。",
     "reclaim_waiting": "整理の候補をまだ探しています。見つかり次第、計画に反映されます。",
     "reclaim_undecided": "{count} 組の重複は含まれていません。先に「重複」タブで残すコピーを選んでください。",
-    "reclaim_selected": "選択: {selected} / {target}",
-    "reclaim_note": (
-        "これはスキャン結果からの推定です。実際に空く容量は異なる場合があります。ハードリンク、圧縮されたファイル、ク"
-        "ラウドのファイルはサイズより使用量が少なく、ごみ箱に移動した項目はごみ箱を空にするまで容量を使い続けます。"
-    ),
+    "reclaim_progress": "空き容量の目標に対する進捗の見込み",
+    "reclaim_selected": "{count} 件選択 · 見込み {selected} / {target} · あと {remaining}",
+    "reclaim_selected_met": "{count} 件選択 · 見込み {selected} / {target} · 目標達成",
+    "reclaim_selected_free": "{count} 件選択 · 見込み {selected} · 追加の空き容量は不要です",
+    "reclaim_note": "ハードリンク、圧縮、クラウドファイルは見積もりに影響します。ごみ箱を空にすると容量が戻ります。",
     "reclaim_show": "ツリーで表示",
     "reclaim_review": "確認してごみ箱に移動…",
     "shell_reading": "エクスプローラーの登録を読み取り中…",
