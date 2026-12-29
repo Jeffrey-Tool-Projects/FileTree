@@ -73,6 +73,8 @@ class GroupTree(QTreeView):
             return
         top = self.indexAt(self.viewport().rect().topLeft())
         self.cards = enabled
+        if self.cleanup_checks:
+            self.model().capture_invalidated.emit()
         self.setHeaderHidden(enabled)
         self.setAlternatingRowColors(not enabled)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff if enabled else Qt.ScrollBarAsNeeded)

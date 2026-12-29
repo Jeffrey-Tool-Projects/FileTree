@@ -232,6 +232,8 @@ Filters keep your checks. Only matching entries go to review or the review queue
 
 In the list, **Ctrl+A** (**⌘A** on macOS) checks every match, including entries in collapsed groups. It leaves review to you. In the search box the shortcut selects the text.
 
+Use **Ctrl+C** (**⌘C** on macOS) to copy the checked matches with column headings. **Current list (CSV)…** saves every match in the current order, with group headings. Neither action requires scrolling to the end.
+
 ![Clean-up suggestions in groups, each with its size and reason](../Description/Intro/images/en/09-cleanup.png)
 
 | Suggestion | Left alone for | Risk |

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSignalBlocker, Qt
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, QModelIndex, QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QMenu, QToolButton
 
 from je_file_tree.core.cleanup import CleanupGroup, CleanupRisk
@@ -52,6 +53,8 @@ class CleanupModel(GroupedListModel):
     """
 
     batch_rows = 4000
+    # Broad dataChanged ranges between group captions make Qt revisit intervening members (U-20261017-21).
+    capture_invalidated = Signal()
 
     def __init__(self, panel: CleanupPanel) -> None:
         super().__init__(panel)
@@ -111,6 +114,18 @@ class CleanupModel(GroupedListModel):
         """The checked hidden members of group ``row``, empty unless its tail is checked."""
         hidden = self.hidden_count(row)
         return self._groups[row].nodes[-hidden:] if row in self.tails and hidden else ()
+
+    def capture_tail_rows(self, index: QModelIndex, selected: bool) -> Iterator[list[str]]:
+        """Continue after the last loaded member without loading more rows into the view."""
+        row = index.internalId() - 1
+        if row < 0 or index.row() + 1 != self._shown[row]:
+            return
+        if selected and (row not in self.tails or not self.nodes_available):
+            return
+        group = self._groups[row]
+        columns = range(self.columnCount())
+        for position in range(self._shown[row], len(group.nodes)):
+            yield [self._text(group.nodes[position], column, group.kept) for column in columns]
 
     def initially_expanded(self, row: int) -> bool:
         """Skip layout of closed groups even when expansion was delayed until tab activation."""
@@ -250,7 +265,9 @@ class CleanupTools(DialogRow):
             count, size = totals.get(row, (0, 0))
             hidden, subtotal = model.tail_total(row)
             totals[row] = (count + hidden, size + subtotal)
-        model.totals = totals
+        if model.totals != totals:
+            model.totals = totals
+            model.capture_invalidated.emit()
         caption = model.caption(sum(n for n, _ in totals.values()), sum(s for _, s in totals.values()))
         if self.panel.selection.hidden:
             caption += " · " + tr("clean_hidden", count=format_count(len(self.panel.selection.hidden)))

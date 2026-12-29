@@ -169,6 +169,9 @@ to remove anything.
 `CleanupPanel` keeps checks hidden by a filter separate from matching rows that have yet to load.
 Its model anchors checked rows beyond a batch to the last loaded check. Review, the queue, keyboard
 commands and the context menu use the same selection, including those matching rows.
+`ListCapture` asks the cleanup model for any remaining rows after the last loaded row of a group.
+Clipboard and CSV capture share the same time budget. A change to a group heading or the start of
+a live refresh cancels the capture so it cannot combine two versions of the list.
 
 ### Moving to the Recycle Bin
 
@@ -329,8 +332,8 @@ depends on none of them. What it promises to the outside:
   difference column. Removing that scan restores the original order. Export
   reads the original rows from the overview. Copy uses the visible order.
   The overview supplies a row of display text to `gui.list_transfer.ListCapture`
-  using the same column formatters as the table. Other models and proxies still
-  supply individual cells. A full-width selection needs one enabled, selectable
+  using the same column formatters as the table. Other models and proxies supply individual cells
+  for loaded rows. A full-width selection needs one enabled, selectable
   cell in the row. Qt decides whether a partial selection covers a row.
   Selection or model changes cancel the capture before clipboard publication.
   A dialog-owned worker formats and writes this snapshot as CSV or HTML. It checks

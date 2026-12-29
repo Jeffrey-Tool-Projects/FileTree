@@ -24,7 +24,7 @@ Nothing is removed unless you ask for it and confirm it.
 - **Search the whole scan**: by name, size, date or type, for example `size:>1GB ext:mp4,mkv`, then for text inside the files found.
 - **Check drives and programs**: disk health, when a drive will be full, installed programs and what removed ones left behind.
 - **Organise files**: rename, move, copy or archive to ZIP, with a preview of every path first.
-- **Save reports**: CSV, JSON, Excel, HTML, PDF and pictures, from the window or the command line.
+- **Save reports**: CSV, JSON, Excel, HTML, PDF and pictures, from the window or the command line. **Ctrl+C** copies checked Smart cleanup entries.
 
 ![The treemap, with every file as a rectangle coloured by file type](Description/Intro/images/en/05-chart.png)
 
