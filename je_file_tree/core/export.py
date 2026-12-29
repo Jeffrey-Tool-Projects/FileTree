@@ -166,10 +166,14 @@ def export_types_csv(stats: Iterable[Any], target: str | os.PathLike[str], sort:
     return _write_csv(target, TYPE_COLUMNS, rows)
 
 
+def _change_row(path: str, before: int | None, after: int | None, change: int) -> list[str | int | None]:
+    return [spreadsheet_text(path), before, after, change]
+
+
 def export_changes_csv(changes: Iterable[FolderChange], target: str | os.PathLike[str], *,
                        cancel: threading.Event | None = None) -> int:
     """Write changes in order, leaving missing sizes blank. Return the count or raise InterruptedError if stopped."""
-    rows = ([spreadsheet_text(row.path), row.before, row.after, row.change] for row in changes)
+    rows = (_change_row(row.path, row.before, row.after, row.change) for row in changes)
     return _write_csv(target, CHANGE_COLUMNS, rows, cancel=cancel)
 
 
