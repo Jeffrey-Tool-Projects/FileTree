@@ -178,6 +178,9 @@ in group and row order, placing each checked continuation immediately after its 
 Clipboard and CSV capture share the same time budget. A change to a group heading or the start of
 a live refresh cancels the capture so it cannot combine two versions of the list.
 
+`ReclaimDialog` keeps the ranked steps while the target changes, updating their running totals and
+the estimate for the current checks. Only a change to the underlying candidates needs a new plan.
+
 `ReviewQueue` decides which entries can join the current scan’s queue. The planner and media list
 use that result to report new and existing entries and keep rejected rows selected for another attempt.
 The queue checks identities and sources again before review.

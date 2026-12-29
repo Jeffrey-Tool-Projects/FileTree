@@ -184,14 +184,11 @@ ZH_CN: dict[str, str] = {
     "reclaim_action": "释放空间…",
     "reclaim_action_tip": "根据本次扫描找到的项目，规划如何释放指定的空间",
     "reclaim_title": "释放空间",
-    "reclaim_hint": (
-        "选择你需要多少空间。FileTree 会列出本次扫描已找到的项目，最安全的排在最前面。不会替你勾选任何项目，在你审查"
-        "并回答“是”之前也不会移动任何项目。"
-    ),
+    "reclaim_hint": "设定目标后，自行勾选要审查的项目。低风险项排在前面，确认后才会移动。",
     "reclaim_target": "要释放的空间：",
     "reclaim_custom": "自定义大小",
-    "reclaim_share": "直到驱动器有此比例的可用空间",
-    "reclaim_drive": "扫描时驱动器共 {total}，可用 {free}。",
+    "reclaim_share": "可用空间比例",
+    "reclaim_drive": "扫描时可用 {free}，总容量 {total}。",
     "reclaim_column_entry": "步骤或项目",
     "reclaim_column_total": "累计",
     "reclaim_step": "{risk}：{title}（{count}）",
@@ -202,19 +199,17 @@ ZH_CN: dict[str, str] = {
     "reclaim_beyond": "{total} / {target}（已超过目标）",
     "reclaim_more": "另有 {count} 个未列出",
     "reclaim_overlap": "本身为 {size}；其中一部分已计入前面的步骤。",
-    "reclaim_reached": "这些步骤约可释放 {found}，足以达到你要求的 {target}。",
-    "reclaim_short": (
-        "这些步骤约只能释放 {found}，距离 {target} 还差 {short}。"
-        "如果确定不再需要，最后列出的大文件或许能补足。"
-    ),
+    "reclaim_reached": "这些步骤预计可释放 {found}，足以达到 {target} 的目标。",
+    "reclaim_short": "这些步骤预计可释放 {found}，距离 {target} 的目标还差 {short}。",
+    "reclaim_already_free": "扫描时驱动器的可用空间已达到目标。",
     "reclaim_empty": "本次扫描没有找到可以建议的项目。",
     "reclaim_waiting": "仍在查找清理建议；完成后计划会自动补上。",
     "reclaim_undecided": "有 {count} 组重复文件未列入：请先在“重复文件”标签页选择要保留的副本。",
-    "reclaim_selected": "已选中：{selected} / {target}",
-    "reclaim_note": (
-        "这些是根据扫描结果的估计值，实际释放的空间可能不同：硬链接、已压缩的文件和云文件占用的空间比其大小少，而移到"
-        "回收站的项目要等清空后才会释放空间。"
-    ),
+    "reclaim_progress": "预计释放空间的进度",
+    "reclaim_selected": "已选 {count} 项，预计 {selected} / {target}，还差 {remaining}",
+    "reclaim_selected_met": "已选 {count} 项，预计 {selected} / {target}，已达目标",
+    "reclaim_selected_free": "已选 {count} 项，预计 {selected}，无需再释放空间",
+    "reclaim_note": "硬链接、压缩和云端文件会影响估算。移到回收站后，须清空才会释放空间。",
     "reclaim_show": "在树状列表中显示",
     "reclaim_review": "审查并移到回收站…",
     "shell_reading": "正在读取资源管理器注册项…",

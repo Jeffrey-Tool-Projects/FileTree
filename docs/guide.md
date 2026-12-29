@@ -258,7 +258,9 @@ From the same page you can:
 
 ### Free up space planner
 
-**Free up space** starts from a goal: 1, 5, 10 or 50 GB, your own amount, or a share of the drive. It ranks what the scan found, safest first, with a running total. Large files that no rule covers come last, under *only if you are sure*. Tick what you accept and choose **Review and move to Recycle Bin…**.
+**Free up space** lists lower-risk steps first. Choose 1, 5, 10 or 50 GB, enter a custom amount, or set the percentage of the drive you want to keep free. For a percentage, the planner uses the capacity and free space reported by the scan. Large files outside the cleanup rules appear separately for you to judge.
+
+As you check entries, the planner updates the selected count, estimated size and gap to the goal. You can change the goal without losing your checks, collapsed groups or place in the list. Choose **Review and move to Recycle Bin…** to check the paths before confirming. If your chosen unit would round a positive amount to zero, the planner shows it in a smaller unit.
 
 ### Review queue
 

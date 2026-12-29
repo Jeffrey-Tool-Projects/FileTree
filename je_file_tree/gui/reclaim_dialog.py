@@ -12,11 +12,11 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QLabel,
                                QProgressBar, QPushButton, QSpinBox, QTreeWidget, QTreeWidgetItem,
                                QTreeWidgetItemIterator, QVBoxLayout, QWidget)
 
-from je_file_tree.core.formatting import format_count, format_size
+from je_file_tree.core.formatting import AUTO_UNIT, format_count, format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.review_queue import Source
 from je_file_tree.core.reclaim import (CLEANUP, DUPLICATES, PlanStep, ReclaimPlan, ReclaimSources, build_plan,
@@ -24,6 +24,7 @@ from je_file_tree.core.reclaim import (CLEANUP, DUPLICATES, PlanStep, ReclaimPla
 from je_file_tree.gui.advice_text import dot
 from je_file_tree.gui.cleanup_text import explanation, title
 from je_file_tree.gui.delegates import ShareBarDelegate
+from je_file_tree.gui.dialog_cards import DialogRow
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.review_queue import QueueStatus
 from je_file_tree.gui.text_scale import text_scaled
@@ -63,15 +64,16 @@ class ReclaimDialog(QDialog):
         super().__init__(parent)
         self.unit = unit
         self._sources = sources
-        self._plan: ReclaimPlan | None = None
-        self._base: ReclaimPlan | None = None
+        self._plan = self._base = build_plan(0, sources)
         fit_window(self, 980, 640)
         self.hint, self.status, self.note, self.drive, self.selection = (QLabel() for _ in range(5))
-        for label in (self.hint, self.status, self.note):
+        for label in (self.hint, self.status, self.note, self.drive, self.selection):
             label.setWordWrap(True)
             label.setTextFormat(Qt.TextFormat.PlainText)
         self._target_label = QLabel()
         self.preset = QComboBox()
+        self._target_label.setBuddy(self.preset)
+        self.preset.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.custom = QDoubleSpinBox()
         self.custom.setRange(0.1, 1_000_000.0)
         self.custom.setDecimals(1)
@@ -89,6 +91,7 @@ class ReclaimDialog(QDialog):
         self.meter = QProgressBar()
         self.meter.setRange(0, _METER_STEPS)
         self.meter.setTextVisible(False)
+        self.meter.setMaximumHeight(9)
         self.show_button, self.review_button = QPushButton(), QPushButton()
         self._buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self._recount = QTimer(self)
@@ -101,7 +104,7 @@ class ReclaimDialog(QDialog):
     # --- public API -------------------------------------------------------
 
     @property
-    def plan(self) -> ReclaimPlan | None:
+    def plan(self) -> ReclaimPlan:
         """The plan on screen."""
         return self._plan
 
@@ -128,34 +131,44 @@ class ReclaimDialog(QDialog):
 
     def selected_size(self) -> int:
         """The estimate for the checked entries, each counted once."""
-        return self._plan.size_of(self.checked_nodes()) if self._plan is not None else 0
+        return self._plan.size_of(self.checked_nodes())
 
     def update_sources(self, sources: ReclaimSources | None) -> None:
-        """Rebuild from newer suggestions (the clean-up search finished); the checks that still apply stay."""
-        if sources is None or (sources.adviser is self._sources.adviser and sources.root is self._sources.root
-                               and tuple(sources.duplicates) == tuple(self._sources.duplicates)):
+        """Refresh the drive estimate or rebuild changed suggestions, keeping checks that still apply."""
+        previous = self._sources
+        if sources is None or sources == previous:
             return
         self._sources = sources
-        self._base = None
         self._fill_presets()
+        if sources == replace(previous, total=sources.total, free=sources.free):
+            self._update_target()
+            return
+        self._base = build_plan(0, sources)
         self.rebuild()
 
     def rebuild(self) -> None:
         """Build the plan for the current target and show it, keeping the checks of entries still listed."""
-        self.queue_status.hide()
         checked = set(self.checked_nodes())
-        if self._base is None:  # the steps do not depend on the target: build them once per set of sources
-            self._base = build_plan(0, self._sources)
-        self._plan = plan = replace(self._base, target=max(self.target(), 0))
-        self.tree.blockSignals(True)
-        self.tree.clear()
-        biggest = max((step.size for step in plan.steps), default=0)
-        for step in plan.steps:
-            self._add_step(step, checked, biggest)
-        if plan.options is not None:
-            self._add_step(plan.options, checked, max(biggest, plan.options.size))
-        self.tree.expandAll()
-        self.tree.blockSignals(False)
+        with QSignalBlocker(self.tree):
+            self.tree.clear()
+            biggest = max((step.size for step in self._base.steps), default=0)
+            for step in self._base.steps:
+                self._add_step(step, checked, biggest)
+            if (options := self._base.options) is not None:
+                self._add_step(options, checked, max(biggest, options.size))
+            self.tree.expandAll()
+        self._update_target()
+
+    def _update_target(self) -> None:
+        # Only the totals depend on the target. Rebuilding 800 entries cost 76.4 ms per edit
+        # (median of 9 synchronous edits, Windows Qt offscreen, U-20261229-23) and lost the cursor.
+        self._recount.stop()
+        self.queue_status.hide()
+        self._plan = plan = replace(self._base, target=self.target())
+        steps = plan.steps if plan.options is None else (*plan.steps, plan.options)
+        with QSignalBlocker(self.tree):
+            for index, step in enumerate(steps):
+                self.tree.topLevelItem(index).setText(_TOTAL, self._total_text(step))
         self._target_controls()
         self.status.setText(self._status_text(plan))
         self._update_selection()
@@ -196,6 +209,9 @@ class ReclaimDialog(QDialog):
         self.setWindowTitle(tr("reclaim_title"))
         self.hint.setText(tr("reclaim_hint"))
         self._target_label.setText(tr("reclaim_target"))
+        self.custom.setAccessibleName(tr("reclaim_custom"))
+        self.share.setAccessibleName(tr("reclaim_share"))
+        self.meter.setAccessibleName(tr("reclaim_progress"))
         self.note.setText(tr("reclaim_note"))
         self.tree.setHeaderLabels([tr("reclaim_column_entry"), tr("column_size"), tr("reclaim_column_total")])
         self.show_button.setText(tr("reclaim_show"))
@@ -207,38 +223,32 @@ class ReclaimDialog(QDialog):
     # --- building ---------------------------------------------------------
 
     def _assemble(self) -> None:
-        target = QHBoxLayout()
-        for widget in (self._target_label, self.preset, self.custom, self.share, self.drive):
-            target.addWidget(widget)
-        target.addStretch(1)
-        meter = QHBoxLayout()
-        meter.addWidget(self.selection)
-        meter.addWidget(self.meter, 1)
-        buttons = QHBoxLayout()
-        buttons.addWidget(self.show_button)
-        buttons.addStretch(1)
+        target = DialogRow(DialogRow(self._target_label, self.preset, stretch=1), self.custom, self.share, stretch=0)
         self.queue_button = QPushButton()
-        self.queue_button.setAutoDefault(False)
+        # Return in an amount field must only commit the edit, even with an entry under the cursor.
+        for button in (self.show_button, self.queue_button, self.review_button, *self._buttons.buttons()):
+            button.setAutoDefault(False)
         self.queue_button.setVisible(hasattr(self.parent(), "review_queue"))
         self.queue_button.clicked.connect(self._queue_checked)
-        buttons.addWidget(self.queue_button)
-        buttons.addWidget(self.review_button)
-        buttons.addWidget(self._buttons)
+        buttons = DialogRow(DialogRow(self.show_button, self.queue_button),
+                            DialogRow(self.review_button, self._buttons, stretch=1), stretch=0)
         layout = QVBoxLayout(self)
         layout.addWidget(self.hint)
-        layout.addLayout(target)
+        layout.addWidget(target)
+        layout.addWidget(self.drive)
         layout.addWidget(self.status)
         layout.addWidget(self.tree, 1)
-        layout.addLayout(meter)
+        layout.addWidget(self.selection)
+        layout.addWidget(self.meter)
         self.queue_status = QueueStatus()
         layout.addWidget(self.queue_status)
         layout.addWidget(self.note)
-        layout.addLayout(buttons)
+        layout.addWidget(buttons)
 
     def _connect(self) -> None:
-        self.preset.currentIndexChanged.connect(lambda _index: self.rebuild())
-        self.custom.valueChanged.connect(lambda _value: self.rebuild())
-        self.share.valueChanged.connect(lambda _value: self.rebuild())
+        self.preset.currentIndexChanged.connect(self._update_target)
+        self.custom.valueChanged.connect(self._update_target)
+        self.share.valueChanged.connect(self._update_target)
         self.tree.itemChanged.connect(lambda _item, _column: self._recount.start())
         self.tree.itemChanged.connect(self.queue_status.hide)
         self.tree.currentItemChanged.connect(lambda _current, _previous: self._update_buttons())
@@ -251,16 +261,15 @@ class ReclaimDialog(QDialog):
     def _fill_presets(self) -> None:
         """The amounts to choose from; the free share only when the drive's capacity is known."""
         current = self.preset.currentData()
-        self.preset.blockSignals(True)
-        self.preset.clear()
-        for amount in PRESETS_GB:
-            self.preset.addItem(f"{amount} GB", amount)
-        self.preset.addItem(tr("reclaim_custom"), CUSTOM)
-        if self._sources.total and self._sources.free is not None:
-            self.preset.addItem(tr("reclaim_share"), SHARE)
-        position = self.preset.findData(current) if current is not None else -1
-        self.preset.setCurrentIndex(position if position >= 0 else 0)
-        self.preset.blockSignals(False)
+        with QSignalBlocker(self.preset):
+            self.preset.clear()
+            for amount in PRESETS_GB:
+                self.preset.addItem(f"{amount} GB", amount)
+            self.preset.addItem(tr("reclaim_custom"), CUSTOM)
+            if self._sources.total and self._sources.free is not None:
+                self.preset.addItem(tr("reclaim_share"), SHARE)
+            position = self.preset.findData(current) if current is not None else -1
+            self.preset.setCurrentIndex(position if position >= 0 else 0)
 
     def _add_step(self, step: PlanStep, checked: set[Node], biggest: int) -> None:
         item = QTreeWidgetItem(self.tree)
@@ -271,7 +280,6 @@ class ReclaimDialog(QDialog):
                                 count=format_count(len(step.entries))))
         item.setToolTip(_ENTRY, self._step_tip(step))
         self._size_cells(item, step.size, biggest)
-        item.setText(_TOTAL, self._total_text(step))
         largest = max(entry.counted for entry in step.entries)
         for entry in step.entries:
             child = QTreeWidgetItem(item)
@@ -282,14 +290,21 @@ class ReclaimDialog(QDialog):
             child.setCheckState(_ENTRY, Qt.CheckState.Checked if entry.node in checked else Qt.CheckState.Unchecked)
             self._size_cells(child, entry.counted, largest)
             if entry.counted != entry.size:
-                child.setToolTip(_SIZE, tr("reclaim_overlap", size=format_size(entry.size, self.unit)))
+                child.setToolTip(_SIZE, tr("reclaim_overlap", size=self._size_text(entry.size)))
         if step.more:
             more = QTreeWidgetItem(item)
             more.setFlags(Qt.ItemFlag.ItemIsEnabled)
             more.setText(_ENTRY, tr("reclaim_more", count=format_count(step.more)))
 
+    def _size_text(self, size: int) -> str:
+        """Keep the chosen unit unless it makes a positive amount look like zero."""
+        text = format_size(size, self.unit)
+        if size > 0 and self.unit != AUTO_UNIT and text == format_size(0, self.unit):
+            return format_size(size)
+        return text
+
     def _size_cells(self, item: QTreeWidgetItem, size: int, biggest: int) -> None:
-        item.setText(_SIZE, format_size(size, self.unit))
+        item.setText(_SIZE, self._size_text(size))
         item.setData(_SIZE, SHARE_ROLE, size / biggest if biggest > 0 else 0.0)
 
     def _step_title(self, step: PlanStep) -> str:
@@ -304,18 +319,22 @@ class ReclaimDialog(QDialog):
 
     def _total_text(self, step: PlanStep) -> str:
         plan = self._plan
-        target = format_size(plan.target if plan is not None else 0, self.unit)
-        key = "reclaim_running" if plan is None or step is plan.options or plan.needed(step) else "reclaim_beyond"
-        return tr(key, total=format_size(step.total, self.unit), target=target)
+        total = self._size_text(step.total)
+        if not plan.target:
+            return total
+        key = "reclaim_running" if step is plan.options or plan.needed(step) else "reclaim_beyond"
+        return tr(key, total=total, target=self._size_text(plan.target))
 
     def _status_text(self, plan: ReclaimPlan) -> str:
-        found, target = format_size(plan.total, self.unit), format_size(plan.target, self.unit)
-        if not plan.steps and plan.options is None:
+        found, target = self._size_text(plan.total), self._size_text(plan.target)
+        if not plan.target:
+            lines = [tr("reclaim_already_free")]
+        elif not plan.steps and plan.options is None:
             lines = [tr("reclaim_empty")]
         elif plan.reached:
             lines = [tr("reclaim_reached", found=found, target=target)]
         else:
-            lines = [tr("reclaim_short", found=found, short=format_size(plan.shortfall, self.unit), target=target)]
+            lines = [tr("reclaim_short", found=found, short=self._size_text(plan.shortfall), target=target)]
         if not self._sources.ready:
             lines.append(tr("reclaim_waiting"))
         if plan.undecided_duplicates:
@@ -329,18 +348,28 @@ class ReclaimDialog(QDialog):
         self.drive.setVisible(choice == SHARE)
         total, free = self._sources.total, self._sources.free
         if total and free is not None:
-            self.drive.setText(tr("reclaim_drive", free=format_size(free, self.unit),
-                                  total=format_size(total, self.unit)))
+            self.drive.setText(tr("reclaim_drive", free=self._size_text(free), total=self._size_text(total)))
+        else:
+            self.drive.clear()
 
     def _update_selection(self) -> None:
         plan = self._plan
         nodes = self.checked_nodes()
-        size = plan.size_of(nodes) if plan is not None else 0
-        target = plan.target if plan is not None else 0
-        share = 1.0 if target <= 0 else min(size / target, 1.0)
-        self.meter.setValue(round(share * _METER_STEPS))
-        self.selection.setText(tr("reclaim_selected", selected=format_size(size, self.unit),
-                                  target=format_size(target, self.unit)))
+        size = plan.size_of(nodes)
+        target = plan.target
+        count, selected = format_count(len(nodes)), self._size_text(size)
+        progress = _METER_STEPS
+        if not target:
+            text = tr("reclaim_selected_free", count=count, selected=selected)
+        elif size >= target:
+            text = tr("reclaim_selected_met", count=count, selected=selected, target=self._size_text(target))
+        else:
+            text = tr("reclaim_selected", count=count, selected=selected, target=self._size_text(target),
+                      remaining=self._size_text(target - size))
+            progress = min(round(size / target * _METER_STEPS), _METER_STEPS - 1)
+        self.selection.setText(text)
+        self.meter.setAccessibleDescription(text)
+        self.meter.setValue(progress)
         self.review_button.setEnabled(bool(nodes))
         self.queue_button.setEnabled(bool(nodes))
         self._update_buttons()

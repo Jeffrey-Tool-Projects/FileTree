@@ -184,14 +184,11 @@ ZH_TW: dict[str, str] = {
     "reclaim_action": "釋放空間…",
     "reclaim_action_tip": "依這次掃描找到的項目，規劃如何釋放指定的空間",
     "reclaim_title": "釋放空間",
-    "reclaim_hint": (
-        "選擇您需要多少空間。FileTree 會列出這次掃描已找到的項目，最安全的排在最前面。不會替您勾選任何項目，在您審查"
-        "並回答「是」之前也不會移動任何項目。"
-    ),
+    "reclaim_hint": "設定目標後，自行勾選要審查的項目。低風險排在前面，確認後才會移動。",
     "reclaim_target": "要釋放的空間：",
     "reclaim_custom": "自訂大小",
-    "reclaim_share": "直到磁碟機有此比例的可用空間",
-    "reclaim_drive": "掃描時磁碟機共 {total}，可用 {free}。",
+    "reclaim_share": "可用空間比例",
+    "reclaim_drive": "掃描時可用 {free}，總容量 {total}。",
     "reclaim_column_entry": "步驟或項目",
     "reclaim_column_total": "累計",
     "reclaim_step": "{risk}：{title}（{count}）",
@@ -202,19 +199,17 @@ ZH_TW: dict[str, str] = {
     "reclaim_beyond": "{total} / {target}（已超過目標）",
     "reclaim_more": "另有 {count} 個未列出",
     "reclaim_overlap": "本身為 {size}；其中一部分已計入前面的步驟。",
-    "reclaim_reached": "這些步驟約可釋放 {found}，足以達到您要求的 {target}。",
-    "reclaim_short": (
-        "這些步驟約只能釋放 {found}，距離 {target} 還差 {short}。"
-        "若確定不再需要，最後列出的大型檔案或許能補足。"
-    ),
+    "reclaim_reached": "這些步驟估計可釋放 {found}，足以達到 {target} 的目標。",
+    "reclaim_short": "這些步驟估計可釋放 {found}，距 {target} 的目標還差 {short}。",
+    "reclaim_already_free": "掃描時磁碟機的可用空間已達目標。",
     "reclaim_empty": "這次掃描沒有找到可以建議的項目。",
     "reclaim_waiting": "仍在尋找清理建議；完成後計畫會自動補上。",
     "reclaim_undecided": "有 {count} 組重複檔案未列入：請先在「重複檔案」分頁選擇要保留的副本。",
-    "reclaim_selected": "已選取：{selected} / {target}",
-    "reclaim_note": (
-        "這些是依掃描結果的估計值，實際釋放的空間可能不同：硬連結、已壓縮的檔案與雲端檔案占用的空間比其大小少，而移到"
-        "資源回收筒的項目要等清空後才會釋放空間。"
-    ),
+    "reclaim_progress": "預估釋放空間的進度",
+    "reclaim_selected": "已選 {count} 項，估計 {selected} / {target}，還差 {remaining}",
+    "reclaim_selected_met": "已選 {count} 項，估計 {selected} / {target}，已達目標",
+    "reclaim_selected_free": "已選 {count} 項，估計 {selected}，無須再釋放空間",
+    "reclaim_note": "硬連結、壓縮與雲端檔案會影響估算。移到資源回收筒後，須清空才會釋放空間。",
     "reclaim_show": "在樹狀清單中顯示",
     "reclaim_review": "審查並移到資源回收筒…",
     "shell_reading": "正在讀取檔案總管登錄…",

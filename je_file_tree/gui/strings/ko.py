@@ -216,14 +216,11 @@ KO: dict[str, str] = {
     "reclaim_action": "공간 확보…",
     "reclaim_action_tip": "이번 스캔에서 찾은 항목으로 원하는 만큼 공간을 확보하는 계획을 세웁니다",
     "reclaim_title": "공간 확보",
-    "reclaim_hint": (
-        "필요한 공간을 선택하세요. FileTree는 이번 스캔에서 이미 찾은 항목을 가장 안전한 것부터 보여 줍니다. "
-        "자동으로 선택되는 항목은 없으며, 검토하고 '예'라고 답하기 전에는 아무것도 이동하지 않습니다."
-    ),
+    "reclaim_hint": "목표를 정하고 검토할 항목을 선택하세요. 위험이 낮은 순서로 표시되며 확인 후에만 옮깁니다.",
     "reclaim_target": "확보할 공간:",
     "reclaim_custom": "직접 입력",
-    "reclaim_share": "드라이브 여유 공간이 이 비율이 될 때까지",
-    "reclaim_drive": "스캔 당시 여유 공간: {free} / {total}",
+    "reclaim_share": "여유 공간 비율",
+    "reclaim_drive": "스캔 당시 여유 공간은 전체 {total} 중 {free}입니다.",
     "reclaim_column_entry": "단계 또는 항목",
     "reclaim_column_total": "누계",
     "reclaim_step": "{risk}: {title} ({count})",
@@ -236,19 +233,17 @@ KO: dict[str, str] = {
     "reclaim_beyond": "{total} / {target} (목표 초과)",
     "reclaim_more": "표시되지 않은 항목 {count}개",
     "reclaim_overlap": "단독 크기 {size}. 일부는 이전 단계에서 이미 계산되었습니다.",
-    "reclaim_reached": "이 단계들로 약 {found} 확보 가능 — 요청한 {target}에 충분합니다.",
-    "reclaim_short": (
-        "이 단계들로는 약 {found}만 확보할 수 있어 {target}까지 {short} 부족합니다. 더 이상 필요 없다고 확실하면 "
-        "마지막에 나열된 큰 파일로 나머지를 채울 수 있습니다."
-    ),
+    "reclaim_reached": "예상 확보량은 {found}이며 목표인 {target}에 도달할 수 있습니다.",
+    "reclaim_short": "예상 확보량은 {found}입니다. 목표인 {target}까지 {short}가 더 필요합니다.",
+    "reclaim_already_free": "스캔 당시 여유 공간이 이미 목표에 도달했습니다.",
     "reclaim_empty": "이번 스캔에서 제안할 수 있는 항목을 찾지 못했습니다.",
     "reclaim_waiting": "정리 제안을 아직 찾는 중입니다. 준비되면 계획에 반영됩니다.",
     "reclaim_undecided": "중복 그룹 {count}개는 제외되었습니다. 먼저 '중복' 탭에서 유지할 사본을 선택하세요.",
-    "reclaim_selected": "선택됨: {selected} / {target}",
-    "reclaim_note": (
-        "스캔 결과에 따른 추정치입니다. 실제로 확보되는 공간은 다를 수 있습니다. 하드 링크, 압축된 파일, 클라우드 "
-        "파일은 크기보다 사용량이 적고, 휴지통으로 이동한 항목은 휴지통을 비울 때까지 공간을 계속 차지합니다."
-    ),
+    "reclaim_progress": "여유 공간 목표 대비 예상 진행률",
+    "reclaim_selected": "{count}개 선택 · 예상 {selected} / {target} · {remaining} 부족",
+    "reclaim_selected_met": "{count}개 선택 · 예상 {selected} / {target} · 목표 달성",
+    "reclaim_selected_free": "{count}개 선택 · 예상 {selected} · 추가 공간 확보 불필요",
+    "reclaim_note": "하드 링크, 압축, 클라우드 파일은 예상치에 영향을 줍니다. 휴지통을 비워야 공간이 확보됩니다.",
     "reclaim_show": "트리에서 표시",
     "reclaim_review": "검토 후 휴지통으로 이동…",
     "shell_reading": "탐색기 등록을 읽는 중…",
