@@ -166,6 +166,10 @@ Starting a comparison or stopping the current one cancels any pending filter.
 read completely and places that also hold other data are never suggested. A suggestion gives no permission
 to remove anything.
 
+`CleanupPanel` keeps checks hidden by a filter separate from matching rows that have yet to load.
+Its model anchors checked rows beyond a batch to the last loaded check. Review, the queue, keyboard
+commands and the context menu use the same selection, including those matching rows.
+
 ### Moving to the Recycle Bin
 
 Every request, whether from a key press, a suggestion, duplicates, the review queue or a tool, goes through

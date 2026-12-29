@@ -118,6 +118,7 @@ class CleanupPanel(QWidget):
         self._decisions: PathDecisions | None = None
         self.tools = CleanupTools(self)
         self.view.cleanup_checks = True
+        self.view.check_all_requested.connect(self.tools.check_all)
         self.actions = GroupActions(self.view, "cleanup", (self.review, self.select_group, self.select_all,
                                     self.defer, self.restore, self.exclude, self.exclude_profile, self.reclaim,
                                     self.policy_button, self.cache_report, self.bins), inline=3)
@@ -296,7 +297,7 @@ class CleanupPanel(QWidget):
     def _profile_path(self) -> str | None:
         """Derive a profile only from a recognized per-profile cache, never a shared shader cache."""
         selection = self.view.selectionModel().selection()
-        if len(selection) != 1 or selection[0].height() != 1:
+        if self.model.tails or len(selection) != 1 or selection[0].height() != 1:
             return None
         group = selection[0].parent().row()
         if not 0 <= group < len(self._listed) or self._listed[group].key not in {"browser_cache", "offline_cache"}:
@@ -371,8 +372,8 @@ class CleanupPanel(QWidget):
     def select_all_entries(self) -> None:
         """Send all displayed suggestions to review, including those that require a manual check."""
         if self.select_all.isEnabled():
-            self.model.tails = {row for row in range(len(self._listed)) if self.model.hidden_count(row)}
-            grouped_list.select_entries(self.model, self.view, skip_first=False)
+            self.tools.check_all()
+            self.view.setFocus()
             self.review_requested.emit([node for group in self._listed for node in group.nodes])
 
     def select_current_group(self) -> None:
@@ -383,7 +384,8 @@ class CleanupPanel(QWidget):
         if not index.isValid():
             return
         group = index.parent() if index.parent().isValid() else index
-        self.model.tails = {group.row()} if self.model.hidden_count(group.row()) else set()
+        self.model.tails.intersection_update({group.row()})
+        self.model.mark_tail(group.row(), True)
         grouped_list.select_group(self.model, self.view, group.row())
         self.review_requested.emit(self._listed[group.row()].nodes)
 

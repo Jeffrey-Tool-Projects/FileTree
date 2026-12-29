@@ -59,9 +59,10 @@ def _load_for(model, row: int, runs: list[tuple[int, int]], current: int | None,
         return
     shown = model.rowCount(model.index(row, 0))
     needed = current + 1 if current is not None else 0
-    tail = bool(runs) and runs[-1][1] == count - 1 and runs[-1][0] <= shown < count
-    beyond = [end for first, end in (runs[:-1] if tail else runs) if end >= shown]
-    needed = max([needed, *(end + 1 for end in beyond)])
+    tail = bool(runs) and runs[-1][1] == count - 1
+    if runs:
+        first, end = runs[-1]
+        needed = max(needed, (first if tail else end) + 1)
     if needed > shown:
         expose(row, needed)
         shown = model.rowCount(model.index(row, 0))

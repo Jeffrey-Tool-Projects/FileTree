@@ -31,6 +31,7 @@ class GroupTree(QTreeView):
     risks: tuple[str, ...] = ()
     keeper_controls = False
     cleanup_checks = False
+    check_all_requested = Signal()
     keeper_requested = Signal()
 
     def setModel(self, model) -> None:
@@ -116,12 +117,12 @@ class GroupTree(QTreeView):
         if index.parent().isValid():
             self.selectionModel().setCurrentIndex(index, flags.Toggle | flags.Rows)
             return
+        choice = flags.Deselect if index.data(Qt.CheckStateRole) == Qt.Checked else flags.Select
+        self.model().mark_tail(index.row(), choice == flags.Select)
         count = self.model().rowCount(index)
         if not count:
             return
         rows = QItemSelection(self.model().index(0, 0, index), self.model().index(count - 1, 0, index))
-        choice = flags.Deselect if index.data(Qt.CheckStateRole) == Qt.Checked else flags.Select
-        self.model().mark_tail(index.row(), choice == flags.Select)
         self.selectionModel().setCurrentIndex(index, flags.NoUpdate)
         self.selectionModel().select(rows, choice | flags.Rows)
 
@@ -156,6 +157,13 @@ class GroupTree(QTreeView):
                 self.keeper_requested.emit()
                 return
         super().mousePressEvent(event)
+
+    def selectAll(self) -> None:
+        """Qt: let cleanup include all matching entries, even in collapsed or partly loaded groups."""
+        if self.cleanup_checks:
+            self.check_all_requested.emit()
+        else:
+            super().selectAll()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         current = self.currentIndex()
