@@ -153,10 +153,8 @@ def test_scan_input_root_refuses_other_directories_before_read_or_export(tmp_pat
     target.write_bytes(b"earlier report")
     monkeypatch.setenv("FILETREE_SCAN_INPUT_ROOT", str(allowed))
 
-    def read(path, *args, **kwargs):
-        if Path(path) == Path(outside):
-            pytest.fail("opened a scan outside the configured directory")
-        return open(path, *args, **kwargs)
+    def read(*_args, **_kwargs):
+        pytest.fail("opened a scan before checking all input paths")
 
     monkeypatch.setattr("je_file_tree.core.compare.open", read, raising=False)
     monkeypatch.setattr(cli, "scan", lambda *_a, **_kw: pytest.fail("started scanning"))
@@ -167,6 +165,43 @@ def test_scan_input_root_refuses_other_directories_before_read_or_export(tmp_pat
     error = json.loads(captured.err)
     assert not captured.out and error["kind"] == "error" and "outside" in error["reason"]
     assert target.read_bytes() == b"earlier report"
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_replaced_second_input_stops_the_comparison_before_writing(tmp_path, pair, monkeypatch, capsys, configured):
+    if configured:
+        monkeypatch.setenv("FILETREE_SCAN_INPUT_ROOT", str(tmp_path))
+    target = tmp_path / "changes.csv"
+    target.write_bytes(b"earlier report")
+    replacement = _save(tmp_path / "another.json", {"name": "another", "size": 1})
+    read = cli.import_scan
+
+    def replace_after_first(path, **kwargs):
+        loaded = read(path, **kwargs)
+        if path == pair[0]:
+            os.replace(replacement, pair[1])
+        return loaded
+
+    monkeypatch.setattr(cli, "import_scan", replace_after_first)
+    assert cli.main(["compare", *pair, "--csv", str(target)]) == cli.IO_ERROR
+    captured = capsys.readouterr()
+    assert not captured.out and "replaced" in json.loads(captured.err)["reason"]
+    assert target.read_bytes() == b"earlier report"
+
+
+@pytest.mark.parametrize("problem", ["missing", "directory", "oversize"])
+def test_unusable_second_input_is_rejected_before_reading_the_first(tmp_path, pair, monkeypatch, capsys, problem):
+    second = tmp_path / "other"
+    if problem == "directory":
+        second.mkdir()
+    elif problem == "oversize":
+        limit = Path(pair[0]).stat().st_size
+        monkeypatch.setattr(scan_overview, "MAX_BYTES", limit)
+        second.write_bytes(b" " * (limit + 1))
+    monkeypatch.setattr(cli, "import_scan", lambda *_a, **_kw: pytest.fail("started importing"))
+    assert cli.main(["compare", pair[0], str(second)]) == cli.IO_ERROR
+    captured = capsys.readouterr()
+    assert not captured.out and json.loads(captured.err)["kind"] == "error"
 
 
 def test_scan_input_root_checks_where_a_link_points(tmp_path, monkeypatch, capsys):

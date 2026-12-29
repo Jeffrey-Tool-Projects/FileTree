@@ -25,7 +25,7 @@ from je_file_tree.core.compare import (FolderChange, SavedScan, comparison_depth
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.report import prepare_report, write_html
 from je_file_tree.core.report_page import prepare_tree, write_page
-from je_file_tree.core.scan_overview import import_scan
+from je_file_tree.core.scan_overview import import_scan, select_import
 from je_file_tree.core.scanner import MAX_SCAN_WORKERS, ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.multi_scan import MAX_ROOTS, scan_roots
 from je_file_tree.core.treemap_png import DEFAULT_SIZE, MAX_SIDE, render_png
@@ -304,8 +304,10 @@ def _scan_input_root() -> Path | None:
 
 def _offline_comparison(args: argparse.Namespace) -> int:
     input_root = _scan_input_root()
-    before = import_scan(args.before, input_root=input_root).scan
-    after = import_scan(args.after, input_root=input_root).scan
+    first = select_import(args.before, input_root=input_root)
+    second = select_import(args.after, input_root=input_root)
+    before = import_scan(args.before, selected=first).scan
+    after = import_scan(args.after, selected=second).scan
     depth = comparison_depth(before, after, max_depth=args.max_depth)
     rows = iter_saved_changes(before, after, max_depth=depth, breakdown=args.breakdown)
     if args.csv is not None:

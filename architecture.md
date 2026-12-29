@@ -107,11 +107,12 @@ The Changes page opens when a comparison starts. Its worker shares a cancellatio
 file reader, JSON decoder, coverage check and folder comparison. The CLI and the desktop use
 the same saved scan reader. It checks the opened file against the selected regular file before
 reading its contents. The resolved path and file identity stay with the scan for export checks.
-For CLI comparisons only, `cli` resolves the optional `FILETREE_SCAN_INPUT_ROOT` directory
-once per command. The reader checks the resolved path of each saved input against that directory
-before opening it. The setting leaves the scan and export locations unchanged.
-For each decoded object, `core.compare.load_saved` checks cancellation and releases unused folder statistics before
-building the index. Stopping or replacing a comparison cancels the
+For CLI comparisons, `cli` resolves the optional `FILETREE_SCAN_INPUT_ROOT` directory
+once per command. It checks the saved inputs against that directory and records their resolved
+names and file identities before reading the first scan. The reader checks each selection again
+when opening it. The setting leaves scan and export locations unchanged.
+For each decoded object, `core.compare.load_saved` checks cancellation and releases unused
+folder statistics before building the index. Stopping or replacing a comparison cancels the
 previous worker. Only the current worker can publish rows and re-enable list export. A controlled
 stop before the second folder lookup on a 50,000-folder tree avoided 49,999 remaining visits.
 

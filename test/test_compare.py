@@ -59,6 +59,20 @@ def test_expected_identity_is_checked_before_decoding_without_limits(sample_tree
         load_saved(path, expected=expected)
 
 
+def test_selected_scan_requires_the_same_resolved_name_before_opening(sample_tree, tmp_path, monkeypatch):
+    path = _saved(tmp_path, sample_tree)
+    selected = comparison.select_scan_input(path)
+    alias = tmp_path / "other.json"
+    try:
+        alias.hardlink_to(path)
+    except OSError as error:
+        pytest.skip(f"hard links unavailable: {error}")
+    assert alias.samefile(path)
+    monkeypatch.setattr(comparison, "open", lambda *_a, **_kw: pytest.fail("opened another path"), raising=False)
+    with pytest.raises(SavedScanError, match="replaced"):
+        load_saved(alias, expected=selected)
+
+
 @pytest.mark.parametrize("mode", ["plain", "limited", "cancellable"])
 def test_saved_scan_checks_the_open_file_even_without_an_earlier_listing(sample_tree, tmp_path, monkeypatch, mode):
     path = _saved(tmp_path, sample_tree)
