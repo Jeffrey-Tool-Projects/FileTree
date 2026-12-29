@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
 from PySide6.QtCore import QModelIndex, Qt
 from PySide6.QtWidgets import QTabWidget, QWidget
 
+from test_gui import _wait
 from je_file_tree.core.node import Node
 from je_file_tree.gui import grouped_list
 from je_file_tree.gui.cleanup_panel import CleanupPanel
@@ -85,6 +87,44 @@ def test_the_clean_up_list_is_marked(qapp):
     panel = CleanupPanel()
     assert panel.view.findChild(grouped_list._ExpandWhenShown) is not None
     panel.deleteLater()
+
+
+@pytest.mark.parametrize("cards", [True, False])
+@pytest.mark.parametrize("resume", ["scroll", "jump"])
+def test_jumping_past_an_unloaded_tail_keeps_the_requested_row_visible(qapp, cards, resume):
+    panel = CleanupPanel()
+    panel.setAttribute(Qt.WA_DontShowOnScreen)
+    panel.resize(1000, 600)
+    model, view = panel.model, panel.view
+    model.batch_rows = 40
+    view.set_cards(cards)
+    _, groups = _groups(402)
+    try:
+        grouped_list.fill(model, view, groups, "auto")
+        panel.show()
+        qapp.processEvents()
+        first = model.index(0, 0)
+        target = model.index(1, 0, model.index(1, 0))
+        view.scrollTo(target)
+        loaded = model.rowCount(first)
+        boundary = model.index(loaded - 1, 0, first)
+        assert model.canFetchMore(first)
+        assert view.visualRect(boundary).intersects(view.viewport().rect())
+        view.fetch_visible()
+        qapp.processEvents()
+        assert view.visualRect(target).intersects(view.viewport().rect())
+        assert model.canFetchMore(first)
+
+        if resume == "jump":
+            view.scrollTo(boundary)
+        else:
+            bar = view.verticalScrollBar()
+            bar.setValue(bar.value() - 1)
+        _wait(qapp, lambda: model.rowCount(first) > loaded)
+        assert view.visualRect(boundary).intersects(view.viewport().rect())
+    finally:
+        panel.close()
+        panel.deleteLater()
 
 
 def test_large_groups_keep_full_width_headers_and_last_row_after_refill(qapp):

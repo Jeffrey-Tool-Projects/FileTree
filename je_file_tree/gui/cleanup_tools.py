@@ -6,8 +6,8 @@ from collections.abc import Iterator
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QItemSelection, QItemSelectionModel, QModelIndex, QSignalBlocker, Qt, Signal
-from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QMenu, QToolButton
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, QModelIndex, QSignalBlocker, QSize, Qt, Signal
+from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QMenu, QSizePolicy, QToolButton
 
 from je_file_tree.core.cleanup import CleanupGroup, CleanupRisk
 from je_file_tree.core.formatting import format_count, format_size
@@ -21,6 +21,7 @@ _PROTECTED = 5
 _FILTERS = (None, CleanupRisk.LOW, CleanupRisk.MANUAL, None, CleanupRisk.CONFIRM, CleanupRisk.PROTECTED)
 _ORDER = {risk: i for i, risk in enumerate(CleanupRisk)}
 _RISK_ORDER = 2
+_MINIMUMS = ((1 << 20, "1 MiB"), (10 << 20, "10 MiB"), (100 << 20, "100 MiB"), (1 << 30, "1 GiB"))
 
 if TYPE_CHECKING:
     from je_file_tree.core.node import Node
@@ -169,26 +170,71 @@ class CleanupTools(DialogRow):
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
         self.kind = QComboBox()
+        self.minimum = QComboBox()
         self.order = QComboBox()
+        for combo in (self.kind, self.minimum, self.order):
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+        self.reset = QToolButton()
+        self.reset.setFocusPolicy(Qt.StrongFocus)
         self.bulk = QToolButton()
         self.bulk.setPopupMode(QToolButton.InstantPopup)
+        self.bulk.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
         self.total = QLabel()
         self.total.setWordWrap(True)
-        super().__init__(self.search, self.kind, self.order, self.bulk, stretch=0)
+        super().__init__(DialogRow(self.search, self.kind, stretch=0),
+                         DialogRow(self.minimum, self.order, self.bulk, stretch=0), stretch=0)
         self.panel = panel
         self.menu = QMenu(self.bulk)
         self.bulk.setMenu(self.menu)
         self.search.textChanged.connect(panel.refilter)
         self.kind.currentIndexChanged.connect(panel.refilter)
+        self.minimum.currentIndexChanged.connect(panel.refilter)
         self.order.currentIndexChanged.connect(panel.refilter)
+        self.reset.clicked.connect(self._reset)
+
+    def _sizes(self) -> list[QSize]:
+        """Wrap between groups first. Measure their controls even if an inner row is already stacked."""
+        return [control.sizeHint() for control in (self.search, self.kind, self.minimum, self.order, self.bulk)]
+
+    @property
+    def filtered(self) -> bool:
+        """Sorting alone does not restrict which entries are shown."""
+        return bool(self.search.text().strip() or self.kind.currentIndex() > 0 or self.minimum.currentData())
+
+    def _reset(self) -> None:
+        if self.panel.busy:
+            return
+        with QSignalBlocker(self.search), QSignalBlocker(self.kind), QSignalBlocker(self.minimum):
+            self.search.clear()
+            self.kind.setCurrentIndex(0)
+            self.minimum.setCurrentIndex(0)
+        self.panel.refilter()
+        self.search.setFocus()
+
+    def update_controls(self) -> None:
+        """Keep the reset button on the status line in step with the filters above it."""
+        self.setEnabled(not self.panel.busy)
+        self.reset.setEnabled(not self.panel.busy)
+        self.reset.setVisible(self.filtered)
+        self.kind.setToolTip(self.kind.currentData(Qt.ToolTipRole) or self.kind.currentText())
 
     def translate(self) -> None:
         """Change captions without resetting the active filter."""
         self.search.setPlaceholderText(tr("clean_search"))
         self.search.setAccessibleName(tr("clean_search"))
+        self.reset.setText(tr("saved_reset"))
         self.bulk.setText(tr("clean_bulk"))
-        for combo, keys in ((self.kind, ("clean_all", "cleanup_risk_low", "cleanup_risk_manual",
-                                        "clean_deferred", "cleanup_risk_confirm", "cleanup_risk_protected")),
+        with QSignalBlocker(self.minimum):
+            index = max(0, self.minimum.currentIndex())
+            self.minimum.clear()
+            self.minimum.addItem(tr("duplicates_any_size"), 0)
+            for size, label in _MINIMUMS:
+                self.minimum.addItem(tr("clean_at_least", size=label), size)
+            self.minimum.setCurrentIndex(index)
+            self.minimum.setAccessibleName(tr("clean_minimum"))
+            self.minimum.setToolTip(tr("clean_minimum"))
+        for combo, keys in ((self.kind, ("clean_all", "review_risk_low", "clean_manual",
+                                        "clean_deferred", "clean_rebuild", "clean_protected")),
                             (self.order, ("clean_order_size", "clean_order_date", "clean_order_risk"))):
             with QSignalBlocker(combo):
                 index = max(0, combo.currentIndex())
@@ -196,6 +242,9 @@ class CleanupTools(DialogRow):
                 combo.addItems([tr(key) for key in keys])
                 combo.setCurrentIndex(index)
                 combo.setAccessibleName(tr(keys[0]))
+        for index, risk in enumerate(_FILTERS):
+            if risk:
+                self.kind.setItemData(index, tr(f"cleanup_risk_{risk}"), Qt.ToolTipRole)
         self.menu.clear()
         for key, callback in (("cleanup_select_all", self.check_all), ("review_deselect_all", self.clear),
                               ("queue_add", self.panel.queue_selection),
@@ -226,7 +275,8 @@ class CleanupTools(DialogRow):
         text = self.search.text().casefold().strip()
         kind = self.kind.currentIndex()
         order = self.order.currentIndex()
-        if not text and kind == 0 and not order:
+        minimum = self.minimum.currentData()
+        if not text and not kind and not minimum and not order:
             return groups
         shown = []
         for group in groups:
@@ -235,6 +285,8 @@ class CleanupTools(DialogRow):
             nodes = group.nodes
             if self.deferred:
                 nodes = [node for node in nodes if node in self.panel._deferred]
+            if minimum:
+                nodes = [node for node in nodes if node.size >= minimum]
             if text and text not in title(group.key).casefold():
                 nodes = _matching(nodes, text)
             if nodes:
