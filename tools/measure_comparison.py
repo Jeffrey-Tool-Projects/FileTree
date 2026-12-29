@@ -13,7 +13,6 @@ from tempfile import TemporaryDirectory
 import threading
 from time import process_time_ns
 import tracemalloc
-from unittest.mock import patch
 
 from je_file_tree import cli
 from je_file_tree.core.change_report import ChangeFilter, collect_changes
@@ -151,16 +150,16 @@ def measure(folders: int, limit: int, min_change: int) -> dict[str, int]:
     if folders < 1 or limit < 1 or min_change < 0:
         raise ValueError("Expected positive folder and row counts and a non-negative threshold")
     scans = _scans(folders)
-    args = argparse.Namespace(before="before", after="after", limit=limit, min_change=min_change,
-                              max_depth=None, breakdown=False, kind="all", path_contains="", csv=None)
-    with patch.object(cli, "import_scan", scans.__getitem__), _trace():
+    before, after = scans["before"].scan, scans["after"].scan
+    args = argparse.Namespace(limit=limit, min_change=min_change, max_depth=None, breakdown=False,
+                              kind="all", path_contains="", csv=None)
+    with _trace():
         output = StringIO()
         with redirect_stdout(output):
-            status = cli._offline_comparison(args)
+            status = cli._comparison_report(args, before, after)
         report = json.loads(output.getvalue())
         peak = tracemalloc.get_traced_memory()[1]
 
-    before, after = scans["before"].scan, scans["after"].scan
     eligible = _expected_changes(before, after, min_change)
     expected = [(name, delta) for name, _, _, delta in eligible[:limit]]
     actual = [(row["path"], row["change"]) for row in report["changes"]]

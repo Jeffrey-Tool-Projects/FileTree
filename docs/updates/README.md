@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261229-29 | 2026-12-29 | 修正已載入掃描的比對量測 | #done #compare #cli #performance | [2026-12-c](2026-12-c.md) |
 | U-20261229-28 | 2026-12-29 | 離線比對先核對兩個掃描檔 | #done #compare #cli | [2026-12-c](2026-12-c.md) |
 | U-20261229-27 | 2026-12-29 | 可指定命令列讀取掃描檔的目錄 | #done #compare #cli | [2026-12-c](2026-12-c.md) |
 | U-20261229-26 | 2026-12-29 | 開啟已儲存的掃描時核對檔案身分 | #done #compare #cli | [2026-12-c](2026-12-c.md) |

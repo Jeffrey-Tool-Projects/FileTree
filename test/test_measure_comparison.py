@@ -25,6 +25,15 @@ def test_comparison_measurement_checks_the_whole_count_and_the_limited_result(th
         assert report["output_bytes"] > 0
 
 
+def test_preloaded_measurement_needs_no_input_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("FILETREE_SCAN_INPUT_ROOT", str(tmp_path / "missing"))
+    report = measure_comparison.measure(6, limit=1, min_change=30_000)
+    assert report["count"] == 2
+    assert report["listed"] == 1
+    assert not any(tmp_path.iterdir())
+
+
 def test_csv_measurement_rejects_a_missing_row_beyond_the_preview(monkeypatch):
     collect = measure_comparison.collect_changes
 
