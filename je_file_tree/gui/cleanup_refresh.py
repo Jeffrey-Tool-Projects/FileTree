@@ -31,7 +31,7 @@ def _identity(node: Node) -> _Identity:
 
 
 def selected_entries(view: QTreeView, groups: list[CleanupGroup]) -> list[Node]:
-    """Read first-column ranges, skipping group headers and stale or read-only entries.
+    """Read first-column ranges and checked tails in display order, skipping headers and stale entries.
 
     100k selected rows took 2.61 s via selectedRows() on Windows (2026-12-15).
     No Qt index per file is needed when a selection spans a contiguous group.
@@ -39,16 +39,20 @@ def selected_entries(view: QTreeView, groups: list[CleanupGroup]) -> list[Node]:
     model = view.model()
     if not model.nodes_available:
         return []
-    nodes = []
+    ranges: dict[int, list[tuple[int, int]]] = {}
     for span in view.selectionModel().selection():
-        row = span.parent().row()
-        if not span.left() and 0 <= row < len(groups):
-            nodes.extend(groups[row].nodes[span.top():span.bottom() + 1])
+        if not span.left():
+            ranges.setdefault(span.parent().row(), []).append((span.top(), span.bottom() + 1))
     tail_nodes = getattr(model, "tail_nodes", None)
-    if tail_nodes is not None:
-        for row in sorted(model.tails):
-            if row < len(groups):
-                nodes.extend(tail_nodes(row))
+    tails = model.tails if tail_nodes is not None else set()
+    nodes = []
+    for row in sorted(ranges.keys() | tails):
+        if not 0 <= row < len(groups):
+            continue
+        for first, end in sorted(ranges.get(row, ())):
+            nodes.extend(groups[row].nodes[first:end])
+        if row in tails:
+            nodes.extend(tail_nodes(row))
     return nodes
 
 

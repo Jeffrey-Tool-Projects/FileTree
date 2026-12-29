@@ -172,7 +172,8 @@ The cleanup tab totals its matches. The dashboard and planner continue to use al
 Large groups start with a short prefix. Each fetch doubles the number of rows shown until the
 batch reaches 4,000 rows. Extending the check marks on a new batch cannot trigger another fetch.
 The model anchors checked rows beyond a batch to the last loaded check. Review, the queue, keyboard
-commands and the context menu use the same selection, including those matching rows.
+commands and the context menu use the same selection. `selected_entries` reads checked ranges
+in group and row order, placing each checked continuation immediately after its group.
 `ListCapture` asks the cleanup model for any remaining rows after the last loaded row of a group.
 Clipboard and CSV capture share the same time budget. A change to a group heading or the start of
 a live refresh cancels the capture so it cannot combine two versions of the list.

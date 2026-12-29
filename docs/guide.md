@@ -232,7 +232,7 @@ Choose **Review selection…** for checked matches or **Review all…** for ever
 
 Filters keep your checks. Only matching entries go to review or the review queue, even in groups too long to fit on screen. Clear the filters to see the other checks again.
 
-Long groups load more entries as you scroll. If you check a whole group, the selection count and size already include the matches below the last loaded row. You can open review straight away.
+Long groups load more entries as you scroll. If you check a whole group, the selection count and size already include the matches below the last loaded row. You can open review straight away. Smart cleanup sends checked entries to review in the order shown. New entries join the end of the review queue in that same order.
 
 In the list, **Ctrl+A** (**⌘A** on macOS) checks every match, including entries in collapsed groups. It leaves review to you. In the search box the shortcut selects the text.
 
