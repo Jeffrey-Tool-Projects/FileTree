@@ -104,6 +104,8 @@ je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
 
 执行 `compare` 时可加上 `--breakdown`，让每个字节只计算一次。`--kind growth --path-contains Photos` 可找出路径包含 Photos 且容量增加的项目。`--limit 20` 显示增减幅度最大的 20 条，`--csv changes.csv` 保存所有符合条件的项目。
 `scan --compare` 和 `compare` 都能使用相同条件筛选变化，并用 `--csv` 导出。用 `scan --compare old.json` 比较时，请用不同的文件名保存新扫描，例如 `--json today.json`。如果文件名冲突，扫描前的错误消息会列出相关参数。如果 FileTree 提示扫描文件已被替换，请先确认输入文件再重试。
+
+如需限制命令行可读取的扫描文件，请将 `FILETREE_SCAN_INPUT_ROOT` 设为文件夹的绝对路径。
 在命令后面加上 `--help` 可以查看选项；输出格式和退出代码请看[使用指南](../docs/guide_zh-CN.md#命令行)。
 要直接打开窗口并扫描某个文件夹，请运行 `je-file-tree D:\Projects`。
 

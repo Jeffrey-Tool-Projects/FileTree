@@ -67,7 +67,8 @@ class Overview:
     depth: int
 
 
-def import_scan(file: str | os.PathLike[str], *, cancel: threading.Event | None = None) -> ImportedScan:
+def import_scan(file: str | os.PathLike[str], *, cancel: threading.Event | None = None,
+                input_root: Path | None = None) -> ImportedScan:
     """Read a saved scan; its file name is the first label. Raises ``SavedScanError`` or ``OSError``."""
     path = Path(file)
     info = path.stat()
@@ -75,7 +76,7 @@ def import_scan(file: str | os.PathLike[str], *, cancel: threading.Event | None 
         raise SavedScanError("expected a regular scan file")
     if info.st_size > MAX_BYTES:
         raise SavedScanError("the file is too large")
-    scan = load_saved(path, max_bytes=MAX_BYTES, cancel=cancel, expected=info)
+    scan = load_saved(path, max_bytes=MAX_BYTES, cancel=cancel, expected=info, input_root=input_root)
     return ImportedScan(path.stem[:MAX_LABEL] or "scan", scan, scan.source)
 
 

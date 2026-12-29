@@ -119,12 +119,14 @@ def _check_scan_file(info: os.stat_result, expected: os.stat_result | None) -> N
 
 
 def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | None,
-                expected: os.stat_result | None = None) -> tuple[str, ReportInput]:
+                expected: os.stat_result | None, input_root: Path | None) -> tuple[str, ReportInput]:
     if max_bytes is not None and (type(max_bytes) is not int or max_bytes < 0):
         raise SavedScanError("invalid scan file size limit")
     selected = path.stat()
     _check_scan_file(selected, expected)
     resolved = os.path.realpath(path, strict=True)
+    if input_root is not None and not Path(resolved).is_relative_to(input_root):
+        raise SavedScanError(f"the scan file is outside the configured input directory {input_root}")
     _check(cancel)
 
     def open_input(name: str, flags: int) -> int:
@@ -165,11 +167,12 @@ def _decode_saved(text: str, cancel: threading.Event | None) -> tuple[Any, int |
 
 
 def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
-               cancel: threading.Event | None = None, expected: os.stat_result | None = None) -> SavedScan:
-    """Read the selected regular file, checking its identity and any earlier listing or byte limit."""
+               cancel: threading.Event | None = None, expected: os.stat_result | None = None,
+               input_root: Path | None = None) -> SavedScan:
+    """Read a regular file, checking its identity, byte limit and optional resolved input directory."""
     _check(cancel)
     try:
-        text, source = _read_saved(Path(file), max_bytes, cancel, expected)
+        text, source = _read_saved(Path(file), max_bytes, cancel, expected, input_root)
         document, path_budget = _decode_saved(text, cancel)
         del text
     except (OSError, ValueError) as error:

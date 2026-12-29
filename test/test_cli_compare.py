@@ -141,6 +141,79 @@ def test_missing_malformed_and_oversized_inputs_produce_only_an_error(tmp_path, 
     assert not capsys.readouterr().out
 
 
+@pytest.mark.parametrize("position", ["before", "after", "baseline"])
+def test_scan_input_root_refuses_other_directories_before_read_or_export(tmp_path, monkeypatch, capsys, position):
+    allowed = tmp_path / "scans"
+    sibling = tmp_path / "scans-old"
+    allowed.mkdir()
+    sibling.mkdir()
+    inside = _save(allowed / "new.json", {"name": "new", "size": 1})
+    outside = _save(sibling / "old.json", {"name": "old", "size": 2})
+    target = tmp_path / "changes.csv"
+    target.write_bytes(b"earlier report")
+    monkeypatch.setenv("FILETREE_SCAN_INPUT_ROOT", str(allowed))
+
+    def read(path, *args, **kwargs):
+        if Path(path) == Path(outside):
+            pytest.fail("opened a scan outside the configured directory")
+        return open(path, *args, **kwargs)
+
+    monkeypatch.setattr("je_file_tree.core.compare.open", read, raising=False)
+    monkeypatch.setattr(cli, "scan", lambda *_a, **_kw: pytest.fail("started scanning"))
+    args = {"before": ["compare", outside, inside], "after": ["compare", inside, outside],
+            "baseline": ["scan", str(tmp_path), "--compare", outside]}
+    assert cli.main([*args[position], "--csv", str(target)]) == cli.IO_ERROR
+    captured = capsys.readouterr()
+    error = json.loads(captured.err)
+    assert not captured.out and error["kind"] == "error" and "outside" in error["reason"]
+    assert target.read_bytes() == b"earlier report"
+
+
+def test_scan_input_root_checks_where_a_link_points(tmp_path, monkeypatch, capsys):
+    approved = tmp_path / "scans"
+    approved.mkdir()
+    inside = _save(approved / "first.json", {"name": "first", "size": 1})
+    outside = _save(tmp_path / "other.json", {"name": "other", "size": 2})
+    link = approved / "second.json"
+    try:
+        link.symlink_to(outside)
+    except OSError as error:
+        pytest.skip(str(error))
+    monkeypatch.setenv("FILETREE_SCAN_INPUT_ROOT", str(approved))
+    assert cli.main(["compare", inside, str(link)]) == cli.IO_ERROR
+    captured = capsys.readouterr()
+    assert not captured.out and "outside" in json.loads(captured.err)["reason"]
+
+
+@pytest.mark.parametrize("setting", ["", ".", "missing", "file"])
+def test_invalid_scan_input_root_only_affects_cli_saved_inputs(tmp_path, pair, monkeypatch, capsys, setting):
+    monkeypatch.chdir(tmp_path)
+    configured = {"missing": str(tmp_path / "missing"), "file": pair[0]}.get(setting, setting)
+    monkeypatch.setenv("FILETREE_SCAN_INPUT_ROOT", configured)
+    assert cli.main(["compare", *pair]) == cli.IO_ERROR
+    captured = capsys.readouterr()
+    error = json.loads(captured.err)
+    assert not captured.out and error["kind"] == "error" and "FILETREE_SCAN_INPUT_ROOT" in error["reason"]
+    assert cli.main(["scan", str(tmp_path)]) == cli.OK
+    assert scan_overview.import_scan(pair[0]).scan.size == 4096
+
+
+def test_scan_input_root_allows_nested_scans_and_separate_reports(tmp_path, monkeypatch):
+    approved = tmp_path / "Scans"
+    nested = approved / "往年"
+    nested.mkdir(parents=True)
+    work = tmp_path / "work"
+    work.mkdir()
+    first = _save(nested / "old", {"name": "old", "size": 2})
+    last = _save(approved / "new.json", {"name": "new", "size": 1})
+    monkeypatch.chdir(work)
+    directory = str(approved).upper() if os.name == "nt" else str(approved)
+    monkeypatch.setenv("FILETREE_SCAN_INPUT_ROOT", directory + os.sep)
+    assert cli.main(["compare", os.path.relpath(first), last, "--csv", "changes.csv"]) == cli.OK
+    assert (work / "changes.csv").is_file()
+    assert cli.main(["scan", str(work), "--compare", first]) == cli.OK
+
+
 @pytest.mark.parametrize("option", [["--limit", "0"], ["--max-depth", "-1"], ["--min-change", "NaN"],
                                     ["--kind", "invalid"], ["--gentle"]])
 def test_invalid_comparison_arguments_exit_two(pair, option):

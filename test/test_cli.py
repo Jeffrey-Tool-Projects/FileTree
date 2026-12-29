@@ -219,6 +219,7 @@ def test_comparison_help_explains_which_files_to_save_separately(command, capsys
     output = capsys.readouterr().out
     help_text = " ".join(output.split())
     assert "regardless of --limit" in help_text
+    assert "FILETREE_SCAN_INPUT_ROOT" in help_text and "absolute" in help_text
     if command == "scan":
         example = "je-file-tree-cli scan data --compare old.json --json today.json --csv changes.csv"
         assert example in output.splitlines()

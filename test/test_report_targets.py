@@ -64,8 +64,8 @@ def test_two_saved_scans_recheck_the_input_before_comparison_and_replacement(
     format_cell = export.spreadsheet_text
     formatted = []
 
-    def read_scan(path):
-        loaded = read(path)
+    def read_scan(path, **kwargs):
+        loaded = read(path, **kwargs)
         if stage == "import" and path == str(after):
             source.rename(target)
         return loaded

@@ -513,6 +513,8 @@ For example, if `Photos/Archive` was unreadable, FileTree leaves the change in `
 
 Use regular JSON files as inputs. FileTree checks that the file it opens is the one it identified at the selected path. If another file takes its place before opening, the comparison stops. Check the file and run the command again.
 
+By default, saved scans can be in different folders or on different drives. To restrict CLI inputs, set `FILETREE_SCAN_INPUT_ROOT` to the absolute path of an existing folder. Both files for `compare` and the baseline for `scan --compare` must resolve inside that folder or its subfolders. An invalid setting or an input outside the folder stops the command with exit code 3 before scanning or writing reports. The setting leaves scan locations, output paths and the desktop app unchanged.
+
 With `scan --compare old.json`, use a separate file for each export, including the new JSON. FileTree checks the names after expanding date and time placeholders. If an output would replace the input or a hard link to it, the command exits with code 2 before scanning or changing any report. Look for the conflicting options in the `reason` field on standard error. If it names `--compare` and `--json`, keep `--compare old.json` and change only the output to `--json today.json`.
 
 FileTree checks the destinations again after the scan and just before saving each report. If you move an input to a report’s destination during the export, FileTree stops when it detects the conflict and leaves that input intact. Reports already saved stay in place. A conflict detected during processing returns exit code 3.
