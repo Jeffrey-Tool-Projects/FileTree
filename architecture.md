@@ -308,8 +308,10 @@ depends on none of them. What it promises to the outside:
   dialogs display status messages as selectable, scrollable plain text.
   If aggregation fails, the dialog keeps the scans and clears the table.
   Changing depth retries the calculation with those scans.
-  The overview indexes distinct paths at the shared depth and keeps the largest
-  1,000 rows for the table and its exports. The full count is independent of sorting.
+  The overview checks earlier scans for each path within the shared depth.
+  It counts the first visible occurrence and ranks it by the largest known
+  size across scans. Only the top 1,000 paths need full rows for the table
+  and its exports.
   The table model formats cells on demand and sorts by the original Python integers.
   The folder column uses the remaining width and keeps the tail of the path
   visible. The row header uses the current folder cell for its tooltip, including
