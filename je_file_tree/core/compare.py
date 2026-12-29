@@ -111,27 +111,31 @@ def folder_key(path: str) -> str:
     return os.path.normcase(path.replace("\\", "/").strip("/")).replace("\\", "/")
 
 
+def _check_scan_file(info: os.stat_result, expected: os.stat_result | None) -> None:
+    if not stat.S_ISREG(info.st_mode):
+        raise SavedScanError("expected a regular scan file")
+    if expected is not None and not os.path.samestat(expected, info):
+        raise SavedScanError("the scan file was replaced before it could be read")
+
+
 def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | None,
                 expected: os.stat_result | None = None) -> tuple[str, ReportInput]:
-    if max_bytes is None and cancel is None and expected is None:
-        with path.open(encoding="utf-8") as stream:
-            source = ReportInput(os.path.realpath(path), os.fstat(stream.fileno()))
-            return stream.read(), source
     if max_bytes is not None and (type(max_bytes) is not int or max_bytes < 0):
         raise SavedScanError("invalid scan file size limit")
+    selected = path.stat()
+    _check_scan_file(selected, expected)
+    resolved = os.path.realpath(path, strict=True)
+    _check(cancel)
 
     def open_input(name: str, flags: int) -> int:
         return os.open(name, flags | getattr(os, "O_NONBLOCK", 0))
 
-    with open(path, "rb", opener=open_input) as stream:
+    with open(resolved, "rb", opener=open_input) as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode):
-            raise SavedScanError("expected a regular scan file")
-        if expected is not None and not os.path.samestat(expected, info):
-            raise SavedScanError("the scan file was replaced before it could be read")
+        _check_scan_file(info, selected)
         if max_bytes is not None and info.st_size > max_bytes:
             raise SavedScanError("the file is too large")
-        source = ReportInput(os.path.realpath(path), info)
+        source = ReportInput(resolved, info)
         data = bytearray()
         while len(data) <= info.st_size:
             _check(cancel)
@@ -162,7 +166,7 @@ def _decode_saved(text: str, cancel: threading.Event | None) -> tuple[Any, int |
 
 def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
                cancel: threading.Event | None = None, expected: os.stat_result | None = None) -> SavedScan:
-    """Read a saved scan, optionally checking the open file against a byte limit and its earlier stat result."""
+    """Read the selected regular file, checking its identity and any earlier listing or byte limit."""
     _check(cancel)
     try:
         text, source = _read_saved(Path(file), max_bytes, cancel, expected)

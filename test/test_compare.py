@@ -59,6 +59,32 @@ def test_expected_identity_is_checked_before_decoding_without_limits(sample_tree
         load_saved(path, expected=expected)
 
 
+@pytest.mark.parametrize("mode", ["plain", "limited", "cancellable"])
+def test_saved_scan_checks_the_open_file_even_without_an_earlier_listing(sample_tree, tmp_path, monkeypatch, mode):
+    path = _saved(tmp_path, sample_tree)
+    other = tmp_path / "copy.json"
+    shutil.copyfile(path, other)
+    replacement = other.stat()
+    monkeypatch.setattr(os, "fstat", lambda _fd: replacement)
+    with pytest.raises(SavedScanError, match="replaced"):
+        load_saved(path, max_bytes=path.stat().st_size if mode == "limited" else None,
+                   cancel=threading.Event() if mode == "cancellable" else None)
+
+
+def test_saved_scan_requires_a_regular_file_before_opening(tmp_path):
+    with pytest.raises(SavedScanError, match="regular scan file"):
+        load_saved(tmp_path)
+
+
+def test_relative_scan_outside_the_working_directory_keeps_its_identity(sample_tree, tmp_path, monkeypatch):
+    path = _saved(tmp_path, sample_tree).rename(tmp_path / "已儲存的掃描")
+    monkeypatch.chdir(sample_tree)
+    saved = load_saved(Path("..") / path.name)
+    assert saved.size == 1000
+    assert saved.source.path == os.path.realpath(path)
+    assert os.path.samestat(saved.source.info, path.stat())
+
+
 def test_loading_keeps_logical_bytes_and_legacy_depth_in_an_incomplete_combined_scan(tmp_path):
     target = tmp_path / "combined.json"
     root = {"name": "", "virtual": True, "size": 7, "allocated": 4096, "accounted_size": 3,
