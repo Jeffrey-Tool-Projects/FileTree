@@ -249,6 +249,17 @@ def _read_csv(path: Path) -> list[list[str]]:
         return list(csv.reader(stream))
 
 
+def test_table_csv_protects_formula_prefixes_in_headers_and_rows(tmp_path: Path) -> None:
+    target = tmp_path / "table.csv"
+    header = ["資料夾", "\u2003=total", "size", "note"]
+    row = ["檔案+1", "\ttext", "00123", ""]
+    export.export_table_csv(header, [row], target)
+    assert _read_csv(target) == [
+        ["資料夾", "'\u2003=total", "size", "note"],
+        ["檔案+1", "'\ttext", "00123", ""],
+    ]
+
+
 def test_export_folders_csv(sample_tree: Path, tmp_path: Path) -> None:
     root = scan(sample_tree).root
     target = tmp_path / "folders.csv"
