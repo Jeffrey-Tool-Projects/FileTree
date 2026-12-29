@@ -366,6 +366,38 @@ def test_first_change_can_be_read_without_collecting_removals():
         next(changes)
 
 
+def test_saved_comparison_skips_removals_when_all_old_folders_still_exist():
+    class EarlierFolders(dict):
+        def items(self):
+            pytest.fail("revisited the old index after matching every key")
+
+    kept = comparison.SavedFolder("kept", 0, 1)
+    old = comparison.SavedScan("old", "", EarlierFolders({"kept": kept}))
+    new = comparison.SavedScan("new", "", {"kept": kept, "added": comparison.SavedFolder("added", 0, 1)})
+    assert list(comparison.iter_saved_changes(old, new)) == [comparison.FolderChange("added", None, None, 0)]
+
+
+@pytest.mark.parametrize("stop", [False, True])
+def test_saved_comparison_stops_at_the_last_removal(stop):
+    class EarlierFolders(dict):
+        def items(self):
+            yield "gone", self["gone"]
+            pytest.fail("continued reading after the last removal")
+
+    kept = comparison.SavedFolder("kept", 0, 1)
+    earlier = EarlierFolders({"gone": comparison.SavedFolder("gone", 5, 1), "kept": kept})
+    old = comparison.SavedScan("old", "", earlier)
+    new = comparison.SavedScan("new", "", {"kept": kept, "added": comparison.SavedFolder("added", 0, 1)})
+    cancel = threading.Event()
+    rows = comparison.iter_saved_changes(old, new, cancel=cancel)
+    assert next(rows) == comparison.FolderChange("added", None, None, 0)
+    assert next(rows) == comparison.FolderChange("gone", None, 5, None)
+    if stop:
+        cancel.set()
+    with pytest.raises(comparison.ComparisonCancelledError if stop else StopIteration):
+        next(rows)
+
+
 def test_cancelling_during_a_breakdown_stops_before_the_first_result(monkeypatch):
     saved = comparison.SavedScan("data", "", {"": comparison.SavedFolder("", 0)})
     cancel = threading.Event()

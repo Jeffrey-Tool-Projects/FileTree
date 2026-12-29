@@ -311,15 +311,28 @@ def iter_saved_changes(before: SavedScan, after: SavedScan, *, max_depth: int | 
     depth = comparison_depth(before, after, max_depth=max_depth)
     earlier = _direct_sizes(before, depth, cancel) if breakdown else {}
     later = _direct_sizes(after, depth, cancel) if breakdown else {}
+    # Counting unmatched keys cut visits from 240,002 to 120,001 when all folders were still present.
+    remaining = len(before.folders)
     for key, current in _visible_folders(after, depth, cancel):
         previous = before.folders.get(key)
-        old_size = None if previous is None else earlier.get(key, previous.size)
-        new_size = later.get(key, current.size)
+        if previous is None:
+            old_size = None
+        else:
+            remaining -= 1
+            old_size = earlier.get(key, previous.size) if earlier else previous.size
+        new_size = later.get(key, current.size) if later else current.size
         if old_size != new_size:
             yield FolderChange(current.path, None, old_size, new_size)
+    if not remaining:
+        return
     for key, previous in _visible_folders(before, depth, cancel):
         if key not in after.folders:
-            yield FolderChange(previous.path, None, earlier.get(key, previous.size), None)
+            old_size = earlier.get(key, previous.size) if earlier else previous.size
+            yield FolderChange(previous.path, None, old_size, None)
+            remaining -= 1
+            if not remaining:
+                _check(cancel)
+                return
 
 
 def _visible_folders(scan: SavedScan, depth: int | None,
