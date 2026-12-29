@@ -87,7 +87,8 @@ class GroupedListModel(QAbstractItemModel):
     Column titles are announced through ``titles``, the header's own model (see HeaderTitles).
     """
 
-    batch_rows = 0  # a subclass may expose a longer group this many rows at a time; 0 shows all at once
+    batch_rows = 0  # maximum rows per fetch, or 0 to show all at once
+    initial_batch_rows = 0  # optionally start with a smaller batch
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -110,6 +111,8 @@ class GroupedListModel(QAbstractItemModel):
         self.beginResetModel()
         self._groups = captured
         batch = self.batch_rows
+        if self.initial_batch_rows:
+            batch = min(batch, self.initial_batch_rows)
         self._shown = [len(group.nodes) if not batch or len(group.nodes) <= batch else batch for group in captured]
         self._unit = unit
         self._icons = dict(icons) if icons is not None else {}
@@ -234,9 +237,10 @@ class GroupedListModel(QAbstractItemModel):
                 and self.hidden_count(parent.row()) > 0)
 
     def fetchMore(self, parent: ModelIndex) -> None:
-        """Qt: expose the next batch of a group's members."""
+        """Qt: double the exposed prefix until a fetch reaches the batch limit."""
         if self.canFetchMore(parent):
-            self.expose(parent.row(), self._shown[parent.row()] + self.batch_rows)
+            shown = self._shown[parent.row()]
+            self.expose(parent.row(), shown + min(shown, self.batch_rows))
 
     def expose(self, row: int, count: int) -> None:
         """Expose at least the first ``count`` members of group ``row`` (all of them at most)."""
