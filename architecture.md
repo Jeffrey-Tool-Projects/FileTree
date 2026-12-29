@@ -181,6 +181,8 @@ a live refresh cancels the capture so it cannot combine two versions of the list
 `ReviewQueue` decides which entries can join the current scan’s queue. The planner and media list
 use that result to report new and existing entries and keep rejected rows selected for another attempt.
 The queue checks identities and sources again before review.
+The media table and thumbnail grid share one selection model. `MediaFilesModel` reads whole-row
+ranges in selection order and lets Qt determine row membership when a range covers only some cells.
 
 ### Moving to the Recycle Bin
 

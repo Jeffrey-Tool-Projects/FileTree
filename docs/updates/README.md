@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261229-22 | 2026-12-29 | 加快媒體清單與縮圖的大量選取和加入待審 | #done #media #performance | [2026-12-c](2026-12-c.md) |
 | U-20261229-21 | 2026-12-29 | 加入待審時保留未加入項目並顯示實際結果 | #done #queue #gui | [2026-12-c](2026-12-c.md) |
 | U-20261229-20 | 2026-12-29 | 智慧清理按清單順序送審及加入待審 | #done #cleanup #gui | [2026-12-c](2026-12-c.md) |
 | U-20261229-19 | 2026-12-29 | 縮短智慧清理長清單搜尋等待並避免連鎖載入 | #done #performance #cleanup | [2026-12-c](2026-12-c.md) |

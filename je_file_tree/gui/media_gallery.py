@@ -245,7 +245,8 @@ class Gallery(QListView):
 
     def inspect(self):
         """Read properties for one item or compare two selected items."""
-        rows = [self.model().row_at(i.row()) for i in self.selectionModel().selectedRows()]
+        model = self.model()
+        rows = [model.row_at(row) for row in model.selected_rows(self.selectionModel())]
         if len(rows) not in (1, 2) or self._details:
             return
         self.info.setEnabled(False)
@@ -258,7 +259,7 @@ class Gallery(QListView):
     def _show_properties(self, worker):
         worker.deleteLater()
         self._details = None
-        self.info.setEnabled(len(self.selectionModel().selectedRows()) in (1, 2))
+        self.info.setEnabled(len(self.model().selected_rows(self.selectionModel())) in (1, 2))
         if worker.cancel.is_set():
             return
         lines = []
