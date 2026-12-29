@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSignalBlocker, Qt
-from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QMenu, QToolButton
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, QModelIndex, QSignalBlocker, QSize, Qt, Signal
+from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QMenu, QSizePolicy, QToolButton
 
 from je_file_tree.core.cleanup import CleanupGroup, CleanupRisk
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.gui.cleanup_text import title
 from je_file_tree.gui.dialog_cards import DialogRow
-from je_file_tree.gui.grouped_list import GroupedListModel
+from je_file_tree.gui.grouped_list import GroupedListModel, ModelIndex
 from je_file_tree.gui.i18n import tr
 
 _DEFERRED = 3
@@ -20,6 +21,7 @@ _PROTECTED = 5
 _FILTERS = (None, CleanupRisk.LOW, CleanupRisk.MANUAL, None, CleanupRisk.CONFIRM, CleanupRisk.PROTECTED)
 _ORDER = {risk: i for i, risk in enumerate(CleanupRisk)}
 _RISK_ORDER = 2
+_MINIMUMS = ((1 << 20, "1 MiB"), (10 << 20, "10 MiB"), (100 << 20, "100 MiB"), (1 << 30, "1 GiB"))
 
 if TYPE_CHECKING:
     from je_file_tree.core.node import Node
@@ -44,14 +46,19 @@ def _matching(nodes: list[Node], text: str) -> list[Node]:
 class CleanupModel(GroupedListModel):
     """Derive table and card checks from the same row selection used by review.
 
-    A long group shows its first ``batch_rows`` members and loads more as they scroll into view.
+    A long group starts with a small batch and loads more as its members scroll into view.
     Showing one 500,000-member group took 3.7 s before the first line was drawn: Qt lays out
     every exposed line (Windows, offscreen, ``tools/measure_cleanup_review``, U-20261217-61).
     Checks on members not loaded yet are kept per group in ``tails``: a whole-group check covers
     them, and they stay checked only while the group's last loaded member does.
     """
 
+    # Windows Qt offscreen, 100k checked, 75% matched in details (U-20261229-19).
+    # Starting at 1k cut median search to paint from 150.74 to 88.61 ms over five alternating pairs.
+    initial_batch_rows = 1000
     batch_rows = 4000
+    # Broad dataChanged ranges between group captions make Qt revisit intervening members (U-20261017-21).
+    capture_invalidated = Signal()
 
     def __init__(self, panel: CleanupPanel) -> None:
         super().__init__(panel)
@@ -59,6 +66,7 @@ class CleanupModel(GroupedListModel):
         self.totals: dict[int, tuple[int, int]] = {}
         self.tails: set[int] = set()
         self._tail_sizes: dict[tuple[int, int], int] = {}
+        self._extending_checks = False
 
     def set_groups(self, *args, **kwargs) -> None:
         """Forget checks of hidden members along with the captured groups."""
@@ -67,11 +75,21 @@ class CleanupModel(GroupedListModel):
         super().set_groups(*args, **kwargs)
 
     def mark_tail(self, row: int, selected: bool) -> None:
-        """A whole-group check also checks (or clears) the members not loaded yet."""
+        """Prepare the tail before building the range of loaded rows to select or invert."""
+        if selected and row not in self.tails and self.hidden_count(row):
+            parent = self.index(row, 0)
+            shown = self.rowCount(parent)
+            if self.panel.view.selectionModel().isSelected(self.index(shown - 1, 0, parent)):
+                # Inverting must leave a checked last row. Selecting all must change at least one Qt row.
+                self.expose(row, shown + 1)
         if selected and self.hidden_count(row):
             self.tails.add(row)
         else:
             self.tails.discard(row)
+
+    def canFetchMore(self, parent: ModelIndex) -> bool:
+        """Qt: selecting new rows can synchronously request the next batch."""
+        return not self._extending_checks and super().canFetchMore(parent)
 
     def rows_exposed(self, row: int, first: int, end: int) -> None:
         """Newly loaded members of a checked tail arrive checked."""
@@ -80,7 +98,12 @@ class CleanupModel(GroupedListModel):
             rows = QItemSelection(self.index(first, 0, parent), self.index(end - 1, self.columnCount() - 1, parent))
             if not self.hidden_count(row):
                 self.tails.discard(row)
-            self.panel.view.selectionModel().select(rows, QItemSelectionModel.Select)
+            # At 2k entries with 200 per batch, this cut nested loads from 5–6 levels to one (U-20261229-19).
+            self._extending_checks = True
+            try:
+                self.panel.view.selectionModel().select(rows, QItemSelectionModel.Select)
+            finally:
+                self._extending_checks = False
 
     def prune_tails(self) -> None:
         """Clearing a group's last loaded member (or the whole selection) also clears its hidden members."""
@@ -105,6 +128,18 @@ class CleanupModel(GroupedListModel):
         """The checked hidden members of group ``row``, empty unless its tail is checked."""
         hidden = self.hidden_count(row)
         return self._groups[row].nodes[-hidden:] if row in self.tails and hidden else ()
+
+    def capture_tail_rows(self, index: QModelIndex, selected: bool) -> Iterator[list[str]]:
+        """Continue after the last loaded member without loading more rows into the view."""
+        row = index.internalId() - 1
+        if row < 0 or index.row() + 1 != self._shown[row]:
+            return
+        if selected and (row not in self.tails or not self.nodes_available):
+            return
+        group = self._groups[row]
+        columns = range(self.columnCount())
+        for position in range(self._shown[row], len(group.nodes)):
+            yield [self._text(group.nodes[position], column, group.kept) for column in columns]
 
     def initially_expanded(self, row: int) -> bool:
         """Skip layout of closed groups even when expansion was delayed until tab activation."""
@@ -148,26 +183,71 @@ class CleanupTools(DialogRow):
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
         self.kind = QComboBox()
+        self.minimum = QComboBox()
         self.order = QComboBox()
+        for combo in (self.kind, self.minimum, self.order):
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+        self.reset = QToolButton()
+        self.reset.setFocusPolicy(Qt.StrongFocus)
         self.bulk = QToolButton()
         self.bulk.setPopupMode(QToolButton.InstantPopup)
+        self.bulk.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
         self.total = QLabel()
         self.total.setWordWrap(True)
-        super().__init__(self.search, self.kind, self.order, self.bulk, stretch=0)
+        super().__init__(DialogRow(self.search, self.kind, stretch=0),
+                         DialogRow(self.minimum, self.order, self.bulk, stretch=0), stretch=0)
         self.panel = panel
         self.menu = QMenu(self.bulk)
         self.bulk.setMenu(self.menu)
         self.search.textChanged.connect(panel.refilter)
         self.kind.currentIndexChanged.connect(panel.refilter)
+        self.minimum.currentIndexChanged.connect(panel.refilter)
         self.order.currentIndexChanged.connect(panel.refilter)
+        self.reset.clicked.connect(self._reset)
+
+    def _sizes(self) -> list[QSize]:
+        """Wrap between groups first. Measure their controls even if an inner row is already stacked."""
+        return [control.sizeHint() for control in (self.search, self.kind, self.minimum, self.order, self.bulk)]
+
+    @property
+    def filtered(self) -> bool:
+        """Sorting alone does not restrict which entries are shown."""
+        return bool(self.search.text().strip() or self.kind.currentIndex() > 0 or self.minimum.currentData())
+
+    def _reset(self) -> None:
+        if self.panel.busy:
+            return
+        with QSignalBlocker(self.search), QSignalBlocker(self.kind), QSignalBlocker(self.minimum):
+            self.search.clear()
+            self.kind.setCurrentIndex(0)
+            self.minimum.setCurrentIndex(0)
+        self.panel.refilter()
+        self.search.setFocus()
+
+    def update_controls(self) -> None:
+        """Keep the reset button on the status line in step with the filters above it."""
+        self.setEnabled(not self.panel.busy)
+        self.reset.setEnabled(not self.panel.busy)
+        self.reset.setVisible(self.filtered)
+        self.kind.setToolTip(self.kind.currentData(Qt.ToolTipRole) or self.kind.currentText())
 
     def translate(self) -> None:
         """Change captions without resetting the active filter."""
         self.search.setPlaceholderText(tr("clean_search"))
         self.search.setAccessibleName(tr("clean_search"))
+        self.reset.setText(tr("saved_reset"))
         self.bulk.setText(tr("clean_bulk"))
-        for combo, keys in ((self.kind, ("clean_all", "cleanup_risk_low", "cleanup_risk_manual",
-                                        "clean_deferred", "cleanup_risk_confirm", "cleanup_risk_protected")),
+        with QSignalBlocker(self.minimum):
+            index = max(0, self.minimum.currentIndex())
+            self.minimum.clear()
+            self.minimum.addItem(tr("duplicates_any_size"), 0)
+            for size, label in _MINIMUMS:
+                self.minimum.addItem(tr("clean_at_least", size=label), size)
+            self.minimum.setCurrentIndex(index)
+            self.minimum.setAccessibleName(tr("clean_minimum"))
+            self.minimum.setToolTip(tr("clean_minimum"))
+        for combo, keys in ((self.kind, ("clean_all", "review_risk_low", "clean_manual",
+                                        "clean_deferred", "clean_rebuild", "clean_protected")),
                             (self.order, ("clean_order_size", "clean_order_date", "clean_order_risk"))):
             with QSignalBlocker(combo):
                 index = max(0, combo.currentIndex())
@@ -175,6 +255,9 @@ class CleanupTools(DialogRow):
                 combo.addItems([tr(key) for key in keys])
                 combo.setCurrentIndex(index)
                 combo.setAccessibleName(tr(keys[0]))
+        for index, risk in enumerate(_FILTERS):
+            if risk:
+                self.kind.setItemData(index, tr(f"cleanup_risk_{risk}"), Qt.ToolTipRole)
         self.menu.clear()
         for key, callback in (("cleanup_select_all", self.check_all), ("review_deselect_all", self.clear),
                               ("queue_add", self.panel.queue_selection),
@@ -205,7 +288,8 @@ class CleanupTools(DialogRow):
         text = self.search.text().casefold().strip()
         kind = self.kind.currentIndex()
         order = self.order.currentIndex()
-        if not text and kind == 0 and not order:
+        minimum = self.minimum.currentData()
+        if not text and not kind and not minimum and not order:
             return groups
         shown = []
         for group in groups:
@@ -214,6 +298,8 @@ class CleanupTools(DialogRow):
             nodes = group.nodes
             if self.deferred:
                 nodes = [node for node in nodes if node in self.panel._deferred]
+            if minimum:
+                nodes = [node for node in nodes if node.size >= minimum]
             if text and text not in title(group.key).casefold():
                 nodes = _matching(nodes, text)
             if nodes:
@@ -244,7 +330,9 @@ class CleanupTools(DialogRow):
             count, size = totals.get(row, (0, 0))
             hidden, subtotal = model.tail_total(row)
             totals[row] = (count + hidden, size + subtotal)
-        model.totals = totals
+        if model.totals != totals:
+            model.totals = totals
+            model.capture_invalidated.emit()
         caption = model.caption(sum(n for n, _ in totals.values()), sum(s for _, s in totals.values()))
         if self.panel.selection.hidden:
             caption += " · " + tr("clean_hidden", count=format_count(len(self.panel.selection.hidden)))
@@ -256,19 +344,17 @@ class CleanupTools(DialogRow):
             return
         model = self.panel.model
         selection = QItemSelection()
-        tails = set()
         for row, group in enumerate(self.panel._listed):
-            if not low or group.details.risk == "low":
+            include = not low or group.details.risk == "low"
+            model.mark_tail(row, include and (not inverse or row not in model.tails))
+            if include:
                 parent = model.index(row, 0)
                 last = model.index(model.rowCount(parent) - 1, model.columnCount() - 1, parent)
                 selection.select(model.index(0, 0, parent), last)
-                if model.hidden_count(row) and (not inverse or row not in model.tails):
-                    tails.add(row)
         selected = self.panel.view.selectionModel()
         if inverse:
             # Qt Toggle on disjoint tree parents can report inconsistent selectedRows().
             selection.merge(selected.selection(), QItemSelectionModel.Deselect)
-        model.tails = tails
         selected.select(selection, QItemSelectionModel.ClearAndSelect)
 
     def check_all(self) -> None:

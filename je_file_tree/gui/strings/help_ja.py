@@ -68,9 +68,13 @@ HELP = cjk("""
 </ul>
 <h2>変化を追う</h2>
 <ul>
-<li><b>{menu_file} → {action_compare}</b>：<i>{menu_export} → {action_export_json}</i>でスキャンを保存してお
-き、後のスキャンと比較します。
-<b>{tab_changes}</b>タブに、増えたフォルダーと減ったフォルダーが表示されます。</li>
+<li>「<b>{menu_file} → {menu_export} → {action_export_json}</b>」でスキャンを保存します。
+次のスキャン後に「<b>{menu_file} → {action_compare}</b>」で前のファイルを開きます。
+「<b>{tab_changes}</b>」タブの「<i>{changes_filter}</i>」で対象を絞り、「<i>{changes_stop}</i>」で比較を終えます。</li>
+<li>再スキャンせずに比較するには、「<b>{menu_file} → {action_scan_overview}</b>」を開きます。
+「<i>{overview_scans_add}</i>」で完全なスキャンの JSON ファイルを 2 件読み込み、「<b>{saved_changes}</b>」を選びます。
+「<i>{saved_breakdown}</i>」をオンにすると、サブフォルダーの増減を親フォルダーで重複して数えずに済みます。
+「<i>{saved_csv}</i>」にはプレビューに収まらない結果も含まれます。元の 2 件を残すため、別の名前で保存してください。</li>
 <li><b>{action_history}</b>：フォルダーの容量の推移です。</li>
 <li><b>{action_folder_budgets}</b>：フォルダーの上限を決め、超過した量を確認できます。</li>
 <li><b>{menu_options} → {action_follow_changes}</b>：変更されたフォルダーを自動で読み直します。</li>

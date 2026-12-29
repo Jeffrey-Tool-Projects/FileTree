@@ -216,14 +216,11 @@ KO: dict[str, str] = {
     "reclaim_action": "공간 확보…",
     "reclaim_action_tip": "이번 스캔에서 찾은 항목으로 원하는 만큼 공간을 확보하는 계획을 세웁니다",
     "reclaim_title": "공간 확보",
-    "reclaim_hint": (
-        "필요한 공간을 선택하세요. FileTree는 이번 스캔에서 이미 찾은 항목을 가장 안전한 것부터 보여 줍니다. "
-        "자동으로 선택되는 항목은 없으며, 검토하고 '예'라고 답하기 전에는 아무것도 이동하지 않습니다."
-    ),
+    "reclaim_hint": "목표를 정하고 검토할 항목을 선택하세요. 위험이 낮은 순서로 표시되며 확인 후에만 옮깁니다.",
     "reclaim_target": "확보할 공간:",
     "reclaim_custom": "직접 입력",
-    "reclaim_share": "드라이브 여유 공간이 이 비율이 될 때까지",
-    "reclaim_drive": "스캔 당시 여유 공간: {free} / {total}",
+    "reclaim_share": "여유 공간 비율",
+    "reclaim_drive": "스캔 당시 여유 공간은 전체 {total} 중 {free}입니다.",
     "reclaim_column_entry": "단계 또는 항목",
     "reclaim_column_total": "누계",
     "reclaim_step": "{risk}: {title} ({count})",
@@ -236,19 +233,17 @@ KO: dict[str, str] = {
     "reclaim_beyond": "{total} / {target} (목표 초과)",
     "reclaim_more": "표시되지 않은 항목 {count}개",
     "reclaim_overlap": "단독 크기 {size}. 일부는 이전 단계에서 이미 계산되었습니다.",
-    "reclaim_reached": "이 단계들로 약 {found} 확보 가능 — 요청한 {target}에 충분합니다.",
-    "reclaim_short": (
-        "이 단계들로는 약 {found}만 확보할 수 있어 {target}까지 {short} 부족합니다. 더 이상 필요 없다고 확실하면 "
-        "마지막에 나열된 큰 파일로 나머지를 채울 수 있습니다."
-    ),
+    "reclaim_reached": "예상 확보량은 {found}이며 목표인 {target}에 도달할 수 있습니다.",
+    "reclaim_short": "예상 확보량은 {found}입니다. 목표인 {target}까지 {short}가 더 필요합니다.",
+    "reclaim_already_free": "스캔 당시 여유 공간이 이미 목표에 도달했습니다.",
     "reclaim_empty": "이번 스캔에서 제안할 수 있는 항목을 찾지 못했습니다.",
     "reclaim_waiting": "정리 제안을 아직 찾는 중입니다. 준비되면 계획에 반영됩니다.",
     "reclaim_undecided": "중복 그룹 {count}개는 제외되었습니다. 먼저 '중복' 탭에서 유지할 사본을 선택하세요.",
-    "reclaim_selected": "선택됨: {selected} / {target}",
-    "reclaim_note": (
-        "스캔 결과에 따른 추정치입니다. 실제로 확보되는 공간은 다를 수 있습니다. 하드 링크, 압축된 파일, 클라우드 "
-        "파일은 크기보다 사용량이 적고, 휴지통으로 이동한 항목은 휴지통을 비울 때까지 공간을 계속 차지합니다."
-    ),
+    "reclaim_progress": "여유 공간 목표 대비 예상 진행률",
+    "reclaim_selected": "{count}개 선택 · 예상 {selected} / {target} · {remaining} 부족",
+    "reclaim_selected_met": "{count}개 선택 · 예상 {selected} / {target} · 목표 달성",
+    "reclaim_selected_free": "{count}개 선택 · 예상 {selected} · 추가 공간 확보 불필요",
+    "reclaim_note": "하드 링크, 압축, 클라우드 파일은 예상치에 영향을 줍니다. 휴지통을 비워야 공간이 확보됩니다.",
     "reclaim_show": "트리에서 표시",
     "reclaim_review": "검토 후 휴지통으로 이동…",
     "shell_reading": "탐색기 등록을 읽는 중…",
@@ -1743,6 +1738,13 @@ KO: dict[str, str] = {
     'changes_gone': '사라졌다',
     'changes_whole_scan': '(스캔한 폴더)',
     'changes_stop': '비교 끝내기',
+    'changes_filter': '필터…',
+    'changes_filter_count': '{shown} / {count}',
+    'changes_filter_empty': '조건에 맞는 변경 사항이 없습니다. 필터를 초기화하면 모든 변경 사항이 표시됩니다.',
+    'changes_filtering': '변경 사항 필터링 중…',
+    'changes_partial': ('{when}에 저장한 {path}와 비교했습니다. 스캔이 불완전해 전체 증감은 알 수 없습니다. '
+                        '폴더 {count}개에서 변경을 확인했습니다.'),
+    'changes_depth': '비교 깊이는 {depth}단계까지입니다(0은 루트만 비교).',
     'changes_running': '비교 중…',
     'changes_waiting': '스캔이 완료되면 비교가 이루어집니다.',
     'changes_unknown_time': '알 수 없는 시간에',
@@ -2096,6 +2098,7 @@ KO: dict[str, str] = {
     "change_colour_grew_lot": "25% 넘게 커짐",
     "change_colour_grew": "커짐",
     "change_colour_same": "변화 없음",
+    "change_colour_unconfirmed": "변화 없음 또는 알 수 없음",
     "change_colour_shrank": "작아짐",
     "change_colour_shrank_lot": "25% 넘게 작아짐",
     "change_colour_none": "저장된 스캔과 비교하면 변화가 색으로 표시됩니다",
@@ -2231,11 +2234,11 @@ KO: dict[str, str] = {
     "dev_tools_copy_clean": "정리 명령 복사",
     "dev_tools_copied": "복사함: {command}",
     "action_scan_overview": "여러 컴퓨터 비교…",
-    "action_scan_overview_tip": "여러 컴퓨터의 저장된 스캔을 나란히 비교합니다",
+    "action_scan_overview_tip": "한 대 또는 여러 대의 컴퓨터에서 저장한 JSON으로 스캔 간 변경 사항을 확인합니다",
     "overview_scans_hint": (
-        "다른 컴퓨터에서 내보낸 폴더 트리(JSON)를 추가하세요. 폴더는 스캔한 폴더 아래의"
-        " 경로로 짝을 맞춥니다. 기록된 크기만 표시하며 여기서 열거나 옮기거나 지울 수 "
-        "없습니다."
+        "이 컴퓨터나 다른 컴퓨터에서 내보낸 폴더 트리(JSON)를 추가하세요. 스캔한 폴더를 기준으로 "
+        "상대 경로가 같은 폴더를 비교합니다. 여기서는 기록된 크기만 비교할 수 있으며 항목을 열거나 "
+        "옮기거나 삭제할 수 없습니다."
     ),
     "overview_scans_list": "스캔",
     "overview_scans_add": "저장된 스캔 추가…",
@@ -2245,17 +2248,49 @@ KO: dict[str, str] = {
     "overview_scans_depth": "단계:",
     "overview_scans_spread": "차이",
     "overview_scans_total": "(전체 스캔)",
-    "overview_scans_empty": "저장된 스캔을 추가하면 비교할 수 있습니다.",
+    "overview_scans_empty": "로컬 JSON 스캔 파일을 여기에 끌어다 놓거나 ‘저장된 스캔 추가…’를 선택하세요.",
     "overview_scans_reading": "읽는 중…",
+    "comparison_status": "비교 상태",
     "overview_scans_summary": (
-        "폴더 {count}개 중 {shown}개를 큰 순서로 표시합니다. “—”는 그 스캔에 폴더가"
-        " 없다는 뜻입니다."
+        "폴더 {count}개 중 크기가 가장 큰 {shown}개를 표시합니다. “—”는 그 스캔에 폴더가 없다는 뜻입니다."
     ),
     "overview_scans_limit": "최대 {limit}개의 스캔을 비교할 수 있습니다.",
     "overview_scans_failed": "다음 파일을 읽을 수 없습니다:",
     "overview_scans_item": "{label} — {size}({saved})",
     "overview_scans_csv": "CSV로 저장…",
     "overview_scans_html": "HTML로 저장…",
+    "overview_scans_output": "불러온 스캔 파일과 다른 일반 파일을 보고서 저장 위치로 선택하세요.",
+    "report_source_unavailable": ("비교할 스캔 파일을 확인할 수 없습니다. 불러오기가 끝날 때까지 기다리거나 "
+                                  "‘비교 끝내기’를 선택한 다음 다시 저장하세요."),
+    "saved_changes": "스캔 간 변경 사항…",
+    "saved_after": "이후",
+    "saved_swap": "바꾸기",
+    "saved_path": "경로에 포함",
+    "saved_path_hint": "대소문자를 구분하지 않습니다. 폴더는 /로 구분하세요.",
+    "saved_minimum": "최소 변화량",
+    "saved_kind": "변경 유형",
+    "saved_kind_all": "모든 변경",
+    "saved_kind_growth": "용량 증가",
+    "saved_kind_shrink": "용량 감소",
+    "saved_kind_added": "폴더 추가",
+    "saved_kind_removed": "폴더 삭제",
+    "saved_depth": "깊이",
+    "saved_all_levels": "모든 단계",
+    "saved_depth_hint": "0은 루트만 표시합니다. 두 스캔 중 더 얕은 쪽이 한도입니다.",
+    "saved_breakdown": "각 바이트를 한 번만 계산",
+    "saved_breakdown_hint": "비교에 포함된 하위 폴더의 크기를 뺍니다. 마지막 단계에는 더 깊은 폴더도 포함합니다.",
+    "saved_apply": "적용",
+    "saved_reset": "필터 초기화",
+    "saved_csv": "일치하는 모든 항목을 CSV로 저장…",
+    "saved_distinct": "서로 다른 두 스캔을 선택하세요.",
+    "saved_incomplete": "변경 사항을 보려면 완전한 스캔 두 개를 선택하세요.",
+    "saved_scope": "단일 폴더 스캔 두 개 또는 통합 스캔 두 개를 선택하세요.",
+    "saved_summary": "이전 {before}   ·   이후 {after}   ·   전체 증감 {change}",
+    "saved_pending": "적용을 눌러 목록을 업데이트하세요.",
+    "saved_totals_error": "합계가 다릅니다. ‘각 바이트를 한 번만 계산’을 해제하면 기록된 용량을 비교할 수 있습니다.",
+    "saved_stopping": "중지 중…",
+    "saved_stopped": "중지되었습니다. 다시 시도할 수 있습니다.",
+    "saved_matches": "일치하는 변경 사항 {count}개 중 {shown}개를 표시합니다.",
     "menu_zip": "ZIP으로 보관…",
     "zip_title": "폴더 보관",
     "zip_filter": "ZIP 압축 파일 (*.zip)",

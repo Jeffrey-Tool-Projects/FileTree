@@ -9,12 +9,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import io
+from os import PathLike
 import re
 import threading
 
 from je_file_tree.core.analysis import AGES, CATEGORIES
 from je_file_tree.core.export import spreadsheet_text, write_bytes
-from je_file_tree.core.report import Cell, Report, check_cancel
+from je_file_tree.core.report import Cell, Report, ReportCancelledError, check_cancel
 from je_file_tree.core.report_page import PAGE_LABELS
 
 LANGUAGES = ("en", "zh-TW", "zh-CN", "ja", "ko")
@@ -58,7 +59,7 @@ def _excel_value(value: Cell) -> Cell:
     return spreadsheet_text(text)[:_CELL_LIMIT]
 
 
-def write_xlsx(report: Report, target: str, *, cancel: threading.Event | None = None) -> int:
+def write_xlsx(report: Report, target: str | PathLike[str], *, cancel: threading.Event | None = None) -> int:
     """Atomically write six sheets with byte/count numbers, escaped text and bounded cell lengths."""
     from openpyxl import Workbook  # noqa: PLC0415 - loaded on first use
 
@@ -85,7 +86,7 @@ def write_xlsx(report: Report, target: str, *, cancel: threading.Event | None = 
         check_cancel(cancel)
     finally:
         workbook.close()
-    write_bytes(target, content.getvalue())
+    write_bytes(target, content.getvalue(), cancel=cancel, cancelled=ReportCancelledError)
     return count
 
 

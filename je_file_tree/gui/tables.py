@@ -201,8 +201,22 @@ class _TableModel(QAbstractTableModel, Generic[Row]):
         return None
 
 
-class TableProxy(QSortFilterProxyModel):
+class TableSortProxy(QSortFilterProxyModel):
+    """Let Qt map rows and the source table maintain their order."""
+
+    def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
+        """Delegate result sorting without Qt comparing Python cell values repeatedly."""
+        model = self.sourceModel()
+        if isinstance(model, _TableModel):
+            model.sort(column, order)
+        else:
+            super().sort(column, order)
+
+
+class TableProxy(TableSortProxy):
     """Filter a captured result table while its source owns stable row sorting."""
+
+    _needle: str | None = None
 
     def setFilterFixedString(self, pattern: str) -> None:  # noqa: N802 - Qt slot
         """Qt: filter on any column containing ``pattern``, matched against the source's cached row text."""
@@ -222,19 +236,11 @@ class TableProxy(QSortFilterProxyModel):
     def filterAcceptsRow(self, source_row: int, source_parent: QModelIndex | QPersistentModelIndex) -> bool:
         """Qt: one cached-text match per row instead of a ``data`` call for every cell."""
         model = self.sourceModel()
-        needle = getattr(self, '_needle', None)
+        needle = self._needle
         if (needle is None or not isinstance(model, _TableModel) or self.filterKeyColumn() != -1
                 or source_parent.isValid()):
             return super().filterAcceptsRow(source_row, source_parent)
         return not needle or needle in model.filter_text(source_row)
-
-    def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
-        """Delegate result sorting without Qt comparing Python cell values repeatedly."""
-        model = self.sourceModel()
-        if isinstance(model, _TableModel):
-            model.sort(column, order)
-        else:
-            super().sort(column, order)
 
 
 class LargestFilesModel(_TableModel[Node]):
@@ -292,6 +298,11 @@ class LargestFilesModel(_TableModel[Node]):
         return missing if self._adviser is None else show(self._adviser.advice(node))
 
 
+def display_path(path: str) -> str:
+    """Show lone surrogates as in CSV before Qt can drop them from the name."""
+    return path if path.isascii() else path.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 class ChangesModel(_TableModel[FolderChange]):
     """How each folder changed since a saved scan: its size then and now."""
 
@@ -312,7 +323,8 @@ class ChangesModel(_TableModel[FolderChange]):
         if role == NODE_ROLE:
             return row.node
         if role == Qt.ItemDataRole.ToolTipRole:
-            return row.node.path if row.node is not None else row.path
+            path = row.node.path if row.node is not None else row.path
+            return display_path(path) if path is not None else None
         return None
 
     def _size_or(self, size: int | None, missing_key: str) -> str:
@@ -427,7 +439,7 @@ class ProblemsModel(_TableModel[tuple[str, str]]):
 
 
 def _change_folder(change: FolderChange) -> str:
-    return change.path.replace("/", os.sep) if change.path else tr("changes_whole_scan")
+    return display_path(change.path.replace("/", os.sep)) if change.path else tr("changes_whole_scan")
 
 
 def _folder_of(node: Node) -> str:

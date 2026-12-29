@@ -141,7 +141,7 @@ In a narrow window the sidebar becomes a list at the top, and the tree and detai
 
 ![The scan dashboard in the dark theme](../Description/Intro/images/en/12-dark.png)
 
-**Tables and cards.** Most lists can be shown either way with the two buttons at their top right, and remember your choice. Right-click a table's header to choose its columns. Ctrl+C copies the selected rows with their headings.
+**Tables and cards.** Most lists can be shown either way with the two buttons at their top right, and remember your choice. Right-click a table's header to choose its columns. Ctrl+C copies the selected rows with their headings. In lists such as **Changes** and **Search**, press **Tab** from the view switch to enter the list. In **Tiles**, **Shift+Tab** returns to the switch. Moving focus leaves the selected row unchanged.
 
 ## Read the results
 
@@ -226,7 +226,17 @@ The **Removal advice** column in the tree, Largest files and Search answers whet
 
 ### Smart cleanup
 
-**Smart cleanup** lists what can usually go, in groups. Each group says why it was found, the risk, and what happens when it goes. Filter by path, rule or risk, tick entries, then choose **Review selection…** for what you ticked or **Review all…** for everything shown.
+**Smart cleanup** groups suggestions by rule and explains the risk and consequences. Combine a path or rule name with a risk level and a minimum size. The size filter applies to each entry, including entries exactly at 1, 10 or 100 MiB or 1 GiB. The summary shows the number of matches and their total logical size. Moving them to the bin does not immediately free that space.
+
+Choose **Review selection…** for checked matches or **Review all…** for every match. **Reset filters** clears the search, risk and size filters in one step. It keeps your sort order and leaves your clean-up policy unchanged.
+
+Filters keep your checks. Only matching entries go to review or the review queue, even in groups too long to fit on screen. Clear the filters to see the other checks again.
+
+Long groups load more entries as you scroll. If you check a whole group, the selection count and size already include the matches below the last loaded row. You can open review straight away. Smart cleanup sends checked entries to review in the order shown. New entries join the end of the review queue in that same order.
+
+In the list, **Ctrl+A** (**⌘A** on macOS) checks every match, including entries in collapsed groups. It leaves review to you. In the search box the shortcut selects the text.
+
+Use **Ctrl+C** (**⌘C** on macOS) to copy the checked matches with column headings. **Current list (CSV)…** saves every match in the current order, with group headings. Neither action requires scrolling to the end.
 
 ![Clean-up suggestions in groups, each with its size and reason](../Description/Intro/images/en/09-cleanup.png)
 
@@ -248,13 +258,19 @@ From the same page you can:
 
 ### Free up space planner
 
-**Free up space** starts from a goal: 1, 5, 10 or 50 GB, your own amount, or a share of the drive. It ranks what the scan found, safest first, with a running total. Large files that no rule covers come last, under *only if you are sure*. Tick what you accept and choose **Review and move to Recycle Bin…**.
+**Free up space** lists lower-risk steps first. Choose 1, 5, 10 or 50 GB, enter a custom amount, or set the percentage of the drive you want to keep free. For a percentage, the planner uses the capacity and free space reported by the scan. Large files outside the cleanup rules appear separately for you to judge.
+
+As you check entries, the planner updates the selected count, estimated size and gap to the goal. You can change the goal without losing your checks, collapsed groups or place in the list. Choose **Review and move to Recycle Bin…** to check the paths before confirming. If your chosen unit would round a positive amount to zero, the planner shows it in a smaller unit.
 
 ### Review queue
 
-**Add to review**, in most lists and tools, collects entries in one queue so you can decide on them together. Taking an entry off the queue leaves the file alone. A new scan clears the queue.
+Use **Add to review** in a list or tool to collect entries from the current scan. In **Review queue**, highlight one or more rows and choose **Remove selected from the list** to leave them out. **Clear review queue** removes every row. Both actions leave the files in place. Starting a new scan clears the queue.
 
-The review table lists every path with its size, rule, reason, risk and consequence. Untick what you want to keep, then choose **Continue to confirmation**.
+In **Free up space** and **Picture and video sizes**, check the result after you add entries. You can see how many were new, already in the queue or unable to join. Entries that could not be added stay selected so you can check them or try again.
+
+The review table shows each path, size, rule, reason, risk and consequence. Only checked entries go to confirmation. **Deselect all** lets you start with an empty selection. If you see **Reset checks**, it restores the checks the remaining entries had when the review opened.
+
+To remove entries from the queue, highlight the rows and choose **Remove selected rows from list**. The files stay where they are. Check the paths and sizes of the entries you want to move, then choose **Continue to confirmation**.
 
 ![The review table: every path with its risk and size, and the details of the selected entry](../Description/Intro/images/en/10-review.png)
 
@@ -319,7 +335,7 @@ The other kinds find candidates, not proof. Always look before you decide:
 
 **Picture and video sizes** groups media files by resolution, format, folder, date, duration, codec or camera. Choose **Read pictures and videos** to start. While this page is open it holds the scan, so new scans and file operations wait; **Close this page** releases it.
 
-- Double-click a group, or choose **View files**, to see its files as a list or as thumbnails. Notes mark 4K and 8K, portrait, very long, high bit rate and unusually large files.
+- Double-click a group, or choose **View files**, to see its files as a list or as thumbnails. Notes mark 4K and 8K, portrait, very long, high bit rate and unusually large files. Switching between these views keeps your selection. **Add to review** uses the same selected files in either view.
 - Select two files to compare their technical details.
 - **Media details** explains files that could not be read; **Retry failed and unknown files** tries them again.
 - **Export list…** writes every file to CSV, including the failures.
@@ -347,9 +363,36 @@ Rename patterns take `{name}`, `{stem}`, `{ext}`, `{n}` or `{n:3}`, `{date}`, `{
 ## See what changed
 
 - **Scan history.** Complete scans are kept on your computer, up to 1 GB in all. **File → Scan history…** draws a folder's size over time, names the largest daily increase and the fastest-growing subfolders, and compares any earlier scan with the current one. Change the limit, or turn history off, under **Options → Scan history settings…**.
-- **Compare with a saved scan.** Save a scan with **File → Export → Folder tree (JSON)…**, and later open it with **File → Compare with a saved scan…**. The **Changes** page lists every folder that grew, shrank, appeared or disappeared.
+- **Compare with a saved scan.** Save the folder tree with **File → Export → Folder tree (JSON)…**. Later, choose **File → Compare with a saved scan…**. The **Changes** page opens while FileTree reads the file. You can keep working on another page or choose **Stop comparing**. FileTree checks for cancellation as it reads the folder records, even in large JSON files. When the comparison finishes, return to **Changes** to see which folders grew, shrank, appeared or disappeared. You can then export the current list to CSV.
+  - On **Changes**, select a folder and switch between **Tiles** and **Details**. Both views keep the same order and selection, even when you sort a long list. **Ctrl+C** copies the selected row with its column headings. Exporting the current list saves all rows in display order.
+  - In both comparison tables, the folder column takes the space left by the size columns. Long paths show the end first. Hover over a path to see it in full. Copying a row or exporting the list keeps the full path.
+  - If the summary wraps onto several lines, scroll down on **Changes** to reach the list. The list has its own scrollbar. You can read a full tile or table row even with larger text.
+  - Use **↑** and **↓** to move between rows. **Tab** moves to the next control outside the table and **Shift+Tab** to the previous one. The selected row stays selected. This also works in **Compare computers** and **Changes between scans**.
+  - You can open another scan from **Changes**. If it fails to load, the previous comparison stays visible. **Stop comparing** returns you to the page where you started, even after several comparisons. If you have switched to another page, you stay there.
+  - Choose **Filter…** on **Changes**. For example, enter `Photos/`, choose **Size increased**, set the minimum to `1.5` **MiB** and choose **Apply**. Paths ignore case. Use `/` between folders. The counter shows matches and the total number of confirmed changes. Choose **×** to clear the filters.
+  - The current list export includes only the visible matches. The summary and charts still cover the whole comparison. This tab reuses the filters when you scan again. **Stop comparing** clears them.
+  - Choose a different file when exporting scan results. FileTree checks **Changes** in every tab of this window, including scans you selected from history and replacements still loading. Once a scan has loaded, you can disconnect its drive and save elsewhere. Once no tab uses a scan, you can reuse its name for new exports. Exports already requested still protect the original.
+  - If FileTree can’t check a scan that is still loading, saving stops even if the destination has a different name. Wait for the scan to finish loading or choose **Stop comparing** in the tab that opened it. Then save again.
 - **Compare two folders.** **File → Compare two folders…** lists what differs between two folders and can verify selected files by content. It changes nothing.
-- **Compare computers.** **File → Compare computers…** puts up to 16 saved scans side by side.
+  - Select the files you want to check and choose **Verify selected contents**. If a CSV is still saving, verification waits. You can press **Stop** while it waits. When the export finishes, the list is still there and you can verify again or save another CSV.
+- **Compare computers.** Choose **File → Compare computers…** to see up to 16 saved scans side by side. At the selected depth, the table shows up to 1,000 folders, ranked by each folder’s largest known size across scans. The status line gives the full count. CSV and HTML include the rows shown. Choose a separate file for the report. FileTree rejects a destination that points to any loaded scan, even if you changed its label.
+  - Before your first scan, press **Ctrl+K**, search for **Changes between scans** or **Compare computers JSON**, then press **Enter**. **F1** shows the menu paths and the steps for comparing scans.
+  - Drop one or more local `.json` files into **Compare computers**, or select them with **Add saved scans…**. FileTree reads the files in place. If you include a web link or a file of another type, the entire drop is ignored. Use the main window to drop folders for a new scan.
+  - You can add scans or change the depth while files are loading. FileTree keeps the scans it has already read and uses your last depth setting. Files appear in the order you added them. The status area lists unreadable files and tells you if you selected more than 16. FileTree skips a file it cannot read and continues with the rest. If the table fails to load, change the depth to try again with the scans already in the list.
+  - Choose **Stop** to cancel the current import or recalculation without closing the window. This discards the unfinished batch, including queued files. The previous table keeps its scans, names, depth, sort order and selection. You can keep working even if you’ve disconnected the original drive.
+  - In either comparison window, scroll through the status area to read long file names and error messages. To copy the full message, click the status area or press **Tab** from **Close**, then press **Ctrl+A** and **Ctrl+C**.
+  - Click a column heading to sort by folder, by the size on one computer or by **Difference**. The sort follows that scan when you rename it or add or remove other scans. Removing the scan you sorted by restores the original order. CSV and HTML always use the initial ranking.
+  - The folder column keeps the end of a long path in view. When you scroll to the right, hover over the row number to see the full path. Hover over a computer heading or a size to read it in full. Drag the edge of a size column’s heading to adjust its width.
+  - Select rows or press **Ctrl+A** in the table to select all displayed rows. **Ctrl+C** copies the column headings and the selected rows in display order. Changing the selection or sorting again while copying cancels the copy and leaves the clipboard unchanged.
+  - If a name contains an unpaired UTF-16 surrogate, the comparison shows it as text such as `\udcff`. You’ll see the same spelling in the copied rows and CSV. FileTree matches folders using the original names.
+  - The overview saves CSV and HTML in the background. CSV records exact byte counts. Choose **Stop** before the new report replaces the old file to keep that file intact. A completed save stays in place. If a save fails, you can copy the error message and retry from the same table.
+  - Both the overview and **Changes between scans** protect all scans loaded in **Compare computers**, even those outside the selected pair. They also check files in use or loading on **Changes** in every tab of this window.
+- **Changes between scans…** In **Compare computers**, add two or more JSON scans and choose this button. The first two scans open in the order you added them. Swap them to reverse the comparison, or choose another pair. Both must be complete. Compare two single folders or two combined scans. Only the selected pair sets the available depth.
+  - Filter by path, kind of change, minimum size or depth, then choose **Apply**. Use `/` between folder names. The totals always cover both whole scans.
+  - Select **Count each byte once** to see which folders account for the change. Deeper files count towards the last visible level. **Reset filters** brings back all changes for this pair.
+  - The table shows up to 1,000 matches with the largest changes first. The CSV includes every match, even those beyond the preview. It keeps exact byte counts.
+  - **Stop** cancels a comparison or CSV export. Even during sorting, FileTree checks for cancellation between batches. Quitting FileTree also closes the scan windows and their file pickers. Cancelling before the new file replaces the old one leaves the previous CSV intact. A completed save stays in place.
+  - If the comparison fails, check the message and choose **Apply** to try again. If saving the CSV fails, you can save again from the same preview.
 - **Folder budgets.** **Tools → Folder budgets…** gives a folder a size limit and shows how far it is over.
 - **Follow changes.** **Options → Follow changes** watches the scanned folder and reads changed folders again while FileTree is open.
 
@@ -365,6 +408,8 @@ Rename patterns take `{name}`, `{stem}`, `{ext}`, `{n}` or `{n:3}`, `{date}`, `{
 Scheduled scans only suggest. They never move or delete anything. **File → Scheduled scan proposals…** lists what they found, and scans again before you review it.
 
 **Options → Background tasks…** lists everything that is running, with its progress and time left, and lets you pause, stop or run it again.
+
+Open **Window → Notifications and capacity reports**, select a tab and choose **Export CSV…**. You can switch tabs while FileTree saves the table you selected. If the name belongs to a scan being compared in any tab of this window, choose a different file. Wait for the save to finish before closing the dialog.
 
 ## Drives, programs and other tools
 
@@ -387,7 +432,7 @@ On Windows, **Options → Explorer integration…** adds **Scan with FileTree** 
 
 ## Exports and reports
 
-All of these are under **File → Export**. A file is replaced only when the new one is complete.
+All of these are under **File → Export**. A file is replaced only when the new one is complete. If the tab closes while you are choosing a file, FileTree ignores the selection. To keep the report, wait for the save to finish before closing the tab.
 
 | Export | Holds |
 |---|---|
@@ -397,6 +442,8 @@ All of these are under **File → Export**. A file is replaced only when the new
 | Folder page to click through (HTML) | One offline page for any web browser. Folders open with a click, and you can sort each list. It holds the 100,000 largest entries and says how many it leaves out. |
 | Chart on screen (PNG), Bars or sunburst (SVG) | The chart as you see it. |
 | Current view (PDF) | One page, as printed with Ctrl+P. |
+
+FileTree protects scans in use or loading on **Changes** in every tab of this window. This also applies when you export all search results, a folder comparison or the media list, save a remote scan as JSON, or right-click an analysis chart to save it as PNG or SVG. If the filename conflicts, choose another file.
 
 ## Settings
 
@@ -430,6 +477,7 @@ All of these are under **File → Export**. A file is replaced only when the new
 | Command | What it does |
 |---|---|
 | `scan` | Scans, exports and compares with an earlier JSON export. |
+| `compare` | Compares two saved folder trees without scanning the source folders. |
 | `search` | Finds entries by name, size, age, type, owner and depth, and with `--contains` files by the text inside them. |
 | `duplicates` | Lists files with the same content. |
 | `cleanup` | Lists clean-up candidates with their rule and risk. |
@@ -439,7 +487,11 @@ All of these are under **File → Export**. A file is replaced only when the new
 
 ```bash
 je-file-tree-cli scan D:\ --folders folders.csv --largest largest.csv --json tree.json
-je-file-tree-cli scan D:\ --compare old.json --limit 20
+je-file-tree-cli scan D:\ --compare old.json --kind growth --limit 20 --csv growth.csv
+je-file-tree-cli compare old.json tree.json --min-change 10M --limit 20 --csv changes.csv
+je-file-tree-cli compare old.json tree.json --breakdown --max-depth 2
+je-file-tree-cli compare old.json tree.json --kind growth --path-contains Photos
+je-file-tree-cli scan D:\ --json top-level.json --max-depth 1
 je-file-tree-cli scan D:\ --folders folders_%d_%t.csv --exclude node_modules --workers 2
 je-file-tree-cli scan D:\ --treemap map.png --file-types types.csv --max-depth 2 --sort size
 je-file-tree-cli scan D:\ --html report.html --folder-page folders.html --excel report.xlsx
@@ -453,7 +505,39 @@ je-file-tree-cli disks
 
 The three reports of the window can be saved with `scan`: `--html`, `--folder-page` and `--excel`, in the language given with `--language` (`en`, `zh-TW`, `zh-CN`, `ja` or `ko`). The tables are the same; the HTML report shows the treemap only.
 
-These options work with every command except `disks`:
+`scan --max-depth 1` saves the root and its immediate subfolders in `--json` and `--folders`. Use `0` for the root alone. Folder sizes still include deeper files. Comparisons stop at the shallowest saved limit. The `changes` record gives that limit as `max_depth`, or `null` for all levels.
+
+If either scan is incomplete, `scan --compare` marks `changes` as `partial` and returns exit code 1 (130 if you stopped the scan with Ctrl+C). The Changes page omits uncertain totals. If FileTree can identify the skipped folders, you can still see confirmed changes elsewhere. Otherwise the list stays empty. In Compare computers, the table and HTML report label uncertain sizes and differences as unknown. The CSV leaves those cells blank.
+
+For example, if `Photos/Archive` was unreadable, FileTree leaves the change in `Photos` unknown. A confirmed increase in `Music` can still appear. You can stop a comparison while FileTree checks which totals it can use, including when you open a scan from history.
+
+Use regular JSON files. Before reading either scan, `compare` checks that both files are available and within the size limit. If a file is replaced between this check and opening it, the command stops with exit code 3 and leaves any existing CSV untouched. Check the two files before trying again.
+
+By default, saved scans can be in different folders or on different drives. To restrict CLI inputs, set `FILETREE_SCAN_INPUT_ROOT` to the absolute path of an existing folder. Both files for `compare` and the baseline for `scan --compare` must resolve inside that folder or its subfolders. An invalid setting or an input outside the folder stops the command with exit code 3 before scanning or writing reports. The setting leaves scan locations, output paths and the desktop app unchanged.
+
+With `scan --compare old.json`, use a separate file for each export, including the new JSON. FileTree checks the names after expanding date and time placeholders. If an output would replace the input or a hard link to it, the command exits with code 2 before scanning or changing any report. Look for the conflicting options in the `reason` field on standard error. If it names `--compare` and `--json`, keep `--compare old.json` and change only the output to `--json today.json`.
+
+FileTree checks the destinations again after the scan and just before saving each report. If you move an input to a report’s destination during the export, FileTree stops when it detects the conflict and leaves that input intact. Reports already saved stay in place. A conflict detected during processing returns exit code 3.
+
+With `scan --compare`, use `--kind`, `--min-change` and `--path-contains` to filter the changes. `--csv growth.csv` saves every match, even if `--limit 20` shows only 20. These filters leave the scan and other reports intact. If the scan is incomplete, the CSV includes only confirmed changes. Check `partial` in the `changes` record or the exit code before using the file.
+
+Run `compare old.json tree.json` with the earlier scan first. Use two single-folder scans or two combined scans. FileTree matches relative folder paths and keeps each combined source separate. It rejects scans marked incomplete. Each input can be up to 512 MiB.
+
+If the standard JSON reader reaches its nesting limit, FileTree switches to reading one level at a time. This supports up to 8,192 folder levels below the root in a normal FileTree export. Long folder names can reach a separate 512 MiB limit on expanded paths sooner. To save a shallower copy, add `--json top-level.json --max-depth 1` after the scan location. Choose a different name from the original.
+
+Use regular files. FileTree checks the size again when it opens each file. A folder named `a\b` on Linux stays distinct from the folder `b` inside `a`, even when you compare the scans on Windows.
+
+The `changes` record lists the largest changes by absolute size. `--min-change 10M` keeps increases and decreases of at least 10 MiB. `--max-depth 1` limits the detail to the root and its immediate subfolders. `count` is the number of matching changes and `listed` is the number shown after `--limit` (default 1,000). An empty path represents the root. A missing folder has a `null` size. Use `net_change` for the total change in bytes. By default, each size includes the folder’s descendants, so adding the rows can double-count bytes.
+
+Add `--breakdown` to count each byte once. If `Trips/Taipei` grows by 4 MiB, only `Trips/Taipei` shows that gain. With `--max-depth 1`, `Trips` includes the extra 4 MiB instead. Each folder above the last level shows the bytes of its own files. In this mode, zero can mean all the bytes are in subfolders. The signed changes add up to `net_change` when you include every row without filters.
+
+Use `--kind growth` for increases or `--kind shrink` for decreases. These include folders that appeared or disappeared with a nonzero size. `--kind added` and `--kind removed` check whether the folder existed, so they also find empty folders. The default is `--kind all`. `--path-contains Photos` matches that text anywhere in the recorded path, ignoring case. Use `/` between levels. Filters apply before ranking and exporting. `net_change` still covers the whole scan.
+
+Add `--csv changes.csv` to save every match after filtering. `--limit` only shortens the terminal list. The CSV has four columns, `path`, `before_bytes`, `after_bytes` and `change_bytes`. A blank size means the folder was absent. `0` means the folder existed and the selected calculation gave zero bytes. Use a new filename or an existing regular file distinct from both inputs.
+
+For a long list, `--limit` also saves memory. Without a CSV request, FileTree keeps only that many changes for ranking. Both saved scans still need to fit in memory. A CSV request sorts all matching rows together.
+
+The following options apply to commands that scan a folder.
 
 | Option | Meaning |
 |---|---|
@@ -508,7 +592,7 @@ On macOS use ⌘ instead of Ctrl, and ⌘R to scan again. Change the keys under 
 
 ## What the numbers mean
 
-- **Units.** 1 KB is 1,024 bytes, as in Windows Explorer. **View → Size unit** can fix the unit or count 1,000 bytes per KB, as macOS does.
+- **Units.** 1 KB is 1,024 bytes, as in Windows Explorer. **View → Size unit** can fix the unit or count 1,000 bytes per KB, as macOS does. FileTree rounds values in KB and larger units to one decimal place, including very large readings from saved scans and folder budgets. For exact byte counts, export the comparison as CSV or hover over a budget amount.
 - **Size and On disk.** Size is the length of the files. On disk is what they take: whole clusters, less for compressed files, nothing for files kept only online. It can be an estimate.
 - **Links.** Symbolic links, junctions and mounted folders are listed but not followed.
 - **Hard links.** A file with several names is counted once per name unless you turn on **Count observed hard links once**.

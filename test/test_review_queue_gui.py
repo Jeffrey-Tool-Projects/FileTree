@@ -4,23 +4,205 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMenu, QMessageBox
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QDialog, QMenu, QMessageBox
 import pytest
 
 from je_file_tree.core import windows_restore
 from je_file_tree.core.operations import MoveReceipt
 from je_file_tree.core.duplicates import DuplicateGroup
+from je_file_tree.core.media_distribution import MediaFile
 from je_file_tree.core.operation_journal import OperationJournal
-from je_file_tree.core.review_queue import Source
+from je_file_tree.core.node import Node
+from je_file_tree.core.review_queue import ReviewQueue, Source
 from je_file_tree.core.scanner import scan
+from je_file_tree.core.snapshot import pack_snapshot
 from je_file_tree.gui import file_actions, main_window, trash_worker
+from je_file_tree.gui.cards import DETAILS, TILES
 from je_file_tree.gui.cleanup_review import CleanupReview
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.media_distribution import MediaDialog
 from je_file_tree.gui.recent_actions import _cells
-from je_file_tree.gui.reclaim_dialog import ReclaimDialog
+from je_file_tree.gui.reclaim_dialog import ReclaimDialog, reclaim_sources
+from je_file_tree.gui.review_page import ReviewPage
 from test_cleanup import age_tree
 from test_gui import _wait, window as window  # noqa: PLC0414
 from test_reclaim_gui import _check, _plan_tree, _scanned_plan
+
+
+@contextmanager
+def _queued_rows(window, root, surface):
+    controller = window.review_queue
+    window.results.tree_model.set_root(root)
+    controller.queue = ReviewQueue(root)
+    assert controller.queue.add(root.children, Source.MEDIA) == 0
+    controller.refresh()
+    if surface == "page":
+        page = window.results.review_view()
+        yield page.table, page.remove, page.selected_nodes
+        return
+    dialog = CleanupReview(root.children, {}, [], "B", root, precheck=False)
+    try:
+        dialog.show_queue(controller.queue.plan(), controller.remove)
+        dialog.cards.set_mode(surface)
+        dialog.model.setData(dialog.model.index(0, 0), Qt.Checked, Qt.CheckStateRole)
+        yield dialog.cards.active, dialog._remove_rows, dialog.selected_nodes
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+@pytest.mark.parametrize("surface", ["page", DETAILS, TILES])
+def test_queue_ranges_remove_only_highlighted_rows_with_bounded_model_calls(window, tmp_path, monkeypatch, surface):
+    root = Node(str(tmp_path), True, children=[])
+    nodes = root.children
+    for i in range(200):
+        info = SimpleNamespace(st_dev=1, st_ino=i + 1, st_mode=0o100644, st_nlink=1,
+                               st_ctime_ns=1, st_mtime_ns=1, st_size=1)
+        nodes.append(Node(str(i), False, parent=root, size=1, allocated=1, snapshot=pack_snapshot(info)))
+    queue = window.review_queue
+    with _queued_rows(window, root, surface) as (table, remove, selected):
+        model, selection = table.model(), table.selectionModel()
+        flags = QItemSelectionModel.SelectionFlag
+        last = model.columnCount() - 1
+        original, calls = model.flags, 0
+
+        def count_flags(index):
+            nonlocal calls
+            calls += 1
+            return original(index)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(model, "flags", count_flags)
+            selection.select(QItemSelection(model.index(100, 0), model.index(198, last)), flags.ClearAndSelect)
+            selection.select(QItemSelection(model.index(3, 0), model.index(99, last)), flags.Select)
+            assert remove.isEnabled()
+            assert selected() == (nodes[3:199] if surface == "page" else nodes[:1])
+            highlight_calls = calls
+            remove.click()
+            discard_calls = calls - highlight_calls
+        assert list(queue.queue.plan().sources) == [*nodes[:3], nodes[-1]]
+        assert not remove.isEnabled() and model.rowCount() == 4
+        assert selected() == ([] if surface == "page" else nodes[:1])
+        selection.select(QItemSelection(model.index(0, 1), model.index(2, last)), flags.ClearAndSelect)
+        assert not remove.isEnabled()
+        selection.select(QItemSelection(model.index(1, 0), model.index(3, 0)), flags.Select)
+        assert remove.isEnabled()
+        assert selected() == (nodes[1:3] if surface == "page" else nodes[:1])
+        remove.click()
+        assert list(queue.queue.plan().sources) == [nodes[0], nodes[-1]]
+        assert selected() == ([] if surface == "page" else nodes[:1])
+        assert max(highlight_calls, discard_calls) < 50, (highlight_calls, discard_calls)
+
+
+def test_queue_page_wraps_long_actions_and_preserves_keyboard_order(window, qapp):
+    page = ReviewPage(window.review_queue)
+    try:
+        page.setAttribute(Qt.WA_DontShowOnScreen)
+        for button in (page.review, page.remove, page.clear):
+            button.setMinimumWidth(265)
+            button.setEnabled(True)
+        page.resize(580, 470)
+        page.show()
+        qapp.processEvents()
+        assert page.width() == 580
+        assert page.table.height() >= 150
+        page.review.setFocus()
+        for button in (page.remove, page.clear):
+            assert button.width() >= 265 and page.rect().contains(button.mapTo(page, button.rect().bottomRight()))
+            QTest.keyClick(page.focusWidget(), Qt.Key_Tab)
+            assert page.focusWidget() is button
+    finally:
+        page.close()
+        page.deleteLater()
+
+
+@contextmanager
+def _queue_dialog(window, qapp, root, source):
+    if source == Source.MEDIA:
+        dialog = MediaDialog(root, "auto", partial=True, parent=window)
+        dialog._open_source([MediaFile(node, (20, 10)) for node in root.children], "")
+        dialog.status.setText("Partial survey")
+        dialog.file_table.selectAll()
+    else:
+        dialog = ReclaimDialog(reclaim_sources(window.results), "auto", window)
+        for node in root.children:
+            _check(dialog, node, qapp)
+    dialog.setAttribute(Qt.WA_DontShowOnScreen)
+    dialog.show()
+    qapp.processEvents()
+    try:
+        yield dialog
+    finally:
+        if source == Source.MEDIA:
+            dialog.shutdown()
+        dialog.reject()
+        dialog.deleteLater()
+
+
+@pytest.mark.parametrize("source", [Source.MEDIA, Source.RECLAIM])
+def test_queue_feedback_preserves_refusals_for_retry(window, qapp, tmp_path, source, monkeypatch):
+    root = _scanned_plan(window, qapp, _plan_tree(tmp_path))
+    first, second, third = root.children
+    queue = window.review_queue
+    queue.add([second], Source.LEFTOVERS)
+    with _queue_dialog(window, qapp, root, source) as dialog:
+        def selected():
+            if source == Source.MEDIA:
+                return {entry.node for entry in dialog._selected_files()}
+            return set(dialog.checked_nodes())
+
+        summary = dialog.status.text()
+        with monkeypatch.context() as blocked:
+            blocked.setattr(window, "_closing", True)
+            dialog.queue_button.click()
+        assert selected() == set(root.children) and len(queue.queue) == 1
+        assert dialog.queue_status.isVisible() and dialog.queue_status.text() == tr("queue_unavailable")
+        snapshot = third.snapshot
+        third.snapshot = None
+        dialog.queue_button.click()
+        qapp.processEvents()
+        assert selected() == {third} and dialog.queue_button.isEnabled()
+        assert dialog.queue_status.isVisible() and dialog.status.text() == summary
+        assert dialog.queue_status.text() == tr("queue_result", added="1", existing="1", rejected="1")
+        assert queue.queue.plan().sources == {first: {source}, second: {source, Source.LEFTOVERS}}
+        if source == Source.MEDIA:
+            assert dialog.inspect_file.isEnabled() and dialog.reveal.isEnabled()
+            assert dialog.path.full_text() == third.path and not dialog.requested_trash
+        dialog.queue_button.click()
+        assert selected() == {third}
+        assert dialog.queue_status.text() == tr("queue_result", added="0", existing="0", rejected="1")
+        third.snapshot = snapshot
+        dialog.queue_button.click()
+        qapp.processEvents()
+        assert not selected() and not dialog.queue_button.isEnabled()
+        assert dialog.queue_status.isVisible() and dialog.status.text() == summary
+        assert dialog.queue_status.text() == tr("queue_added", count="1")
+        assert len(queue.queue) == 3
+        if source == Source.MEDIA:
+            dialog.filter.setText("memory")
+        else:
+            _check(dialog, first, qapp)
+        assert dialog.queue_status.isHidden()
+
+
+def test_media_queue_keeps_contiguous_refusals_in_one_selection_range(window, qapp, tmp_path):
+    root = _scanned_plan(window, qapp, _plan_tree(tmp_path))
+    with _queue_dialog(window, qapp, root, Source.MEDIA) as dialog:
+        dialog.file_table.sortByColumn(0, Qt.AscendingOrder)
+        selection = dialog.file_table.selectionModel()
+        selection.clearSelection()
+        for row in (1, 2, 0):
+            selection.select(dialog.files.index(row, 0), QItemSelectionModel.Select | QItemSelectionModel.Rows)
+        first, second, last = (entry.node for entry in dialog.files.rows())
+        first.snapshot = second.snapshot = None
+        dialog.queue_button.click()
+        assert {entry.node for entry in dialog._selected_files()} == {first, second}
+        assert list(window.review_queue.queue.plan().sources) == [last]
+        assert len(selection.selection()) == 1
+        dialog.back.click()
+        assert dialog.queue_status.isHidden()
 
 
 def test_combined_queue_uses_checked_entries_only_and_retains_on_cancel(window, qapp, tmp_path, monkeypatch):
@@ -81,8 +263,7 @@ def test_discard_replace_and_rescan_never_dispatch(window, qapp, tmp_path, monke
         assert tr("action_media_distribution").rstrip(".…") in dialog.details.toPlainText()
         _wait(qapp, lambda: dialog.estimate is not None)
         if action == "discard":
-            button = next(b for b in dialog.buttons.buttons()
-                          if dialog.buttons.buttonRole(b) == QDialogButtonBox.ActionRole)
+            button = dialog._remove_rows
             dialog.view.clearSelection()
             assert not button.isEnabled(), "removing from the list follows the highlighted rows, not checks"
             dialog.view.selectRow(0)

@@ -218,14 +218,11 @@ JA: dict[str, str] = {
     "reclaim_action": "空き容量を増やす…",
     "reclaim_action_tip": "このスキャンで見つかった項目から、指定した容量を空ける計画を立てます",
     "reclaim_title": "空き容量を増やす",
-    "reclaim_hint": (
-        "必要な容量を選んでください。FileTree はこのスキャンで見つかった項目を、安全なものから順に表示します。自動で"
-        "選択されるものはなく、確認して「はい」と答えるまで何も移動しません。"
-    ),
+    "reclaim_hint": "目標を設定し、確認する項目を選びます。リスクの低い順に並び、移動前に確認があります。",
     "reclaim_target": "空ける容量:",
     "reclaim_custom": "任意の容量",
-    "reclaim_share": "ドライブの空きがこの割合になるまで",
-    "reclaim_drive": "スキャン時、ドライブは {total} 中 {free} が空いていました。",
+    "reclaim_share": "空き容量の割合",
+    "reclaim_drive": "スキャン時の空き容量は {total} 中 {free} です。",
     "reclaim_column_entry": "ステップまたは項目",
     "reclaim_column_total": "累計",
     "reclaim_step": "{risk}: {title} ({count})",
@@ -238,19 +235,17 @@ JA: dict[str, str] = {
     "reclaim_beyond": "{total} / {target}(目標超過)",
     "reclaim_more": "ほかに {count} 件(表示していません)",
     "reclaim_overlap": "単独では {size}。一部は前のステップで計上済みです。",
-    "reclaim_reached": "これらのステップで約 {found} を空けられ、指定した {target} に届きます。",
-    "reclaim_short": (
-        "これらのステップで空けられるのは約 {found} で、{target} まで {short} "
-        "足りません。不要だと確かな場合は、最後に並ぶ大きなファイルで補える場合があります。"
-    ),
+    "reclaim_reached": "これらのステップで約 {found} を空けられ、目標の {target} に届きます。",
+    "reclaim_short": "見込みは {found} で、目標の {target} まであと {short} です。",
+    "reclaim_already_free": "スキャン時の空き容量がすでに目標を満たしています。",
     "reclaim_empty": "このスキャンでは提案できる項目が見つかりませんでした。",
     "reclaim_waiting": "整理の候補をまだ探しています。見つかり次第、計画に反映されます。",
     "reclaim_undecided": "{count} 組の重複は含まれていません。先に「重複」タブで残すコピーを選んでください。",
-    "reclaim_selected": "選択: {selected} / {target}",
-    "reclaim_note": (
-        "これはスキャン結果からの推定です。実際に空く容量は異なる場合があります。ハードリンク、圧縮されたファイル、ク"
-        "ラウドのファイルはサイズより使用量が少なく、ごみ箱に移動した項目はごみ箱を空にするまで容量を使い続けます。"
-    ),
+    "reclaim_progress": "空き容量の目標に対する進捗の見込み",
+    "reclaim_selected": "{count} 件選択 · 見込み {selected} / {target} · あと {remaining}",
+    "reclaim_selected_met": "{count} 件選択 · 見込み {selected} / {target} · 目標達成",
+    "reclaim_selected_free": "{count} 件選択 · 見込み {selected} · 追加の空き容量は不要です",
+    "reclaim_note": "ハードリンク、圧縮、クラウドファイルは見積もりに影響します。ごみ箱を空にすると容量が戻ります。",
     "reclaim_show": "ツリーで表示",
     "reclaim_review": "確認してごみ箱に移動…",
     "shell_reading": "エクスプローラーの登録を読み取り中…",
@@ -1837,6 +1832,13 @@ JA: dict[str, str] = {
     'changes_gone': '消えた',
     'changes_whole_scan': '(スキャンしたフォルダー)',
     'changes_stop': '比較を終了',
+    'changes_filter': '絞り込み…',
+    'changes_filter_count': '{shown} / {count}',
+    'changes_filter_empty': '条件に一致する変更点がありません。絞り込みをリセットするとすべての変更点を表示できます。',
+    'changes_filtering': '変更点を絞り込み中…',
+    'changes_partial': ('{when} に保存した {path} と比較。スキャンが不完全なため、全体の増減は不明です。'
+                        '{count} 個のフォルダーで変更を確認しました。'),
+    'changes_depth': '比較する階層は {depth} までです（0 はルートのみ）。',
     'changes_running': '比較中…',
     'changes_waiting': 'スキャンが完了すると、比較が行われます。',
     'changes_unknown_time': '未知の時間に',
@@ -2199,6 +2201,7 @@ JA: dict[str, str] = {
     "change_colour_grew_lot": "25% を超える増加",
     "change_colour_grew": "増加",
     "change_colour_same": "変化なし",
+    "change_colour_unconfirmed": "変化なし、または不明",
     "change_colour_shrank": "減少",
     "change_colour_shrank_lot": "25% を超える減少",
     "change_colour_none": "保存したスキャンと比較すると、変化が色で表示されます",
@@ -2341,11 +2344,11 @@ JA: dict[str, str] = {
     "dev_tools_copy_clean": "クリーンアップのコマンドをコピー",
     "dev_tools_copied": "コピーしました: {command}",
     "action_scan_overview": "複数のコンピューターを比較…",
-    "action_scan_overview_tip": "複数のコンピューターの保存したスキャンを並べて比較します",
+    "action_scan_overview_tip": "1 台または複数のパソコンで保存した JSON を並べて比較し、スキャン間の変化を確認します",
     "overview_scans_hint": (
-        "ほかのコンピューターで書き出したフォルダー ツリー (JSON) を追加します。フォル"
-        "ダーはスキャンしたフォルダーからのパスで対応付けます。表示するのは記録されたサ"
-        "イズだけで、ここから開く、移動する、削除することはできません。"
+        "このコンピューターや別のコンピューターで書き出したフォルダー ツリー (JSON) を追加します。"
+        "スキャンしたフォルダーからの相対パスで照合します。ここでは記録された容量だけを比較でき、"
+        "項目を開いたり移動、削除したりすることはできません。"
     ),
     "overview_scans_list": "スキャン",
     "overview_scans_add": "保存したスキャンを追加…",
@@ -2355,17 +2358,50 @@ JA: dict[str, str] = {
     "overview_scans_depth": "階層:",
     "overview_scans_spread": "差",
     "overview_scans_total": "（スキャン全体）",
-    "overview_scans_empty": "保存したスキャンを追加すると比較できます。",
+    "overview_scans_empty": "ローカルの JSON をドロップするか、「保存したスキャンを追加…」で選びます。",
     "overview_scans_reading": "読み取り中…",
+    "comparison_status": "比較の状態",
     "overview_scans_summary": (
-        "{count} 個のフォルダーのうち {shown} 個を大きい順に表示しています。「—」は"
-        "そのスキャンにフォルダーがないことを示します。"
+        "{count} 個のフォルダーのうち、サイズが大きい上位 {shown} 個を表示しています。"
+        "「—」はそのスキャンにフォルダーがないことを示します。"
     ),
     "overview_scans_limit": "比較できるスキャンは {limit} 件までです。",
     "overview_scans_failed": "次のファイルを読み取れませんでした:",
     "overview_scans_item": "{label} — {size}（{saved}）",
     "overview_scans_csv": "CSV で保存…",
     "overview_scans_html": "HTML で保存…",
+    "overview_scans_output": "レポートの保存先には、読み込んだスキャンとは別の通常ファイルを選んでください。",
+    "report_source_unavailable": ("比較用のスキャンを確認できません。読み込みが終わるのを待つか"
+                                  "「比較を終了」を選び、もう一度保存してください。"),
+    "saved_changes": "スキャン間の変化…",
+    "saved_after": "以後",
+    "saved_swap": "入れ替え",
+    "saved_path": "パスの一部",
+    "saved_path_hint": "大文字と小文字を区別しません。階層は / で区切ります。",
+    "saved_minimum": "最小変化量",
+    "saved_kind": "種類",
+    "saved_kind_all": "すべての変化",
+    "saved_kind_growth": "容量が増加",
+    "saved_kind_shrink": "容量が減少",
+    "saved_kind_added": "新規フォルダー",
+    "saved_kind_removed": "削除済みフォルダー",
+    "saved_depth": "階層",
+    "saved_all_levels": "全階層",
+    "saved_depth_hint": "0 はルートのみです。浅い方のスキャンの深さが上限です。",
+    "saved_breakdown": "各バイトを一度だけ集計",
+    "saved_breakdown_hint": "比較対象の子フォルダーの容量を差し引きます。最下層には下位の階層も含めます。",
+    "saved_apply": "適用",
+    "saved_reset": "絞り込みをリセット",
+    "saved_csv": "一致した全件を CSV に保存…",
+    "saved_distinct": "異なる 2 つのスキャンを選択してください。",
+    "saved_incomplete": "変化を調べるには、完全なスキャンを 2 つ選択してください。",
+    "saved_scope": "単一フォルダーのスキャン同士、または複数フォルダーのスキャン同士で比較してください。",
+    "saved_summary": "以前 {before}　·　以後 {after}　·　全体の増減 {change}",
+    "saved_pending": "「適用」で一覧を更新します。",
+    "saved_totals_error": "合計が一致しません。「各バイトを一度だけ集計」をオフにすると記録した容量を比較できます。",
+    "saved_stopping": "停止中…",
+    "saved_stopped": "停止しました。もう一度試せます。",
+    "saved_matches": "一致した変化 {count} 件のうち {shown} 件を表示しています。",
     "menu_zip": "ZIP にアーカイブ…",
     "zip_title": "フォルダーをアーカイブ",
     "zip_filter": "ZIP アーカイブ (*.zip)",

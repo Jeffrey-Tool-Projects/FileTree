@@ -2,15 +2,18 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import SIGNAL, QCoreApplication, QEvent, QItemSelectionModel
+from PySide6.QtCore import SIGNAL, QCoreApplication, QEvent, QItemSelectionModel, Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QTableView
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - shared pytest fixture
+from je_file_tree.core.compare import FolderChange
+from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui.cards import DETAILS, TABLE_FIRST, TILE_ROLE, TILES, CardSwitch, RowTileDelegate, Tile
 from je_file_tree.gui.main_window import MainWindow
-from je_file_tree.gui.results_view import CONTENTS_TAB, LARGEST_TAB
+from je_file_tree.gui.results_view import AGE_TAB, CONTENTS_TAB, LARGEST_TAB
 from je_file_tree.gui.scan_worker import analyse
 from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.tree_model import NODE_ROLE
@@ -75,6 +78,27 @@ def test_tiles_share_selection_activation_and_the_keyboard_with_the_table(window
     assert results.selected_node() is first.data(NODE_ROLE)
 
 
+def test_change_cards_keep_the_selected_folder_through_sorting_and_reset_on_replacement(window: MainWindow) -> None:
+    panel = window.results.changes
+    cards = panel.cards
+    node = Node("Photos", True, size=55)
+    grew = FolderChange(node.name, node, 12, 55)
+    gone = FolderChange("Archive", None, 90, None)
+    panel.model.set_rows([gone, grew])
+    cards.set_mode(TILES)
+    first = cards.tiles.model().index(0, 0)
+    assert first.data(NODE_ROLE) is node
+    cards.tiles.setCurrentIndex(first)
+    cards.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+    cards.set_mode(DETAILS)
+    selected, = cards.table.selectionModel().selectedRows()
+    assert selected.row() == 1 and selected.data(NODE_ROLE) is node
+    panel.model.set_rows([grew, gone])
+    cards.set_mode(TILES)
+    assert not cards.tiles.selectionModel().hasSelection()
+    assert cards.tiles.model().index(0, 0).data(TILE_ROLE).title == "Archive"
+
+
 def test_the_switch_keeps_the_cursor_and_is_remembered(window: MainWindow, qapp: QApplication,
                                                        sample_tree: Path) -> None:
     _shown(window, qapp, sample_tree)
@@ -92,6 +116,28 @@ def test_the_switch_keeps_the_cursor_and_is_remembered(window: MainWindow, qapp:
         again.deleteLater()
     cards.set_mode(TILES)
     assert window.settings.value("card_view/age") == TILES
+
+
+def test_tab_visits_the_visible_age_list_before_the_heatmap(window, qapp, sample_tree):
+    _shown(window, qapp, sample_tree)
+    window.results.tabs.setCurrentIndex(AGE_TAB)
+    cards = window.results.age_cards
+    cards.table.selectRow(1)
+    for mode in (TILES, DETAILS, TILES):
+        button = cards.buttons[mode]
+        button.click()
+        button.setFocus(Qt.FocusReason.TabFocusReason)
+        qapp.processEvents()
+        assert window.focusWidget() is button
+        QTest.keyClick(button, Qt.Key.Key_Tab)
+        assert window.focusWidget() is cards.active
+        if mode == TILES:
+            QTest.keyClick(cards.active, Qt.Key.Key_Tab, Qt.KeyboardModifier.ShiftModifier)
+            assert window.focusWidget() is button
+            QTest.keyClick(button, Qt.Key.Key_Tab)
+            QTest.keyClick(cards.active, Qt.Key.Key_Tab)
+            assert window.focusWidget() is window.results.modified_map.chart
+        assert [index.row() for index in cards.active.selectionModel().selectedRows()] == [1]
 
 
 def test_a_context_menu_on_a_tile_is_the_lists_menu(window: MainWindow, qapp: QApplication,

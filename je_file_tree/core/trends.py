@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
-from je_file_tree.core.compare import SavedScan, folder_key
+from je_file_tree.core.compare import SavedScan, child_key
 from je_file_tree.core.history import HistoryCancelledError, HistoryEntry, ScanHistory, load_history
 from je_file_tree.core.pacing import give_way
 
@@ -34,9 +34,9 @@ def normalize_folder(path: str) -> str:
     if (not isinstance(path, str) or "\0" in path or path.startswith(("/", "\\"))
             or os.path.isabs(path) or (len(path) > 1 and path[1] == ":")):
         raise ValueError("Folder must be relative to the scanned root")
-    parts = path.replace("\\", "/").split("/")
-    if any(part == ".." for part in parts):
+    if ".." in path.replace("\\", "/").split("/"):
         raise ValueError("Folder must stay inside the scanned root")
+    parts = path.replace(os.sep, "/").split("/")
     if any(part == "" for part in parts[1:-1]):
         raise ValueError("Folder path contains an empty component")
     return "/".join(part for part in parts if part and part != ".")
@@ -103,8 +103,7 @@ class HistoryTrend:
     series: tuple[tuple[str, tuple[int | None, ...]], ...] = ()
 
 
-def _children(scan: SavedScan, folder: str, cancel: threading.Event | None) -> dict[str, tuple[str, int]]:
-    prefix = folder_key(folder)
+def _children(scan: SavedScan, prefix: str, cancel: threading.Event | None) -> dict[str, tuple[str, int]]:
     result = {}
     for key, value in scan.folders.items():
         if cancel is not None and cancel.is_set():
@@ -118,7 +117,7 @@ def _children(scan: SavedScan, folder: str, cancel: threading.Event | None) -> d
     return result
 
 
-def _point(entry: HistoryEntry, folder: str,
+def _point(entry: HistoryEntry, key: str,
            cancel: threading.Event | None) -> tuple[int | None, UnknownReason | None, dict[str, tuple[str, int]]]:
     if entry.measurement is None:
         reason = (UnknownReason.INCOMPATIBLE if entry.measurement_issue == "unsupported" else
@@ -130,10 +129,10 @@ def _point(entry: HistoryEntry, folder: str,
         scan = load_history(entry, cancel=cancel)
     except (OSError, ValueError, UnicodeError, RecursionError):
         return None, UnknownReason.CORRUPT, {}
-    target = scan.folders.get(folder_key(folder))
+    target = scan.folders.get(key)
     if target is None:
         return None, UnknownReason.MISSING, {}
-    children = _children(scan, folder, cancel)
+    children = _children(scan, key, cancel)
     direct_files = target.size - sum(value[1] for value in children.values())
     if direct_files < 0:
         return None, UnknownReason.CORRUPT, {}
@@ -163,6 +162,9 @@ def query_trend(store: ScanHistory, query: TrendQuery, *,
     """Filter by parsed instant before capping, then load one saved tree at a time."""
     period = store.period(query.root, start=query.start, end=query.end, limit=query.limit, cancel=cancel)
     chosen = period.entries
+    key = ""
+    for name in query.folder.split("/"):
+        key = child_key(key, name)
     points = []
     first_children: dict[str, tuple[str, int]] = {}
     last_children: dict[str, tuple[str, int]] = {}
@@ -171,7 +173,7 @@ def query_trend(store: ScanHistory, query: TrendQuery, *,
     for index, entry in enumerate(chosen):
         if cancel is not None and cancel.is_set():
             raise HistoryCancelledError
-        size, reason, children = _point(entry, query.folder, cancel)
+        size, reason, children = _point(entry, key, cancel)
         previous = points[-1] if points else None
         compatible = previous is not None and previous.entry.measurement == entry.measurement
         change = (size - previous.size if compatible and size is not None and previous.size is not None else None)

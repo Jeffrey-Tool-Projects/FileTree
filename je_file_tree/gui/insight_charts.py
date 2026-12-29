@@ -14,13 +14,14 @@ from math import atan2, degrees, hypot
 from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QContextMenuEvent, QImage, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtSvg import QSvgGenerator
-from PySide6.QtWidgets import QFileDialog, QMenu, QMessageBox, QToolTip, QWidget
+from PySide6.QtWidgets import QMenu, QMessageBox, QToolTip, QWidget
 
 from je_file_tree.core.formatting import format_share
 from je_file_tree.gui import semantic_colours as semantic
 from je_file_tree.gui.colours import blend
 from je_file_tree.gui.graphics_export import save_graphic
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.report_output import choose_report, report_owner
 
 _LABEL_WIDTH = 140
 _HEADER = 18
@@ -73,12 +74,17 @@ class _Exportable(QWidget):
         menu.exec(event.globalPos())
 
     def _save(self, kind: str) -> None:
-        file, _ = QFileDialog.getSaveFileName(self, tr(f"chart_save_{kind}"), f"chart.{kind}",
-                                              f"{kind.upper()} (*.{kind})")
+        owner = report_owner(self)
+        file, sources = choose_report(self, tr(f"chart_save_{kind}"), f"chart.{kind}", f"{kind.upper()} (*.{kind})")
         if not file:
             return
         try:
-            save_graphic(file, self.grab().toImage() if kind == "png" else self.svg())
+            graphic = self.png() if kind == "png" else self.svg()
+            owner = report_owner(self) or owner
+            if owner is None:
+                save_graphic(file, graphic)
+            else:
+                owner.export_graphic(file, graphic, sources)
         except OSError as error:
             QMessageBox.warning(self, tr(f"chart_save_{kind}"), tr("export_failed", reason=str(error)))
 

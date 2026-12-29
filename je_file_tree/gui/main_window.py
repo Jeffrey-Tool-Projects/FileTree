@@ -1468,6 +1468,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
             lambda searches: self.settings.setValue(SEARCHES_KEY, json.dumps(searches, ensure_ascii=False)))
         self.results.compare_failed.connect(
             lambda reason: QMessageBox.warning(self, tr("compare_title"), tr("compare_failed", reason=reason)))
+        self.results.changes.busy_changed.connect(lambda _busy: self._update_actions())
         self.results.selection_changed.connect(self._selection_changed)
         self.results.charts.mode_changed.connect(lambda _mode: self._update_actions())
         self.results.tabs.currentChanged.connect(lambda _tab: self._update_actions())

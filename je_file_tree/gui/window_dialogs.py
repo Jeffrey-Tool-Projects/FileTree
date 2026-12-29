@@ -446,12 +446,16 @@ class DialogActions:
 
     def show_scan_overview(self, files: Sequence[str] = ()) -> None:
         """Put saved scans of several computers side by side; they grant no file operation here."""
+        if self._closing:
+            return
         dialog = ScanOverviewDialog(self._unit, self)
-        dialog.add_files(files)
+        self._settings_dialogs.add(dialog)
         try:
+            dialog.add_files(files)
             dialog.exec()
         finally:
             dialog.shutdown()
+            self._settings_dialogs.discard(dialog)
             dialog.deleteLater()
 
     def show_dev_tools(self) -> None:

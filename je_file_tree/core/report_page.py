@@ -19,6 +19,7 @@ import hashlib
 import heapq
 from html import escape
 import json
+from os import PathLike
 import threading
 from typing import TextIO
 
@@ -26,7 +27,7 @@ from je_file_tree.core.export import _atomic_file
 from je_file_tree.core.formatting import size_base
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
-from je_file_tree.core.report import Report, check_cancel, write_table
+from je_file_tree.core.report import Report, ReportCancelledError, check_cancel, write_table
 from je_file_tree.core.report_page_assets import SCRIPT, STYLE
 
 ROW_LIMIT = 100_000
@@ -146,13 +147,13 @@ def _coverage_note(report: Report, labels: Mapping[str, str]) -> str:
     return f'<p><strong>{escape(labels["coverage"])}: {escape(labels["incomplete"])}</strong></p>'
 
 
-def write_page(report: Report, tree: PageTree, labels: Mapping[str, str], target: str, *,
+def write_page(report: Report, tree: PageTree, labels: Mapping[str, str], target: str | PathLike[str], *,
                cancel: threading.Event | None = None) -> int:
     """Write the page atomically; returns how many entries it can show. The report's tables follow, folded."""
     cancel = cancel if cancel is not None else threading.Event()
     policy = (f"default-src 'none'; script-src {_hash(SCRIPT)}; style-src {_hash(STYLE)}; base-uri 'none'; "
               "form-action 'none'; require-trusted-types-for 'script'")
-    with _atomic_file(target, encoding="utf-8") as stream:
+    with _atomic_file(target, encoding="utf-8", cancel=cancel, cancelled=ReportCancelledError) as stream:
         stream.write(f'<!doctype html><html lang="{escape(labels["language"], quote=True)}"><head>'
                      f'<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="{policy}">'
                      '<meta name="viewport" content="width=device-width,initial-scale=1">'

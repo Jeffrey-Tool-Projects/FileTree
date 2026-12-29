@@ -293,6 +293,7 @@ class CardSwitch(QWidget):
             self._tiles = self._build_tiles(self._delegate or RowTileDelegate())
             self._tiles.hide()
             self._layout.insertWidget(1, self._tiles, 1)
+            QWidget.setTabOrder(self.table, self._tiles)
             if self._empty_text is not None:
                 self.empty_hint = EmptyHint(self._tiles, self._empty_text)
             if self._mode == TILES:

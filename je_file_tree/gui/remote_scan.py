@@ -9,7 +9,6 @@ from PySide6.QtCore import QSettings, QThread, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialogButtonBox,
-    QFileDialog,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -34,6 +33,7 @@ from je_file_tree.core.remote_scan import (
 )
 from je_file_tree.gui.i18n import format_duration, tr
 from je_file_tree.gui.list_transfer import install_copy
+from je_file_tree.gui.report_output import choose_report, target_check
 from je_file_tree.gui.scan_worker import ExportWorker, wait_for
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.window_fit import fit_window
@@ -218,15 +218,16 @@ class RemoteScanDialog(WorkerDialog):
 
     def _save(self) -> None:
         result = self.result_
-        if result is None or self.saving:
+        if result is None or self.saving or self._closed:
             return
-        target, _ = QFileDialog.getSaveFileName(self, tr("remote_save"), f"{self.host.text().strip()}.json",
-                                                tr("json_filter"))
-        if not target:
+        target, sources = choose_report(self, tr("remote_save"), f"{self.host.text().strip()}.json",
+                                        tr("json_filter"))
+        if not target or self._closed or self.saving or result is not self.result_:
             return
+        check = target_check(target, sources)
 
         def write() -> int:
-            result.save(target)
+            result.save(check() or target)
             return result.progress.folders
 
         writer = ExportWorker(write, self)

@@ -6,10 +6,11 @@ import threading
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QSystemTrayIcon
+from PySide6.QtCore import QCoreApplication, QEvent, QSettings
+from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QSystemTrayIcon
 
 from test_gui import _wait
+from je_file_tree.core import export
 from je_file_tree.core.forecast import Forecast, ForecastState, ForecastStore
 from je_file_tree.core.background import CapacityObservation, MonitorConfig, load_attempts
 from je_file_tree.core.scanner import ScanCancelledError, scan
@@ -19,9 +20,11 @@ from je_file_tree.core.recurring import ProposalCancelledError
 from je_file_tree.gui.busy_notice import busy_text
 from je_file_tree.gui import app as gui_app, background_monitor as service, background_worker as workers
 from je_file_tree.gui import workspace as workspace_module
+from je_file_tree.gui.activity import ActivityDialog
 from je_file_tree.gui.background_dialog import BackgroundDialog
 from je_file_tree.gui.app import create_workspace
 from je_file_tree.gui.history import configured_history
+from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.recurring_dialog import RecurringDialog
 from je_file_tree.gui.scan_worker import wait_for
 
@@ -74,6 +77,7 @@ def monitored(qapp, tmp_path, monkeypatch):
     workspace.quit_application()
     _wait(qapp, lambda: workspace._close_ready)
     workspace.deleteLater()
+    QCoreApplication.sendPostedEvents(workspace, QEvent.Type.DeferredDelete)
 
 
 def _enable(workspace, roots=()):
@@ -500,8 +504,6 @@ def test_a_read_only_volume_is_not_short_of_space(monitored, qapp, monkeypatch, 
 
 
 def test_activity_compares_saved_roots_and_exports_without_scanning(monitored, qapp, tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QFileDialog
-    from je_file_tree.gui.activity import ActivityDialog
     from je_file_tree.core.scanner import ScanOptions
 
     source = tmp_path / "source"
@@ -524,10 +526,142 @@ def test_activity_compares_saved_roots_and_exports_without_scanning(monitored, q
         path = tmp_path / "report.csv"
         monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(path), ""))
         dialog.export.click()
+        _wait(qapp, dialog.export.isEnabled)
         assert str(source) in path.read_text(encoding="utf-8-sig")
     finally:
         dialog.reject()
         dialog.deleteLater()
+
+
+@pytest.fixture
+def activity(monitored, tmp_path, monkeypatch):
+    monitored.background._set_status("background_warning", "original notice")
+    dialog = ActivityDialog(tuple(monitored.background.notices), ("missing",), ScanHistory(tmp_path / "history"),
+                            "auto", monitored, reports=[("2026", "sample", "full", "5 B", "+1 B", "1", "1 B")])
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda _w, _title, text: warnings.append(text))
+    dialog.show()
+    try:
+        yield dialog, warnings
+    finally:
+        dialog.reject()
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+@pytest.mark.parametrize("page", [0, 1, 2])
+def test_activity_protects_another_tabs_inputs_before_and_after_the_picker(
+        activity, monitored, qapp, tmp_path, monkeypatch, page):
+    dialog, warnings = activity
+    dialog.tabs.setCurrentIndex(page)
+    _wait(qapp, dialog.export.isEnabled)
+    peer = monitored.current
+    monitored.add_tab()
+    previous, pending = tmp_path / "previous.json", tmp_path / "pending.json"
+    previous.write_bytes(b"previous")
+    pending.write_bytes(b"pending")
+    alias = tmp_path / "alias.csv"
+    alias.hardlink_to(pending)
+    monkeypatch.setattr(peer.results.changes, "report_inputs", lambda: inputs)
+
+    def choose(target):
+        nonlocal inputs
+        inputs = (str(pending),)
+        return str(target), ""
+
+    for target in (previous, alias):
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_, path=target: choose(path))
+        inputs = (export.ReportInput(str(previous), previous.stat()),)
+        dialog.export.click()
+        _wait(qapp, dialog.export.isEnabled)
+    assert previous.read_bytes() == b"previous" and pending.samefile(alias)
+    assert warnings == [tr("export_failed", reason=tr("overview_scans_output"))] * 2
+
+
+@pytest.mark.parametrize("quit_workspace", [False, True])
+def test_activity_ignores_late_picker_and_dismisses_nested_dialog(
+        activity, monitored, tmp_path, monkeypatch, quit_workspace):
+    dialog, warnings = activity
+    target = tmp_path / "previous.csv"
+    target.write_bytes(b"previous")
+    picker = QDialog(dialog)
+
+    def choose(*_args):
+        picker.show()
+        if quit_workspace:
+            monitored.quit_application()
+        else:
+            dialog.reject()
+        return str(target), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
+    dialog.export.click()
+    assert not dialog.isVisible() and not picker.isVisible()
+    assert target.read_bytes() == b"previous" and not warnings
+
+
+def test_activity_allows_retry_after_picker_cancel_and_interrupted_write(activity, qapp, tmp_path, monkeypatch):
+    dialog, warnings = activity
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: ("", ""))
+    dialog.export.click()
+    assert dialog.export.isEnabled() and not warnings
+
+    def fail(_target):
+        raise InterruptedError("write interrupted")
+
+    target = tmp_path / "report.csv"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+    with monkeypatch.context() as patch:
+        patch.setattr(export, "check_publication", fail)
+        dialog.export.click()
+        _wait(qapp, dialog.export.isEnabled)
+    assert not target.exists() and warnings == [tr("export_failed", reason="write interrupted")]
+    dialog.export.click()
+    _wait(qapp, dialog.export.isEnabled)
+    assert "original notice" in target.read_text(encoding="utf-8-sig") and len(warnings) == 1
+
+
+@pytest.mark.parametrize("quit_workspace", [False, True])
+def test_activity_writes_clicked_table_off_gui_and_cancels_before_publication(
+        activity, monitored, qapp, tmp_path, monkeypatch, quit_workspace):
+    dialog, warnings = activity
+    target = tmp_path / "prior.csv"
+    target.write_bytes(b"prior")
+    gui = threading.get_ident()
+    entered, release = threading.Event(), threading.Event()
+    check = export.check_publication
+
+    def hold(path):
+        entered.set()
+        if threading.get_ident() != gui:
+            release.wait(15)
+        check(path)
+
+    def choose(*_args):
+        dialog.events.item(0, 1).setText("changed while choosing")
+        return str(target), ""
+
+    monkeypatch.setattr(export, "check_publication", hold)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
+    try:
+        dialog.export.click()
+        _wait(qapp, entered.is_set)
+        dialog.tabs.setCurrentWidget(dialog.compare)
+        _wait(qapp, lambda: dialog.worker is None)
+        dialog.tabs.setCurrentWidget(dialog.summaries)
+        assert not dialog.export.isEnabled() and target.read_bytes() == b"prior"
+        if quit_workspace:
+            monitored.quit_application()
+            assert not monitored._close_ready
+    finally:
+        release.set()
+    if quit_workspace:
+        _wait(qapp, lambda: monitored._close_ready)
+        assert target.read_bytes() == b"prior" and not dialog.isVisible()
+    else:
+        _wait(qapp, dialog.export.isEnabled)
+        assert "original notice" in target.read_text(encoding="utf-8-sig")
+    assert not warnings and not list(tmp_path.glob(".file-tree-*.tmp"))
 
 
 def test_growth_alert_needs_a_threshold_and_comparable_complete_scans(monitored, tmp_path):

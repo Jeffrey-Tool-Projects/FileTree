@@ -174,20 +174,34 @@ class ResultsSummary:
         self._legend.setVisible(not by_folder)
         self._show_legend()
 
+    def _show_comparison(self) -> None:
+        self._comparison_request_tab = self.tabs.currentIndex()
+        if self._comparison_request_tab != CHANGES_TAB:
+            self._before_changes = self._comparison_request_tab
+        self.tabs.setTabVisible(CHANGES_TAB, True)
+        self.navigation.refresh()
+        self.tabs.setCurrentIndex(CHANGES_TAB)
+
+    def _return_from_changes(self, tab: int) -> None:
+        if self.tabs.currentIndex() == CHANGES_TAB and self.tabs.isTabVisible(tab):
+            self.tabs.setCurrentIndex(tab)
+
     def _compare_failed(self, reason: str) -> None:
-        self._render_dashboard()
-        self._reveal_changes = False  # nothing new is coming to be revealed
+        if self.changes.saved is None:
+            self._changes_shown(False)
+        else:
+            self._return_from_changes(self._comparison_request_tab)
+            self._render_dashboard()
         self.compare_failed.emit(reason)
 
     def _changes_shown(self, shown: bool) -> None:
         self._render_dashboard()
         self.charts.set_changes(self.changes.changes)
         self._show_legend()
+        if not shown:
+            self._return_from_changes(self._before_changes)
         self.tabs.setTabVisible(CHANGES_TAB, shown)
         self.navigation.refresh()
-        if shown and self._reveal_changes:
-            self.tabs.setCurrentIndex(CHANGES_TAB)
-        self._reveal_changes = False
 
     def _treemap_clicked(self, node: Node) -> None:
         self.select_node(node)
@@ -307,7 +321,9 @@ class ResultsSummary:
             self._legend.setToolTip(tr("change_colour_tip"))
             if self.changes.saved is None:
                 return [(CHANGE_COLOURS[SAME], tr("change_colour_none"))]
-            return [(colour, tr(f"change_colour_{kind}")) for kind, colour in CHANGE_COLOURS.items()]
+            limited = self.changes.incomplete or self.changes.saved.max_depth is not None
+            return [(colour, tr("change_colour_unconfirmed" if limited and kind == SAME else f"change_colour_{kind}"))
+                    for kind, colour in CHANGE_COLOURS.items()]
         self._legend.setToolTip("")
         sizes = {stat.category: stat.size for stat in self._categories}
         parts = []

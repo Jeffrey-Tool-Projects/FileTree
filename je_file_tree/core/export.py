@@ -11,25 +11,31 @@ from __future__ import annotations
 import csv
 import json
 import os
+import stat
 import tempfile
 import threading
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from datetime import datetime, UTC
 from pathlib import PurePath
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 from je_file_tree.core import native_tree
 from je_file_tree.core.analysis import extension_of
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 
+if TYPE_CHECKING:
+    from je_file_tree.core.compare import FolderChange
+
 FOLDER_COLUMNS = ("path", "size_bytes", "allocated_bytes", "share_of_parent", "files", "folders", "modified",
                   "error", "accounted_size_bytes", "accounted_allocated_bytes", "hard_link_accounting")
 FILE_COLUMNS = ("path", "size_bytes", "allocated_bytes", "modified", "accessed", "created",
                 "accounted_size_bytes", "accounted_allocated_bytes", "hard_link_accounting")
 TYPE_COLUMNS = ("extension", "category", "size_bytes", "files")
+CHANGE_COLUMNS = ("path", "before_bytes", "after_bytes", "change_bytes")
 SPLIT_COLUMNS = ("root", "folder", "name", "extension")  # added by ``split``, as WizTree's /exportsplitfilename
 JSON_FORMAT = "file-tree/1"  # also what a saved scan must say to be compared (core/compare.py)
 # Export orders, as WizTree's /sortby: the largest, the most allocated or the newest first, or by path.
@@ -39,6 +45,72 @@ SORTS: dict[str, Any] = {
     "modified": lambda node: (-node.modified, node.path or ""),
     "name": lambda node: (node.path or "").casefold(),
 }
+
+
+@dataclass(frozen=True, slots=True)
+class ReportInput:
+    """A resolved scan filename and its file identity when already loaded."""
+
+    path: str
+    info: os.stat_result | None = None
+
+
+class ReportTargetError(ValueError):
+    """A report destination failed validation against the protected inputs."""
+
+
+@dataclass(frozen=True, slots=True)
+class ReportTarget(os.PathLike[str]):
+    """An output name and the local inputs that must survive publication."""
+
+    path: str
+    sources: tuple[ReportInput, ...] = field(repr=False)
+    message: str | None = None
+
+    def __fspath__(self) -> str:
+        return self.path
+
+    @classmethod
+    def checked(cls, path: str | os.PathLike[str], sources: Iterable[ReportInput], *,
+                message: str | None = None) -> ReportTarget:
+        """Check the selection now and retain the same sources for the final check."""
+        target = cls(os.fspath(path), tuple(sources), message)
+        check_publication(target)
+        return target
+
+
+def check_publication(target: str | os.PathLike[str]) -> None:
+    """Recheck a protected report immediately before replacing its destination."""
+    if isinstance(target, ReportTarget):
+        try:
+            check_report_target(target.path, target.sources)
+        except (ValueError, OSError) as error:
+            if target.message is None and isinstance(error, OSError):
+                raise
+            raise ReportTargetError(str(error) if target.message is None else target.message) from error
+
+
+def export_destination(target: str) -> str:
+    """Resolve the containing folder while keeping the final export name intact."""
+    folder, name = os.path.split(target)
+    if name in ("", ".", "..") or os.name == "nt" and name.endswith((" ", ".")):
+        raise ValueError("expected an export filename")
+    return os.path.normcase(os.path.join(os.path.realpath(folder or "."), name))
+
+
+def check_report_target(target: str, sources: Iterable[ReportInput]) -> None:
+    """Refuse special files, links and any report destination matching a saved scan."""
+    destination = export_destination(target)
+    try:
+        existing = os.lstat(target)
+    except FileNotFoundError:
+        existing = None
+    if existing is not None and not stat.S_ISREG(existing.st_mode):
+        raise ValueError("expected a regular file for report output")
+    for source in sources:
+        if (destination == os.path.normcase(source.path)
+                or existing is not None and os.path.samestat(existing, source.info or os.stat(source.path))):
+            raise ValueError("the report must use a different file from the saved scans")
 
 
 def export_folders_csv(root: Node, target: str | os.PathLike[str],  # noqa: PLR0913
@@ -94,20 +166,34 @@ def export_types_csv(stats: Iterable[Any], target: str | os.PathLike[str], sort:
     return _write_csv(target, TYPE_COLUMNS, rows)
 
 
-def write_bytes(target: str | os.PathLike[str], data: bytes) -> None:
+def _change_row(path: str, before: int | None, after: int | None, change: int) -> list[str | int | None]:
+    return [spreadsheet_text(path), before, after, change]
+
+
+def export_changes_csv(changes: Iterable[FolderChange], target: str | os.PathLike[str], *,
+                       cancel: threading.Event | None = None) -> int:
+    """Write changes in order, leaving missing sizes blank. Return the count or raise InterruptedError if stopped."""
+    rows = (_change_row(row.path, row.before, row.after, row.change) for row in changes)
+    return _write_csv(target, CHANGE_COLUMNS, rows, cancel=cancel)
+
+
+def write_bytes(target: str | os.PathLike[str], data: bytes, *, cancel: threading.Event | None = None,
+                cancelled: type[Exception] = InterruptedError) -> None:
     """Atomically write ``data`` (an image, say) through a temporary sibling, like every other export.
 
     ``target`` is the file the user named (the console's ``--treemap``): writing exactly there, wherever this
     account may write, is the purpose, as for every export and WizTree's ``/export``. Only that file is
     replaced; the temporary sibling is created exclusively by ``mkstemp`` in the same folder.
+    An explicit stop raises ``cancelled`` before opening the temporary file or publishing it.
     """
-    target = os.fspath(target)
+    if cancel is not None and cancel.is_set():
+        raise cancelled("Export stopped")
     folder = os.path.dirname(os.path.abspath(target))
     handle, temporary = tempfile.mkstemp(prefix=".file-tree-", suffix=".tmp", dir=folder)
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(data)
-        os.replace(temporary, target)  # NOSONAR - the user-named export file is the intended destination
+        _publish(temporary, target, cancel, cancelled)
     except BaseException:
         os.unlink(temporary)
         raise
@@ -131,19 +217,31 @@ def _has_accounting(node: Node) -> bool:
 
 def spreadsheet_text(cell: str) -> str:
     """Prefix text that a spreadsheet could interpret as an executable formula."""
+    # Without this shortcut, exporting 100,000 search results called lstrip 600,006 times.
+    if not cell or cell[0].isalnum():
+        return cell
     dangerous = cell.startswith(('\t', '\r', '\n')) or cell.lstrip().startswith(('=', '+', '-', '@'))
     return "'" + cell if dangerous else cell
 
 
-def export_json(root: Node, target: str | os.PathLike[str], max_depth: int | None = None) -> None:
+def export_json(root: Node, target: str | os.PathLike[str], max_depth: int | None = None, *,
+                partial: bool = False) -> None:
     """Write the folder tree (files left out) as nested JSON, down to ``max_depth`` levels.
 
     The file doubles as a saved scan to compare a later scan with (``core/compare.py``); ``saved`` is
     when it was written.
+    Set ``partial`` if the scan was incomplete, even when the omitted entries lie below ``max_depth``.
     Named ``size`` remains the comparison basis; counted fields and the mode flag are additive.
     """
-    header = json.dumps({"format": JSON_FORMAT, "saved": _iso_time(time.time()),
-                         "hard_link_accounting": root.accounting is not None}, ensure_ascii=False)
+    metadata = {"format": JSON_FORMAT, "saved": _iso_time(time.time()),
+                "hard_link_accounting": root.accounting is not None}
+    if partial:
+        metadata["partial"] = True
+    if max_depth is not None:
+        if type(max_depth) is not int or max_depth < 0:
+            raise ValueError("expected a non-negative folder depth")
+        metadata["max_depth"] = max_depth
+    header = json.dumps(metadata, ensure_ascii=False)
     with _atomic_file(target, encoding="utf-8") as stream:
         stream.write(header[:-1] + ', "root": ')
         stream.writelines(folder_json_pieces(root, "") if max_depth is None else _folder_json(root, max_depth))
@@ -250,27 +348,37 @@ def _write_csv(target: str | os.PathLike[str], header: tuple[str, ...],
         writer = csv.writer(stream)
         writer.writerow(header)
         for row in rows:
+            if cancel is not None and cancel.is_set():
+                raise InterruptedError("Export stopped")
             writer.writerow(row)
             count += 1
     return count
 
 
+def _publish(temporary: str, target: str | os.PathLike[str], cancel: threading.Event | None,
+             cancelled: type[Exception]) -> None:
+    check_publication(target)
+    if cancel is not None and cancel.is_set():
+        raise cancelled("Export stopped")
+    os.replace(temporary, target)  # NOSONAR - the user-named export file is the intended destination
+
+
 @contextmanager
 def _atomic_file(target: str | os.PathLike[str], *, encoding: str,
-                 cancel: threading.Event | None = None) -> Iterator[TextIO]:
+                 cancel: threading.Event | None = None,
+                 cancelled: type[Exception] = InterruptedError) -> Iterator[TextIO]:
     """Write to a temporary sibling, replacing the destination only after a successful close.
 
     A lone surrogate in a file name (Windows and Linux allow them) is written as ``\\udXXX``, which JSON reads back.
     """
-    target = os.fspath(target)
+    if cancel is not None and cancel.is_set():
+        raise cancelled("Export stopped")
     folder = os.path.dirname(os.path.abspath(target))
     handle, temporary = tempfile.mkstemp(prefix=".file-tree-", suffix=".tmp", dir=folder)
     try:
         with os.fdopen(handle, "w", encoding=encoding, errors="backslashreplace", newline="") as stream:
             yield stream
-        if cancel is not None and cancel.is_set():
-            raise InterruptedError("Export stopped")
-        os.replace(temporary, target)
+        _publish(temporary, target, cancel, cancelled)
     except BaseException:
         os.unlink(temporary)
         raise

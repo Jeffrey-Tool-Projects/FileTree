@@ -38,7 +38,9 @@ from je_file_tree.gui.cleanup_completion import CleanupCompletion
 from je_file_tree.gui.scan_worker import AnalyseWorker, LARGEST_FILES_LIMIT
 from je_file_tree.gui.scrolling_page import ScrollingPage
 from je_file_tree.gui.summary_menu import show_summary_menu
-from je_file_tree.gui.tables import ChangesModel, LargestFilesModel, ProblemsModel, SORT_ROLE, TableProxy
+from je_file_tree.gui.tables import (
+    ChangesModel, LargestFilesModel, ProblemsModel, SORT_ROLE, TableProxy, TableSortProxy,
+)
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.text_size import text_size_controller
 from je_file_tree.gui.tree_model import DRIVE_SHARE, SHARE, SIZE
@@ -183,7 +185,9 @@ class ResultsBuilding:
 
     def _build_table(self, model: LargestFilesModel | ProblemsModel | ChangesModel,
                      size_column: int) -> tuple[QTableView, QSortFilterProxyModel]:
-        proxy = TableProxy(self)
+        # Qt's row map without per-row Python text checks cut the median time to restore
+        # 100,000 change cards from 1.50 s to 0.11 s in five trials (U-20261228-21).
+        proxy = TableSortProxy(self) if isinstance(model, ChangesModel) else TableProxy(self)
         proxy.setSourceModel(model)
         proxy.setSortRole(SORT_ROLE)
         proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)

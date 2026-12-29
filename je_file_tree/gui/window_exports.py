@@ -5,8 +5,9 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 
+from PySide6.QtGui import QImage
 from PySide6.QtPrintSupport import QPrintDialog
-from PySide6.QtWidgets import QAbstractItemView, QDialog, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QAbstractItemView, QDialog, QMessageBox
 
 from je_file_tree.core import export
 from je_file_tree.core.node import Node
@@ -15,6 +16,7 @@ from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import ListCapture, ListStream
 from je_file_tree.gui.printing import print_view, save_view_pdf, view_printer
 from je_file_tree.gui.report_dialog import ReportDialog
+from je_file_tree.gui.report_output import ReportInputs, choose_report, target_check
 from je_file_tree.gui.scan_worker import ExportWorker
 from je_file_tree.gui.window_settings import STATUS_TIMEOUT_MS
 
@@ -22,19 +24,38 @@ from je_file_tree.gui.window_settings import STATUS_TIMEOUT_MS
 class ExportActions:
     """Part of ``MainWindow``: saving, printing and reporting what the window shows."""
 
+    def _report_inputs(self, requested: ReportInputs = ()) -> ReportInputs:
+        """Collect the workspace's comparison files on the GUI thread, keeping earlier selections."""
+        sources = self.results.changes.report_inputs()
+        if self._operations is not None:
+            for peer in self._operations.windows:
+                if peer is not self:
+                    sources += peer.results.changes.report_inputs()
+        return requested + sources if requested != sources else sources
+
+    def _export_worker(self, target: str, write: Callable[[str | export.ReportTarget], int],
+                       sources: ReportInputs) -> ExportWorker:
+        check = target_check(target, sources)
+
+        def checked_write() -> int:
+            return write(check() or target)
+
+        return ExportWorker(checked_write, self)
+
     def export_report(self, kind: str) -> None:
         """Export a bounded whole-scan report (``html``, ``page`` or ``xlsx``) through a cancellable modal worker."""
         outcome = self.results.outcome
         if outcome is None or self._worker is not None or self.operation_busy or self._analysers:
             return
         suffix = "xlsx" if kind == "xlsx" else "html"
-        target, _ = QFileDialog.getSaveFileName(self, tr("action_export_report_" + kind),
-                                                f"{'folders' if kind == 'page' else 'report'}.{suffix}",
-                                                tr(suffix + "_filter"))
+        target, sources = choose_report(self, tr("action_export_report_" + kind),
+                                        f"{'folders' if kind == 'page' else 'report'}.{suffix}",
+                                        tr(suffix + "_filter"))
         if not target:
             return
         try:
-            dialog = ReportDialog(outcome, kind, target, self._unit, self.results.charts, self)
+            dialog = ReportDialog(outcome, kind, target, self._unit, self.results.charts, self,
+                                  check_target=target_check(target, sources))
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, tr("export_title"), tr("export_failed", reason=str(error)))
             return
@@ -51,12 +72,12 @@ class ExportActions:
         view = self.results.current_list()
         if view is None or self.results.outcome is None:
             return
-        target, _ = QFileDialog.getSaveFileName(self, tr('action_export_list'), 'list.csv', tr('csv_filter'))
+        target, sources = choose_report(self, tr('action_export_list'), 'list.csv', tr('csv_filter'))
         if not target:
             return
         self.statusBar().showMessage(tr('export_running', path=target))
         if not self.results.advice_arriving(view):
-            self._export_list_to(view, target)
+            self._export_list_to(view, target, sources)
             return
         # The clean-up analysis is about to change the removal advice this list shows: capture after it.
         outcome, changed = self.results.outcome, self.results.cleanup.summary_changed
@@ -70,19 +91,21 @@ class ExportActions:
             if self.results.outcome is not outcome:
                 QMessageBox.warning(self, tr('export_title'), tr('export_failed', reason=tr('list_changed')))
                 return
-            self._export_list_to(view, target)
+            self._export_list_to(view, target, self._report_inputs(sources))
 
         changed.connect(resume)
 
-    def _export_list_to(self, view: QAbstractItemView, target: str) -> None:
+    def _export_list_to(self, view: QAbstractItemView, target: str, sources: ReportInputs) -> None:
         stream = ListStream()
         capture = ListCapture(view, self, stream=stream)
         self._captures.add(capture)
         capture.finished.connect(lambda: self._captures.discard(capture))
         capture.finished.connect(capture.deleteLater)
-        worker = ExportWorker(lambda: export.export_table_csv(capture.header, stream.rows(), target), self)
+        worker = self._export_worker(target, lambda path: export.export_table_csv(capture.header, stream.rows(), path),
+                                     sources)
         worker.done.connect(lambda count: self._export_done(target, count))
-        worker.failed.connect(lambda reason: self._list_export_failed(capture, reason))
+        worker.failed.connect(lambda _reason: capture.cancel())
+        worker.failed.connect(self._export_failed)
         worker.finished.connect(capture.cancel)
         worker.finished.connect(lambda: self._exports.discard(worker))
         worker.finished.connect(worker.deleteLater)
@@ -90,8 +113,7 @@ class ExportActions:
         worker.start()
         capture.start()
 
-    def _list_export_failed(self, capture: ListCapture, reason: str) -> None:
-        capture.cancel()
+    def _export_failed(self, reason: str) -> None:
         if not self._closing:
             QMessageBox.warning(self, tr('export_title'), tr('export_failed', reason=reason))
 
@@ -115,14 +137,13 @@ class ExportActions:
         """Export captured results through Qt's PDF engine on an atomic-writing worker."""
         if self.results.outcome is None or self._worker is not None or self.operation_busy:
             return
-        target, _ = QFileDialog.getSaveFileName(self, tr("action_export_view_pdf"), "view.pdf", tr("pdf_filter"))
+        target, sources = choose_report(self, tr("action_export_view_pdf"), "view.pdf", tr("pdf_filter"))
         if not target:
             return
         image = self.results.grab().toImage()
-        worker = ExportWorker(lambda: save_view_pdf(image, target), self)
+        worker = self._export_worker(target, lambda path: save_view_pdf(image, path), sources)
         worker.done.connect(lambda _count: self.statusBar().showMessage(tr("view_pdf_exported", path=target)))
-        worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("export_title"),
-                                                                 tr("export_failed", reason=reason)))
+        worker.failed.connect(self._export_failed)
         worker.finished.connect(lambda: self._exports.discard(worker))
         worker.finished.connect(worker.deleteLater)
         self._exports.add(worker)
@@ -135,8 +156,7 @@ class ExportActions:
         charts = self.results.charts
         if kind == "svg" and charts.mode not in SVG_MODES:
             return
-        target, _ = QFileDialog.getSaveFileName(self, tr("action_export_chart_" + kind),
-                                                f"chart.{kind}", tr(kind + "_filter"))
+        target, sources = choose_report(self, tr("action_export_chart_" + kind), f"chart.{kind}", tr(kind + "_filter"))
         if not target:
             return
         try:
@@ -144,10 +164,13 @@ class ExportActions:
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, tr("export_title"), tr("export_failed", reason=str(error)))
             return
-        worker = ExportWorker(lambda: save_graphic(target, graphic), self)
+        self.export_graphic(target, graphic, sources)
+
+    def export_graphic(self, target: str, graphic: QImage | bytes, sources: ReportInputs) -> None:
+        """Write a chart captured in this tab, even if its source widget is retired."""
+        worker = self._export_worker(target, lambda path: save_graphic(path, graphic), sources)
         worker.done.connect(lambda _count: self.statusBar().showMessage(tr("graphic_exported", path=target)))
-        worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("export_title"),
-                                                                 tr("export_failed", reason=reason)))
+        worker.failed.connect(self._export_failed)
         worker.finished.connect(lambda: self._exports.discard(worker))
         worker.finished.connect(worker.deleteLater)
         self._exports.add(worker)
@@ -162,21 +185,20 @@ class ExportActions:
         name = outcome.result.root.name or tr("multi_roots")
         suggested = f"{_safe_name(name)}-{kind}.{'json' if is_json else 'csv'}"
         start = os.path.join(str(self.settings.value("export_dir", os.path.expanduser("~"))), suggested)
-        target, _ = QFileDialog.getSaveFileName(self, tr("export_title"), start,
-                                                tr("json_filter") if is_json else tr("csv_filter"))
+        target, sources = choose_report(self, tr("export_title"), start,
+                                        tr("json_filter") if is_json else tr("csv_filter"))
         if not target:
             return
         root = outcome.result.root
         largest = self.results.largest_model.rows()
-        writers: dict[str, Callable[[], int]] = {
-            "folders": lambda: export.export_folders_csv(root, target),
-            "largest": lambda: export.export_files_csv(largest, target),
-            "json": lambda: _write_json(root, target),
+        writers: dict[str, Callable[[str | export.ReportTarget], int]] = {
+            "folders": lambda path: export.export_folders_csv(root, path),
+            "largest": lambda path: export.export_files_csv(largest, path),
+            "json": lambda path: _write_json(root, path, outcome.partial),
         }
-        worker = ExportWorker(writers[kind], self)
+        worker = self._export_worker(target, writers[kind], sources)
         worker.done.connect(lambda count: self._export_done(target, count))
-        worker.failed.connect(lambda reason: QMessageBox.warning(self, tr("export_title"),
-                                                                 tr("export_failed", reason=reason)))
+        worker.failed.connect(self._export_failed)
         worker.finished.connect(lambda: self._exports.discard(worker))
         worker.finished.connect(worker.deleteLater)
         self._exports.add(worker)
@@ -188,9 +210,9 @@ class ExportActions:
         self.statusBar().showMessage(tr("export_done", count=count, path=target), STATUS_TIMEOUT_MS)
 
 
-def _write_json(root: Node, target: str) -> int:
+def _write_json(root: Node, target: str | os.PathLike[str], partial: bool) -> int:
     """Write the folder tree as JSON; returns the number of folders written."""
-    export.export_json(root, target)
+    export.export_json(root, target, partial=partial)
     return root.dir_count + 1
 
 

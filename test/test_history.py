@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from je_file_tree.core import history
-from je_file_tree.core.compare import folder_key, load_saved
+from je_file_tree.core import compare as comparison, history
+from je_file_tree.core.compare import load_saved
 from je_file_tree.core.history import HistoryCancelledError, ScanHistory, load_history, root_key
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanOptions, scan
@@ -20,12 +20,29 @@ def test_saved_history_is_compatible_and_records_incomplete_coverage(sample_tree
     first = store.save(root)
     assert first.size == 1000 and not first.incomplete
     assert first.path.parent.name == root_key(str(sample_tree))
-    assert load_saved(first.path) == load_history(first)
+    saved = load_history(first)
+    assert load_saved(first.path) == saved
+    assert saved.source.path == os.path.realpath(first.path)
+    assert os.path.samestat(saved.source.info, first.path.stat())
     partial = scan(sample_tree, options=ScanOptions(exclude=("code",))).root
     second = store.save(partial)
     assert second.incomplete
+    saved = load_history(second)
+    assert saved.partial and load_saved(second.path) == saved
     read = store.read(str(sample_tree), limit=1)
     assert read.count == 2 and read.entries == [second] and read.invalid == 0
+
+
+def test_history_cannot_hide_a_recorded_error_with_a_complete_header(tmp_path, sample_tree):
+    store = ScanHistory(tmp_path / "history")
+    partial = scan(sample_tree, options=ScanOptions(exclude=("code",))).root
+    entry = store.save(partial)
+    header, rest = entry.path.read_text(encoding="utf-8").split("\n", 1)
+    entry.path.write_text(header.replace('"incomplete": true', '"incomplete": false') + "\n" + rest,
+                          encoding="utf-8", newline="")
+    refreshed = store.read(str(sample_tree)).entries[0]
+    assert not refreshed.incomplete
+    assert load_saved(entry.path).partial and load_history(refreshed).partial
 
 
 def test_global_retention_drops_oldest_metadata_across_roots_and_preserves_foreign_files(tmp_path):
@@ -97,7 +114,8 @@ def test_backslash_names_round_trip_where_backslash_is_not_a_separator(tmp_path,
         with pytest.raises(ValueError, match="folder name"):
             load_history(entry)
     else:
-        assert folder_key("dev-disk-by\\x2duuid") in load_history(entry).folders  # keys use "/" everywhere
+        assert "dev-disk-by\\x2duuid" in load_history(entry).folders
+        assert load_history(entry) == load_saved(entry.path)
 
 
 def test_latest_and_retained_history_use_instants_across_offsets(tmp_path):
@@ -127,6 +145,47 @@ def test_deep_history_load_is_iterative_and_matches_nested_folder_sizes(tmp_path
     saved = load_history(entry)
     assert len(saved.folders) == 1201 and saved.size == 7
     assert saved.folders[folder_key_for_test(current)].size == 7
+
+
+@pytest.fixture
+def nested_history(tmp_path):
+    root = current = Node(str(tmp_path / "source"), True, size=7, children=[])
+    for name in ("pictures", "archive", "Album", "unreadable"):
+        child = Node(name, True, size=7, parent=current, children=[])
+        current.children.append(child)
+        current = child
+    current.error = "Access denied"
+    return ScanHistory(tmp_path / "history").save(root)
+
+
+@pytest.mark.parametrize("reader", [load_saved, load_history])
+def test_unknown_totals_share_the_indexed_ancestor_keys(nested_history, reader):
+    saved = reader(nested_history.path if reader is load_saved else nested_history)
+    indexed = {key: key for key in saved.folders}
+    assert saved.partial and saved._unknown == indexed.keys()
+    for key in saved._unknown:
+        assert not saved.knows(key)
+        assert key is indexed[key]
+    assert saved.folders["pictures/archive"].path is indexed["pictures/archive"]
+    assert saved.knows("pictures/archive/other")
+
+
+@pytest.mark.parametrize(("reader", "error"), [(load_saved, comparison.ComparisonCancelledError),
+                                               (load_history, HistoryCancelledError)])
+def test_cancel_while_marking_unknown_totals(nested_history, reader, error, monkeypatch):
+    cancel = threading.Event()
+    parent_key = comparison._parent_key
+    visited = []
+
+    def stop_at_first_parent(*args):
+        visited.append(args[0])
+        cancel.set()
+        return parent_key(*args)
+
+    monkeypatch.setattr(comparison, "_parent_key", stop_at_first_parent)
+    with pytest.raises(error):
+        reader(nested_history.path if reader is load_saved else nested_history, cancel=cancel)
+    assert len(visited) == 1
 
 
 def folder_key_for_test(node):

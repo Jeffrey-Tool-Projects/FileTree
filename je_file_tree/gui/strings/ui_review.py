@@ -18,6 +18,18 @@ _LABELS = {
                         "사진과 동영상 읽기"),
     "queue_added": ("{count} added to the review queue", "已加入待審清單 {count} 項", "已添加到待审清单 {count} 项",
                     "{count} 件を確認待ちリストに追加しました", "검토 대기 목록에 {count}개를 추가했습니다"),
+    "queue_result": (
+        "Added {added} · Already queued {existing} · Not added {rejected}",
+        "新增 {added} 項 · 已在待審清單 {existing} 項 · 未加入 {rejected} 項",
+        "新增 {added} 项 · 已在待审清单 {existing} 项 · 未加入 {rejected} 项",
+        "追加 {added} 件 · 確認待ちリストに登録済み {existing} 件 · 追加できなかった項目 {rejected} 件",
+        "추가 {added}개 · 이미 검토 대기 중 {existing}개 · 추가하지 못한 항목 {rejected}개"),
+    "queue_unavailable": (
+        "Could not add to the review queue. Your selection is unchanged.",
+        "目前無法加入待審清單，已保留原本的選取項目。",
+        "暂时无法加入待审清单，已保留原先选中的项目。",
+        "確認待ちリストに追加できませんでした。選択はそのままです。",
+        "검토 대기 목록에 추가할 수 없습니다. 선택한 항목은 그대로 유지됩니다."),
     "nav_group_pinned": ("Pinned", "已釘選", "已置顶", "ピン留め", "고정됨"),
     "nav_group_browse": ("Browse", "瀏覽", "浏览", "閲覧", "탐색"),
     "nav_group_analyse": ("Analyse", "分析", "分析", "分析", "분석"),

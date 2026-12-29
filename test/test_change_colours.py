@@ -53,6 +53,23 @@ def test_colours_stand_out_from_the_surface(scheme, colour):
     assert contrast(QColor(colour), QColor(tokens_for(scheme).card)) >= 3
 
 
+def test_limited_comparison_identifies_the_last_level(window, qapp, tmp_path, sample_tree):
+    result = scan(sample_tree)
+    saved = tmp_path / "total.json"
+    export_json(result.root, saved, 0)
+    window.results.show_outcome(analyse(result))
+    panel = window.results.changes
+    panel.open(str(saved))
+    _wait(qapp, lambda: not panel.busy)
+    assert panel.changes == []
+    assert i18n.tr("changes_depth", depth="0") in panel.summary.text()
+    window.results.charts.set_colour_mode(BY_CHANGE)
+    window.results._update_chart_controls()
+    labels = [label.accessibleName() for label in window.results._legend.labels()]
+    assert i18n.tr("change_colour_same") not in labels
+    assert i18n.tr("change_colour_unconfirmed") in labels
+
+
 def test_a_comparison_colours_the_charts_and_stopping_it_greys_them(window, qapp, tmp_path):
     source = tmp_path / "source"
     (source / "grown").mkdir(parents=True)

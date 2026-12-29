@@ -51,9 +51,13 @@ Backspace 返回上一级，Alt+Left 与 Alt+Right 后退／前进。扫描总�
 </ul>
 <h2>跟踪变化</h2>
 <ul>
-<li><b>{menu_file} → {action_compare}</b>：先用<i>{menu_export} → {action_export_json}</i>把扫描保存起来，之后
-再和新的扫描比较。
-<b>{tab_changes}</b>标签页会列出每个变大或变小的文件夹。</li>
+<li>用“<b>{menu_file} → {menu_export} → {action_export_json}</b>”保存扫描。下次扫描后，
+选择“<b>{menu_file} → {action_compare}</b>”并打开之前的文件。在“<b>{tab_changes}</b>”标签页，
+可用“<i>{changes_filter}</i>”缩小范围，或点击“<i>{changes_stop}</i>”。</li>
+<li>要直接比较两份扫描文件，请打开“<b>{menu_file} → {action_scan_overview}</b>”。
+点击“<i>{overview_scans_add}</i>”加载两份完整的 JSON 扫描文件，再点击“<b>{saved_changes}</b>”。
+勾选“<i>{saved_breakdown}</i>”，上级文件夹就不会重复计入子文件夹的增减量。
+“<i>{saved_csv}</i>”会包含预览之外的结果。请用新文件名保存，保留两份原始文件。</li>
 <li><b>{action_history}</b>：文件夹随时间的增长。</li>
 <li><b>{action_folder_budgets}</b>：给文件夹设置容量上限，并显示超出多少。</li>
 <li><b>{menu_options} → {action_follow_changes}</b>：文件夹有变动时自动重新读取那些文件夹。</li>

@@ -1,9 +1,11 @@
 """Fresh comparisons, explicit hash selection, CSV and dialog lifetime under Qt."""
 
 import csv
+import threading
 import time
 
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFileDialog
 
 from test_gui import window as window  # noqa: PLC0414 - explicit pytest fixture re-export
 from je_file_tree.core.live_compare import FolderComparison
@@ -50,7 +52,7 @@ def test_requested_pairs_only_and_csv_export(qapp, tmp_path, monkeypatch):
         assert states[selected] == "identical"
         assert next(state for path, state in states.items() if path != selected) != "identical"
         target = tmp_path / "comparison.csv"
-        monkeypatch.setattr(live_compare.QFileDialog, "getSaveFileName", lambda *_args: (str(target), ""))
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(target), ""))
         dialog.export_rows()
         _wait(qapp, lambda: not dialog._exports)
         with target.open(encoding="utf-8-sig", newline="") as stream:
@@ -59,6 +61,45 @@ def test_requested_pairs_only_and_csv_export(qapp, tmp_path, monkeypatch):
     finally:
         dialog.reject()
         assert not dialog.worker.isRunning()
+        dialog.deleteLater()
+
+
+def test_stopping_verification_queued_behind_export_allows_retry(qapp, tmp_path, monkeypatch):
+    entered, release = threading.Event(), threading.Event()
+    write = live_compare.export_comparison
+    target = tmp_path / "comparison.csv"
+
+    def held(rows, path):
+        entered.set()
+        release.wait(15)
+        return write(rows, path)
+
+    monkeypatch.setattr(live_compare, "export_comparison", held)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+    dialog = LiveCompareDialog(_folders(tmp_path), "auto")
+    try:
+        _result_shown(qapp, dialog)
+        dialog.view.selectRow(0)
+        selected = dialog.proxy.index(0, 0).data()
+        before = dialog.model.rows()
+        dialog.export.click()
+        _wait(qapp, entered.is_set)
+        dialog.verify.click()
+        queued = dialog.worker
+        dialog.stop_button.click()
+        assert queued.cancel.is_set() and not dialog.verify.isEnabled()
+        release.set()
+        _wait(qapp, lambda: not dialog._exports and dialog.verify.isEnabled())
+        assert not queued.isRunning() and not queued.isFinished()
+        assert dialog.export.isEnabled() and not dialog.stop_button.isEnabled()
+        assert dialog.model.rows() == before and str(target) in dialog.status.text()
+        assert target.is_file()
+        dialog.verify.click()
+        _result_shown(qapp, dialog)
+        assert [row.relative for row in dialog.model.rows() if row.state == "identical"] == [selected]
+    finally:
+        release.set()
+        dialog.shutdown()
         dialog.deleteLater()
 
 
@@ -79,7 +120,7 @@ def test_choose_comparison_canceled_at_either_folder_starts_no_scan(window, monk
     def choose(*_args):
         calls.append(True)
         return next(choices)
-    monkeypatch.setattr(live_compare.QFileDialog, "getExistingDirectory", choose)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", choose)
     assert window._actions["live_compare"].isEnabled()
     window.compare_live_folders()
     assert len(calls) == 1 and window._worker is None

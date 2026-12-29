@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QMenu, QMessageBox
 from conftest import make_tree
 from test_gui import _child, _scanned, _select, _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
 from je_file_tree.core.analysis import summarise
+from je_file_tree.core.compare import SavedFolder, SavedScan
 from je_file_tree.core.export import export_json
 from je_file_tree.core.multi_scan import scan_roots
 from je_file_tree.core.node import Node
@@ -19,7 +20,7 @@ from je_file_tree.core.scanner import scan
 from je_file_tree.gui import changes_panel, file_actions, main_window, scan_worker
 from je_file_tree.gui.bar_chart import BarChartWidget
 from je_file_tree.gui.i18n import tr
-from je_file_tree.gui.results_view import CHANGES_TAB, LARGEST_TAB
+from je_file_tree.gui.results_view import CHANGES_TAB, CONTENTS_TAB, LARGEST_TAB
 from je_file_tree.gui.scan_worker import ScanWorker, analyse
 from je_file_tree.gui.sunburst_widget import SunburstWidget
 
@@ -225,6 +226,94 @@ def _saved(tmp_path, name, **sizes):
     return str(target)
 
 
+@pytest.mark.parametrize("action", ["stop", "replace", "new_scan", "close"])
+def test_retired_comparison_stops_visiting_folders(window, qapp, sample_tree, action):
+    _scanned(window, qapp, sample_tree)
+    panel = window.results.changes
+    started, release = threading.Event(), threading.Event()
+    visited = []
+
+    class PausedFolders(dict):
+        def get(self, key, default=None):
+            visited.append(key)
+            started.set()
+            release.wait(10)
+            return super().get(key, default)
+
+    old = SavedScan("old", "", PausedFolders({"": SavedFolder("", 0)}))
+    new = SavedScan("replacement", "", {"": SavedFolder("", 5)})
+    failures = []
+    panel.failed.connect(failures.append)
+    results = window.results
+    results.tabs.setCurrentIndex(LARGEST_TAB)
+    results.compare_saved(old)
+    try:
+        _wait(qapp, started.is_set)
+        assert results.tabs.currentIndex() == CHANGES_TAB
+        assert panel.stop_button.isVisibleTo(results) and panel.summary.text() == tr("changes_running")
+        assert results.current_list() is None
+        assert not window._actions["export_list"].isEnabled()
+        if action == "replace":
+            results.compare_saved(new)
+            results.tabs.setCurrentIndex(LARGEST_TAB)
+        elif action == "new_scan":
+            panel.set_root(None)
+        elif action == "close":
+            window.close()
+            assert not window._close_ready
+        else:
+            panel.stop_button.click()
+    finally:
+        release.set()
+    _wait(qapp, lambda: not panel._running)
+    assert visited == [""] and not failures
+    assert panel.saved is (new if action == "replace" else None)
+    if action == "close":
+        _wait(qapp, lambda: window._close_ready)
+    elif action != "new_scan":
+        assert results.tabs.currentIndex() == LARGEST_TAB
+        assert results.tabs.isTabVisible(CHANGES_TAB) == (action == "replace")
+
+
+def test_an_invalid_first_comparison_returns_to_the_previous_page(window, qapp, sample_tree, tmp_path, monkeypatch):
+    _scanned(window, qapp, sample_tree)
+    monkeypatch.setattr(QMessageBox, "warning", lambda *_args: None)
+    results = window.results
+    results.tabs.setCurrentIndex(LARGEST_TAB)
+    results.compare_with(str(tmp_path / "missing.json"))
+    assert results.tabs.currentIndex() == CHANGES_TAB
+    _wait(qapp, lambda: not results.changes.busy)
+    assert not results.tabs.isTabVisible(CHANGES_TAB)
+    assert results.tabs.currentIndex() == LARGEST_TAB
+
+
+@pytest.mark.parametrize("replacement", ["history", "missing", "switched_page"])
+def test_stopping_after_a_replacement_returns_to_the_starting_page(window, qapp, sample_tree, tmp_path,
+                                                                  monkeypatch, replacement):
+    _scanned(window, qapp, sample_tree)
+    results = window.results
+    panel = results.changes
+    results.tabs.setCurrentIndex(LARGEST_TAB)
+    results.compare_with(_saved(tmp_path, "first", a=1))
+    _wait(qapp, lambda: not panel.busy)
+    assert results.tabs.currentIndex() == CHANGES_TAB
+    expected = panel.saved
+    if replacement == "missing":
+        monkeypatch.setattr(QMessageBox, "warning", lambda *_args: None)
+        results.compare_with(str(tmp_path / "missing.json"))
+    else:
+        expected = SavedScan("replacement", "", {"": SavedFolder("", 5)})
+        results.compare_saved(expected)
+    _wait(qapp, lambda: not panel.busy)
+    assert panel.saved is expected
+    assert results.tabs.currentIndex() == CHANGES_TAB
+    if replacement == "switched_page":
+        results.tabs.setCurrentIndex(CONTENTS_TAB)
+    panel.stop_button.click()
+    assert not results.tabs.isTabVisible(CHANGES_TAB)
+    assert results.tabs.currentIndex() == (CONTENTS_TAB if replacement == "switched_page" else LARGEST_TAB)
+
+
 def test_a_comparison_being_read_survives_a_change_of_the_tree(window, qapp, sample_tree, tmp_path, monkeypatch):
     other = tmp_path / "other"
     other.mkdir()
@@ -260,9 +349,38 @@ def test_a_failed_comparison_does_not_bring_the_tab_forward_later(window, qapp, 
     results = window.results
     results.compare_with(first)
     _wait(qapp, lambda: not results.changes.busy)
+    previous = results.changes.saved
+    results.tabs.setCurrentIndex(LARGEST_TAB)
     results.compare_with(str(other / "no.json"))
     _wait(qapp, lambda: not results.changes.busy)
+    assert results.changes.saved is previous
+    assert results.tabs.currentIndex() == LARGEST_TAB
+    assert results.tabs.isTabVisible(CHANGES_TAB)
+    results.tabs.setCurrentIndex(CHANGES_TAB)
+    results.compare_with(str(other / "no.json"))
+    _wait(qapp, lambda: not results.changes.busy)
+    assert results.tabs.currentIndex() == CHANGES_TAB
     results.tabs.setCurrentIndex(LARGEST_TAB)
     results.changes.refresh()
     _wait(qapp, lambda: not results.changes.busy)
     assert results.tabs.currentIndex() == LARGEST_TAB
+
+
+def test_failed_refresh_after_switching_roots_discards_the_previous_total(window, qapp, sample_tree,
+                                                                        tmp_path, monkeypatch):
+    _scanned(window, qapp, sample_tree)
+    results = window.results
+    panel = results.changes
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *_args: warnings.append(True))
+    results.compare_saved(SavedScan("old", "", {"": SavedFolder("", 99)}))
+    _wait(qapp, lambda: not panel.busy)
+    assert panel.saved.size == 99
+    other = tmp_path / "source"
+    other.mkdir()
+    results.begin_scan()
+    assert panel.summary.text() == tr("changes_waiting")
+    results.show_outcome(analyse(scan_roots([sample_tree, other])))
+    _wait(qapp, lambda: warnings and not panel.busy)
+    assert panel.saved is None and not panel.changes and not panel.summary.text()
+    assert not results.tabs.isTabVisible(CHANGES_TAB)

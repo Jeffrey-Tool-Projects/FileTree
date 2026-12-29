@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_file_tree.core.folder_budgets import budget_path
-from je_file_tree.core.formatting import SIZE_UNITS, format_size
+from je_file_tree.core.formatting import format_size
 from je_file_tree.gui.dialog_cards import DialogCards, DialogRow, dialog_body
 from je_file_tree.gui.folder_budget_store import (
     MAX_NAME, MAX_PATH, BudgetRow, FolderBudgetStore, display_error,
@@ -247,18 +247,7 @@ class FolderBudgetDialog(QDialog):
             self.table.setItem(index, column, item)
 
     def _size(self, value: int | None) -> str:
-        if value is None:
-            return tr("budget_unknown")
-        try:
-            return format_size(value, self._display_unit)
-        except OverflowError:
-            power = len(SIZE_UNITS) - 1 if self._display_unit == "auto" else SIZE_UNITS.index(self._display_unit)
-            divisor = 1024 ** power
-            tenths, remainder = divmod(value * 10, divisor)
-            if remainder * 2 > divisor or remainder * 2 == divisor and tenths % 2:
-                tenths += 1
-            whole, fraction = divmod(tenths, 10)
-            return f"{whole:,}.{fraction} {SIZE_UNITS[power]}"
+        return tr("budget_unknown") if value is None else format_size(value, self._display_unit)
 
     def _status(self, row: BudgetRow) -> str:
         if row.observation is None:

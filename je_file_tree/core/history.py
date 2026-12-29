@@ -18,9 +18,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, UTC
 from typing import TextIO
 
-from je_file_tree.core.compare import SavedFolder, SavedScan, folder_key
+from je_file_tree.core.compare import SavedFolder, SavedScan, child_key
 from je_file_tree.core.coverage import Coverage, coverage_of
-from je_file_tree.core.export import JSON_FORMAT, _atomic_file, folder_json_pieces
+from je_file_tree.core.export import JSON_FORMAT, ReportInput, _atomic_file, folder_json_pieces
 from je_file_tree.core.node import Node
 from je_file_tree.core.operation_journal import _lock
 from je_file_tree.core.pacing import give_way
@@ -473,8 +473,11 @@ def load_history(entry: HistoryEntry, *, cancel: threading.Event | None = None) 
     if _read_entry(entry.path) != entry:
         raise ValueError("History changed; refresh the view")
     folders, stack, seen_root = {}, [], False
+    omissions: set[str] = set()
     with entry.path.open(encoding="utf-8") as stream:
-        _header(stream, entry.path, os.fstat(stream.fileno()))
+        info = os.fstat(stream.fileno())
+        _header(stream, entry.path, info)
+        source = ReportInput(os.path.realpath(entry.path), info)
         for line in iter(lambda: stream.readline(_HEADER_LIMIT + 1), ""):
             _check(cancel)
             give_way()
@@ -491,18 +494,24 @@ def load_history(entry: HistoryEntry, *, cancel: threading.Event | None = None) 
             if piece == "}":
                 if stack or not seen_root or stream.read(1):
                     raise ValueError("Incomplete history tree")
-                return SavedScan(entry.root, entry.saved, folders)
+                return SavedScan(entry.root, entry.saved, folders, partial=entry.incomplete or bool(omissions),
+                                 omissions=frozenset(omissions), source=source, _check_cancel=lambda: _check(cancel))
             data, opened = _folder_record(piece, entry, not seen_root)
             if seen_root and not stack:
                 raise ValueError("Invalid history root")
-            path = (stack[-1] + "/" + data["name"]).lstrip("/") if seen_root else ""
-            key = folder_key(path)
+            parent, parent_key = stack[-1] if stack else ("", "")
+            name = data["name"] if seen_root else ""
+            path = f"{parent}/{name}" if parent else name
+            lookup = child_key(parent_key, name)
+            key = path if lookup == path else lookup
             if key in folders:
                 raise ValueError("Ambiguous folder paths in history")
-            folders[key] = SavedFolder(path, data["size"])
+            folders[key] = SavedFolder(path, data["size"], len(stack), _parent=parent_key)
+            if data.get("error") is not None:
+                omissions.add(key)
             seen_root = True
             if opened:
-                stack.append(path)
+                stack.append((path, key))
     raise ValueError("Truncated history tree")
 
 

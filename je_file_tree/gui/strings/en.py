@@ -248,14 +248,11 @@ EN: dict[str, str] = {
     "reclaim_action": "Free up space…",
     "reclaim_action_tip": "Plan how to free a chosen amount of space from what this scan found",
     "reclaim_title": "Free up space",
-    "reclaim_hint": (
-        "Choose how much space you need. FileTree lists what this scan already found, the safest first. Nothing is "
-        "selected for you, and nothing is moved until you review it and answer yes."
-    ),
+    "reclaim_hint": "Choose a goal and check entries to review, lowest risk first. You confirm before anything moves.",
     "reclaim_target": "Space to free:",
     "reclaim_custom": "Custom amount",
-    "reclaim_share": "Until the drive has this share free",
-    "reclaim_drive": "The drive had {free} free of {total} when it was scanned.",
+    "reclaim_share": "Free space target",
+    "reclaim_drive": "At scan time, {free} of {total} was free.",
     "reclaim_column_entry": "Step or entry",
     "reclaim_column_total": "Running total",
     "reclaim_step": "{risk}: {title} ({count})",
@@ -269,18 +266,19 @@ EN: dict[str, str] = {
     "reclaim_beyond": "{total} of {target} (past the target)",
     "reclaim_more": "{count} more not listed",
     "reclaim_overlap": "{size} on its own; part of it is already counted in an earlier step.",
-    "reclaim_reached": "These steps could free about {found}, enough for the {target} you asked for.",
-    "reclaim_short": (
-        "These steps could free only about {found}, {short} short of {target}. The large files listed last may make "
-        "up the rest, if you are sure you no longer need them."
-    ),
+    "reclaim_reached": "These steps could free {found}, enough for your {target} goal.",
+    "reclaim_short": "These steps could free {found}, leaving {short} to reach {target}.",
+    "reclaim_already_free": "The drive already had enough free space at scan time.",
     "reclaim_empty": "This scan found nothing that can be proposed.",
     "reclaim_waiting": "Clean-up suggestions are still being looked for; the plan fills in when they are ready.",
     "reclaim_undecided": "{count} duplicate groups are left out: choose the copy to keep in the Duplicates tab first.",
-    "reclaim_selected": "Selected: {selected} of {target}",
+    "reclaim_progress": "Estimated progress toward the free space goal",
+    "reclaim_selected": "{count} checked · Estimated {selected} of {target} · {remaining} left",
+    "reclaim_selected_met": "{count} checked · Estimated {selected} of {target} · Goal met",
+    "reclaim_selected_free": "{count} checked · Estimated {selected} · No extra space needed",
     "reclaim_note": (
-        "These are estimates from the scan. What is really freed can differ: hard links, compressed and cloud files "
-        "take less space than their size, and the Recycle Bin keeps what is moved there until it is emptied."
+        "Hard links, compression and cloud files affect estimates. "
+        "Files use space until the Recycle Bin is emptied."
     ),
     "reclaim_show": "Show in tree",
     "reclaim_review": "Review and move to Recycle Bin…",
@@ -1647,6 +1645,13 @@ EN: dict[str, str] = {
     "changes_gone": "gone",
     "changes_whole_scan": "(the scanned folder)",
     "changes_stop": "Stop comparing",
+    "changes_filter": "Filter…",
+    "changes_filter_count": "{shown} / {count}",
+    "changes_filter_empty": "No changes match. Reset the filters to see all changes.",
+    "changes_filtering": "Filtering changes…",
+    "changes_partial": ("Compared with {path}, saved {when}. Incomplete scan. "
+                        "Total change unknown. Confirmed folder changes: {count}."),
+    "changes_depth": "Comparison depth limited to {depth} (0 means the root only).",
     "changes_running": "Comparing…",
     "changes_waiting": "The comparison follows when the scan is done.",
     "changes_unknown_time": "at an unknown time",
@@ -1969,6 +1974,7 @@ EN: dict[str, str] = {
     "change_colour_grew_lot": "Grew over 25%",
     "change_colour_grew": "Grew",
     "change_colour_same": "No change",
+    "change_colour_unconfirmed": "No change or unknown",
     "change_colour_shrank": "Shrank",
     "change_colour_shrank_lot": "Shrank over 25%",
     "change_colour_none": "Compare with a saved scan to see what changed",
@@ -2100,11 +2106,10 @@ EN: dict[str, str] = {
     "dev_tools_copy_clean": "Copy the command to clean up",
     "dev_tools_copied": "Copied: {command}",
     "action_scan_overview": "Compare computers…",
-    "action_scan_overview_tip": "Put saved scans of several computers side by side",
+    "action_scan_overview_tip": "Compare JSON scans from one or more computers and open Changes between scans",
     "overview_scans_hint": (
-        "Add the folder trees (JSON) exported on other computers. Folders are matched by"
-        " their path below the scanned folder. Only recorded sizes are shown: nothing here"
-        " can be opened, moved or removed."
+        "Add folder trees (JSON) from this computer or another one. FileTree matches paths relative to each "
+        "scanned folder. You can compare recorded sizes here. You cannot open, move or delete the entries."
     ),
     "overview_scans_list": "Scans",
     "overview_scans_add": "Add saved scans…",
@@ -2114,17 +2119,49 @@ EN: dict[str, str] = {
     "overview_scans_depth": "Levels:",
     "overview_scans_spread": "Difference",
     "overview_scans_total": "(whole scan)",
-    "overview_scans_empty": "Add saved scans to compare them.",
+    "overview_scans_empty": "Drop local JSON scans here or choose “Add saved scans…”.",
     "overview_scans_reading": "Reading…",
+    "comparison_status": "Comparison status",
     "overview_scans_summary": (
-        "Showing {shown} of {count} folders, the largest first. “—” means a scan does"
-        " not have the folder."
+        "Showing the largest {shown} of {count} folders. “—” means a scan does not have the folder."
     ),
     "overview_scans_limit": "At most {limit} scans can be compared.",
     "overview_scans_failed": "These files could not be read:",
     "overview_scans_item": "{label} — {size} ({saved})",
     "overview_scans_csv": "Save as CSV…",
     "overview_scans_html": "Save as HTML…",
+    "overview_scans_output": "Choose a regular report file different from the loaded scan files.",
+    "report_source_unavailable": ("Cannot check a comparison file. "
+                                  "Wait for it to load or stop comparing, then save again."),
+    "saved_changes": "Changes between scans…",
+    "saved_after": "After",
+    "saved_swap": "Swap",
+    "saved_path": "Path contains",
+    "saved_path_hint": "Ignore case. Use / between folders.",
+    "saved_minimum": "Min. change",
+    "saved_kind": "Change type",
+    "saved_kind_all": "All changes",
+    "saved_kind_growth": "Size increased",
+    "saved_kind_shrink": "Size decreased",
+    "saved_kind_added": "Folder added",
+    "saved_kind_removed": "Folder removed",
+    "saved_depth": "Depth",
+    "saved_all_levels": "All levels",
+    "saved_depth_hint": "0 shows only the root. The shallower scan sets the limit.",
+    "saved_breakdown": "Count each byte once",
+    "saved_breakdown_hint": "Exclude visible subfolders from each size. The last level includes deeper folders.",
+    "saved_apply": "Apply",
+    "saved_reset": "Reset filters",
+    "saved_csv": "Save all matches as CSV…",
+    "saved_distinct": "Choose two different scans.",
+    "saved_incomplete": "Choose two complete scans to see changes.",
+    "saved_scope": "Choose two single-folder scans or two combined scans.",
+    "saved_summary": "Before {before}   ·   After {after}   ·   Net change {change}",
+    "saved_pending": "Choose Apply to update the list.",
+    "saved_totals_error": "Folder totals disagree. Clear “Count each byte once” to compare recorded sizes.",
+    "saved_stopping": "Stopping…",
+    "saved_stopped": "Stopped. You can try again.",
+    "saved_matches": "Showing {shown} of {count} matching changes.",
     "menu_zip": "Archive to ZIP…",
     "zip_title": "Archive a folder",
     "zip_filter": "ZIP archives (*.zip)",

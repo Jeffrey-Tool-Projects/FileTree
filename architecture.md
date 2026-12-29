@@ -44,7 +44,7 @@ Two rules hold the layers together:
 | Results | `analysis.py`, `capacity.py`, `space_parts.py` | `results_view.py` with `results_build.py`, `results_lists.py`, `results_panes.py`, `results_summary.py`; `scan_dashboard.py`, `result_header.py`, `space_strip.py`, `result_navigation.py` |
 | Folder tree and lists | `node.py`, `newest.py` | `tree_model.py`, `tree_filter.py`, `tables.py`, `grouped_list.py`, `entry_tiles.py` |
 | Charts | `treemap.py`, `sunburst.py`, `tree_layout.py` | `charts.py`, `treemap_widget.py`, `bar_chart.py`, `sunburst_widget.py`, `tree_diagram.py` |
-| Search | `search.py`, `search_terms.py`, `search_logic.py`, `content_search.py` | `search_panel.py`, `search_filters.py`, `search_builder.py`, `content_search.py` |
+| Search | `search.py`, `search_terms.py`, `search_logic.py`, `content_search.py`, `search_export.py` | `search_panel.py`, `search_filters.py`, `search_builder.py`, `content_search.py`, `search_export.py` |
 | Clean-up | `cleanup_catalog.py`, `cleanup.py`, `cleanup_policy.py`, `custom_rules.py`, `advice.py`, `reclaim.py` | `cleanup_panel.py`, `cleanup_review.py`, `reclaim_dialog.py`, `review_queue.py` |
 | Moving and deleting | `operations.py`, `protected.py`, `system_files.py`, `windows_recycle.py`, `permanent_delete.py`, `operation_journal.py`, `trash_restore.py`, `bin_restore.py` | `trash_worker.py`, `permanent_delete.py`, `recent_actions.py`, `trash_undo.py`, `bin_dialog.py`, `put_back.py` |
 | Duplicates | `duplicates.py`, `duplicate_links.py`, `similar_*.py` | `duplicates_panel.py`, `copy_comparison.py` |
@@ -62,7 +62,7 @@ Two rules hold the layers together:
 | Start with | Goes to | Result |
 |---|---|---|
 | `je-file-tree [folder]`, `python -m je_file_tree`, `python start_file_tree.py` | `gui.app.run` | Opens the window and scans the folder if one is given |
-| `je-file-tree-cli <command>`, `python -m je_file_tree.cli` | `cli.main` | Newline-delimited JSON on standard output, and an exit code; never changes files |
+| `je-file-tree-cli <command>`, `python -m je_file_tree.cli` | `cli.main` | Newline-delimited JSON on standard output and an exit code. Writes reports to explicitly requested destinations. |
 | `python tools/build_nuitka.py` | Nuitka | A stand-alone program in `build/`; see the [build guide](nuitka.md) |
 
 The functions other Python code is meant to call:
@@ -103,6 +103,71 @@ picture. Selecting an entry in one place selects it everywhere.
 
 Analyses that walk the whole tree, such as clean-up suggestions, search, comparison and duplicates, each run
 on their own worker. Each walk calls `core.pacing.give_way()` once per folder, so the window goes first.
+The Changes page opens when a comparison starts. Its worker shares a cancellation event with the
+file reader, JSON decoder, coverage check and folder comparison. The CLI and the desktop use
+the same saved scan reader. It checks the opened file against the selected regular file before
+reading its contents. The resolved path and file identity stay with the scan for export checks.
+For CLI comparisons, `cli` resolves the optional `FILETREE_SCAN_INPUT_ROOT` directory
+once per command. It checks the saved inputs against that directory and records their resolved
+names and file identities before reading the first scan. The reader checks each selection again
+when opening it. The setting leaves scan and export locations unchanged.
+The offline command passes both loaded scans to the report writer. The default mode of
+`tools.measure_comparison` passes two in-memory scans to the same writer so its allocation
+measurement covers the report. The separate `--load` mode measures file import.
+
+For each decoded object, `core.compare.load_saved` checks cancellation and releases unused
+folder statistics before building the index. Stopping or replacing a comparison cancels the
+previous worker. Only the current worker can publish rows and re-enable list export. A controlled
+stop before the second folder lookup on a 50,000-folder tree avoided 49,999 remaining visits.
+
+Ordinary scans use `json.loads`. On `RecursionError`, `core._scan_json.decode_nested` walks
+the same text with a bounded stack of open containers and pending object keys. The standard
+decoder reads each scalar. Both paths use the same object hook, folder checks and file identity.
+The retry checks cancellation during descent and assembly, limits container depth and charges
+expanded paths against a byte budget before adding them to the work list. The folder index
+shares a display path with its lookup key only when the strings match exactly.
+
+Each folder read from JSON or history retains a reference to its parent's lookup key.
+The coverage and breakdown passes reuse that key after checking the prefix and the
+last separator. A combined source ends in NUL and belongs directly to the root.
+Constructing a `SavedScan` checks the reader's cancellation callback while marking
+unknown totals. The callback is an initialization argument and is never retained.
+
+`ResultsView` remembers the page where the latest request started in case loading fails.
+Closing Changes returns to the last page outside Changes where a comparison started.
+If the user moved to another page in the meantime, that page stays selected.
+
+Before a scan, `CommandPalette` can already open the computer overview. It matches each
+search word against the menu path and tooltip. The localized tooltip names JSON and the
+button for comparing a saved pair, so both searches reach the same action. The built-in
+guide inserts the translated menu and control labels through `help_dialog.label`.
+
+The Changes tiles and table share a selection and a `TableSortProxy` row map.
+`ChangesModel` orders rows and keeps persistent indexes on the same folders during a sort.
+Comparison views escape lone UTF-16 surrogates before Qt displays or copies their
+text, using the same spelling as CSV. Matching, sorting and file operations keep
+the original paths. The escaped text is only for display.
+Both comparison tables size the three numeric columns from the font and give remaining
+space to the folder column. `PathTailDelegate` shortens long paths only while painting.
+Lists with a text search box use `TableProxy`, which adds cached text matching to that row map.
+
+`core.formatting` converts recorded sizes using the selected base for both
+comparisons and budget readings. From 2⁵³ bytes in magnitude, it uses integer
+arithmetic to round scaled values to the nearest tenth, with ties going to
+the even digit. The byte value used for comparison and export stays intact.
+
+The Changes summary measures its wrapped text at the current width, including long paths
+with no spaces. The list reserves room for a row and its header or for one tile.
+The analysis pane reserves enough height to scroll that item into view while Changes is open.
+The three read-only comparison tables use Qt's widget focus traversal for Tab and Shift+Tab.
+The arrow keys navigate rows, and moving focus leaves the selection in place.
+`CardSwitch` puts the tile view next to its table in the tab order when first shown.
+Only the visible view receives focus, even when other controls were built before the tiles.
+
+`ChangesPanel` keeps all confirmed changes for the summary and charts. A filter reads
+the same list in batches through `ChangeFilter.matching`, without reopening either source.
+The panel publishes the visible rows together, then the current list can be exported.
+Starting a comparison or stopping the current one cancels any pending filter.
 
 ### Clean-up suggestions
 
@@ -111,13 +176,38 @@ on their own worker. Each walk calls `core.pacing.give_way()` once per folder, s
 read completely and places that also hold other data are never suggested. A suggestion gives no permission
 to remove anything.
 
+`CleanupTools` combines rule or path, risk and minimum logical size filters on individual suggestions.
+The cleanup tab totals its matches. The dashboard and planner continue to use all active suggestions.
+`CleanupPanel` keeps checks hidden by a filter separate from matching rows that have yet to load.
+Large groups start with a short prefix. Each fetch doubles the number of rows shown until the
+batch reaches 4,000 rows. Extending the check marks on a new batch cannot trigger another fetch.
+The model anchors checked rows beyond a batch to the last loaded check. Review, the queue, keyboard
+commands and the context menu use the same selection. `selected_entries` reads checked ranges
+in group and row order, placing each checked continuation immediately after its group.
+`ListCapture` asks the cleanup model for any remaining rows after the last loaded row of a group.
+Clipboard and CSV capture share the same time budget. A change to a group heading or the start of
+a live refresh cancels the capture so it cannot combine two versions of the list.
+
+`ReclaimDialog` keeps the ranked steps while the target changes, updating their running totals and
+the estimate for the current checks. Only a change to the underlying candidates needs a new plan.
+
+`ReviewQueue` decides which entries can join the current scan’s queue. The planner and media list
+use that result to report new and existing entries and keep rejected rows selected for another attempt.
+The queue checks identities and sources again before review.
+The media table and thumbnail grid share one selection model. The two queue views and the media
+model use `table_selection` to read whole-row ranges. Partial or split columns fall back to Qt's
+row membership check. The queue page removes entries in display order. In the review dialog,
+highlighting controls list removal independently of the checkboxes.
+
 ### Moving to the Recycle Bin
 
 Every request, whether from a key press, a suggestion, duplicates, the review queue or a tool, goes through
 `MainWindow.move_to_trash`:
 
 1. `system_files.py` refuses entries Windows manages.
-2. Suggestions and batches open a review table, where each entry can be unticked.
+2. Suggestions and batches open a review table. `ReviewModel` restores the opening check policy
+   only for rows still present. Highlighted rows control removal from the queue. Only checked rows
+   go to confirmation. Each change clears the previous estimate while the new one is pending.
 3. `protected.py` asks an extra question for system and program folders, then the normal confirmation follows.
 4. `TrashWorker` writes what was approved to the journal, then compares each entry with its scan record just
    before moving it. Anything that changed is skipped and reported.
@@ -146,6 +236,54 @@ Closing asks every worker to stop and waits without blocking: `worker_lifecycle.
 threads from a timer. A page or dialog whose worker may still run is deleted through `retire_widget`, after
 the thread has ended, because Qt ends the whole program when a running thread object is destroyed.
 
+When `queue_worker` discards a request before it starts, the thread cannot emit
+`finished`. The folder comparison dialog uses the discard callback to restore
+its actions after a queued verification is stopped. A running verification and
+a CSV export report their outcomes separately.
+
+`MainWindow` registers the scan overview while it is open. On application quit, the overview
+propagates cancellation to the pair comparison and dismisses its own dialogs, including
+file pickers. The window waits for its workers through the same thread fence. A late
+selection cannot launch a new import or export after shutdown begins.
+
+Each `ChangesPanel` tracks the displayed scan and any pending replacement, including
+scans from history. `ExportActions` reads these from the tabs in `OperationGroup.windows`
+on the GUI thread. A standalone window contributes just its own comparison.
+`gui.report_output` looks up the owning window through the widget's Qt parents.
+It collects file identities and pending filenames before and after the save dialog.
+If the originating widget is gone or its window has begun closing, the selection
+is discarded. The window still waits for exports it has already started.
+A list waiting for cleanup results includes any new sources when
+capture starts. The worker resolves pending names and checks the destination.
+If it cannot identify a scan that is still loading, the export stops. Both the
+workspace and the comparison dialogs tell the user to wait for loading to finish
+or stop the comparison before trying again. Loaded scans keep their identities
+so that the source drive can be disconnected.
+Ending a comparison releases its inputs only for future requests.
+
+Full search results, folder comparisons, remote scan snapshots, media lists and
+analysis charts use the same report picker. The GUI captures the data to save.
+The writing thread checks the target and keeps the checked path through publication.
+Charts in the workspace use the owning window's export workers so the chart widget
+can be replaced while its image is being written.
+
+Full search exports use the nodes and byte contributions captured in traversal
+order. Consecutive matches with the same parent can reuse a directory prefix.
+The writer drops that prefix when the parent changes or is missing, or when a
+name is empty or contains a slash, backslash or colon.
+
+The workspace owns the notifications and capacity dialog. The dialog asks the
+active tab for all comparison sources and captures the selected table before
+opening the picker. Its CSV writer can run while another tab loads growth data.
+Closing the dialog or quitting the workspace dismisses nested prompts, cancels
+both jobs and waits for their threads to finish.
+
+When an export must preserve saved inputs, the caller passes a `core.export.ReportTarget`
+through to the writer. It carries the destination name and the identities of the opened
+inputs. Text, binary and PDF writers check it again before replacing the file. The chart
+writer performs the same check before committing its `QSaveFile`. A conflict discards the
+temporary output. Each report commits independently.
+
 ## 5. Extension points
 
 - **A language**: a module in `je_file_tree/gui/strings/`, an entry in `i18n.LANGUAGES`, a Qt catalogue in
@@ -173,7 +311,90 @@ depends on none of them. What it promises to the outside:
   existing ones keep their meaning.
 - **Console output.** One JSON document per line, with the exit codes listed in the
   [guide](docs/guide.md#command-line).
+  The `compare` command reads two saved scans through `core.scan_overview.import_scan`.
+  It passes their folder indexes to `core.compare.iter_saved_changes` without opening the recorded paths.
+  Both the command and the computer overview cap each input at 512 MiB during the read.
+  For `scan --compare`, the CLI expands every output name before checking it against the
+  saved input with `core.export.check_report_target`. A collision stops the command before
+  the scan starts. The CLI names the options involved in the JSON error's `reason`
+  field. It keeps option names out of the core validators. After scanning, the CLI
+  checks all destinations against the opened file's identity before writing any
+  reports. The offline command checks both opened inputs.
+  Both `compare` and `scan --compare` pass their iterators to `core.change_report.collect_changes`.
+  It applies the requested kind, size and path filters before counting and ranking matches.
+  Both commands keep up to `--limit` rows by absolute change. With `--csv`, the CLI sorts
+  all matches once for `core.export.export_changes_csv` and returns the leading rows.
+  Live comparisons pass only confirmed changes to the collector. The JSON record and
+  exit code signal incomplete coverage. Filters leave the scan and its other exports
+  unchanged. Offline `net_change` still uses the two root sizes.
 - **Saved scans.** JSON with `"format": "file-tree/1"`. Older saved scans must stay readable.
+  A bounded export records `max_depth`. Comparisons stop at the shallowest recorded limit.
+  Folder errors mark the affected totals as unknown. A live comparison or a computer overview
+  can still use fully read branches. The CLI and the Changes page pass the scan's interruption
+  flag to `core.compare` so an interrupted tree with no recorded gaps yields no changes.
+  Offline `compare` requires two complete inputs. With `--breakdown`, the comparison subtracts
+  the sizes of visible children in each input before computing deltas. This keeps changes to
+  files directly in a parent visible even when its overall size stayed the same.
+  The computer overview accepts drops of local JSON paths as a copy operation.
+  It checks the URLs without opening files on the UI thread. Dropped paths
+  and picker selections use the same queue, in the order they were added.
+  The 16 places include files waiting to be read. A depth change reuses the imported
+  scans and their file identities. A burst of changes uses the latest requested depth.
+  The dialog retains the displayed scans and depth until the next table is ready.
+  Stop cancels the current batch and clears its queue. It restores the displayed
+  inputs without reopening a file or replacing the model and its selection.
+  A failed import leaves the remaining queue intact. The status area shows
+  the scan limit and failed imports before the folder count. Both comparison
+  dialogs display status messages as selectable, scrollable plain text.
+  If aggregation fails, the dialog keeps the scans and clears the table.
+  Changing depth retries the calculation with those scans.
+  The overview checks earlier scans for each path within the shared depth.
+  It counts the first visible occurrence and ranks it by the largest known
+  size across scans. Only the top 1,000 paths need full rows for the table
+  and its exports.
+  The table model formats cells on demand and sorts by the original Python integers.
+  The folder column uses the remaining width and keeps the tail of the path
+  visible. The row header uses the current folder cell for its tooltip, including
+  when the table is sorted or the folder column has scrolled out of view.
+  The model tracks the sorted column by scan identity or by its role as the path or
+  difference column. Removing that scan restores the original order. Export
+  reads the original rows from the overview. Copy uses the visible order.
+  The overview supplies a row of display text to `gui.list_transfer.ListCapture`
+  using the same column formatters as the table. Other models and proxies supply individual cells
+  for loaded rows. A full-width selection needs one enabled, selectable
+  cell in the row. Qt decides whether a partial selection covers a row.
+  Selection or model changes cancel the capture before clipboard publication.
+  A dialog-owned worker formats and writes this snapshot as CSV or HTML. It checks
+  the destination before writing and again before replacement. Stop leaves the
+  previous file intact up to replacement. A completed save takes precedence
+  over a pending stop. Closing the overview cancels outstanding work and lets
+  the event loop run until the worker exits.
+  The overview opens `gui.saved_changes.SavedChangesDialog` with the same loaded scans.
+  Its worker takes two complete scans, computes their common depth and passes
+  `iter_saved_changes` to `collect_changes`. Neither the overview's depth nor its row
+  limit restricts the comparison. The iterator tracks how many older keys remain.
+  Each shared key and each removal reduces that count by one. Once it reaches
+  zero, the iterator can stop looking for removals. A preview keeps the largest
+  1,000 matches by absolute change. If the preview contains every match, the
+  request retains that immutable report.
+  The worker exports its ranked rows directly, even if the user sorts the table.
+  A new preview or a change to the pair or filters discards the previous report.
+  For larger exports the worker sorts batches of up to 8,192 matches in memory.
+  Only the first 1,000 changes in each batch can enter the merged preview.
+  For the remaining changes the worker keeps just the path and the two sizes in separate lists.
+  It checks for cancellation between batches, then merges every match into the atomic CSV writer.
+  The workers return error text or a translation key. They keep exceptions and
+  tracebacks out of the result. A failed preview leaves no rows to export. A failed
+  export leaves the preview available for another attempt. Both dialogs use
+  `ReportTargetError` to distinguish rejected destinations from failures in
+  calculation, formatting or writing.
+  The overview retains the imported JSON file's identity when the user renames its label.
+  The CLI and both dialogs check report destinations with `core.export.check_report_target`.
+  This protects every loaded scan, including those outside the selected pair, against
+  replacement through its filename or a hard link. Both dialogs include the workspace's
+  active comparison files alongside their own inputs for the lifetime of each export.
+  History, growth reports and comparisons build keys one name at a time with `core.compare.child_key`.
+  This preserves literal backslashes in names from POSIX scans.
 - **Windows of the program used from other code.** Closing is asynchronous. Keep a `MainWindow` until it
   emits `shutdown_finished`; do not delete it straight after `close()`.
 - **`--background`.** It hides the window only if the user turned the monitor on and a tray exists. It never

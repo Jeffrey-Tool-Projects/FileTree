@@ -7,21 +7,25 @@ import dataclasses
 from datetime import datetime
 import json
 import os
+from pathlib import Path
 import re
 import signal
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import TextIO
 
-from je_file_tree.cli_reports import REPORTS, check_arguments, survey_disks
+from je_file_tree.cli_reports import REPORTS, check_arguments, size_argument, survey_disks
 from je_file_tree.core import export
 from je_file_tree.core.analysis import summarise
-from je_file_tree.core.compare import SavedScan, compare, load_saved
 from je_file_tree.core.capacity import capacity_ledger
+from je_file_tree.core.change_report import CHANGE_KINDS, ChangeFilter, collect_changes
+from je_file_tree.core.compare import (FolderChange, SavedScan, comparison_depth, iter_changes, iter_saved_changes,
+                                       load_saved)
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.report import prepare_report, write_html
 from je_file_tree.core.report_page import prepare_tree, write_page
+from je_file_tree.core.scan_overview import import_scan, select_import
 from je_file_tree.core.scanner import MAX_SCAN_WORKERS, ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.multi_scan import MAX_ROOTS, scan_roots
 from je_file_tree.core.treemap_png import DEFAULT_SIZE, MAX_SIDE, render_png
@@ -30,7 +34,7 @@ from je_file_tree.report_files import LANGUAGES, console_labels, write_xlsx
 OK, INCOMPLETE, INVALID_ARGUMENTS, IO_ERROR, INTERRUPTED = 0, 1, 2, 3, 130
 _PLACEHOLDER = re.compile(r"%([%dt])")
 _REPORT_FILES = ("html", "folder_page", "excel")
-_EXPORTS = ("folders", "largest", "json", "treemap", "file_types", *_REPORT_FILES)
+_EXPORTS = ("folders", "largest", "json", "treemap", "file_types", "csv", *_REPORT_FILES)
 
 
 def _positive(value: str) -> int:
@@ -43,17 +47,50 @@ def _positive(value: str) -> int:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="je-file-tree-cli")
     commands = parser.add_subparsers(dest="command", required=True)
-    scanning = commands.add_parser("scan", help="scan, export and compare")
-    _add_scan_options(scanning)
-    for kind in ("folders", "largest", "json", "compare"):
-        scanning.add_argument(f"--{kind}")
+    input_help = "Set FILETREE_SCAN_INPUT_ROOT to an absolute directory to limit saved scan inputs."
+    scanning = commands.add_parser(
+        "scan", help="scan, export and compare",
+        description=f"Keep --compare and all outputs in separate files.\n{input_help}",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="je-file-tree-cli scan data --compare old.json --json today.json --csv changes.csv",
+    )
+    _add_scan_options(scanning, limit_help="limit --largest and listed changes to N rows each (default %(default)s)")
+    scanning.add_argument("--folders", metavar="CSV", help="save folder sizes as CSV")
+    scanning.add_argument("--largest", metavar="CSV", help="save the largest files as CSV")
+    scanning.add_argument("--json", metavar="FILE", help="save the new folder tree as JSON")
+    scanning.add_argument("--compare", metavar="FILE", help="compare this scan with a saved JSON scan")
     _add_export_options(scanning)
+    _add_change_options(scanning, live=True)
+    offline = commands.add_parser(
+        "compare", help="compare two saved JSON scans without scanning again",
+        description="Compare two complete JSON scans. Use a separate file for --csv.",
+        epilog=input_help,
+    )
+    offline.add_argument("before", metavar="BEFORE", help="earlier folder tree JSON")
+    offline.add_argument("after", metavar="AFTER", help="later folder tree JSON")
+    offline.add_argument("--limit", type=_positive, default=1000, metavar="N",
+                         help="list up to N changes, largest magnitude first (default 1000)")
+    offline.add_argument("--max-depth", type=_depth, metavar="N", help="compare down to level N (0: root only)")
+    offline.add_argument("--breakdown", action="store_true",
+                         help="count each byte once, including deeper folders in the last visible level")
+    _add_change_options(offline)
     for name, (text, add, _report) in REPORTS.items():
         reporting = commands.add_parser(name, help=text)
         _add_scan_options(reporting)
         add(reporting)
     commands.add_parser("disks", help="list the physical disks, their health and their volumes; scans nothing")
     return parser
+
+
+def _add_change_options(parser: argparse.ArgumentParser, *, live: bool = False) -> None:
+    changes = parser.add_argument_group("changes (require --compare)" if live else "changes")
+    changes.add_argument("--min-change", type=size_argument, metavar="SIZE",
+                         help="list growth or shrinkage of at least SIZE, such as 10M")
+    changes.add_argument("--kind", choices=CHANGE_KINDS,
+                         help="growth and shrink use the sign of the change. Added and removed include empty folders")
+    changes.add_argument("--path-contains", metavar="TEXT",
+                         help="match literal text in the recorded relative path, ignoring case (separator /)")
+    changes.add_argument("--csv", metavar="FILE", help="save all matching changes, regardless of --limit")
 
 
 def _depth(value: str) -> int:
@@ -93,11 +130,11 @@ def _add_export_options(parser: argparse.ArgumentParser) -> None:
                         help="language of --html, --folder-page and --excel (default en)")
 
 
-def _add_scan_options(parser: argparse.ArgumentParser) -> None:
+def _add_scan_options(parser: argparse.ArgumentParser, *, limit_help: str | None = None) -> None:
     parser.add_argument("root")
     parser.add_argument("--also", action="append", default=[], metavar="ROOT")
     parser.add_argument("--workers", type=_positive, default=2, help=f"scan threads (1-{MAX_SCAN_WORKERS})")
-    parser.add_argument("--limit", type=_positive, default=1000)
+    parser.add_argument("--limit", type=_positive, default=1000, metavar="N" if limit_help else None, help=limit_help)
     parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--no-hidden", action="store_true")
     parser.add_argument("--gentle", action="store_true")
@@ -120,32 +157,61 @@ def _expand_exports(args: argparse.Namespace, when: datetime) -> None:
             setattr(args, name, expand_name(getattr(args, name), when))
 
 
-def _check_exports(args: argparse.Namespace) -> None:
-    destinations = set()
-    for target in (getattr(args, name) for name in _EXPORTS):
-        if target is None:
-            continue
-        folder, name = os.path.split(target)
-        if name in ("", ".", "..") or os.name == "nt" and name.endswith((" ", ".")):
-            raise ValueError("expected an export filename")
-        destination = os.path.normcase(os.path.join(os.path.realpath(folder or "."), name))
-        if destination in destinations:
-            raise ValueError("each export needs a different filename")
-        destinations.add(destination)
+def _check_comparison_target(target: str, sources: Iterable[export.ReportInput], options: str) -> None:
+    try:
+        export.check_report_target(target, sources)
+    except ValueError as error:
+        raise ValueError(f"{error} ({options})") from error
+
+
+def _check_exports(args: argparse.Namespace, loaded: export.ReportInput | None = None) -> None:
+    targets = {name: path for name in _EXPORTS if (path := getattr(args, name)) is not None}
+    options = {f"--{name.replace('_', '-')}": path for name, path in targets.items()}
+    destinations: dict[str, list[str]] = {}
+    for option, target in options.items():
+        try:
+            destination = export.export_destination(target)
+        except ValueError as error:
+            raise ValueError(f"{error} ({option})") from error
+        destinations.setdefault(destination, []).append(option)
+    for flags in destinations.values():
+        if len(flags) > 1:
+            raise ValueError(f"each export needs a different filename ({', '.join(flags)})")
+    if loaded is not None:
+        for name, target in targets.items():
+            setattr(args, name, export.ReportTarget.checked(target, (loaded,)))
+    elif args.compare and targets:
+        source = export.ReportInput(os.path.realpath(args.compare))
+        for option, target in options.items():
+            _check_comparison_target(target, (source,), f"{option} with --compare")
+
+
+def _comparison_csv(target: str, before: str, after: str) -> str:
+    target = expand_name(target, datetime.now())  # noqa: DTZ005 - use local time for export names
+    sources = (export.ReportInput(os.path.realpath(path)) for path in (before, after))
+    _check_comparison_target(target, sources, "--csv")
+    return target
 
 
 def _usable(args: argparse.Namespace) -> bool:
     """Whether a report's conditions can be used; says why not on stderr."""
     try:
+        if args.command == "compare":
+            if args.csv is not None:
+                args.csv = _comparison_csv(args.csv, args.before, args.after)
+            return True
         if not args.root or not all(args.also) or len(args.also) >= MAX_ROOTS:
             raise ValueError(f"expected 1 to {MAX_ROOTS} nonempty scan roots")
         if args.workers > MAX_SCAN_WORKERS:
             raise ValueError(f"--workers cannot exceed {MAX_SCAN_WORKERS}")
         if args.command == "scan":
+            if args.compare == "":
+                raise ValueError("expected a saved scan filename for --compare")
+            options = (args.kind, args.min_change, args.path_contains, args.csv)
+            if args.compare is None and any(value is not None for value in options):
+                raise ValueError("--kind, --min-change, --path-contains and --csv require --compare")
             _expand_exports(args, datetime.now())  # noqa: DTZ005 - local time names the user's files
             _check_exports(args)
-            if args.compare == "":
-                raise ValueError("expected a saved scan filename")
         check_arguments(args)
     except ValueError as error:
         _emit(sys.stderr, {"kind": "error", "reason": str(error)})
@@ -192,7 +258,8 @@ def _write_reports(args: argparse.Namespace, result: ScanResult, interrupted: bo
         write_xlsx(report, args.excel)
 
 
-def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | None, interrupted: bool) -> None:
+def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | None, interrupted: bool,
+             coverage: Coverage) -> None:
     if args.folders:
         export.export_folders_csv(result.root, args.folders, args.max_depth, args.sort, split=args.split_names)
     if args.largest or args.file_types:
@@ -202,17 +269,62 @@ def _reports(args: argparse.Namespace, result: ScanResult, saved: SavedScan | No
             export.export_files_csv(largest, args.largest, split=args.split_names)
         if args.file_types:
             export.export_types_csv(summary.extensions, args.file_types, args.types_sort)
+    partial = interrupted or not coverage.complete or bool(coverage.unsafe)
     if args.json:
-        export.export_json(result.root, args.json, args.max_depth)
+        export.export_json(result.root, args.json, args.max_depth, partial=partial)
     if args.treemap:
         export.write_bytes(args.treemap, render_png(result.root, *args.treemap_size))
     if any(getattr(args, name) for name in _REPORT_FILES):
         _write_reports(args, result, interrupted)
     if saved is not None:
-        changes = sorted(compare(result.root, saved), key=lambda change: -abs(change.change))[:args.limit]
-        _emit(sys.stdout, {"kind": "changes", "saved": saved.saved,
-                           "changes": [{"path": change.path, "before": change.before, "after": change.after,
-                                        "change": change.change} for change in changes]})
+        rows = iter_changes(result.root, saved, coverage=coverage, interrupted=interrupted)
+        report = _changes(args, rows, saved.saved, saved.max_depth)
+        _emit(sys.stdout, report | {"partial": partial or saved.partial})
+
+
+def _changes(args: argparse.Namespace, rows: Iterable[FolderChange], saved: str, depth: int | None) -> dict:
+    filters = ChangeFilter(kind=args.kind or "all", min_change=args.min_change or 0,
+                           path_contains=args.path_contains or "")
+    report = collect_changes(rows, limit=args.limit, filters=filters, csv=args.csv)
+    listed = [{"path": row.path, "before": row.before, "after": row.after, "change": row.change}
+              for row in report.rows]
+    return {"kind": "changes", "saved": saved, "max_depth": depth, "count": report.count,
+            "listed": len(listed), "changes": listed}
+
+
+def _scan_input_root() -> Path | None:
+    configured = os.getenv("FILETREE_SCAN_INPUT_ROOT")
+    if configured is None:
+        return None
+    root = Path(configured)
+    if not root.is_absolute() or not root.is_dir():
+        raise ValueError("FILETREE_SCAN_INPUT_ROOT must be an absolute path to an existing directory")
+    return root.resolve(strict=True)
+
+
+def _offline_comparison(args: argparse.Namespace) -> int:
+    input_root = _scan_input_root()
+    first = select_import(args.before, input_root=input_root)
+    second = select_import(args.after, input_root=input_root)
+    before = import_scan(args.before, selected=first).scan
+    after = import_scan(args.after, selected=second).scan
+    return _comparison_report(args, before, after)
+
+
+def _comparison_report(args: argparse.Namespace, before: SavedScan, after: SavedScan) -> int:
+    depth = comparison_depth(before, after, max_depth=args.max_depth)
+    rows = iter_saved_changes(before, after, max_depth=depth, breakdown=args.breakdown)
+    if args.csv is not None:
+        sources = (scan.source for scan in (before, after) if scan.source is not None)
+        args.csv = export.ReportTarget.checked(args.csv, sources)
+    report = _changes(args, rows, before.saved, depth)
+    if args.breakdown:
+        report["breakdown"] = True
+    _emit(sys.stdout, report | {"format": "file-tree-cli/1", "current": after.saved,
+                                "before_root": before.root, "after_root": after.root,
+                                "before_bytes": before.size, "after_bytes": after.size,
+                                "net_change": after.size - before.size})
+    return OK
 
 
 def _summary(result: ScanResult, coverage: Coverage, interrupted: bool) -> dict:
@@ -236,7 +348,7 @@ def _summary(result: ScanResult, coverage: Coverage, interrupted: bool) -> dict:
 
 
 def _disks(cancel: threading.Event) -> int:
-    """The one command without a scan: its record, or the reason the system gave none."""
+    """Report physical disks or the reason the system gave none."""
     document, problem = survey_disks(cancel)
     if document is None:
         return INTERRUPTED
@@ -258,7 +370,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     cancel = threading.Event()
 
     def interrupt(_number: int, _frame: object) -> None:
-        if cancel.is_set():
+        if args.command == "compare" or cancel.is_set():
             raise KeyboardInterrupt
         cancel.set()
 
@@ -268,15 +380,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _disks(cancel)
         if not _usable(args):
             return INVALID_ARGUMENTS
-        saved = load_saved(args.compare) if getattr(args, "compare", None) else None
+        if args.command == "compare":
+            return _offline_comparison(args)
+        saved = load_saved(args.compare, input_root=_scan_input_root()) if getattr(args, "compare", None) else None
+        if saved is not None:
+            saved.check_scope(combined=bool(args.also))
         result, interrupted = _run_scan(args, cancel)
         coverage = coverage_of(result.root)
+        if saved is not None:
+            _check_exports(args, saved.source)
         _emit(sys.stdout, _summary(result, coverage, interrupted))
         if result.errors:
             _emit(sys.stderr, {"kind": "scan_errors", "entries": result.errors})
         complete = OK if coverage.complete else INCOMPLETE
         if args.command == "scan":
-            _reports(args, result, saved, interrupted)
+            _reports(args, result, saved, interrupted, coverage)
+            if saved is not None and (saved.partial or coverage.unsafe):
+                complete = INCOMPLETE
         elif not interrupted:
             complete = _report(args, result, coverage, cancel) or complete
         return INTERRUPTED if interrupted or cancel.is_set() else complete

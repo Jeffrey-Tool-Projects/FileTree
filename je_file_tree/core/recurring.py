@@ -16,7 +16,7 @@ from je_file_tree.core.background import MonitorConfig, ScanAttempt
 from je_file_tree.core.cleanup import DETAILS, RULES
 from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.cleanup_risk import find_reviewable
-from je_file_tree.core.compare import SavedScan, folder_key
+from je_file_tree.core.compare import SavedScan, child_key
 from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
@@ -279,15 +279,15 @@ def _growth(root: Node, saved: SavedScan, cancel) -> tuple[Growth, ...]:
     while stack:
         _check(cancel)
         give_way()
-        folder, relative = stack.pop()
-        before = saved.folders.get(folder_key(relative))
+        folder, key = stack.pop()
+        before = saved.folders.get(key)
         row = Growth(folder.path, before.size if before else None, folder.size)
         if row.change > 0:
             heapq.heappush(heap, (row.change, ordinal, row))
             if len(heap) > MAX_ROWS:
                 heapq.heappop(heap)
         ordinal += 1
-        stack.extend((child, f"{relative}/{child.name}" if relative else child.name)
+        stack.extend((child, child_key(key, child.name))
                      for child in folder.children if child.is_dir and not child.is_link)
     return tuple(item[2] for item in sorted(heap, reverse=True))
 

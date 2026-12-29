@@ -10,7 +10,7 @@ from conftest import make_tree
 from je_file_tree.core import search_export
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
-from je_file_tree.core.search import Query, search
+from je_file_tree.core.search import MatchRows, Query, SearchResult, search
 from je_file_tree.core.search_export import export_matches
 from je_file_tree.gui import scan_worker
 from je_file_tree.gui.search_panel import SearchPanel
@@ -35,6 +35,19 @@ def test_csv_preserves_all_filtered_matches_and_disjoint_totals(tmp_path):
     assert sum(int(row["size_bytes"]) for row in rows) == 13
     assert not any("skip" in row["path"].split("/")[-1] for row in rows)
     assert {row["kind"] for row in rows} == {"file", "folder"}
+
+
+def test_csv_preserves_sibling_paths_across_folders_and_absolute_names(tmp_path):
+    first = Node("photos", True, parent=Node("one", True))
+    second = Node("photos", True, parent=Node("two", True))
+    names = ("a", "b", "c", "/rooted", "d", "e", r"D:\other", "f", "g", r"\rooted", "h", "i")
+    nodes = [Node(name, False, parent=first) for name in names]
+    nodes.extend(Node(name, False, parent=second) for name in ("a", "b", "c", ""))
+    nodes.extend([Node("detached", False), Node("", True)])
+    result = SearchResult([], len(nodes), 0, MatchRows(nodes, bytearray([1]) * len(nodes)))
+    target = tmp_path / "paths.csv"
+    assert export_matches(result, target, threading.Event()) == len(nodes)
+    assert [row["path"] for row in _rows(target)] == [node.path or node.name for node in nodes]
 
 
 def test_export_refuses_partial_or_changed_results_and_escapes_cells(tmp_path):

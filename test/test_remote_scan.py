@@ -11,6 +11,7 @@ import threading
 from contextlib import suppress
 
 import pytest
+from PySide6.QtWidgets import QFileDialog
 
 from test_gui import _wait, window as window  # noqa: PLC0414 - explicit pytest fixture re-export
 from je_file_tree.core import remote_scan as module
@@ -304,7 +305,7 @@ def test_the_dialog_connects_only_on_request_and_saves(window, qapp, monkeypatch
     assert json.loads(window.settings.value(REMOTE_KEY)) == {"host": "host.example", "user": "", "port": 22,
                                                              "path": "/data"}
     target = tmp_path / "saved.json"
-    monkeypatch.setattr(gui_module.QFileDialog, "getSaveFileName", lambda *_args: (str(target), ""))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(target), ""))
     dialog.save.click()
     assert dialog.saving and not dialog.start.isEnabled()  # a large tree takes seconds: never on the GUI thread
     _wait(qapp, lambda: not dialog.saving)
@@ -326,8 +327,7 @@ def test_a_failed_save_says_so_and_can_be_repeated(window, qapp, monkeypatch, tm
     _wait(qapp, lambda: not dialog.running)
     told = []
     monkeypatch.setattr(gui_module.QMessageBox, "warning", lambda *args: told.append(args[2]))
-    monkeypatch.setattr(gui_module.QFileDialog, "getSaveFileName",
-                        lambda *_args: (str(tmp_path / "missing" / "x.json"), ""))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(tmp_path / "missing" / "x.json"), ""))
     dialog.save.click()
     _wait(qapp, lambda: not dialog.saving)
     assert len(told) == 1 and dialog.save.isEnabled() and not dialog.compare.isEnabled()

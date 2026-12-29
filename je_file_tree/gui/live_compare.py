@@ -6,7 +6,7 @@ import threading
 from collections.abc import Sequence
 
 from PySide6.QtCore import QSortFilterProxyModel, QThread, Qt, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QHBoxLayout, QLabel,
                               QPushButton, QTableView, QVBoxLayout, QWidget)
 
 from je_file_tree.core.duplicates import DuplicateSearchCancelledError
@@ -16,6 +16,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, scan
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import install_copy
+from je_file_tree.gui.report_output import choose_report, target_check
 from je_file_tree.gui.scan_worker import ExportWorker, wait_for
 from je_file_tree.gui.text_scale import text_scaled
 from je_file_tree.gui.worker_lifecycle import WorkerDialog, after_threads, queue_worker, retire_worker
@@ -138,12 +139,12 @@ class LiveCompareDialog(WorkerDialog):
             (worker,), lambda: worker is self.worker and self._show(result), self))
         worker.failed.connect(lambda reason: after_threads(
             (worker,), lambda: worker is self.worker and self._failed(reason), self))
-        worker.finished.connect(lambda: after_threads(
-            (worker,), lambda: worker is self.worker and self._finished(), self))
-        queue_worker(worker, lambda: not self._closed and self.worker is worker and not worker.cancel.is_set(), self)
+        worker.finished.connect(lambda: after_threads((worker,), lambda: self._finished(worker), self))
+        queue_worker(worker, lambda: not self._closed and self.worker is worker and not worker.cancel.is_set(), self,
+                     discarded=lambda: self._finished(worker))
 
-    def _finished(self) -> None:
-        if not self._closed:
+    def _finished(self, worker: ComparisonWorker) -> None:
+        if not self._closed and worker is self.worker:
             available = self.model.rowCount() > 0
             self.verify.setEnabled(available)
             self.export.setEnabled(available)
@@ -190,18 +191,23 @@ class LiveCompareDialog(WorkerDialog):
 
     def export_rows(self) -> None:
         """Export the displayed, explicitly bounded rows on an owned worker."""
-        target, _ = QFileDialog.getSaveFileName(self, tr("action_export_list"), "comparison.csv", tr("csv_filter"))
-        if not target:
+        target, sources = choose_report(self, tr("action_export_list"), "comparison.csv", tr("csv_filter"))
+        if not target or self._closed:
             return
         rows = self.model.rows()
-        worker = ExportWorker(lambda: export_comparison(rows, target), self)
-        worker.done.connect(lambda count: self.status.setText(tr("export_done", count=format_count(count),
-                                                                path=target)))
-        worker.failed.connect(self._failed)
+        check = target_check(target, sources)
+        worker = ExportWorker(lambda: export_comparison(rows, check() or target), self)
+        worker.done.connect(lambda count: self._export_status(tr("export_done", count=format_count(count),
+                                                                 path=target)))
+        worker.failed.connect(lambda reason: self._export_status(tr("compare_error", reason=reason)))
         worker.finished.connect(lambda: self._exports.discard(worker))
         worker.finished.connect(worker.deleteLater)
         self._exports.add(worker)
         worker.start()
+
+    def _export_status(self, text: str) -> None:
+        if not self._closed:
+            self.status.setText(text)
 
     def shutdown(self, *, wait: bool = True) -> None:
         """Join every owned worker before the dialog and its models are destroyed."""

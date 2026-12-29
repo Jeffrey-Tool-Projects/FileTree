@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from je_file_tree.gui.activity import ActivityDialog
 from je_file_tree.gui.fluent_icons import palette_icon
 from je_file_tree.gui.elided_label import StatusLabel
 from je_file_tree.gui.i18n import current_language, tr
@@ -535,6 +536,8 @@ class ScanWorkspace(QMainWindow):
             return
         self._closing = True
         self._replacement = None
+        for dialog in self.findChildren(ActivityDialog, options=Qt.FindChildOption.FindDirectChildrenOnly):
+            dialog.reject()
         if self._templates_dialog is not None:
             self._templates_dialog.reject()
         if self._budget_dialog is not None:

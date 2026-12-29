@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QTreeWidgetItem, QTreeWidgetItemIterator
 
 from test_cleanup import age_tree
@@ -14,6 +16,7 @@ from test_protected import WINDOWS_ENV
 from je_file_tree.core.advice import Adviser
 from je_file_tree.core.cleanup import DETAILS, CleanupGroup
 from je_file_tree.core.duplicates import DuplicateGroup
+from je_file_tree.core.formatting import format_size
 from je_file_tree.core.node import Node
 from je_file_tree.core.protected import protected_places
 from je_file_tree.core.reclaim import ReclaimSources, free_share_target
@@ -149,6 +152,147 @@ def test_targets_presets_custom_and_free_share(qapp) -> None:
         dialog.deleteLater()
 
 
+def test_target_edits_keep_checked_rows_current_item_folds_and_scroll(qapp) -> None:
+    sources, nodes = _fake()
+    files = tuple(_node(f"movie-{i}.mp4", nodes["root"], size=GB) for i in range(60))
+    dialog = ReclaimDialog(replace(sources, largest=files), "auto")
+    try:
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.show()
+        tree = dialog.tree
+        folded = tree.topLevelItem(0)
+        folded.setExpanded(False)
+        current = _items(dialog)[files[40]]
+        tree.setCurrentItem(current)
+        tree.scrollToItem(current)
+        _check(dialog, files[40], qapp)
+        scroll = tree.verticalScrollBar().value()
+        assert scroll > 0
+        changes = []
+        tree.itemChanged.connect(lambda _item, column: changes.append(column))
+        for choice in (5, CUSTOM, SHARE):
+            dialog.preset.setCurrentIndex(dialog.preset.findData(choice))
+            if choice == CUSTOM:
+                dialog.custom.setValue(3.5)
+            if choice == SHARE:
+                dialog.share.setValue(28)
+            qapp.processEvents()
+            assert tree.currentItem() is current and not folded.isExpanded()
+            assert tree.verticalScrollBar().value() == scroll
+            assert dialog.checked_nodes() == [files[40]] and dialog.show_button.isEnabled()
+            assert dialog.plan.target == dialog.target()
+            for index, step in enumerate((*dialog.plan.steps, dialog.plan.options)):
+                key = "reclaim_running" if step is dialog.plan.options or dialog.plan.needed(step) else "reclaim_beyond"
+                assert tree.topLevelItem(index).text(2) == i18n.tr(
+                    key, total=format_size(step.total, "auto"), target=format_size(dialog.target(), "auto"))
+        assert not changes
+    finally:
+        dialog.deleteLater()
+
+
+@pytest.mark.parametrize(("choice", "gb"), [(CUSTOM, 36), (SHARE, 31)])
+def test_enter_in_target_input_does_not_review_or_reveal(qapp, choice: str, gb: int) -> None:
+    sources, nodes = _fake()
+    dialog = ReclaimDialog(sources, "auto")
+    try:
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.show()
+        seen = []
+        dialog.selected.connect(seen.append)
+        dialog.review_requested.connect(seen.append)
+        dialog.tree.setCurrentItem(_items(dialog)[nodes["dump"]])
+        _check(dialog, nodes["dump"], qapp)
+        dialog.preset.setCurrentIndex(dialog.preset.findData(choice))
+        picker = dialog.custom if choice == CUSTOM else dialog.share
+        picker.setFocus()
+        picker.selectAll()
+        QTest.keyClicks(picker, "36")
+        QTest.keyClick(picker, Qt.Key.Key_Return)
+        qapp.processEvents()
+        assert dialog.focusWidget() is picker and dialog.isVisible()
+        assert dialog.plan.target == gb * GB
+        assert dialog.checked_nodes() == [nodes["dump"]] and not seen
+    finally:
+        dialog.deleteLater()
+
+
+def test_capacity_changes_refresh_the_free_share_and_keep_the_choices(qapp) -> None:
+    sources, nodes = _fake()
+    dialog = ReclaimDialog(sources, "auto")
+    try:
+        dialog.preset.setCurrentIndex(dialog.preset.findData(SHARE))
+        item = _items(dialog)[nodes["cache"]]
+        _check(dialog, nodes["cache"], qapp)
+        dialog.update_sources(replace(sources, free=21 * GB))
+        assert dialog.target() == dialog.plan.target == 0
+        assert "21.0 GB" in dialog.drive.text()
+        assert i18n.tr("reclaim_already_free") in dialog.status.text()
+        assert "0 B" not in dialog.selection.text() and "0 B" not in dialog.status.text()
+        assert dialog.meter.value() == dialog.meter.maximum()
+        dialog.update_sources(replace(sources, total=125 * GB, free=21 * GB))
+        assert dialog.target() == dialog.plan.target == 4 * GB
+        assert "125.0 GB" in dialog.drive.text() and "1.0 GB" in dialog.selection.text()
+        assert dialog.meter.value() == 750
+        dialog.update_sources(replace(sources, free=None))
+        assert dialog.preset.findData(SHARE) < 0 and dialog.drive.isHidden()
+        assert dialog.target() == dialog.plan.target == PRESETS_GB[0] * GB
+        dialog.update_sources(sources)
+        assert dialog.preset.findData(SHARE) >= 0 and dialog.preset.currentData() == PRESETS_GB[0]
+        assert _items(dialog)[nodes["cache"]] is item and dialog.checked_nodes() == [nodes["cache"]]
+    finally:
+        dialog.deleteLater()
+
+
+@pytest.mark.parametrize(("unit", "gap", "display_unit"), [
+    ("GB", 24 * 1024 ** 2, "GB"), ("GB", 1, "GB"), ("TB", 1, "auto"), ("TB", 0, "auto"), ("auto", 1, "auto"),
+])
+def test_small_positive_amounts_and_last_byte_of_progress(qapp, unit: str, gap: int, display_unit: str) -> None:
+    root = _node("C:\\test", is_dir=True)
+    entry = _node("crash.dmp", root, size=GB - gap)
+    group = CleanupGroup("crash_dumps", [entry], entry.size, DETAILS["crash_dumps"])
+    sources = ReclaimSources(root, _adviser([group]), (group,), total=GB, free=1)
+    dialog = ReclaimDialog(sources, unit)
+    try:
+        assert format_size(0, unit) in dialog.selection.text() and dialog.meter.value() == 0
+        step = dialog.tree.topLevelItem(0)
+        step.setCheckState(0, Qt.CheckState.Checked)
+        qapp.processEvents()
+        assert dialog.checked_nodes() == [entry]
+        assert (dialog.meter.value() == dialog.meter.maximum()) == (gap == 0)
+        found, target = format_size(entry.size, display_unit), format_size(GB, display_unit)
+        assert step.text(1) == step.child(0).text(1) == found
+        assert step.text(2) == i18n.tr("reclaim_running", total=found, target=target)
+        for text in (dialog.status.text(), dialog.selection.text()):
+            assert found in text and target in text
+            if gap:
+                assert format_size(gap) in text
+        dialog.preset.setCurrentIndex(dialog.preset.findData(SHARE))
+        assert dialog.drive.text() == i18n.tr("reclaim_drive", free="1 B", total=target)
+        assert dialog.meter.value() == dialog.meter.maximum()
+    finally:
+        dialog.deleteLater()
+
+
+def test_changed_groups_and_large_files_keep_only_checks_still_offered(qapp) -> None:
+    sources, nodes = _fake()
+    dialog = ReclaimDialog(sources, "auto")
+    try:
+        for name in ("cache", "dump", "movie"):
+            _check(dialog, nodes[name], qapp)
+        changed = replace(sources, groups=sources.groups[1:])
+        dialog.update_sources(changed)
+        assert nodes["cache"] not in _items(dialog) and dialog.checked_nodes() == [nodes["dump"], nodes["movie"]]
+        dialog.update_sources(replace(changed, largest=()))
+        assert dialog.plan.options is None and dialog.checked_nodes() == [nodes["dump"]]
+        dialog.preset.setCurrentIndex(dialog.preset.findData(50))
+        assert dialog.status.text() == i18n.tr("reclaim_short", found="3.0 GB", short="47.0 GB", target="50.0 GB")
+        assert "large files" not in dialog.status.text().lower()
+        dialog.update_sources(sources)
+        assert nodes["movie"] in _items(dialog) and dialog.checked_nodes() == [nodes["dump"]]
+    finally:
+        dialog.deleteLater()
+
+
 def test_the_plan_fills_in_once_the_suggestions_arrive_and_keeps_the_checks(qapp) -> None:
     waiting, nodes = _fake(ready=False)
     dialog = ReclaimDialog(waiting, "auto")
@@ -171,7 +315,7 @@ def test_the_plan_fills_in_once_the_suggestions_arrive_and_keeps_the_checks(qapp
 def test_every_text_is_worded_in_every_language(qapp, language: str) -> None:
     i18n.set_language(language)
     try:
-        sources, _nodes = _fake()
+        sources, nodes = _fake()
         dialog = ReclaimDialog(sources, "auto")
         try:
             assert dialog.windowTitle() == i18n.tr("reclaim_title")
@@ -181,6 +325,18 @@ def test_every_text_is_worded_in_every_language(qapp, language: str) -> None:
             steps = [dialog.tree.topLevelItem(row).text(0) for row in range(dialog.tree.topLevelItemCount())]
             assert len(steps) == 4 and all(steps)
             assert dialog.status.text() and dialog.selection.text()
+            dialog.preset.setCurrentIndex(dialog.preset.findData(5))
+            assert not dialog.checked_nodes() and dialog.meter.value() == 0
+            _check(dialog, nodes["dump"], qapp)
+            assert dialog.selection.text() == i18n.tr(
+                "reclaim_selected", count="1", selected="2.0 GB", target="5.0 GB", remaining="3.0 GB")
+            assert all(text in dialog.selection.text() for text in ("1", "2.0 GB", "5.0 GB", "3.0 GB"))
+            assert dialog.meter.accessibleName() == i18n.tr("reclaim_progress") and dialog.meter.value() == 400
+            assert dialog.meter.accessibleDescription() == dialog.selection.text()
+            _check(dialog, nodes["movie"], qapp)
+            assert dialog.selection.text() == i18n.tr(
+                "reclaim_selected_met", count="2", selected="8.0 GB", target="5.0 GB")
+            assert dialog.meter.value() == dialog.meter.maximum()
         finally:
             dialog.deleteLater()
     finally:

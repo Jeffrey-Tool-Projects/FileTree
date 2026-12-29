@@ -4,9 +4,9 @@ from pathlib import Path
 import threading
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QItemSelectionModel, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QDialogButtonBox
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QScrollArea
 
 from je_file_tree.core.protected import PROGRAMS, Protection
 from je_file_tree.core.scanner import scan
@@ -346,7 +346,9 @@ def test_manual_review_bulk_toggle_updates_both_views_once(qapp, tmp_path):
         _wait(qapp, lambda: dialog.estimate is not None)
         assert dialog.estimate.logical == 8
         dialog.cards.set_mode(DETAILS)
+        assert dialog.summary.toolTip()
         dialog.model.setData(dialog.model.index(0, 0), Qt.Unchecked, Qt.CheckStateRole)
+        assert not dialog.summary.toolTip(), "the two-entry estimate is stale while the new one is pending"
         assert dialog.select_all.text() == "Select all"
         dialog.select_all.click()
         dialog.select_all.click()
@@ -354,6 +356,144 @@ def test_manual_review_bulk_toggle_updates_both_views_once(qapp, tmp_path):
         _wait(qapp, lambda: dialog.estimate is not None)
         assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
         assert all((tmp_path / n.name).exists() for n in nodes)
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+def test_partial_checks_can_be_cleared_and_restored_in_one_keyboard_step(qapp, tmp_path):
+    root = Node(str(tmp_path), True, children=[])
+    root.children.extend(Node(name, False, parent=root, size=10) for name in ("cache", "build", "other"))
+    cache, manual, other = root.children
+    dialog = CleanupReview(root.children, {cache: "browser_cache", manual: "build_output"}, [], "B", root)
+    changes = []
+    dialog.model.selection_changed.connect(lambda: changes.append(dialog.selected_nodes()))
+    try:
+        dialog.setAttribute(Qt.WA_DontShowOnScreen)
+        dialog.show()
+        qapp.processEvents()
+        ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        initial = [cache, other]
+        assert dialog.selected_nodes() == initial
+        dialog.select_all.setFocus()
+        QTest.keyClick(dialog.focusWidget(), Qt.Key_Tab)
+        assert dialog.focusWidget() is dialog.clear_checks
+        QTest.keyClick(dialog.focusWidget(), Qt.Key_Space)
+        assert changes == [[]] and not ok.isEnabled()
+        assert not dialog.clear_checks.isVisible()
+        dialog.restore_checks.setFocus()
+        QTest.keyClick(dialog.focusWidget(), Qt.Key_Space)
+        assert changes == [[], initial] and ok.isEnabled()
+        dialog.restore_checks.click()
+        assert changes == [[], initial]
+        dialog.cards.set_mode(TILES)
+        dialog.select_all.click()
+        assert not dialog.clear_checks.isVisible()
+        dialog.restore_checks.click()
+        assert changes == [[], initial, root.children, initial]
+        _wait(qapp, lambda: dialog.estimate is not None)
+        assert dialog.estimate.logical == 20 and dialog.isVisible()
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+def _highlight_row(view, row):
+    flags = QItemSelectionModel.SelectionFlag
+    view.selectionModel().setCurrentIndex(view.model().index(row, 0), flags.ClearAndSelect | flags.Rows)
+
+
+@pytest.mark.parametrize("mode", [DETAILS, TILES])
+def test_queue_removal_clears_inspection_and_reset_keeps_only_surviving_defaults(qapp, tmp_path, mode):
+    root = Node(str(tmp_path), True, children=[])
+    root.children.extend(Node(name, False, parent=root) for name in ("other", "Discord", "build"))
+    other, cache, manual = root.children
+    dialog = CleanupReview(root.children, {cache: "app_caches", manual: "build_output"}, [], "B", root)
+    removed = []
+    try:
+        dialog.show_queue(ReviewPlan({n: {Source.CLEANUP} for n in root.children}, []), removed.extend)
+        dialog.cards.set_mode(mode)
+        _highlight_row(dialog.cards.active, 1)
+        assert cache.path in dialog.details.toPlainText() and "Discord" in dialog.activity.caption.text()
+        assert dialog.selected_nodes() == [other, cache]
+        dialog._remove_rows.click()
+        assert removed == [cache] and dialog.selected_nodes() == [other]
+        assert not dialog.details.toPlainText() and not dialog.activity.caption.text()
+        assert not dialog.open_folder.isEnabled() and not dialog._remove_rows.isEnabled()
+        dialog.select_all.click()
+        assert dialog.selected_nodes() == [other, manual]
+        dialog.restore_checks.click()
+        assert dialog.selected_nodes() == [other]
+        _highlight_row(dialog.cards.active, 1)
+        assert manual.path in dialog.details.toPlainText()
+        assert dialog.open_folder.isEnabled() and dialog._remove_rows.isEnabled()
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+@pytest.mark.parametrize("key", [Qt.Key_Return, Qt.Key_Enter])
+def test_enter_only_activates_the_focused_review_action(qapp, tmp_path, key):
+    root = Node(str(tmp_path), True, children=[])
+    root.children.extend(Node(name, False, parent=root) for name in ("cache", "build", "other"))
+    cache, manual, other = root.children
+    dialog = CleanupReview(root.children, {cache: "browser_cache", manual: "build_output"}, [], "B", root)
+    removed = []
+
+    def press(widget):
+        widget.setFocus()
+        assert dialog.focusWidget() is widget
+        QTest.keyClick(widget, key)
+        qapp.processEvents()
+
+    try:
+        dialog.setAttribute(Qt.WA_DontShowOnScreen)
+        dialog.show_queue(ReviewPlan({n: {Source.CLEANUP} for n in root.children}, []), removed.extend)
+        dialog.show()
+        _wait(qapp, lambda: dialog.estimate is not None)
+        press(dialog.select_all)
+        assert dialog.isVisible() and dialog.selected_nodes() == root.children
+        press(dialog.restore_checks)
+        assert dialog.selected_nodes() == [cache, other]
+        press(dialog.clear_checks)
+        assert dialog.isVisible() and not dialog.selected_nodes()
+        press(dialog.restore_checks)
+        press(dialog.scope)
+        for mode in (DETAILS, TILES):
+            dialog.cards.set_mode(mode)
+            press(dialog.cards.active)
+            assert dialog.isVisible() and dialog.selected_nodes() == [cache, other]
+        _highlight_row(dialog.cards.active, 1)
+        press(dialog._remove_rows)
+        assert removed == [manual] and dialog.isVisible()
+        press(dialog.buttons.button(QDialogButtonBox.StandardButton.Ok))
+        _wait(qapp, lambda: dialog.result() == QDialog.DialogCode.Accepted)
+        assert dialog.selected_nodes() == [cache, other]
+    finally:
+        dialog.shutdown()
+        dialog.deleteLater()
+
+
+def test_long_queue_actions_wrap_without_hiding_the_confirmation_or_requiring_sideways_scroll(qapp, tmp_path):
+    root = Node(str(tmp_path), True, children=[])
+    node = Node("cache", False, parent=root)
+    root.children.append(node)
+    dialog = CleanupReview([node], {}, [], "B", root)
+    try:
+        dialog.setAttribute(Qt.WA_DontShowOnScreen)
+        dialog.show_queue(ReviewPlan({node: {Source.CLEANUP}}, []), lambda _rows: None)
+        dialog._remove_rows.setMinimumWidth(360)
+        ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        ok.setMinimumWidth(240)
+        dialog.resize(560, 720)
+        dialog.show()
+        qapp.processEvents()
+        assert not dialog.findChild(QScrollArea).horizontalScrollBar().maximum()
+        assert dialog._remove_rows.width() >= 360 and ok.width() >= 240
+        _highlight_row(dialog.view, 0)
+        dialog.open_folder.setFocus()
+        QTest.keyClick(dialog.focusWidget(), Qt.Key_Tab)
+        assert dialog.focusWidget() is dialog._remove_rows
     finally:
         dialog.shutdown()
         dialog.deleteLater()
@@ -431,7 +571,14 @@ def test_precheck_decides_once_per_rule_for_groups_keys_and_unclassified_rows(qa
     assert model.selected_nodes() == [nodes[0], nodes[1], nodes[4], nodes[5]]
     every_low = ReviewModel(nodes, dict.fromkeys(nodes, low), [], "B")
     assert every_low.selected_nodes() == nodes
-    assert ReviewModel(nodes, reasons, [], "B", precheck=False).selected_nodes() == []
+    incomplete = ReviewModel(nodes, reasons, [], "B", precheck=False)
+    assert incomplete.selected_nodes() == []
+    for review in (model, every_low, incomplete, ReviewModel(nodes, dict.fromkeys(nodes, manual), [], "B")):
+        initial = review.selected_nodes()
+        review.toggle_all()
+        assert review.selected_nodes() != initial
+        review.restore_checks()
+        assert review.selected_nodes() == initial
 
 
 def test_group_reasons_name_each_suggestion_once_and_the_later_group_wins():
