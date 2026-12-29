@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261229-27 | 2026-12-29 | 可指定命令列讀取掃描檔的目錄 | #done #compare #cli | [2026-12-c](2026-12-c.md) |
 | U-20261229-26 | 2026-12-29 | 開啟已儲存的掃描時核對檔案身分 | #done #compare #cli | [2026-12-c](2026-12-c.md) |
 | U-20261229-25 | 2026-12-29 | 加快待審清單的大量反白和移除並讓按鈕自動換行 | #done #gui #performance | [2026-12-c](2026-12-c.md) |
 | U-20261229-24 | 2026-12-29 | 審查清單可還原勾選並避免 Enter 誤送出 | #done #gui #cleanup | [2026-12-c](2026-12-c.md) |

@@ -44,6 +44,7 @@ def guards():
     patch would put a guard back for good.
     """
     with pytest.MonkeyPatch.context() as patch:
+        patch.delenv("FILETREE_SCAN_INPUT_ROOT", raising=False)
         yield patch
 
 

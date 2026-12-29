@@ -7,6 +7,7 @@ import dataclasses
 from datetime import datetime
 import json
 import os
+from pathlib import Path
 import re
 import signal
 import sys
@@ -46,9 +47,10 @@ def _positive(value: str) -> int:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="je-file-tree-cli")
     commands = parser.add_subparsers(dest="command", required=True)
+    input_help = "Set FILETREE_SCAN_INPUT_ROOT to an absolute directory to limit saved scan inputs."
     scanning = commands.add_parser(
         "scan", help="scan, export and compare",
-        description="Keep --compare and all outputs in separate files.",
+        description=f"Keep --compare and all outputs in separate files.\n{input_help}",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="je-file-tree-cli scan data --compare old.json --json today.json --csv changes.csv",
     )
@@ -62,6 +64,7 @@ def _parser() -> argparse.ArgumentParser:
     offline = commands.add_parser(
         "compare", help="compare two saved JSON scans without scanning again",
         description="Compare two complete JSON scans. Use a separate file for --csv.",
+        epilog=input_help,
     )
     offline.add_argument("before", metavar="BEFORE", help="earlier folder tree JSON")
     offline.add_argument("after", metavar="AFTER", help="later folder tree JSON")
@@ -289,9 +292,20 @@ def _changes(args: argparse.Namespace, rows: Iterable[FolderChange], saved: str,
             "listed": len(listed), "changes": listed}
 
 
+def _scan_input_root() -> Path | None:
+    configured = os.getenv("FILETREE_SCAN_INPUT_ROOT")
+    if configured is None:
+        return None
+    root = Path(configured)
+    if not root.is_absolute() or not root.is_dir():
+        raise ValueError("FILETREE_SCAN_INPUT_ROOT must be an absolute path to an existing directory")
+    return root.resolve(strict=True)
+
+
 def _offline_comparison(args: argparse.Namespace) -> int:
-    before = import_scan(args.before).scan
-    after = import_scan(args.after).scan
+    input_root = _scan_input_root()
+    before = import_scan(args.before, input_root=input_root).scan
+    after = import_scan(args.after, input_root=input_root).scan
     depth = comparison_depth(before, after, max_depth=args.max_depth)
     rows = iter_saved_changes(before, after, max_depth=depth, breakdown=args.breakdown)
     if args.csv is not None:
@@ -362,7 +376,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return INVALID_ARGUMENTS
         if args.command == "compare":
             return _offline_comparison(args)
-        saved = load_saved(args.compare) if getattr(args, "compare", None) else None
+        saved = load_saved(args.compare, input_root=_scan_input_root()) if getattr(args, "compare", None) else None
         if saved is not None:
             saved.check_scope(combined=bool(args.also))
         result, interrupted = _run_scan(args, cancel)
