@@ -13,7 +13,7 @@ from je_file_tree.core.cleanup import CleanupGroup, CleanupRisk
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.gui.cleanup_text import title
 from je_file_tree.gui.dialog_cards import DialogRow
-from je_file_tree.gui.grouped_list import GroupedListModel
+from je_file_tree.gui.grouped_list import GroupedListModel, ModelIndex
 from je_file_tree.gui.i18n import tr
 
 _DEFERRED = 3
@@ -46,13 +46,16 @@ def _matching(nodes: list[Node], text: str) -> list[Node]:
 class CleanupModel(GroupedListModel):
     """Derive table and card checks from the same row selection used by review.
 
-    A long group shows its first ``batch_rows`` members and loads more as they scroll into view.
+    A long group starts with a small batch and loads more as its members scroll into view.
     Showing one 500,000-member group took 3.7 s before the first line was drawn: Qt lays out
     every exposed line (Windows, offscreen, ``tools/measure_cleanup_review``, U-20261217-61).
     Checks on members not loaded yet are kept per group in ``tails``: a whole-group check covers
     them, and they stay checked only while the group's last loaded member does.
     """
 
+    # Windows Qt offscreen, 100k checked, 75% matched in details (U-20261229-19).
+    # Starting at 1k cut median search to paint from 150.74 to 88.61 ms over five alternating pairs.
+    initial_batch_rows = 1000
     batch_rows = 4000
     # Broad dataChanged ranges between group captions make Qt revisit intervening members (U-20261017-21).
     capture_invalidated = Signal()
@@ -63,6 +66,7 @@ class CleanupModel(GroupedListModel):
         self.totals: dict[int, tuple[int, int]] = {}
         self.tails: set[int] = set()
         self._tail_sizes: dict[tuple[int, int], int] = {}
+        self._extending_checks = False
 
     def set_groups(self, *args, **kwargs) -> None:
         """Forget checks of hidden members along with the captured groups."""
@@ -83,6 +87,10 @@ class CleanupModel(GroupedListModel):
         else:
             self.tails.discard(row)
 
+    def canFetchMore(self, parent: ModelIndex) -> bool:
+        """Qt: selecting new rows can synchronously request the next batch."""
+        return not self._extending_checks and super().canFetchMore(parent)
+
     def rows_exposed(self, row: int, first: int, end: int) -> None:
         """Newly loaded members of a checked tail arrive checked."""
         if row in self.tails:
@@ -90,7 +98,12 @@ class CleanupModel(GroupedListModel):
             rows = QItemSelection(self.index(first, 0, parent), self.index(end - 1, self.columnCount() - 1, parent))
             if not self.hidden_count(row):
                 self.tails.discard(row)
-            self.panel.view.selectionModel().select(rows, QItemSelectionModel.Select)
+            # At 2k entries with 200 per batch, this cut nested loads from 5–6 levels to one (U-20261229-19).
+            self._extending_checks = True
+            try:
+                self.panel.view.selectionModel().select(rows, QItemSelectionModel.Select)
+            finally:
+                self._extending_checks = False
 
     def prune_tails(self) -> None:
         """Clearing a group's last loaded member (or the whole selection) also clears its hidden members."""

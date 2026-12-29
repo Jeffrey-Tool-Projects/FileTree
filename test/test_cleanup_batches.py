@@ -230,6 +230,23 @@ def test_changing_cleanup_during_unloaded_rows_discards_partial_transfer(qapp, m
         panel.deleteLater()
 
 
+def test_cleanup_batches_grow_to_the_limit_and_stop_at_the_last_entry(qapp):
+    panel = CleanupPanel()
+    try:
+        model = panel.model
+        nodes = [Node(str(i), False) for i in range(12_001)]
+        model.set_groups([("Suggestions", nodes)], "auto")
+        group = model.index(0, 0)
+        assert model.rowCount(group) == 1000
+        for count in (2000, 4000, 8000, 12_000, 12_001):
+            assert model.canFetchMore(group)
+            model.fetchMore(group)
+            assert model.rowCount(group) == count
+        assert not model.canFetchMore(group)
+    finally:
+        panel.deleteLater()
+
+
 def test_long_group_exposes_a_batch_and_select_all_still_covers_hidden_members(qapp, monkeypatch):
     panel, nodes = _panel(250, 40, monkeypatch)
     try:
@@ -362,6 +379,38 @@ def test_extending_checks_beyond_a_full_batch_updates_the_displayed_total(qapp, 
         assert panel.tools.total.text() == panel.model.caption(len(nodes), sum(node.size for node in nodes))
         assert group.data(Qt.CheckStateRole) == Qt.Checked
     finally:
+        panel.deleteLater()
+
+
+@pytest.mark.parametrize("cards", [True, False])
+def test_scrolling_a_checked_group_keeps_later_batches_unloaded(qapp, monkeypatch, cards):
+    panel, nodes = _panel(2000, 200, monkeypatch)
+    view, model = panel.view, panel.model
+    try:
+        view.set_cards(cards)
+        panel.show()
+        qapp.processEvents()
+        panel.tools.check_all()
+        group = model.index(0, 0)
+        selection = view.selectionModel()
+        selection.select(model.index(0, 0, group), QItemSelectionModel.Deselect | QItemSelectionModel.Rows)
+        qapp.processEvents()
+        for method in ("bar", "jump"):
+            shown = model.rowCount(group)
+            last = model.index(shown - 1, 0, group)
+            if method == "bar":
+                bar = view.verticalScrollBar()
+                bar.setValue(bar.maximum())
+            else:
+                view.scrollTo(last)
+            _wait(qapp, lambda before=shown: model.rowCount(group) > before)
+            assert model.canFetchMore(group)
+            assert view.visualRect(last).intersects(view.viewport().rect())
+            assert selection.isSelected(model.index(model.rowCount(group) - 1, 0, group))
+            assert panel._selected() == nodes[1:]
+            assert model.totals == {0: (1999, sum(node.size for node in nodes[1:]))}
+    finally:
+        panel.close()
         panel.deleteLater()
 
 
