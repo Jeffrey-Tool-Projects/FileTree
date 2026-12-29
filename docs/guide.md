@@ -511,7 +511,7 @@ If either scan is incomplete, `scan --compare` marks `changes` as `partial` and 
 
 For example, if `Photos/Archive` was unreadable, FileTree leaves the change in `Photos` unknown. A confirmed increase in `Music` can still appear. You can stop a comparison while FileTree checks which totals it can use, including when you open a scan from history.
 
-Use regular JSON files as inputs. FileTree checks that the file it opens is the one it identified at the selected path. If another file takes its place before opening, the comparison stops. Check the file and run the command again.
+Use regular JSON files. Before reading either scan, `compare` checks that both files are available and within the size limit. If a file is replaced between this check and opening it, the command stops with exit code 3 and leaves any existing CSV untouched. Check the two files before trying again.
 
 By default, saved scans can be in different folders or on different drives. To restrict CLI inputs, set `FILETREE_SCAN_INPUT_ROOT` to the absolute path of an existing folder. Both files for `compare` and the baseline for `scan --compare` must resolve inside that folder or its subfolders. An invalid setting or an input outside the folder stops the command with exit code 3 before scanning or writing reports. The setting leaves scan locations, output paths and the desktop app unchanged.
 

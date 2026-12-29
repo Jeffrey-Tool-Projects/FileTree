@@ -9,13 +9,12 @@ from __future__ import annotations
 
 import heapq
 import os
-import stat
 import threading
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from je_file_tree.core.compare import SavedScan, SavedScanError, comparison_depth, load_saved
+from je_file_tree.core.compare import SavedScan, comparison_depth, load_saved, select_scan_input
 from je_file_tree.core.export import ReportInput
 from je_file_tree.core.pacing import give_way
 
@@ -67,16 +66,17 @@ class Overview:
     depth: int
 
 
+def select_import(file: str | os.PathLike[str], *, input_root: Path | None = None) -> ReportInput:
+    """Check an overview or offline comparison input before reading any of the scans."""
+    return select_scan_input(file, input_root=input_root, max_bytes=MAX_BYTES)
+
+
 def import_scan(file: str | os.PathLike[str], *, cancel: threading.Event | None = None,
-                input_root: Path | None = None) -> ImportedScan:
+                input_root: Path | None = None, selected: ReportInput | None = None) -> ImportedScan:
     """Read a saved scan; its file name is the first label. Raises ``SavedScanError`` or ``OSError``."""
     path = Path(file)
-    info = path.stat()
-    if not stat.S_ISREG(info.st_mode):
-        raise SavedScanError("expected a regular scan file")
-    if info.st_size > MAX_BYTES:
-        raise SavedScanError("the file is too large")
-    scan = load_saved(path, max_bytes=MAX_BYTES, cancel=cancel, expected=info, input_root=input_root)
+    selected = selected or select_import(path, input_root=input_root)
+    scan = load_saved(path, max_bytes=MAX_BYTES, cancel=cancel, expected=selected, input_root=input_root)
     return ImportedScan(path.stem[:MAX_LABEL] or "scan", scan, scan.source)
 
 
