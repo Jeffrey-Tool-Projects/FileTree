@@ -10,6 +10,23 @@ from je_file_tree.core.savings import estimate_savings
 from je_file_tree.core.scanner import scan
 
 
+def test_admission_report_counts_repeats_and_identifies_each_refused_entry(tmp_path):
+    for name in ("first", "second", "third"):
+        (tmp_path / name).touch()
+    root = scan(tmp_path).root
+    first, second, third = root.children
+    queue = ReviewQueue(root)
+    assert queue.add([first, second], Source.MEDIA) == 0
+    first.snapshot = None
+    nodes = [root, first, second, third, first, third]
+    report = queue.add_with_result(iter(nodes), Source.RECLAIM)
+    assert (report.added, report.existing) == (1, 2)
+    assert report.rejected == (root, first, first)
+    assert queue.add(nodes, Source.RECLAIM) == 3
+    assert queue.plan().sources == {second: {Source.MEDIA, Source.RECLAIM}, third: {Source.RECLAIM}}
+    assert queue.plan().rejected == [first]
+
+
 def test_duplicate_sources_and_parent_child_overlap_keep_origins_and_order(tmp_path):
     (tmp_path / "folder").mkdir()
     (tmp_path / "folder/item").write_bytes(b"abc")

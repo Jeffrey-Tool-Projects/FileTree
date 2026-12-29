@@ -80,6 +80,7 @@ Save reports, search results and charts under new names. FileTree protects compa
 
 ![The review table: every path with its risk and size, and the details of the selected entry](Description/Intro/images/en/10-review.png)
 
+- Use **Add to review** to collect entries from different tools before you decide.
 - The space comes back only **after you empty the bin**.
 - **Delete** always asks first. System and program folders are asked about twice, and files that Windows manages are refused.
 - After a move on Windows or Linux, **Undo** stays available for 30 seconds when the items can be restored, and under **Edit → Recent actions…** until you close FileTree.

@@ -4,23 +4,113 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
+from PySide6.QtCore import QItemSelectionModel, Qt
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMenu, QMessageBox
 import pytest
 
 from je_file_tree.core import windows_restore
 from je_file_tree.core.operations import MoveReceipt
 from je_file_tree.core.duplicates import DuplicateGroup
+from je_file_tree.core.media_distribution import MediaFile
 from je_file_tree.core.operation_journal import OperationJournal
 from je_file_tree.core.review_queue import Source
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui import file_actions, main_window, trash_worker
 from je_file_tree.gui.cleanup_review import CleanupReview
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.media_distribution import MediaDialog
 from je_file_tree.gui.recent_actions import _cells
-from je_file_tree.gui.reclaim_dialog import ReclaimDialog
+from je_file_tree.gui.reclaim_dialog import ReclaimDialog, reclaim_sources
 from test_cleanup import age_tree
 from test_gui import _wait, window as window  # noqa: PLC0414
 from test_reclaim_gui import _check, _plan_tree, _scanned_plan
+
+
+@contextmanager
+def _queue_dialog(window, qapp, root, source):
+    if source == Source.MEDIA:
+        dialog = MediaDialog(root, "auto", partial=True, parent=window)
+        dialog._open_source([MediaFile(node, (20, 10)) for node in root.children], "")
+        dialog.status.setText("Partial survey")
+        dialog.file_table.selectAll()
+    else:
+        dialog = ReclaimDialog(reclaim_sources(window.results), "auto", window)
+        for node in root.children:
+            _check(dialog, node, qapp)
+    dialog.setAttribute(Qt.WA_DontShowOnScreen)
+    dialog.show()
+    qapp.processEvents()
+    try:
+        yield dialog
+    finally:
+        if source == Source.MEDIA:
+            dialog.shutdown()
+        dialog.reject()
+        dialog.deleteLater()
+
+
+@pytest.mark.parametrize("source", [Source.MEDIA, Source.RECLAIM])
+def test_queue_feedback_preserves_refusals_for_retry(window, qapp, tmp_path, source, monkeypatch):
+    root = _scanned_plan(window, qapp, _plan_tree(tmp_path))
+    first, second, third = root.children
+    queue = window.review_queue
+    queue.add([second], Source.LEFTOVERS)
+    with _queue_dialog(window, qapp, root, source) as dialog:
+        def selected():
+            if source == Source.MEDIA:
+                return {entry.node for entry in dialog._selected_files()}
+            return set(dialog.checked_nodes())
+
+        summary = dialog.status.text()
+        with monkeypatch.context() as blocked:
+            blocked.setattr(window, "_closing", True)
+            dialog.queue_button.click()
+        assert selected() == set(root.children) and len(queue.queue) == 1
+        assert dialog.queue_status.isVisible() and dialog.queue_status.text() == tr("queue_unavailable")
+        snapshot = third.snapshot
+        third.snapshot = None
+        dialog.queue_button.click()
+        qapp.processEvents()
+        assert selected() == {third} and dialog.queue_button.isEnabled()
+        assert dialog.queue_status.isVisible() and dialog.status.text() == summary
+        assert dialog.queue_status.text() == tr("queue_result", added="1", existing="1", rejected="1")
+        assert queue.queue.plan().sources == {first: {source}, second: {source, Source.LEFTOVERS}}
+        if source == Source.MEDIA:
+            assert dialog.inspect_file.isEnabled() and dialog.reveal.isEnabled()
+            assert dialog.path.full_text() == third.path and not dialog.requested_trash
+        dialog.queue_button.click()
+        assert selected() == {third}
+        assert dialog.queue_status.text() == tr("queue_result", added="0", existing="0", rejected="1")
+        third.snapshot = snapshot
+        dialog.queue_button.click()
+        qapp.processEvents()
+        assert not selected() and not dialog.queue_button.isEnabled()
+        assert dialog.queue_status.isVisible() and dialog.status.text() == summary
+        assert dialog.queue_status.text() == tr("queue_added", count="1")
+        assert len(queue.queue) == 3
+        if source == Source.MEDIA:
+            dialog.filter.setText("memory")
+        else:
+            _check(dialog, first, qapp)
+        assert dialog.queue_status.isHidden()
+
+
+def test_media_queue_keeps_contiguous_refusals_in_one_selection_range(window, qapp, tmp_path):
+    root = _scanned_plan(window, qapp, _plan_tree(tmp_path))
+    with _queue_dialog(window, qapp, root, Source.MEDIA) as dialog:
+        dialog.file_table.sortByColumn(0, Qt.AscendingOrder)
+        selection = dialog.file_table.selectionModel()
+        selection.clearSelection()
+        for row in (1, 2, 0):
+            selection.select(dialog.files.index(row, 0), QItemSelectionModel.Select | QItemSelectionModel.Rows)
+        first, second, last = (entry.node for entry in dialog.files.rows())
+        first.snapshot = second.snapshot = None
+        dialog.queue_button.click()
+        assert {entry.node for entry in dialog._selected_files()} == {first, second}
+        assert list(window.review_queue.queue.plan().sources) == [last]
+        assert len(selection.selection()) == 1
+        dialog.back.click()
+        assert dialog.queue_status.isHidden()
 
 
 def test_combined_queue_uses_checked_entries_only_and_retains_on_cancel(window, qapp, tmp_path, monkeypatch):
