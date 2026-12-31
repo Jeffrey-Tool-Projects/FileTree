@@ -89,11 +89,18 @@ def test_picture_keeps_rare_colours_and_clear_corners(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_published_media_is_complete(language: str) -> None:
-    movie = (MEDIA / f"FileTree_intro_{language}.mp4").read_bytes()
+def test_video_runs_as_long_as_its_description_says(language: str) -> None:
+    film = MEDIA / f"FileTree_intro_{language}.mp4"
+    if not film.is_file():
+        pytest.skip("the videos are not in Git; tools/make_intro_media.py makes this one")
+    movie = film.read_bytes()
     header = movie.index(b"mvhd") + 16  # after the version and two dates: ticks per second, then the length
     scale, length = struct.unpack(">II", movie[header:header + 8])
-    assert round(length / scale) == 73  # noqa: PLR2004 - what the README and the guide say
+    assert round(length / scale) == 73  # noqa: PLR2004 - what the offline library says
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_published_media_is_complete(language: str) -> None:
     assert (MEDIA / f"preview_{language}.webp").read_bytes()[8:12] == b"WEBP"
     english = [path.name for path in sorted((PICTURES / "en").glob("*.png"))]
     assert len(english) == 12  # noqa: PLR2004 - the pages the video visits

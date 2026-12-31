@@ -6,9 +6,9 @@ The hidden window uses pages, dialogs and illustrated examples with made-up data
 - ``FileTree_Full_zh-TW.mp4`` and ``.srt``: 100 scenes in eight chapters, 10:00;
 - ``FileTree_zh-TW.mp4`` and ``.srt``: 16 of those scenes, 1:36.
 
-Every scene lasts six seconds, so the chapter links on the website keep working. The score comes from the published
-videos or from matching AAC tracks passed via --music. Each chapter is filmed by a process of its own,
-``--jobs`` of them at a time. Needs
+Every scene lasts six seconds, so the chapter links on the tutorial page keep working. Git ignores the videos; the
+score comes from the previous ones or from matching AAC tracks passed via --music. Each chapter is filmed by a
+process of its own, ``--jobs`` of them at a time. Needs
 ``py -3 -m pip install imageio-ffmpeg opencv-python``.
 """
 

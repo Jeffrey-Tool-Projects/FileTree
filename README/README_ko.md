@@ -9,15 +9,11 @@ Git 작업 트리, Docker 데이터와 패키지 캐시의 용량을 확인하�
 
 [웹사이트](https://jeffrey-tool-projects.github.io/FileTree/ko/) | [사용 가이드](../docs/guide_ko.md) | [다운로드](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-[![FileTree 동작 화면: 진행 중인 스캔, 스캔 개요, 트리맵, 정리 제안, 옮기기 전의 확인](../Description/Promo/Intro/preview_ko.webp)](../Description/Promo/Intro/FileTree_intro_ko.mp4)
+![FileTree 동작 화면: 진행 중인 스캔, 스캔 개요, 트리맵, 정리 제안, 옮기기 전의 확인](../Description/Promo/Intro/preview_ko.webp)
 
-[전체 소개 영상 보기](../Description/Promo/Intro/FileTree_intro_ko.mp4): 73초, 자막 있음, 소리 없음. GitHub에서는 내려받아 재생합니다.
+[100개 장면을 담은 중국어 번체 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf)는 총 53쪽입니다. 목차에서 각 장으로 이동하고 실습 명령어 9개를 복사할 수 있습니다.
 
-오프라인에서 보려면 [Promo 폴더](../Description/Promo/) 전체를 저장한 뒤 `index.html`을 여세요. 영상 9개 중 하나를 골라 재생하고 해당 소개 글을 복사할 수 있습니다. 중국어 번체 전체 안내 영상의 시연 100개를 기능, 명령어 또는 시간으로 검색할 수 있습니다. ‘標記播放位置’를 누르면 현재 재생 위치를 브라우저 북마크에 저장할 수 있습니다.
-
-[100개 장면을 담은 중국어 번체 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf)는 총 53쪽입니다. 목차에서 각 장으로 이동하고 실습 명령어 9개를 복사할 수 있습니다. 영상의 재생 시간을 검색하거나 플레이어 아래의 쪽 번호를 누르면 해당 화면을 볼 수 있습니다.
-
-Facebook 영상을 재생할 수 없다면 [아홉 장면을 담은 중국어 번체 PDF](../Description/Promo/Facebook/FileTree_9_Steps_zh-TW.pdf)를 열거나 `Facebook/播放影片.html`에서 장면별 그림과 자막을 펼쳐 보세요.
+[아홉 장면을 담은 중국어 번체 PDF](../Description/Promo/Facebook/FileTree_9_Steps_zh-TW.pdf)는 빌드 한 번을 점검하는 과정을 한 쪽에 담았습니다.
 
 ## 할 수 있는 일
 

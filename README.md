@@ -9,15 +9,11 @@ Check Git worktrees, Docker data and package caches. Review cleanup suggestions 
 
 [Website](https://jeffrey-tool-projects.github.io/FileTree/) | [Guide](docs/guide.md) | [Downloads](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-[![FileTree in motion: a scan filling in, the dashboard, the treemap, clean-up suggestions and the question before anything moves](Description/Promo/Intro/preview_en.webp)](Description/Promo/Intro/FileTree_intro_en.mp4)
+![FileTree in motion: a scan filling in, the dashboard, the treemap, clean-up suggestions and the question before anything moves](Description/Promo/Intro/preview_en.webp)
 
-[Watch the whole introduction](Description/Promo/Intro/FileTree_intro_en.mp4): 73 seconds with captions, no sound. GitHub offers it as a download.
+[Read all 100 steps in Traditional Chinese](Description/Promo/FileTree_100_Steps_zh-TW.pdf). The 53-page PDF includes a linked contents page and nine commands you can copy.
 
-To watch offline, keep the [Promo folder](Description/Promo/) together and open `index.html`. Choose from nine videos and copy the description for each one. Search the full guide’s 100 scenes by feature, command or timestamp. Use **標記播放位置** to bookmark the current second in your browser.
-
-[Read all 100 steps in Traditional Chinese](Description/Promo/FileTree_100_Steps_zh-TW.pdf). The 53-page PDF includes a linked contents page and nine commands you can copy. Search for a timestamp or use the page number shown below the video.
-
-If the Facebook clips will not play, open the [nine-scene PDF in Traditional Chinese](Description/Promo/Facebook/FileTree_9_Steps_zh-TW.pdf) or expand the illustrated guide in `Facebook/播放影片.html`.
+The [nine-scene PDF in Traditional Chinese](Description/Promo/Facebook/FileTree_9_Steps_zh-TW.pdf) follows one build check on a single page.
 
 ## What you can do
 

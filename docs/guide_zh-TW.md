@@ -5,13 +5,9 @@ FileTree 是工程師的磁碟空間分析工具。這份指南從掃描專案�
 
 [English](guide.md) | [繁體中文](guide_zh-TW.md) | [简体中文](guide_zh-CN.md) | [日本語](guide_ja.md) | [한국어](guide_ko.md)
 
-**想先快速看過一遍？** [介紹影片](../Description/Promo/Intro/FileTree_intro_zh-TW.mp4)用 73 秒帶你看完主要頁面，內容以字幕說明，沒有聲音；在 GitHub 上需要下載後播放。下面的圖片都取自同一個虛構的資料夾。
+下面的圖片都取自同一個虛構的資料夾。
 
-保留完整的 [Promo 資料夾](../Description/Promo/)，開啟 `index.html`，在完整教學搜尋 `node_modules`、`--max-growth` 或 `03:54`，按 **Enter** 播放第一個結果。按 **Esc** 可回到八章索引。完整教學和總覽都會在影片下方顯示當段說明，可按「上一段」、「重播這段」或「下一段」。
-
-播放時按「標記播放位置」，再把這個網頁加入瀏覽器書籤。重新開啟書籤後，按播放即可從該秒數繼續。例如 `index.html#full=246` 會定位到 04:06 的 pip 示範。按「清除標記」可移除目前分頁的時間標記。本機網址含有電腦上的檔案路徑。
-
-在[圖解教學](../Description/Promo/introduction_zh_TW.html)按 03:54、04:06、07:06 可播放專案明細、pip 篩選與工程用量報表三段示範。按「暫停並回到圖解」就能回到剛才閱讀的位置。
+[圖解教學](../Description/Promo/introduction_zh_TW.html)用一台開發機逐步示範，[100 段操作圖解 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) 則涵蓋所有功能。
 
 **目錄**
 

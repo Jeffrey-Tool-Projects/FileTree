@@ -30,16 +30,21 @@ nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1f
 <p>上次建置還有空間，這次怎麼就滿了？用 FileTree 比對兩次掃描，追查建置產物、Git 工作樹、Docker 資料和套件快取各占多少空間。</p>
 <p><a href="https://github.com/Jeffrey-Tool-Projects/FileTree/releases">下載 FileTree</a> <a href="https://jeffrey-tool-projects.github.io/FileTree/zh-TW/">繁體中文官網</a> <a href="https://github.com/Jeffrey-Tool-Projects/FileTree">GitHub 原始碼</a></p>
 <section>
-<h3>10 分鐘完整教學<br>從專案掃描到命令列報表</h3>
+<h3><!-- film -->10 分鐘<!-- /film -->完整教學<br>從專案掃描到命令列報表</h3>
+<!-- film -->
 <div class="player-frame">
 <video id="movie" aria-label="FileTree 完整功能介紹，繁體中文字幕與配樂" aria-describedby="playback-note" controls playsinline preload="metadata" poster="images/01-overview.png" src="./FileTree_Full_zh-TW.mp4"></video>
 <button id="back-step" type="button" hidden>暫停並回到圖解</button>
 </div>
 <p id="playback-note" role="status" hidden></p>
-<p><a href="#illustrations">閱讀圖解</a> <a href="./FileTree_zh-TW.mp4">96 秒總覽</a> <a href="./FileTree_Full_zh-TW.srt">完整字幕</a> <a href="./FileTree_zh-TW.srt">總覽字幕</a></p>
+<!-- /film -->
+<p><a href="#illustrations">閱讀圖解</a><!-- film --> <a href="./FileTree_zh-TW.mp4">96 秒總覽</a> <a href="./FileTree_Full_zh-TW.srt">完整字幕</a> <a href="./FileTree_zh-TW.srt">總覽字幕</a><!-- /film --></p>
+<!-- film -->
 <a class="save-movie" href="./FileTree_Full_zh-TW.mp4" target="_blank" rel="noopener">另開完整 MP4</a>
+<!-- /film -->
 <a class="guide-pdf" href="./FileTree_100_Steps_zh-TW.pdf" target="_blank" rel="noopener">100 段圖解 PDF</a>
 </section>
+<!-- film -->
 <nav aria-label="影片章節">
 <a href="./FileTree_Full_zh-TW.mp4#t=0">00:00　安裝與掃描</a>
 <a href="./FileTree_Full_zh-TW.mp4#t=72">01:12　找出大檔案</a>
@@ -127,7 +132,8 @@ nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1f
     }
   });
 </script>
-<p id="illustrations">影片使用 Windows 繁體中文介面與示範資料。接下來用一台開發機做練習，看看如何保留還在用的虛擬磁碟和測試資料庫，找出下次建置還缺的 24 GB。</p>
+<!-- /film -->
+<p id="illustrations">圖解使用 Windows 繁體中文介面與示範資料。接下來用一台開發機做練習，看看如何保留還在用的虛擬磁碟和測試資料庫，找出下次建置還缺的 24 GB。</p>
 <h2>01　安裝與掃描</h2>
 <p>完整建置需要 70 GB，D 槽只剩 46 GB。按 <strong>Ctrl + O</strong> 選擇開發目錄 <code>D:\Dev</code>，先看哪些資料夾占用最多空間。</p>
 <figure><a href="images/01-overview.png"><img loading="lazy" src="images/01-overview.png" alt="D 槽還有 46 GB 可用，Dev 目錄共占 142 GB。"></a><figcaption>圖 1　D 槽還有 46 GB 可用，Dev 目錄共占 142 GB。</figcaption></figure>
@@ -148,7 +154,7 @@ nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1f
 <p id="preview-warning"><a class="watch-step" href="./FileTree_Full_zh-TW.mp4#t=144">02:24　查看警告出現在哪一行</a>　結果只有 <code>notes.txt</code>，按「第 4 行 · 詳細資訊」即可開啟。若有多份檔案，先點選一張卡片或表格中的一列，再按行號或 Enter。勾選「預覽內容」後會沿用 CP950，第 4 行的「警告」會反白。切換預覽的編碼只影響目前檔案。</p>
 <p>要把結果貼到錯誤報告，在搜尋結果選取一份或多份檔案，按右鍵選「複製路徑與首筆符合的行號」。每份檔案一行，例如 <code>D:\Dev\Search\notes.txt:4</code>。分享前請先檢查完整路徑。</p>
 <p>要整理成表格，在搜尋結果上按右鍵，選「匯出全部符合檔案與行號（CSV）…」。用試算表打開後，<code>notes.txt</code> 這列的 <code>first_match_line</code> 應為 4。表格會包含畫面上沒有列出的符合檔案。</p>
-<p><a href="./FileTree_Build_Check_zh-TW.zip" download="FileTree_Build_Check_zh-TW.zip">下載搜尋練習檔和建置快照</a>。解壓後，在 FileTree 掃描 <code>FileTree-Build-Check</code> 裡的 <code>Search</code> 資料夾，就能跟著影片操作。練習檔只保留必要內容，容量比影片裡小。</p>
+<p><a href="./FileTree_Build_Check_zh-TW.zip" download="FileTree_Build_Check_zh-TW.zip">下載搜尋練習檔和建置快照</a>。解壓後，在 FileTree 掃描 <code>FileTree-Build-Check</code> 裡的 <code>Search</code> 資料夾，就能跟著操作。練習檔只保留必要內容，容量比畫面裡小。</p>
 <p id="open-search">想直接開啟填好條件的搜尋頁，請在解壓後的 <code>FileTree-Build-Check</code> 資料夾開啟終端機，使用支援 <code>--open-search</code> 的版本。選一個例子，等候選檔案出現，在內容欄按 <strong>Enter</strong>。</p>
 <p>追查建置快取，結果在 <code>build-142.log</code> 第 2,049 行。</p>
 <pre>je-file-tree --open-search Search --name "*.log" --contains "CACHE MISS"</pre>
@@ -256,7 +262,7 @@ Artifacts=200MiB</pre>
 <p>若只想盤點符合清理規則的建置資料，改用這行。每個專案預覽 10 個位置，<code>review.csv</code> 會列出全部符合條件的路徑。這個指令只做盤點。</p>
 <pre>je-file-tree-cli projects D:\Dev --sort reviewable --reviewable-only --locations 10 --locations-csv review.csv</pre>
 <pre>je-file-tree-cli dev-tools C:\Users\demo --sort size --csv stores.csv</pre>
-<p>用命令列重做影片中的 pip 篩選，可以再指定路徑。下列指令會把 AppData\Local 內至少 500 MiB 的 pip 快取位置寫進 <code>pip.csv</code>。</p>
+<p>用命令列重做上面的 pip 篩選，可以再指定路徑。下列指令會把 AppData\Local 內至少 500 MiB 的 pip 快取位置寫進 <code>pip.csv</code>。</p>
 <pre>je-file-tree-cli dev-tools C:\Users\demo --tool pip --path-contains AppData/Local --min-store-size 500MiB --csv pip.csv</pre>
 <p>在 CI 跑一次掃描，就能同時取得一行不含路徑的 JSON 摘要和繁體中文工程用量報表 <code>inventory.html</code>。專案可能包含工具快取，兩組用量要分開看。只需要網頁時可省略 <code>--ci-summary --inventories</code>，此時終端機會照常顯示路徑。</p>
 <pre>je-file-tree-cli scan D:\Dev --ci-summary --inventories --inventory-html inventory.html --language zh-TW</pre>

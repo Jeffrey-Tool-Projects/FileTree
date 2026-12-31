@@ -5,13 +5,9 @@ FileTree 是工程师的磁盘空间分析工具。这份指南从扫描项目�
 
 [English](guide.md) | [繁體中文](guide_zh-TW.md) | [简体中文](guide_zh-CN.md) | [日本語](guide_ja.md) | [한국어](guide_ko.md)
 
-**想先快速看一遍？** [介绍视频](../Description/Promo/Intro/FileTree_intro_zh-CN.mp4)用 73 秒带你看完主要页面，内容以字幕说明，没有声音；在 GitHub 上需要下载后播放。下面的图片都取自同一个虚构的文件夹。
+下面的图片都取自同一个虚构的文件夹。
 
-保留完整的 [Promo 文件夹](../Description/Promo/)，打开 `index.html`，在繁体中文完整教程中搜索 `node_modules`、`--max-growth` 或 `03:54`，按 **Enter** 播放第一个结果。按 **Esc** 可回到八章索引。完整教程和概览都会在视频下方显示当前段落的说明，可重播或切换到上一段和下一段。
-
-播放时点击“标记播放位置”（標記播放位置），再将该网页添加到浏览器书签。重新打开书签后，点击播放即可从该秒数继续。例如 `index.html#full=246` 会定位到 04:06 的 pip 演示。点击“清除标记”（清除標記）可移除当前标签页的时间标记。本地网址含有电脑上的文件路径。
-
-在[图解教程](../Description/Promo/introduction_zh_TW.html)中点击 03:54、04:06、07:06，可播放项目详情、pip 筛选与工程用量报表三段演示。点击“暫停並回到圖解”即可返回刚才阅读的位置。
+[图解教程（繁体中文）](../Description/Promo/introduction_zh_TW.html)用一台开发机逐步演示，[100 段操作图解 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) 则涵盖所有功能。
 
 **目录**
 

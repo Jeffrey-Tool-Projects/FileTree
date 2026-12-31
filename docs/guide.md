@@ -5,13 +5,9 @@ For a short introduction, see the [README](../README.md).
 
 [English](guide.md) | [繁體中文](guide_zh-TW.md) | [简体中文](guide_zh-CN.md) | [日本語](guide_ja.md) | [한국어](guide_ko.md)
 
-**In a hurry?** The [introduction video](../Description/Promo/Intro/FileTree_intro_en.mp4) goes through the main pages in 73 seconds. It has captions and no sound; GitHub offers it as a download. The pictures below come from the same made-up folder.
+The pictures below come from one made-up folder.
 
-Open `index.html` inside the complete [Promo folder](../Description/Promo/) for the Traditional Chinese guide. Search for `node_modules`, `--max-growth` or `03:54` and press **Enter** to play the first match. **Esc** restores the eight chapters. The guide and overview display the current instruction below the video, with controls to replay it or step forward and back.
-
-During playback, choose **標記播放位置** and bookmark the updated page locally. Reopen it to play from that second. For example, `index.html#full=246` opens the pip example at 04:06. **清除標記** clears the marker from the current tab. The local address includes the path on your computer.
-
-In [the illustrated guide](../Description/Promo/introduction_zh_TW.html), use the 03:54, 04:06 and 07:06 links to watch project details, pip filtering and report export. **暫停並回到圖解** pauses playback and returns to the link you chose.
+[The illustrated guide in Traditional Chinese](../Description/Promo/introduction_zh_TW.html) walks through a development machine step by step, and the [100-step PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) covers every feature.
 
 **Contents**
 

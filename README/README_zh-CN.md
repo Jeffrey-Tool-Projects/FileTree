@@ -9,15 +9,11 @@
 
 [网站](https://jeffrey-tool-projects.github.io/FileTree/zh-CN/) | [使用指南](../docs/guide_zh-CN.md) | [下载](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-[![FileTree 操作动画：扫描逐步完成、扫描概览、方块图、清理建议，以及移动前的询问](../Description/Promo/Intro/preview_zh-CN.webp)](../Description/Promo/Intro/FileTree_intro_zh-CN.mp4)
+![FileTree 操作动画：扫描逐步完成、扫描概览、方块图、清理建议，以及移动前的询问](../Description/Promo/Intro/preview_zh-CN.webp)
 
-[看完整的介绍视频](../Description/Promo/Intro/FileTree_intro_zh-CN.mp4)：73 秒，附字幕、没有声音。在 GitHub 上需要下载后播放。
+[100 段操作图解 PDF（繁体中文）](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) 共 53 页，可点击目录跳转到各章，也能复制九条练习命令。
 
-离线观看时，请保留完整的 [Promo 文件夹](../Description/Promo/)，打开 `index.html` 即可从九个视频中选择要看的内容，并复制对应的文案。完整教程有 100 段演示，可按功能、命令或时间搜索。点击“标记播放位置”后，可将当前进度保存到浏览器书签。
-
-[100 段操作图解 PDF（繁体中文）](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) 共 53 页，可点击目录跳转到各章，也能复制九条练习命令。搜索视频时间，或点击播放器下方的页码，就能找到对应画面。
-
-如果 Facebook 短片无法播放，可以打开[繁体中文九步图解 PDF](../Description/Promo/Facebook/FileTree_9_Steps_zh-TW.pdf)，或在 `Facebook/播放影片.html` 中展开分步图解和字幕。
+[九步图解 PDF（繁体中文）](../Description/Promo/Facebook/FileTree_9_Steps_zh-TW.pdf) 用一页说明如何检查一次构建。
 
 ## 可以做什么
 

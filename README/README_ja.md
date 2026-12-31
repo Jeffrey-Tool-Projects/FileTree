@@ -9,15 +9,11 @@ Git の作業ツリー、Docker のデータ、パッケージキャッシュの
 
 [ウェブサイト](https://jeffrey-tool-projects.github.io/FileTree/ja/) | [使い方ガイド](../docs/guide_ja.md) | [ダウンロード](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-[![FileTree の動作：進むスキャン、スキャン概要、ツリーマップ、整理の提案、移動前の確認](../Description/Promo/Intro/preview_ja.webp)](../Description/Promo/Intro/FileTree_intro_ja.mp4)
+![FileTree の動作：進むスキャン、スキャン概要、ツリーマップ、整理の提案、移動前の確認](../Description/Promo/Intro/preview_ja.webp)
 
-[紹介動画をすべて見る](../Description/Promo/Intro/FileTree_intro_ja.mp4)：73 秒、字幕付き、音声なし。GitHub ではダウンロードして再生します。
+[全 100 場面の図解 PDF（繁体字中国語）](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) は全 53 ページです。目次から各章に移動でき、練習用のコマンドを 9 つコピーできます。
 
-オフラインで見るには、[Promo フォルダー](../Description/Promo/)を丸ごと保存して `index.html` を開きます。9 本の動画から選んで再生し、それぞれの紹介文をコピーできます。繁体字中国語の完全版では、100 の実演を機能名、コマンド、時刻で検索できます。「標記播放位置」を押すと、再生位置をブラウザーのブックマークに保存できます。
-
-[全 100 場面の図解 PDF（繁体字中国語）](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) は全 53 ページです。目次から各章に移動でき、練習用のコマンドを 9 つコピーできます。動画の再生時刻を検索するか、プレーヤーの下のページ番号を選ぶと、該当する画面を確認できます。
-
-Facebook の動画を再生できない場合は、[全 9 場面の図解 PDF（繁体字中国語）](../Description/Promo/Facebook/FileTree_9_Steps_zh-TW.pdf)を開くか、`Facebook/播放影片.html` で図解と字幕を表示できます。
+[全 9 場面の図解 PDF（繁体字中国語）](../Description/Promo/Facebook/FileTree_9_Steps_zh-TW.pdf) は、ビルドを 1 回確認する流れを 1 ページにまとめています。
 
 ## できること
 

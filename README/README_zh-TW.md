@@ -9,17 +9,13 @@
 
 [網站](https://jeffrey-tool-projects.github.io/FileTree/zh-TW/) | [使用指南](../docs/guide_zh-TW.md) | [下載](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-[![FileTree 操作動畫：掃描逐步完成、掃描總覽、方塊圖、清理建議，以及移動前的詢問](../Description/Promo/Intro/preview_zh-TW.webp)](../Description/Promo/Intro/FileTree_intro_zh-TW.mp4)
+![FileTree 操作動畫：掃描逐步完成、掃描總覽、方塊圖、清理建議，以及移動前的詢問](../Description/Promo/Intro/preview_zh-TW.webp)
 
-[看 73 秒入門影片](../Description/Promo/Intro/FileTree_intro_zh-TW.mp4)，附字幕、沒有聲音。在 GitHub 上需要下載後播放。
+[分章圖文教學](../Description/Promo/introduction_zh_TW.html) 用一台開發機示範完整流程。
 
-[10 分鐘完整功能介紹](../Description/Promo/FileTree_Full_zh-TW.mp4) · [96 秒總覽](../Description/Promo/FileTree_zh-TW.mp4) · [分章圖文教學](../Description/Promo/introduction_zh_TW.html)
+[100 段操作圖解 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) 共 53 頁，可點選目錄跳到各章，也能複製九條練習指令。
 
-離線觀看時，請保留完整的 [Promo 資料夾](../Description/Promo/)，開啟 `index.html` 即可從九支影片中選片，並複製對應文案。完整教學有 100 段示範，可依功能、指令或時間搜尋。按「標記播放位置」後，可將目前進度加入瀏覽器書籤。
-
-[100 段操作圖解 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) 共 53 頁，可點選目錄跳到各章，也能複製九條練習指令。搜尋影片時間，或按播放器下方的頁碼，就能找到對應畫面。
-
-Facebook 短片若無法播放，可開啟[九幕圖解 PDF](../Description/Promo/Facebook/FileTree_9_Steps_zh-TW.pdf)，或在 `Facebook/播放影片.html` 展開逐幕圖解與字幕。
+[九幕圖解 PDF](../Description/Promo/Facebook/FileTree_9_Steps_zh-TW.pdf) 用一頁說明如何檢查一次建置。
 
 ## 可以做什麼
 

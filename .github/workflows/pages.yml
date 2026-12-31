@@ -11,8 +11,6 @@ on:
     paths:
       - "Description/Promo/introduction_zh_TW.html"
       - "Description/Promo/images/*.png"
-      - "Description/Promo/*.mp4"
-      - "Description/Promo/*.srt"
       - "Description/Promo/FileTree_*.html"
       - "Description/Promo/FileTree_100_Steps_zh-TW.pdf"
       - "Description/Promo/FileTree_Build_Check_zh-TW.zip"

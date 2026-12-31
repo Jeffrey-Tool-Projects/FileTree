@@ -12,19 +12,28 @@ import pytest
 
 from tools import make_facebook_video as facebook
 
+_CLIPS_HERE = all((facebook.OUTPUT / f"FileTree_{name}_zh-TW.mp4").is_file() for name in facebook.FORMATS)
+_PLAYER_HERE = _CLIPS_HERE and (facebook.OUTPUT / facebook.PLAYER).is_file()
+_NOT_IN_GIT = "the videos are not in Git; tools/make_facebook_video.py makes them"
 
+
+@pytest.mark.skipif(not _CLIPS_HERE, reason=_NOT_IN_GIT)
 @pytest.mark.parametrize(("format_name", "height"), [("Feed", 1350), ("Reels", 1920)])
-def test_mobile_post(format_name: str, height: int) -> None:
-    stem = facebook.OUTPUT / f"FileTree_{format_name}_zh-TW"
-    movie = stem.with_suffix(".mp4").read_bytes()
+def test_mobile_clip(format_name: str, height: int) -> None:
+    movie = (facebook.OUTPUT / f"FileTree_{format_name}_zh-TW.mp4").read_bytes()
     metadata = movie[:movie.index(b"mdat")]
     assert b"soun" in metadata and b"avc1" in metadata
     scale, ticks = struct.unpack_from(">II", metadata, metadata.index(b"mvhd") + 16)
     assert ticks / scale == pytest.approx(facebook.DURATION, abs=.05)
     width, rows = struct.unpack_from(">HH", metadata, metadata.index(b"avc1", metadata.index(b"stsd")) + 28)
     assert (width, rows) == (facebook.WIDTH, height)
+
+
+@pytest.mark.parametrize(("format_name", "height"), [("Feed", 1350), ("Reels", 1920)])
+def test_mobile_post(format_name: str, height: int) -> None:
+    stem = facebook.OUTPUT / f"FileTree_{format_name}_zh-TW"
     size = QImageReader(str(stem.with_suffix(".jpg"))).size()
-    assert (size.width(), size.height()) == (width, rows)
+    assert (size.width(), size.height()) == (facebook.WIDTH, height)
     assert stem.with_suffix(".srt").read_text(encoding="utf-8-sig") == facebook.subtitles()
     post = (facebook.OUTPUT / f"Facebook_{format_name}_zh-TW.txt").read_text(encoding="utf-8-sig")
     assert all(word in post for word in ("工程師的磁碟空間分析工具", "建置", "Artifacts", "24 GB", "27 GB",
@@ -39,6 +48,7 @@ def _stills(page: str) -> list[tuple[str, str, str, str, str]]:
     )
 
 
+@pytest.mark.skipif(not _PLAYER_HERE, reason=_NOT_IN_GIT)
 def test_nine_scene_story_matches_the_video_without_script_or_media() -> None:
     page = (facebook.OUTPUT / facebook.PLAYER).read_text(encoding="utf-8").split("<script>", 1)[0]
     story = page.split('<details id="story"', 1)[1].split("</details>", 1)[0]
@@ -70,6 +80,7 @@ def test_printable_facebook_story_is_a_single_searchable_page(qapp) -> None:
         pdf.close()
 
 
+@pytest.mark.skipif(not _PLAYER_HERE, reason=_NOT_IN_GIT)
 def test_offline_player_includes_each_cut_and_its_original_assets(tmp_path: Path) -> None:
     page = (facebook.OUTPUT / facebook.PLAYER).read_text(encoding="utf-8")
     clips = re.findall(r"<article>(.*?)</article>", page, flags=re.DOTALL)

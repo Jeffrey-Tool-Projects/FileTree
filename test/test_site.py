@@ -130,7 +130,14 @@ def test_the_command_line_refuses_output_outside_the_repository_or_in_site(
     assert "--output must be a folder inside the repository" in capsys.readouterr().err
 
 
-def test_video_guide_and_downloads(tmp_path: Path) -> None:
+def test_a_film_link_outside_its_marks_is_refused() -> None:
+    marked = '<p>a<!-- film --> <a href="./x.mp4">film</a><!-- /film --></p>'
+    assert site.without_film(marked) == "<p>a</p>"
+    with pytest.raises(ValueError, match="film marks"):
+        site.without_film(marked + '<a href="./x.mp4">film</a>')
+
+
+def test_illustrated_guide_and_downloads(tmp_path: Path) -> None:
     root = tmp_path / "out"
     pages = site.build(root)
     guide = root / "guide"
@@ -138,7 +145,8 @@ def test_video_guide_and_downloads(tmp_path: Path) -> None:
         link = re.search(r'href="([^"]+)" hreflang="zh-Hant"', page.read_text(encoding="utf-8"))
         assert link and (page.parent / link[1]).resolve() == guide
     text = (guide / "index.html").read_text(encoding="utf-8")
-    assert '<video' in text and '#t=' in text
+    assert '<video' not in text and '#t=' not in text and '.mp4' not in text, 'the videos are not in Git'
+    assert 'getElementById(\'movie\')' not in text and '<strong>查看專案明細</strong>' in text
     workflow = (site.ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
     triggers = re.findall(r'^      - "(Description/Promo/[^"]+)"', workflow, re.MULTILINE)
     for example in ("FileTree_Inventory_zh-TW.html", "FileTree_Changes_zh-TW.html",
@@ -148,8 +156,6 @@ def test_video_guide_and_downloads(tmp_path: Path) -> None:
         assert f'href="./{example}"' in text
         assert any(fnmatchcase(f"Description/Promo/{example}", pattern) for pattern in triggers), example
         assert (guide / example).read_bytes() == (site.ROOT / "Description" / "Promo" / example).read_bytes()
-    assert '../Video/FileTree_Full_zh-TW.mp4#t=210' in text
-    assert 'class="save-movie" href="../Video/FileTree_Full_zh-TW.mp4"' in text
     assert 'href="#illustrations"' in text and 'id="illustrations"' in text
     figures = re.findall(r'<img [^>]*src="images/(\d+)-[^"]+".*?<figcaption>圖 (\d+)', text)
     assert figures and figures == [(f"{i:02}", str(i)) for i in range(1, len(figures) + 1)]

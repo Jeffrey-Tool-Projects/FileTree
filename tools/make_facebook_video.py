@@ -29,10 +29,10 @@ from PySide6.QtGui import (  # noqa: E402
 from je_file_tree.gui import icon  # noqa: E402
 from tools.intro_film import FPS, draw_line, ease, font  # noqa: E402
 from tools.output_folder import inside_repository  # noqa: E402
+from tools.promo_media import PLAYER  # noqa: E402
 
 PROMO = ROOT / "Description" / "Promo"
 OUTPUT = PROMO / "Facebook"
-PLAYER = "播放影片.html"
 STORY_PDF = "FileTree_9_Steps_zh-TW.pdf"
 FORMATS = {"Feed": 1350, "Reels": 1920}
 WIDTH = 1080

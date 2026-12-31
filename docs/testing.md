@@ -19,11 +19,15 @@ python -m ruff check .
   checks under [Layout and lists](#layout-and-lists). Run `python tools/make_intro_media.py` too: it films the
   five languages in `Description/Promo/Intro/` and updates the screenshots in `Description/Intro/images/`.
   It uses an in-memory folder and needs `imageio-ffmpeg`, `numpy` and `pillow`.
+- The videos below `Description/Promo/` and the offline player `Facebook/播放影片.html`, which embeds two of them, are
+  listed in `.gitignore` and stay on your computer. A fresh copy of the repository has none, and the tests that
+  open one skip there. Back them up: the filming tools take their soundtracks from the previous videos, so without
+  a copy the guide, the overview and the Facebook clips need `--music`. The website shows the tutorial without them.
 - `python tools/make_guide_video.py` films the Traditional Chinese 10-minute guide and 96-second overview
   in `Description/Promo/`. Change the six-second captions in `tools/guide_text.py`, update the matching
   demonstrations in `tools/guide_scenes.py` or the illustrated rows in `tools/guide_text.py` and check the
   tutorial chapter links. The same text and scene length drive the offline library's searchable transcript.
-  This needs `imageio-ffmpeg` and `opencv-python`. It reuses audio from the published videos.
+  This needs `imageio-ffmpeg` and `opencv-python`. It reuses audio from the previous videos.
 - `python tools/make_tutorial_pictures.py` captures 21 pictures from the development folder in `tools/tutorial_demo.py`
   and updates the picture archive. The fixture ends at 2026-12-30 12:30 UTC, two weeks after the baseline.
   Use `compare --draft .audit/pictures` to retake a single picture without changing the published files.
@@ -37,7 +41,7 @@ python -m ruff check .
   between all four limits, two exceeded limits, one unknown and one within its limit. Check print preview
   after each switch. The Artifacts row in the folder changes should always be present.
 - `python tools/make_facebook_video.py` renders the 36-second Feed and Reels versions, covers and SRTs.
-  It uses `imageio-ffmpeg` and the published Feed soundtrack. Check the enlarged crops after changing
+  It uses `imageio-ffmpeg` and the previous Feed soundtrack. Check the enlarged crops after changing
   the tutorial pictures. Keep both Facebook posts in sync with the demonstration.
   When only the post text or `tools/facebook_player.html` changes, run
   `python tools/make_facebook_video.py --player-only`. The offline page embeds both VP9 previews and all eight

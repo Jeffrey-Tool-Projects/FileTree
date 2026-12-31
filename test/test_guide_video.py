@@ -21,6 +21,7 @@ from je_file_tree.gui import (
 from tools import guide_demo, guide_stage, guide_text, make_guide_video, make_promo_index
 from tools.guide_film import SECONDS
 from tools.guide_scenes import EXAMPLES, MENU_TOURS, Guide
+from tools.promo_media import kept_local
 
 NOW = 1_790_000_000.0
 VIDEOS = Path(__file__).resolve().parents[1] / "Description" / "Promo"
@@ -81,12 +82,15 @@ def test_guide_keeps_a_direct_movie_and_illustrations_when_playback_is_blocked()
 
 
 @pytest.mark.parametrize(("version", "count"), [("full", 100), ("overview", 16)])
-def test_published_video_and_subtitles_belong_together(version: str, count: int) -> None:
+def test_video_and_subtitles_belong_together(version: str, count: int) -> None:
     name = make_guide_video.NAMES[version]
     written = (VIDEOS / f"{name}.srt").read_text(encoding="utf-8-sig")
     assert written == make_guide_video.subtitles(version), "the storyboard changed: film the videos again"
     assert written.count(" --> ") == count
-    movie = (VIDEOS / f"{name}.mp4").read_bytes()
+    film = VIDEOS / f"{name}.mp4"
+    if not film.is_file():
+        pytest.skip("the videos are not in Git; tools/make_guide_video.py makes this one")
+    movie = film.read_bytes()
     header = movie.index(b"mvhd") + 16  # after the version and two dates: ticks per second, then the length
     scale, length = struct.unpack(">II", movie[header:header + 8])
     assert abs(length / scale - count * SECONDS) < 1
@@ -100,7 +104,7 @@ def test_local_tutorial_and_media_index_links_resolve() -> None:
     for link in links:
         if not link.startswith(("https://", "#")):
             target = (VIDEOS / link.split("#")[0]).resolve()
-            assert target.is_relative_to(VIDEOS) and target.is_file(), link
+            assert target.is_relative_to(VIDEOS) and (target.is_file() or kept_local(target)), link
 
 
 def test_every_question_to_this_computer_can_still_be_replaced() -> None:

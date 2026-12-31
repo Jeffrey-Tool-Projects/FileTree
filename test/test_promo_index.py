@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from tools import make_promo_index as hub
+from tools.promo_media import PLAYER, kept_local
 
 
 class _Index(HTMLParser):
@@ -58,6 +59,13 @@ class _Index(HTMLParser):
             self.recording = False
 
 
+def test_git_ignores_every_video_and_the_player_that_embeds_two():
+    rules = (hub.ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert {"Description/**/*.mp4", f"Description/Promo/Facebook/{PLAYER}"} <= set(rules)
+    assert all(kept_local(hub.PROMO / clip.movie) for clip in hub.CLIPS)
+    assert not kept_local(hub.PROMO / "Intro" / "preview_en.webp")
+
+
 def test_video_library_is_current_and_all_its_references_are_local():
     assembled = hub.render()
     assert (hub.PROMO / "index.html").read_text(encoding="utf-8") == assembled
@@ -67,8 +75,8 @@ def test_video_library_is_current_and_all_its_references_are_local():
     assert len(index.ids) == len(set(index.ids))
     assert index.choices == list(index.tracks) == [clip.key for clip in hub.CLIPS]
     assert len(index.tracks) == len(set(index.tracks.values())) == 9
-    assert sorted(index.tracks.values()) == sorted(p.relative_to(hub.PROMO).as_posix()
-                                                   for p in hub.PROMO.rglob("FileTree*.mp4"))
+    here = {path.relative_to(hub.PROMO).as_posix() for path in hub.PROMO.rglob("FileTree*.mp4")}
+    assert here <= set(index.tracks.values()), "the library lists every video made on this computer"
     assert "Facebook/播放影片.html" in index.refs
     assert index.refs.count("Facebook/FileTree_9_Steps_zh-TW.pdf") == 3
     assert index.refs.count(hub.guide_text.BOOK_FILE) == 4
@@ -80,8 +88,8 @@ def test_video_library_is_current_and_all_its_references_are_local():
         ref = urlsplit(link)
         assert ref.path and not ref.scheme and not ref.netloc and not ref.path.startswith("/")
         target = (hub.PROMO / ref.path).resolve()
-        assert target.is_relative_to(hub.PROMO) and target.is_file(), link
-        if ref.fragment and target.suffix == ".html":
+        assert target.is_relative_to(hub.PROMO) and (target.is_file() or kept_local(target)), link
+        if ref.fragment and target.suffix == ".html" and target.is_file():
             assert f'id="{ref.fragment}"' in target.read_text(encoding="utf-8")
 
 

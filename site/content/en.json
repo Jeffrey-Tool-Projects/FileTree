@@ -21,7 +21,7 @@
     "treemap": "Sample scan of a development machine. Larger tiles represent folders that use more space."
   },
   "screen": {
-    "tutorial": "Video guide in Traditional Chinese",
+    "tutorial": "Illustrated guide in Traditional Chinese",
     "title": "Where does the space go?",
     "lede": "This scan found 110 files totaling 16.7 GB. Build artifacts account for 6.3 GB and development tools for 5.7 GB.",
     "alt": "The FileTree sidebar, folder tree sorted by size and scan dashboard showing 6.3 GB of artifacts.",

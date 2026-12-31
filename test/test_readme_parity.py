@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tools.promo_media import kept_local
+
 _ROOT = Path(__file__).resolve().parents[1]
 _ENGLISH = _ROOT / "README.md"
 _TRANSLATIONS = sorted((_ROOT / "README").glob("README_*.md"))
@@ -140,6 +142,7 @@ def test_links_lead_to_an_existing_file_and_section(document: Path) -> None:
             continue  # a web address
         name, _, anchor = link.partition("#")
         target = (document.parent / name).resolve() if name else document
-        if not target.exists() or (anchor and target.suffix == ".md" and anchor not in _anchors(target)):
+        missing_section = anchor and target.suffix == ".md" and target.exists() and anchor not in _anchors(target)
+        if not target.exists() or kept_local(target) or missing_section:
             broken.append(link)
     assert not broken

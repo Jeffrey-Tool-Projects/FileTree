@@ -5,13 +5,9 @@ FileTree는 엔지니어를 위한 디스크 사용량 분석 도구입니다. �
 
 [English](guide.md) | [繁體中文](guide_zh-TW.md) | [简体中文](guide_zh-CN.md) | [日本語](guide_ja.md) | [한국어](guide_ko.md)
 
-**먼저 빠르게 훑어보려면** [소개 영상](../Description/Promo/Intro/FileTree_intro_ko.mp4)에서 주요 페이지를 73초 만에 볼 수 있습니다. 자막이 있고 소리는 없으며, GitHub에서는 내려받아 재생합니다. 아래 그림도 같은 가상 폴더를 찍은 것입니다.
+아래 그림은 모두 같은 가상 폴더를 찍은 것입니다.
 
-[Promo 폴더](../Description/Promo/) 전체를 저장하고 `index.html`을 여세요. 중국어 번체 전체 안내 영상에서 `node_modules`, `--max-growth` 또는 `03:54`를 검색하고 **Enter**를 누르면 첫 번째 결과가 재생됩니다. **Esc**를 누르면 8개 장의 목차로 돌아갑니다. 전체 영상과 요약 영상 아래에 현재 단계의 설명이 표시되며, 같은 단계를 다시 보거나 앞뒤로 이동할 수 있습니다.
-
-재생 중 ‘標記播放位置’를 누른 다음 바뀐 주소를 브라우저 북마크에 추가하세요. 다시 열고 재생하면 기록한 시점부터 이어집니다. 예를 들어 `index.html#full=246`은 04:06의 pip 예제로 이동합니다. ‘清除標記’를 누르면 현재 탭의 시간 표시가 지워집니다. 로컬 주소에는 컴퓨터의 파일 경로가 포함됩니다.
-
-[그림 설명서](../Description/Promo/introduction_zh_TW.html)의 03:54, 04:06, 07:06을 누르면 프로젝트 세부 정보, pip 필터링, 보고서 내보내기 시연을 볼 수 있습니다. **暫停並回到圖解**를 누르면 재생을 멈추고 누른 링크로 돌아갑니다.
+[그림 설명서(중국어 번체)](../Description/Promo/introduction_zh_TW.html)는 개발용 컴퓨터를 예로 단계별로 설명하며, [100개 장면 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf)는 모든 기능을 다룹니다.
 
 **목차**
 
