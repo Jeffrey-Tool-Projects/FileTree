@@ -463,8 +463,9 @@ class DialogActions:
         outcome = self.results.outcome
         if outcome is None or self._worker is not None or self.operation_busy:
             return
-        self._run_survey(DevToolsDialog(outcome.result.root, self._unit, parent=self,
-                                        partial=outcome.partial or bool(outcome.result.errors)))
+        coverage = outcome.capacity.coverage if outcome.capacity is not None else None
+        self._run_survey(DevToolsDialog(outcome.result.root, self._unit, parent=self, coverage=coverage,
+                                        partial=outcome.partial))
 
     def _run_survey(self, dialog: SpecialFilesDialog | ProblemFilesDialog | DevToolsDialog) -> None:
         dialog.selected.connect(self.results.select_node)
@@ -519,8 +520,9 @@ class DialogActions:
         outcome = self.results.outcome
         if outcome is None or self._worker is not None or self.operation_busy:
             return
+        coverage = outcome.capacity.coverage if outcome.capacity is not None else None
         dialog = ProjectsDialog(outcome.result.root, self._unit, self._cleanup_policy,
-                                partial=outcome.partial, parent=self)
+                                partial=outcome.partial, coverage=coverage, parent=self)
         dialog.selected.connect(self.results.select_node)
         dialog.review_requested.connect(lambda nodes: self.move_to_trash(nodes, review=True))
         try:

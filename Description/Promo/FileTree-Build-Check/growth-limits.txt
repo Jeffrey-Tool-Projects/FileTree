@@ -1,0 +1,2 @@
+1GiB
+Artifacts=200MiB

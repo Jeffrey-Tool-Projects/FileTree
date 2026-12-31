@@ -13,6 +13,7 @@ from je_file_tree.core.change_watch import (
 )
 from je_file_tree.core.compression_ops import _kernel
 from je_file_tree.core.pacing import give_way
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.windows_allocation import _FileID, _Identity
 from je_file_tree.core.windows_trash import _volume
 
@@ -342,7 +343,7 @@ def _linked(kernel, handle) -> bool:
 
 def _checked_handle(kernel, folder: WatchFolder):
     check_folder(folder)
-    handle = kernel.CreateFileW(folder.path, 1, 7, None, 3, 0x42200000, None)
+    handle = kernel.CreateFileW(read_path(folder.path), 1, 7, None, 3, 0x42200000, None)
     if handle == ctypes.c_void_p(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
     try:

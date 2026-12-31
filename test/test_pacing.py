@@ -11,8 +11,11 @@ import time
 import pytest
 
 from je_file_tree.core import cleanup, pacing, scanner
+from je_file_tree.core.coverage import Coverage, coverage_of
+from je_file_tree.core.dev_tools import dev_tools
 from je_file_tree.core.node import PACE_EVERY, Node, outermost
 from je_file_tree.core.pacing import Gate
+from je_file_tree.core.projects import ProjectInventory
 
 
 def _timed_give_way(gate: Gate) -> float:
@@ -107,6 +110,61 @@ def _flat(count: int) -> Node:
                                 allocated=number, file_count=1, modified=float(number), parent=folder)
                            for number in range(count))
     return folder
+
+
+@pytest.mark.parametrize("count", [0, 1, PACE_EVERY, PACE_EVERY + 1, PACE_EVERY * 3, PACE_EVERY * 3 + 1])
+def test_wide_inventory_batches_preserve_order_and_yield_between_batches(count, monkeypatch):
+    seen = []
+    entries = _flat(count).children
+    monkeypatch.setattr(pacing, "give_way", lambda: seen.append(True))
+    assert list(pacing.paced_entries(entries, None)) == entries
+    assert len(seen) == max(0, math.ceil(count / PACE_EVERY) - 1)
+
+
+@pytest.mark.parametrize("kind", ["coverage", "tools", "projects", "git", "store"])
+def test_stop_inside_a_single_wide_directory_discards_the_whole_report(kind, tmp_path):
+    cancel = threading.Event()
+
+    class InterruptingList(list):
+        visited = 0
+
+        def __iter__(self):
+            for child in super().__iter__():
+                self.visited += 1
+                if self.visited == 65:
+                    cancel.set()
+                yield child
+
+    root = _flat(PACE_EVERY * 4)
+    if kind == "git":
+        root.children[0].name = ".git"
+    if kind == "store":
+        root.name = ".gradle"
+    root.children = InterruptingList(root.children)
+    coverage = Coverage(0, 1, 0, 0, 0, frozenset())
+    if kind == "coverage":
+        result = coverage_of(root, cancel=cancel)
+    elif kind == "tools":
+        result = dev_tools(root, cancel=cancel, coverage=coverage)
+    else:
+        target = tmp_path / "projects.csv"
+        target.write_bytes(b"old inventory")
+        inventory = ProjectInventory(root, partial=True, coverage=coverage, location_limit=5)
+        result = inventory.collect(csv=target, cancel=cancel, build_index=True)
+        assert target.read_bytes() == b"old inventory" and list(tmp_path.iterdir()) == [target]
+    assert cancel.is_set() and result is None and root.children.visited <= PACE_EVERY
+
+
+def test_cancelled_sibling_lookup_does_not_cache_incomplete_evidence(monkeypatch):
+    cancel = threading.Event()
+    root = _flat(2 * PACE_EVERY)
+    root.children[-1].name = "Cargo.toml"
+    target = Node("target", True, size=15, parent=root, children=[])
+    root.children.append(target)
+    matcher = cleanup.RebuildableMatcher()
+    monkeypatch.setattr(pacing, "give_way", cancel.set)
+    assert not matcher.matches(target, cancel=cancel) and cancel.is_set()
+    assert matcher.matches(target)
 
 
 @pytest.mark.parametrize("count", [3, PACE_EVERY, PACE_EVERY + 1, 1000])

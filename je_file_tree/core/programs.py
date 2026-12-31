@@ -21,6 +21,7 @@ from je_file_tree.core.duplicates import _check_snapshot
 from je_file_tree.core.leftovers import Leftovers, find_leftovers
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.snapshot import pack_snapshot, stat_snapshot
 
 if sys.platform == "win32":
@@ -133,7 +134,7 @@ def measure_folder(path: str, *, cancel: threading.Event | None = None,
 
 def _measure_root(path: str) -> os.stat_result | None:
     try:
-        top = os.lstat(path)
+        top = os.lstat(read_path(path))
     except OSError:
         return None
     if not stat.S_ISDIR(top.st_mode) or getattr(top, "st_file_attributes", 0) & _REPARSE_POINT:
@@ -143,7 +144,7 @@ def _measure_root(path: str) -> os.stat_result | None:
 
 def _measure_directory(folder: str, state: _MeasureState, stack: list[str]) -> None:
     try:
-        with os.scandir(folder) as entries:
+        with os.scandir(read_path(folder)) as entries:
             for entry in entries:
                 state.seen += 1
                 if state.seen > state.limit:
@@ -253,14 +254,18 @@ def registered_programs(*, cancel: threading.Event | None = None) -> Programs | 
 def _manifest_text(node: Node) -> str:
     if node.snapshot is None or node.error is not None or node.is_link or node.is_dir or node.size > _TEXT_LIMIT:
         raise ValueError("Manifest is unavailable, linked or exceeds 1 MiB")
-    _check_snapshot(node, stat_snapshot(node.path))
-    with open(node.path, "rb") as stream:
+    path, recorded = node.path, node.snapshot
+    access = read_path(path)
+    _check_snapshot(node, stat_snapshot(access))
+    with open(access, "rb") as stream:
         opened = pack_snapshot(os.fstat(stream.fileno()))
         _check_snapshot(node, opened, descriptor=True)
         contents = stream.read(_TEXT_LIMIT + 1)
         if len(contents) != node.size or pack_snapshot(os.fstat(stream.fileno())) != opened:
             raise ValueError("Manifest changed while reading")
-    _check_snapshot(node, stat_snapshot(node.path))
+    if path != node.path or recorded != node.snapshot:
+        raise ValueError("Manifest record changed while reading")
+    _check_snapshot(node, stat_snapshot(access))
     return contents.decode("utf-8-sig")
 
 
@@ -354,10 +359,10 @@ def _external_epic(cancel: threading.Event | None) -> tuple[list[Program], int] 
     path = os.path.join(data, "Epic", "EpicGamesLauncher", "Data", "Manifests")
     rows, issues, examined = [], 0, 0
     try:
-        folder = os.lstat(path)
+        folder = os.lstat(read_path(path))
         if not stat.S_ISDIR(folder.st_mode) or getattr(folder, "st_file_attributes", 0) & 0x400:
             return [], 1
-        with os.scandir(path) as entries:
+        with os.scandir(read_path(path)) as entries:
             for entry in entries:
                 if _stopped(cancel):
                     return None
@@ -369,10 +374,7 @@ def _external_epic(cancel: threading.Event | None) -> tuple[list[Program], int] 
                     break
                 give_way()
                 try:
-                    info = os.lstat(entry.path)
-                    node = Node(entry.path, stat.S_ISDIR(info.st_mode), size=info.st_size,
-                                is_link=stat.S_ISLNK(info.st_mode), snapshot=pack_snapshot(info))
-                    rows.append(_epic(node))
+                    rows.append(_epic(_manifest_node(os.path.join(path, entry.name))))
                 except (OSError, ValueError, UnicodeError, RecursionError):
                     issues += 1
     except FileNotFoundError:
@@ -384,7 +386,7 @@ def _external_epic(cancel: threading.Event | None) -> tuple[list[Program], int] 
 
 def _manifest_node(path: str, parent: Node | None = None) -> Node:
     """A file read now, as a parentless entry named by its full path or as a named child of ``parent``."""
-    info = os.lstat(path)
+    info = os.lstat(read_path(path))
     return Node(os.path.basename(path) if parent is not None else path, stat.S_ISDIR(info.st_mode),
                 size=info.st_size, is_link=stat.S_ISLNK(info.st_mode), snapshot=pack_snapshot(info), parent=parent)
 
@@ -424,7 +426,7 @@ def _external_steam(cancel: threading.Event | None) -> tuple[list[Program], int]
     for library in libraries:
         apps = os.path.join(library, "steamapps")
         try:
-            with os.scandir(apps) as entries:
+            with os.scandir(read_path(apps)) as entries:
                 names = [entry.name for entry in entries if _STEAM.fullmatch(entry.name)]
         except FileNotFoundError:
             continue

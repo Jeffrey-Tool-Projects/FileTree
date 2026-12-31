@@ -12,6 +12,7 @@ from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.node import Node
 from je_file_tree.core.mounts import MOUNT_BOUNDARY
 from je_file_tree.core.pacing import give_way
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.snapshot import NO_FILE_NUMBER, link_identity, stat_snapshot, unpack_snapshot
 
 
@@ -46,9 +47,10 @@ class CapacityLedger:
     seen_allocated: int = 0  # as unique_allocated, also when some entries could not be identified
 
 
-def capacity_ledger(root: Node, *, partial: bool = False) -> CapacityLedger:
+def capacity_ledger(root: Node, *, partial: bool = False, coverage: Coverage | None = None) -> CapacityLedger:
     """Survey on a worker; report why a folder, interrupted or unreadable scan cannot reconcile a volume."""
-    coverage = coverage_of(root)
+    # Repeating the exact same coverage pass cost 46 ms on a 20,000-folder recorded tree.
+    coverage = coverage if coverage is not None else coverage_of(root)
     root_info = unpack_snapshot(root.snapshot) if root.snapshot is not None else None
     device = root_info.device if root_info is not None else None
     counts = _survey(root, device)
@@ -114,7 +116,7 @@ def _usage(path: str | None) -> tuple[int | None, int | None, int | None, int | 
     if path is None:
         return None, None, None, None
     try:
-        usage = shutil.disk_usage(path)
+        usage = shutil.disk_usage(read_path(path))
     except OSError:
         return None, None, None, None
     return usage.total, usage.used, usage.free, max(0, usage.total - usage.used - usage.free)
@@ -124,8 +126,9 @@ def _status(root: Node, coverage: Coverage, unknown: bool, partial: bool) -> str
     if root.path is None:
         return "multiple_roots"
     try:
-        whole_volume = os.path.ismount(root.path)
-        current = stat_snapshot(root.path)
+        access = read_path(root.path)
+        whole_volume = os.path.ismount(access)
+        current = stat_snapshot(access)
     except OSError:
         return "capacity_unavailable"
     if root.snapshot is not None and unpack_snapshot(current).identity != unpack_snapshot(root.snapshot).identity:

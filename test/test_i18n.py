@@ -131,7 +131,8 @@ def test_the_help_has_the_same_structure_in_every_language_and_names_real_labels
         assert "{" not in text and "&amp;" not in text
         for key in ("permanent_delete", "menu_text_size", "reclaim_action", "action_export_json", "action_compare",
                     "tab_changes", "changes_filter", "changes_stop", "action_scan_overview", "overview_scans_add",
-                    "saved_changes", "saved_breakdown", "saved_csv"):
+                    "saved_changes", "saved_breakdown", "saved_limits", "growth_files", "growth_jump_hint",
+                    "saved_csv"):
             label = re.sub(r"\(&.\)|&", "", i18n.tr(key)).removesuffix("…")
             assert label in text, (language, key)
     assert all(shape == shapes["en"] for shape in shapes.values())

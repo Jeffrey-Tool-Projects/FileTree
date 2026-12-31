@@ -24,6 +24,12 @@ LOW_MEMORY_KEY = "low_memory"
 MFT_SCAN_KEY = "mft_scan"
 
 
+def saved_unit(settings: QSettings) -> str:
+    """Use the same display unit in a workspace and a standalone snapshot comparison."""
+    unit = str(settings.value("unit", AUTO_UNIT))
+    return unit if unit in UNITS else AUTO_UNIT
+
+
 def read_flag(settings: QSettings, key: str, default: bool) -> bool:
     """A yes/no setting (the registry keeps them as the strings \"true\" and \"false\")."""
     value = settings.value(key, default)

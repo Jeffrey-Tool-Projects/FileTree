@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from je_file_tree.core.savings import Savings, estimate_savings
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.windows_allocation import file_allocation
 
 __all__ = ["Allocation", "DEFAULT_CLUSTER", "Savings", "allocation_for", "blocks_allocation", "windows_allocation",
@@ -91,7 +92,8 @@ def windows_allocation(cluster: int, *, exact: bool = False) -> Allocation:
             return 0
         if not exact and not attributes & _UNUSUAL:  # nearly every file: no call to the system
             return rounded(info.st_size)
-        measured = file_allocation(entry.path, info) if exact else compressed_size(entry.path)
+        path = read_path(entry.path)
+        measured = file_allocation(path, info) if exact else compressed_size(path)
         return rounded(info.st_size) if measured is None else measured
 
     if not exact:  # the native folder reader applies the ordinary rule itself, without an entry object

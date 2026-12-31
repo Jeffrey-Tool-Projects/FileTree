@@ -1,96 +1,205 @@
-"""Chapters and captions of the two feature videos (Traditional Chinese, as before).
-
-Every scene lasts six seconds and the website links to the start of each chapter, so chapters keep their number of
-scenes. ``OVERVIEW`` names the scenes that also make up the short version.
-"""
+"""Traditional Chinese captions in playback order. Each scene lasts six seconds."""
 
 from __future__ import annotations
 
 LANGUAGE = "zh-TW"
-FULL_TITLE, OVERVIEW_TITLE = "FileTree 完整功能教學", "FileTree 功能總覽"
+SECONDS = 6
+FULL_TITLE = "FileTree 工程師的磁碟空間分析工具｜完整教學"
+OVERVIEW_TITLE = "FileTree 工程師的磁碟空間分析工具｜功能總覽"
 SITE = "https://jeffrey-tool-projects.github.io/FileTree/zh-TW/"
 SHORT_SITE = "jeffrey-tool-projects.github.io/FileTree"
 DEMO_DATA = "示範資料"
 
 # chapter -> scene -> headline and sentence
 CHAPTERS: tuple[tuple[str, dict[str, tuple[str, str]]], ...] = (
-    ("開始使用", {
-        "title": ("FileTree", "找出磁碟空間用在哪裡"),
+    ("安裝與掃描", {
+        "title": ("FileTree", "工程師的磁碟空間分析工具"),
         "package": ("下載免安裝版", "下載 Windows 免安裝版，完整解壓縮後執行 FileTree.exe。"),
-        "choose_place": ("選擇要掃描的位置", "點首頁的磁碟或資料夾就會開始掃描，也可以按 Ctrl + O 選擇其他資料夾。"),
+        "platforms": ("選擇適合的版本", "Windows 也有 MSI。Mac 可用 Apple 晶片版，Linux 可用 x86-64 AppImage。"),
+        "choose_place": ("選擇要掃描的位置", "點選磁碟或資料夾即可開始掃描。要檢查專案目錄，按 Ctrl + O 選取路徑。"),
+        "live_scan": ("掃描時就能看進度", "點選等待中的資料夾可優先讀取。按暫停可繼續，按 Esc 則保留部分結果。"),
         "overview": ("先看掃描總覽", "長條依大小列出占用最多的資料夾，下方是磁碟已用的空間。"),
-        "contents": ("打開資料夾", "按兩下資料夾，就能一層一層查看裡面的檔案和大小。"),
+        "contents": ("檢查測試錄影的大小", "按兩下 Videos，再開啟 CI runs，查看每段測試錄影占了多少空間。"),
+        "archives": ("不用解壓縮就能看清單", "在樹狀清單展開 ZIP、7z 或 RAR，裡面的檔案不會重複計入容量。"),
         "unread": ("檢查無法讀取的項目", "「無法讀取」會列出沒掃描到的位置和原因，這些空間不會算進總計。"),
+        "multi_scan": ("一次掃描多個位置", "把多個資料夾合併統計，也可以拖入單一資料夾，或輸入網路路徑。"),
+        "allocation": ("檔案大小和磁碟用量有何不同？", "壓縮、配置單位都會影響實際用量。硬連結也能設定成只計一次。"),
+        "fast_scan": ("加快 Windows 掃描", "以系統管理員身分執行，可讀取更多目錄，並從 NTFS 檔案表快速掃描。"),
     }),
     ("找出大檔案", {
         "chart": ("用方塊圖找出大檔案", "方塊越大，檔案占用的空間越多，顏色代表檔案類型。"),
-        "largest": ("從最大的檔案開始", "先看檔名、路徑和「可否刪除」，再決定要保留哪些檔案。"),
+        "other_charts": ("從不同角度看用量", "長條圖方便比大小，放射圖從中心往外看層級，樹狀圖可沿分支展開。"),
+        "largest": ("從最大的檔案開始", "清單列出最大的 1,000 個檔案。先核對路徑，保留測試環境還在用的虛擬磁碟。"),
         "types": ("依檔案類型加總", "「檔案類型」會把相同副檔名的檔案加總，顯示容量占比。"),
-        "age": ("依修改時間分組", "看看哪些檔案很久沒有更新，哪些是最近才增加的。"),
-        "search": ("搜尋整個掃描結果", "按 Ctrl + F，輸入部分檔名，符合的檔案會立刻列出來。"),
-        "conditions": ("加上大小和類型條件", "這組條件只會列出超過 3 GB 的 ZIP 壓縮檔和 ISO 映像檔。"),
+        "age": ("依修改時間分組", "點選熱圖上的日期，列出當天修改的檔案。也能只統計選取的資料夾。"),
+        "owners": ("誰的檔案占用最多？", "在 Windows 先開啟「記錄 Windows 檔案擁有者」，掃描後到「使用者」查看。"),
+        "search": ("搜尋整個掃描結果", "按 Ctrl + F，輸入 testrun-4k，找出檔名相符的兩段測試錄影。"),
+        "conditions": ("加上大小和類型條件", "用大小和副檔名，找出超過 3 GB 的 ZIP 建置產物與 ISO 映像檔。"),
         "matches": ("查看搜尋結果", "結果依大小排列，也會列出完整路徑和可否刪除的說明。"),
-        "preview": ("預覽檔案內容", "選取檔案後開啟詳細資訊，可以直接預覽圖片和文字。"),
+        "advanced": ("組合多個搜尋條件", "用 AND、OR、NOT 組合條件。自訂範圍還能指定正規表示式、擁有者和深度。"),
+        "text_search": ("找出含有建置警告的文字檔",
+                        "輸入 ext:txt，選擇 CP950，再搜尋「警告」。兩份檔案中只有 notes.txt 符合。"),
+        "saved_search": ("保存常用的搜尋", "結果顯示最大的 1,000 筆。儲存條件供下次使用，或將全部結果匯出成 CSV。"),
+        "preview": ("預覽圖片和文字", "在「詳細資訊」勾選「預覽內容」。選取 notes.txt，就能看到第 4 行的「警告」。"),
     }),
     ("比對重複檔案與分析媒體", {
         "duplicates": ("找出重複檔案", "選擇比對方式和最小檔案大小，內容完全相同的檔案會列在同一組。"),
         "copies": ("並排比較兩份檔案", "核對路徑、大小和修改時間，再決定要保留哪一份。"),
+        "keep_copy": ("決定要留下的副本", "每組先選一份保留，再選取多餘副本。移動前，程式會重新比對內容。"),
+        "links": ("用硬連結共用內容", "改成硬連結後，修改一份會影響其他名稱。舊副本不會留在資源回收筒。"),
         "similar": ("找出相似的照片", "相似的照片內容可能不同，請先預覽再決定是否移除。"),
-        "media": ("統計圖片與影片", "開啟「圖片與影片大小」，查看每種解析度占用多少空間。"),
+        "near_matches": ("比對影片、音訊、文件與資料夾",
+                  "檔名、文件結構和 ZIP 內容都能比對。音訊指紋與影片關鍵畫面需要 FFmpeg。"),
+        "media": ("測試錄影占了多少空間？", "開啟「圖片與影片大小」，依解析度檢查截圖和測試錄影的用量。"),
         "media_files": ("查看個別檔案", "選取一組結果，按「查看檔案」，就能檢查組內的每個檔案。"),
         "media_groups": ("依片長或編碼分組", "換一種分組方式，找出太長或編碼較舊的影片。"),
+        "media_review": ("選取兩個檔案比較規格",
+                  "清單和縮圖共用勾選。可加入待審、重試讀取或匯出 CSV，完成後關閉此頁。"),
     }),
-    ("檢查應用程式與開發工具", {
-        "programs": ("已安裝的程式和遊戲", "列出每個程式占用的空間，也可以依磁碟機篩選。"),
+    ("開發工具與批次整理", {
+        "programs": ("檢查開發環境中的程式", "Windows 可依磁碟篩選已安裝的開發工具與應用程式。解除安裝仍由系統處理。"),
         "leftovers": ("可能的殘留資料", "這些資料夾找不到對應的程式，移除前請先確認是否還要使用。"),
         "models": ("AI 模型與快取", "列出本機模型和快取占用的空間，確認用途後再送審。"),
         "git": ("Git 儲存庫與工作樹", "找出很久沒用的工作樹，處理前先確認有沒有未保存的工作。"),
-        "dev_tools": ("開發工具的快取", "列出各工具占用的空間，並提供工具本身的查看和清理指令。"),
+        "projects": ("哪些建置資料可以送審？",
+                     "依「可審查容量」排序，勾選「只列可審查項目」，再按「查看明細」核對路徑。"),
+        "git_history": ("追查 Git 歷史裡的大檔", "工作目錄很小，儲存庫卻很大？到「Git 歷史」找出占空間的物件。"),
+        "dev_tools": ("按容量篩選 pip 快取", "選取 pip，將各位置最小容量設為 500 MiB。兩個位置中只有一個符合。"),
+        "virtual_disks": ("檢查虛擬磁碟",
+                  "找出 WSL、Docker 和虛擬機的磁碟檔。Windows 可審查並壓縮閒置的 VHD 或 VHDX。"),
+        "problem_files": ("找出問題檔案", "檢查空檔、失效連結、過長路徑與 Windows 不允許的名稱。"),
+        "special_files": ("雲端檔案占多少本機空間？", "檢查雲端、稀疏和壓縮檔案。掃描不會下載僅存於雲端的內容。"),
+        "file_times": ("找出很久沒開過的檔案", "先在選項記錄存取與建立時間，再到「檔案時間」檢查。"),
+        "rename_batch": ("批次重新命名", "在選取項目上按右鍵，用日期、流水號或相機名稱命名，也能用正規表示式取代。"),
+        "organize": ("依規則整理到資料夾", "依類型、大小或新舊分流，另存規則範本。移動前先預覽每個目的地。"),
+        "copy_batch": ("複製檔案或跨磁碟移動", "複製後會比對原檔。跨磁碟搬移時，驗證後才決定是否移走原檔。"),
+        "zip_batch": ("封存成 ZIP 或使用 NTFS 壓縮",
+                  "ZIP 建好後會重新讀取並比對。Windows 也能直接壓縮或解壓縮 NTFS 檔案。"),
     }),
     ("規劃與確認清理", {
-        "cleanup": ("智慧清理", "把可以檢查的檔案分組，列出位置、大小和建議的原因。"),
+        "cleanup": ("智慧清理", "依類別檢查快取、暫存檔與當機傾印，查看位置、大小和建議的原因。"),
         "risk": ("依風險篩選", "先從低風險的快取開始，不確定用途的項目就保留。"),
+        "policy": ("自訂清理政策", "調整規則與等待天數，排除重要路徑，預覽影響再儲存。政策可匯入或匯出 JSON。"),
+        "snooze": ("不確定用途就先保留", "可暫緩建議或永遠排除路徑。從「應用程式用量」找出應回原程式管理的資料。"),
         "target": ("設定要釋放多少空間", "開啟「釋放空間」，選「自訂大小」，輸入需要的容量。"),
-        "estimate": ("勾選並試算", "勾選幾個項目，馬上看到預估能清出多少空間。"),
+        "estimate": ("勾選並試算", "設定 20 GB 目標。逐項勾選，查看預估容量和距離目標還差多少。"),
         "closing": ("試算不會刪除檔案", "勾選只會更新估計值，按「關閉」離開，檔案都還在。"),
         "queue": ("加入待審清單", "把要處理的檔案先收集起來，全部確認後再一起送審。"),
-        "review": ("逐項核對", "核對檔名、完整路徑和大小，取消勾選要保留的項目。"),
+        "review": ("逐項核對", "核對路徑、大小和風險，取消勾選要保留的項目。清快取前先檢查程式是否執行中。"),
         "question": ("最後再確認一次", "按「移到資源回收筒」才會移動，本次示範沒有移除任何檔案。"),
-        "bin": ("查看資源回收筒", "移入資源回收筒的檔案仍占用空間，可以先看看裡面有什麼。"),
+        "bin": ("查看資源回收筒", "移進去仍占空間。先檢查內容，確定不再需要才清空，空間才會釋放。"),
         "restore": ("還原誤移的檔案", "找到檔案後開啟系統資源回收筒，選「還原」就能放回原處。"),
+        "undo": ("從最近操作復原", "Windows 和 Linux 可在 30 秒內復原可還原的項目，關閉前也能從最近操作找回。"),
+        "permanent": ("永久刪除無法復原", "Shift + Delete 會略過資源回收筒。即使有確認提示，也請先確認已有備份。"),
         "rescan": ("重新掃描", "按 F5 重新掃描，或按 Ctrl + F5 只重新掃描選取的資料夾。"),
     }),
     ("比較用量與匯出報表", {
         "export_json": ("儲存這次的掃描", "選「檔案」裡的「匯出」，存成 JSON 檔，供下次比較。"),
-        "compare": ("和先前的掃描比較", "開啟之前儲存的掃描，查看哪些資料夾變大或變小。"),
-        "growth": ("找出變大的資料夾", "下載資料夾四週內從 4.1 GB 增加到 29.6 GB。"),
+        "compare": ("檢查整體和 Downloads 的增量",
+                    "開啟舊快照，按「增量上限」逐行設定。左下的「上限檔案」可另存規則。"),
+        "growth": ("找出變大的資料夾", "下載資料夾從 4.1 GB 增至 29.6 GB。展開「儲存 HTML」選單，隱藏路徑再分享。"),
+        "filter_changes": ("只看指定路徑的增減",
+                           "輸入路徑，設定比較深度。勾選「每個位元組只計一次」，避免重複加總父子目錄。"),
         "history": ("追蹤長期變化", "「掃描歷史」會畫出每次掃描的大小，看出何時開始快速增加。"),
-        "reports": ("匯出報表", "可以匯出 CSV、Excel 或 HTML 報表，整理資料或給其他人查看。"),
+        "live_compare": ("比較兩個資料夾", "選擇來源和另一個資料夾，列出差異，再驗證選取檔案的內容或匯出 CSV。"),
+        "reports": ("匯出工程用量報表", "和團隊分享專案與工具用量。這份 HTML 會隱藏專案名稱和路徑。"),
+        "export_formats": ("把圖表和報告帶走",
+                  "圖表可存 PNG，長條圖和放射圖也能存 SVG。按 Ctrl + P 列印，或匯出 PDF。"),
+        "offline": ("製作離線瀏覽頁面", "匯出可點選的 HTML，收錄最大的十萬個項目。用瀏覽器就能展開資料夾。"),
         "csv": ("開啟檔案清單", "按 Shift + F3 開啟 CSV 清單，不必重新掃描就能查看。"),
     }),
     ("監控磁碟與設定排程", {
         "volumes": ("磁碟可用空間與預估", "累積用量紀錄後，就能預估每個磁碟何時會滿。"),
         "disks": ("實體磁碟健康狀態", "查看溫度、使用時數、分割區，以及裝置回報的健康狀態。"),
         "budgets": ("設定資料夾用量上限", "超過上限時會提醒你，不會阻止存檔，也不會刪除檔案。"),
+        "follow_changes": ("開著視窗，持續更新", "開啟「跟隨變更」，有變動的資料夾會重新讀取。"),
         "schedule": ("定期掃描", "選擇資料夾和間隔時間，定期掃描並提醒，不會自動刪檔。"),
+        "notifications": ("空間不足時收到提醒", "可選閒置或接上電源才掃描，設定磁碟與預算提醒，排程儲存 HTML 或 CSV。"),
+        "recurring": ("回看排程建議", "排程不會自動刪檔。審查前會重新掃描，也能從「通知與容量報表」匯出 CSV。"),
         "tasks": ("背景工作", "在這裡查看正在執行的工作和進度，也可以暫停或停止。"),
-        "remote": ("掃描遠端電腦", "填入主機、帳號和資料夾，透過 SSH 讀取遠端電腦的用量。"),
+        "remote": ("掃描遠端電腦", "填入主機、帳號和資料夾，透過 SSH 查看遠端建置主機的磁碟用量。"),
         "computers": ("比較多台電腦", "加入各台電腦匯出的掃描檔，並排比較每個資料夾的大小。"),
+        "two_scans": ("直接比較兩份 JSON", "最多並排 16 份掃描。選兩份完整紀錄，可調整深度並讓每個位元組只計一次。"),
     }),
-    ("自訂工作區", {
+    ("工作區與命令列", {
         "presets": ("儲存常用的掃描設定", "把路徑和掃描選項存成一組，下次載入後就能直接掃描。"),
         "templates": ("工作區範本", "儲存目前開啟的分頁，下次一次全部開啟。"),
+        "layouts": ("讓常用功能留在手邊", "切換簡易、標準或進階模式，釘選頁面、調整快捷工具，最多可存 12 組配置。"),
         "settings": ("調整外觀和語言", "按 Ctrl 加逗號開啟設定，調整主題、文字大小和語言。"),
+        "scan_options": ("調整掃描負載", "設定隱藏檔與排除規則。可限制執行緒、降低優先順序，或依電腦負載自動調整。"),
         "low_memory": ("低記憶體模式", "掃描很大的磁碟時，從「選項」選單開啟，減少記憶體用量。"),
+        "local_index": ("下次直接開啟先前結果",
+                  "可保留掃描結果、雜湊與媒體索引。支援的本機 NTFS 磁碟能只重讀變動部分。"),
+        "shortcuts": ("設定鍵盤快速鍵",
+                  "按 Ctrl + T 開新分頁，Ctrl + W 關閉。可以自訂按鍵，Windows 也能整合檔案總管。"),
         "palette": ("快速找到功能", "按 Ctrl + K，輸入功能名稱，按 Enter 就會執行。"),
+        "cli_scan": ("建置後多了多少資料？", "建置前後各存一份 JSON。這裡設定的上限是 1 GiB，超過時回傳結束碼 4。"),
+        "cli_tools": ("不開視窗也能盤點", "用 projects 查專案、dev-tools 查工具用量，加上 --csv 匯出完整清單。"),
+        "privacy": ("管理自己的資料", "歷史與設定存在本機。可攜模式會存到程式旁，也能關閉每日更新檢查。"),
+        "help_page": ("需要協助時按 F1", "按 F1 查步驟。問題報告會隱藏名稱與路徑，由你決定是否分享。"),
         "end": ("下載 FileTree", "掃描 QR Code 前往繁體中文網站"),
     }),
 )
-OVERVIEW = ("title", "choose_place", "overview", "chart", "largest", "conditions", "duplicates", "media", "programs",
-            "cleanup",
-            "estimate", "review", "export_json", "budgets", "schedule", "end")
+OVERVIEW = ("title", "choose_place", "overview", "chart", "largest", "conditions", "duplicates", "git", "dev_tools",
+            "cleanup", "estimate", "review", "compare", "budgets", "cli_scan", "end")
 SCENES = tuple(name for _title, scenes in CHAPTERS for name in scenes)
 CAPTIONS = {name: text for _title, scenes in CHAPTERS for name, text in scenes.items()}
+# The PDF starts with a linked contents page. Each chapter then begins on a fresh sheet.
+BOOK_FILE = "FileTree_100_Steps_zh-TW.pdf"
+BOOK_PAGES = tuple((chapter, tuple(scenes)[start:start + 2])
+                   for chapter, (_, scenes) in enumerate(CHAPTERS, 1) for start in range(0, len(scenes), 2))
+BOOK_PAGE = {scene: page for page, (_chapter, pair) in enumerate(BOOK_PAGES, 2) for scene in pair}
 # Whole sentences for the subtitles of the two scenes whose picture only holds a title.
-SUBTITLES = {"title": "FileTree 會列出每個檔案和資料夾的大小，幫你找出磁碟空間用在哪裡。",
+SUBTITLES = {"title": "FileTree 是工程師的磁碟空間分析工具，能幫你追蹤建置前後的容量變化。",
              "end": "掃描 QR Code 前往繁體中文網站，下載 FileTree。"}
+
+# Rows show inputs and consequences, never simulated dialogs.
+EXAMPLES = {
+    "platforms": (("Windows 64 位元", "免安裝 ZIP 或 MSI"), ("macOS · Apple 晶片", "解壓縮，開啟 FileTree.app"),
+                  ("Linux · x86-64", "允許執行 AppImage")),
+    "archives": (("專案備份.zip", "展開查看檔名"), ("建置產物.7z", "保留原本的壓縮檔"),
+                 ("測試資料.rar", "需要 unrar 或 bsdtar")),
+    "allocation": (("檔案大小", "檔案內容的長度"), ("磁碟大小", "實際分配的空間"),
+                   ("硬連結", "多個名稱可共用一份內容")),
+    "advanced": (("近 30 天的測試錄影", "modified:30d ext:mp4,mkv"),
+                 ("排除草稿", 'ext:pdf AND NOT name:"draft*"'),
+                 ("找出空資料夾或長路徑", "empty:true OR longpath:true")),
+    "saved_search": (("修改日期與大小", "modified:30d size:>1GB"), ("儲存搜尋", "本月新增或改過的大檔"),
+                     ("匯出全部符合項目", "CSV 包含畫面以外的結果")),
+    "keep_copy": (("比較副本", "最多並排三份，圖片可重疊"), ("保留選取的副本", "逐組指定要留下的版本"),
+                  ("選取多餘的副本", "移動前再比對一次")),
+    "links": (("原本", "相同內容，各自獨立"), ("改為硬連結", "兩個檔名，共用一份內容"),
+              ("之後修改其中一份", "另一個檔名看到的內容也會變")),
+    "near_matches": (("照片與影片", "裁切、旋轉、連拍與關鍵畫面"), ("音訊與文件", "聲音指紋、文字與版面"),
+                     ("檔案與資料夾", "名稱、大小、目錄結構與 ZIP 內容")),
+    "media_review": (("快速讀取", "內建格式，不需要 FFprobe"), ("完整讀取", "可搭配 FFprobe 支援更多格式"),
+                     ("檢查讀取結果", "重試未知項目，或匯出清單")),
+    "rename_batch": (("選取兩張測試截圖", "IMG_8152.jpg   /   IMG_8153.jpg"),
+                     ("重新命名樣式", "測試-{n:3}{ext}"), ("預覽檔名", "測試-001.jpg   /   測試-002.jpg")),
+    "organize": (("年與月", "測試截圖.jpg   →   2026 / 08"), ("副檔名", "規格.pdf   →   pdf"),
+                 ("遇到同名檔案", "略過或加編號，保留原檔")),
+    "copy_batch": (("複製到另一個磁碟", r"D:\Builds   →   E:\Builds"), ("核對內容", "比對來源與目的地"),
+                   ("驗證完成", "決定是否移走原檔或留下連結")),
+    "zip_batch": (("封存成 ZIP", "測試報告   →   測試報告.zip"), ("比對封存內容", "確認後再處理原始資料夾"),
+                  ("Windows · NTFS 壓縮", "原地壓縮，保留原路徑")),
+    "snooze": (("暫緩", "下次分析再檢查"), ("永遠排除", "略過指定路徑或瀏覽器設定檔"),
+               ("應用程式用量", "郵件與備份請回原程式管理")),
+    "permanent": (("Delete", "確認後移到資源回收筒"), ("Shift + Delete", "永久刪除，無法復原"),
+                  ("掃描後有變動的項目", "保留檔案，重新掃描再確認")),
+    "export_formats": (("PNG", "畫面上的圖表"), ("SVG", "長條圖、放射圖"), ("PDF  /  Ctrl + P", "保留目前畫面或列印")),
+    "notifications": (("排程掃描", "每日、每週、每月或指定間隔"), ("通知條件", "空間不足、成長過快或健康異常"),
+                      ("報表", "定期儲存 HTML、CSV")),
+    "two_scans": (("比較多台電腦", "拖入最多 16 份 JSON"), ("查看兩次掃描的變化", "選擇前後兩份完整紀錄"),
+                  ("每個位元組只計一次", "避免父子資料夾重複加總")),
+    "layouts": (("操作模式", "簡易、標準、進階"), ("配置與快捷工具", "釘選頁面，顯示常用工具"),
+                ("表格與並排檢視", "自訂欄位，按 Ctrl + C 複製選取列")),
+    "cli_scan": (("建置前儲存快照", r"je-file-tree-cli scan D:\Dev --json a.json"),
+                 ("建置後再次掃描", r"je-file-tree-cli scan D:\Dev --json b.json"),
+                 ("檢查增量上限", "je-file-tree-cli compare a.json b.json --max-growth 1G")),
+    "cli_tools": (("專案與開發工具", "projects  /  dev-tools"),
+                  ("搜尋、比對與整理", "search  /  duplicates  /  cleanup  /  leftovers"),
+                  ("容量與健康狀態", "budget  /  disks")),
+    "privacy": (("設定與掃描歷史", "儲存在本機，可調整歷史容量"),
+                ("je-file-tree --portable", "資料跟著 FileTreeData 資料夾走"),
+                 ("每日檢查更新", "可在「選項」關閉 PyPI 連線")),
+}

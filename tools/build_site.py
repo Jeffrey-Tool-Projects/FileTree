@@ -34,13 +34,13 @@ LANGUAGES = (
 # folder in the colour its main file type has in FileTree's charts. (name, size, colour, area in a grid of
 # 6 columns and 8 rows: 48 cells for 16.7 GB, about 0.35 GB each)
 TILES = (
-    ("Videos", "6.3 GB", "#be8912", "1 / 1 / 7 / 4"),
-    ("Games", "5.7 GB", "#d9534f", "1 / 4 / 6 / 7"),
-    ("Downloads", "2.1 GB", "#dc7434", "6 / 4 / 8 / 7"),
+    ("Artifacts", "6.3 GB", "#be8912", "1 / 1 / 7 / 4"),
+    ("Tools", "5.7 GB", "#d9534f", "1 / 4 / 6 / 7"),
+    ("Fixtures", "2.1 GB", "#dc7434", "6 / 4 / 8 / 7"),
     ("Projects", "1.1 GB", "#1fa2a8", "7 / 1 / 9 / 3"),
-    ("Music", "998 MB", "#8e6cc8", "7 / 3 / 9 / 4"),
-    ("Pictures", "493 MB", "#3fa34d", "8 / 4 / 9 / 6"),
-    ("Documents", "50 MB", "#3b82c4", "8 / 6 / 9 / 7"),
+    ("Cache", "998 MB", "#8e6cc8", "7 / 3 / 9 / 4"),
+    ("Captures", "493 MB", "#3fa34d", "8 / 4 / 9 / 6"),
+    ("Docs", "50 MB", "#3b82c4", "8 / 6 / 9 / 7"),
 )
 # Line icons on a 24-unit grid, drawn like the app's own (``gui/fluent_icons.py``).
 ICONS = {
@@ -152,7 +152,7 @@ def screen(text: dict[str, Any], code: str, prefix: str) -> str:
     return f"""<section class="screen" aria-labelledby="screen-title">
 <h2 id="screen-title">{_e(words["title"])}</h2>
 <p class="section-lede">{_e(words["lede"])}</p>
-<p><a href="{prefix}guide/" hreflang="zh-Hant">{_e(words["tutorial"])} · 5:30</a></p>
+<p><a href="{prefix}guide/" hreflang="zh-Hant">{_e(words["tutorial"])} · 10:00</a></p>
 <figure><img src="{prefix}assets/main_window_{code}.png" width="1200" height="800"
 alt="{_e(words["alt"])}" loading="lazy"></figure>
 <ol class="panes">{panes}</ol>
@@ -271,9 +271,16 @@ def _render(output: Path) -> list[Path]:
     (output / "Video").mkdir()
     for image in set(re.findall(r'src="images/([\w.-]+\.png)"', tutorial)):
         shutil.copyfile(description / "Promo/images" / image, guide_dir / "images" / image)
+    for example in ("FileTree_Inventory_zh-TW.html", "FileTree_Changes_zh-TW.html",
+                    "FileTree_Changes_Shared_zh-TW.html",
+                    "FileTree_Changes_Filter_zh-TW.html", "FileTree_Build_Check_zh-TW.zip",
+                    "FileTree_100_Steps_zh-TW.pdf"):
+        shutil.copy(description / "Promo" / example, guide_dir)
+    # Keep public download URLs stable while leaving companion HTML pages beside the local tutorial.
     for name in ("FileTree_Full_zh-TW", "FileTree_zh-TW"):
         for ext in (".mp4", ".srt"):
-            shutil.copy(description / "Video" / (name + ext), output / "Video")
+            shutil.copy(description / "Promo" / (name + ext), output / "Video")
+            tutorial = tutorial.replace(f'"./{name}{ext}', f'"../Video/{name}{ext}')
     (guide_dir / "index.html").write_text(tutorial, encoding="utf-8")
     pages = []
     for code, folder, readme, guide in LANGUAGES:

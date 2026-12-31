@@ -318,10 +318,13 @@ class ResultsSummary:
                 low = limit or low
             return labels
         if self.charts.mode in (TREEMAP, SUNBURST) and self.charts.treemap.colour_mode == BY_CHANGE:
-            self._legend.setToolTip(tr("change_colour_tip"))
+            tip = tr("change_colour_tip")
+            if self.changes.breakdown:
+                tip += "\n" + tr("saved_breakdown_hint")
+            self._legend.setToolTip(tip)
             if self.changes.saved is None:
                 return [(CHANGE_COLOURS[SAME], tr("change_colour_none"))]
-            limited = self.changes.incomplete or self.changes.saved.max_depth is not None
+            limited = self.changes.incomplete or self.changes.depth is not None
             return [(colour, tr("change_colour_unconfirmed" if limited and kind == SAME else f"change_colour_{kind}"))
                     for kind, colour in CHANGE_COLOURS.items()]
         self._legend.setToolTip("")

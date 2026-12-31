@@ -11,11 +11,12 @@ from PySide6.QtWidgets import QAbstractItemView, QDialog, QMessageBox
 
 from je_file_tree.core import export
 from je_file_tree.core.node import Node
+from je_file_tree.gui.change_export import choose_change_page
 from je_file_tree.gui.graphics_export import SVG_MODES, capture_svg, save_graphic
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.list_transfer import ListCapture, ListStream
 from je_file_tree.gui.printing import print_view, save_view_pdf, view_printer
-from je_file_tree.gui.report_dialog import ReportDialog
+from je_file_tree.gui.report_dialog import ReportDialog, ReportOptions
 from je_file_tree.gui.report_output import ReportInputs, choose_report, target_check
 from je_file_tree.gui.scan_worker import ExportWorker
 from je_file_tree.gui.window_settings import STATUS_TIMEOUT_MS
@@ -43,19 +44,19 @@ class ExportActions:
         return ExportWorker(checked_write, self)
 
     def export_report(self, kind: str) -> None:
-        """Export a bounded whole-scan report (``html``, ``page`` or ``xlsx``) through a cancellable modal worker."""
+        """Export a whole-scan report through a cancellable modal worker."""
         outcome = self.results.outcome
         if outcome is None or self._worker is not None or self.operation_busy or self._analysers:
             return
         suffix = "xlsx" if kind == "xlsx" else "html"
-        target, sources = choose_report(self, tr("action_export_report_" + kind),
-                                        f"{'folders' if kind == 'page' else 'report'}.{suffix}",
+        stem = {"page": "folders", "inventory": "inventory"}.get(kind, "report")
+        target, sources = choose_report(self, tr("action_export_report_" + kind), f"{stem}.{suffix}",
                                         tr(suffix + "_filter"))
         if not target:
             return
         try:
-            dialog = ReportDialog(outcome, kind, target, self._unit, self.results.charts, self,
-                                  check_target=target_check(target, sources))
+            options = ReportOptions(target_check(target, sources), self._cleanup_policy)
+            dialog = ReportDialog(outcome, kind, target, self._unit, self.results.charts, self, options=options)
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, tr("export_title"), tr("export_failed", reason=str(error)))
             return
@@ -66,6 +67,15 @@ class ExportActions:
         finally:
             dialog.shutdown()
             dialog.deleteLater()
+
+    def export_changes(self, shared: bool = False) -> None:
+        """Save the captured live comparison, retaining all workspace inputs during the file chooser."""
+        write = self.results.changes.html_writer(shared=shared)
+        if write is None:
+            return
+        target, sources = choose_change_page(self, shared)
+        if target:
+            self._start_file_export(target, write, sources)
 
     def export_list(self) -> None:
         """Stream the active list in displayed order to CSV using bounded GUI capture and ExportWorker."""
@@ -196,7 +206,11 @@ class ExportActions:
             "largest": lambda path: export.export_files_csv(largest, path),
             "json": lambda path: _write_json(root, path, outcome.partial),
         }
-        worker = self._export_worker(target, writers[kind], sources)
+        self._start_file_export(target, writers[kind], sources)
+
+    def _start_file_export(self, target: str, write: Callable[[str | export.ReportTarget], int],
+                           sources: ReportInputs) -> None:
+        worker = self._export_worker(target, write, sources)
         worker.done.connect(lambda count: self._export_done(target, count))
         worker.failed.connect(self._export_failed)
         worker.finished.connect(lambda: self._exports.discard(worker))

@@ -1,4 +1,4 @@
-"""Start the application: ``python -m je_file_tree [folder]`` or the ``je-file-tree`` command."""
+"""Open a workspace, a prepared search, a saved scan overview or a standalone comparison."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from PySide6.QtCore import QCoreApplication, QLocale, QSettings, Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from je_file_tree import __version__
+from je_file_tree.core.formatting import BINARY, DECIMAL, set_size_base, size_base
+from je_file_tree.core.scan_overview import MAX_SCANS
 from je_file_tree.gui.autostart import _compiled_program
 from je_file_tree.gui.chart_palette import palette_controller, saved_palette
 from je_file_tree.gui.dialog_windows import install_dialog_windows
@@ -16,13 +18,17 @@ from je_file_tree.gui.i18n import LANGUAGES, match_language, set_language, tr
 from je_file_tree.gui.icon import app_icon, claim_taskbar_button
 from je_file_tree.gui import diagnostics, elevation, portable
 from je_file_tree.gui.last_results import folder_at_start
-from je_file_tree.gui.main_window import MainWindow
-from je_file_tree.gui.window_settings import ASK_ADMIN_KEY, read_flag
+from je_file_tree.gui.main_window import DECIMAL_UNITS_KEY, MainWindow
+from je_file_tree.gui.scan_overview import ScanOverviewDialog, startup_files
+from je_file_tree.gui.window_settings import ASK_ADMIN_KEY, read_flag, saved_unit
 from je_file_tree.gui.qt_translation import apply_qt_translation
 from je_file_tree.gui.scan_worker import pace_workers
 from je_file_tree.gui.text_size import saved_text_size, text_size_controller, WindowTextSize
 from je_file_tree.gui.themes import ACCENT_KEY, theme_controller, valid_accent
 from je_file_tree.gui.workspace import ScanWorkspace
+from je_file_tree.gui.startup_changes import ChangeLaunch, open_changes, startup_changes
+from je_file_tree.gui.startup_info import show_information
+from je_file_tree.gui.startup_search import SearchLaunch, startup_search
 from je_file_tree.gui.startup_state import workspace_state
 from je_file_tree.gui.locale_font import apply_language_font
 
@@ -67,19 +73,23 @@ def wants_admin_prompt(settings: QSettings) -> bool:
     return elevation.can_elevate() and read_flag(settings, ASK_ADMIN_KEY, False)
 
 
-def create_workspace(settings: QSettings, folder: str | None = None) -> ScanWorkspace:
+def create_workspace(settings: QSettings, folder: str | SearchLaunch | None = None) -> ScanWorkspace:
     """Build concurrent result tabs; keep create_window available for single-window integrations."""
     first = create_window(settings)
     workspace = ScanWorkspace(settings, first)
     WindowTextSize(workspace)
     workspace.setWindowIcon(app_icon())
-    if folder:
+    if isinstance(folder, SearchLaunch):
+        first.start_search(folder)
+    elif folder:
         first.start_scan(folder)
     return workspace
 
 
 def main(argv: Sequence[str]) -> int:
-    """Run the window until it is closed; ``argv`` may hold one folder to scan right away."""
+    """Open the workspace, scan one folder or view saved scans until the requested window closes."""
+    if show_information(argv):
+        return 0
     claim_taskbar_button()  # before any window exists, or Windows files it under Python's button
     QCoreApplication.setOrganizationName(ORGANIZATION)
     QCoreApplication.setApplicationName(APPLICATION)
@@ -98,15 +108,61 @@ def main(argv: Sequence[str]) -> int:
     if settings is None:
         _startup_error(QSettings(), refused)
         return 2
-    folder = next((argument for argument in argv if not argument.startswith("-")), None)
-    code = _open(app, argv, folder, settings, recording)
+    code = _launch(app, argv, settings, recording)
     if recording is not None:  # an error on the way here leaves the run without its closing line
         recording.end()
     return code
 
 
-def _open(app: QApplication, argv: Sequence[str], folder: str | None, settings: QSettings,
-          recording: diagnostics.Diagnostics | None) -> int:
+def _launch(app: QApplication, argv: Sequence[str], settings: QSettings,
+            recording: diagnostics.Diagnostics | None) -> int:
+    try:
+        search = startup_search(argv)
+    except (ValueError, OSError):
+        _configure_interface(settings)
+        QMessageBox.warning(None, tr("app_title"), tr("search_startup_invalid"))
+        return 2
+    if search is not None:
+        return _open(app, search.arguments(argv), search, settings, recording)
+    try:
+        files = startup_changes(argv) or startup_files(argv)
+    except ValueError:
+        _configure_interface(settings)
+        QMessageBox.warning(None, tr("app_title"), tr("changes_startup_invalid"))
+        return 2
+    if files is not None:
+        return _open_scans(files, settings)
+    folder = next((argument for argument in argv if not argument.startswith("-")), None)
+    return _open(app, argv, folder, settings, recording)
+
+
+def _open_scans(files: Sequence[str] | ChangeLaunch, settings: QSettings) -> int:
+    """Run only the read-only comparison dialog, without a startup scan, elevation or background services."""
+    _configure_interface(settings)
+    if not files:
+        QMessageBox.warning(None, tr("app_title"), tr("overview_startup_invalid", limit=MAX_SCANS))
+        return 2
+    pace_workers()
+    previous = size_base()
+    try:
+        set_size_base(DECIMAL if read_flag(settings, DECIMAL_UNITS_KEY, False) else BINARY)
+        if isinstance(files, ChangeLaunch):
+            return open_changes(files, saved_unit(settings))
+        dialog = ScanOverviewDialog(saved_unit(settings))
+        try:
+            WindowTextSize(dialog)
+            dialog.add_files(files)
+            dialog.exec()
+        finally:
+            dialog.shutdown()
+            dialog.deleteLater()
+    finally:
+        set_size_base(previous)
+    return 0
+
+
+def _open(app: QApplication, argv: Sequence[str], folder: str | SearchLaunch | None,
+          settings: QSettings, recording: diagnostics.Diagnostics | None) -> int:
     """Show the workspace and stay until it is closed."""
     try:
         restore = workspace_state(argv)

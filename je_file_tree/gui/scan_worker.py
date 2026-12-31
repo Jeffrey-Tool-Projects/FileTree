@@ -29,7 +29,8 @@ from je_file_tree.core.cleanup_risk import CleanupScope, PathDecisions, partitio
 from je_file_tree.core.capacity import CapacityLedger, capacity_ledger
 from je_file_tree.core.folder_budgets import BudgetBatch, BudgetTicket, observe_budgets
 from je_file_tree.core.compare import ComparisonCancelledError, SavedScan, SavedScanError, compare, load_saved
-from je_file_tree.core.coverage import coverage_of
+from je_file_tree.core.coverage import Coverage, coverage_of
+from je_file_tree.core.growth import GrowthCheck, GrowthRule, check_growth
 from je_file_tree.core.duplicate_folders import find_duplicate_folders
 from je_file_tree.core.similar_folders import find_similar_folders
 from je_file_tree.core.duplicates_compare import (
@@ -48,6 +49,7 @@ from je_file_tree.core.multi_scan import scan_roots
 from je_file_tree.core.history import HistoryCancelledError, ScanHistory
 from je_file_tree.core.pacing import TaskControl, WINDOW
 from je_file_tree.core.reopen import KeptScan
+from je_file_tree.core.scan_paths import scan_folder_path
 from je_file_tree.core.scanner import ScanCancelledError, ScanFocus, ScanOptions, ScanResult, scan
 from je_file_tree.core.search import Query, search
 from je_file_tree.gui.i18n import tr
@@ -265,6 +267,15 @@ class CleanupWorker(QThread):
             self.done.emit(self.scope.candidates, self.analysis.coverage)
 
 
+@dataclass(frozen=True, slots=True)
+class ChangeOptions:
+    """Display settings and whole-folder limits captured together at comparison start."""
+
+    max_depth: int | None = None
+    breakdown: bool = False
+    limits: tuple[GrowthRule, ...] = ()
+
+
 class CompareWorker(QThread):
     """Reads a saved scan (given ``file``) or takes one (``saved``) and compares the tree with it.
 
@@ -275,13 +286,17 @@ class CompareWorker(QThread):
     failed = Signal(str)
 
     def __init__(self, root: Node, *, saved: SavedScan | None = None, file: str | None = None,
-                 interrupted: bool = False, parent: QObject | None = None) -> None:
+                 interrupted: bool = False, scope: ChangeOptions = ChangeOptions(),
+                 parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._root = root
         self._saved = saved
         self._file = file
         self._interrupted = interrupted
-        self.incomplete = interrupted
+        self._scope = scope
+        self.coverage: Coverage | None = None
+        self.checks: tuple[GrowthCheck, ...] = ()
+        self.live_partial = self.incomplete = interrupted
         self.source: ReportInput | None = None
         self.cancel = threading.Event()
 
@@ -299,8 +314,14 @@ class CompareWorker(QThread):
             coverage = coverage_of(self._root, cancel=self.cancel)
             if coverage is None:
                 return
-            self.incomplete = self._interrupted or saved.partial or not coverage.complete or bool(coverage.unsafe)
-            changes = compare(self._root, saved, coverage=coverage, interrupted=self._interrupted, cancel=self.cancel)
+            self.coverage = coverage
+            self.live_partial = self._interrupted or not coverage.complete or bool(coverage.unsafe)
+            self.incomplete = self.live_partial or saved.partial
+            if self._scope.limits:
+                self.checks = check_growth(saved, self._root, self._scope.limits, coverage=coverage,
+                                           interrupted=self._interrupted, cancel=self.cancel)
+            changes = compare(self._root, saved, coverage=coverage, interrupted=self._interrupted, cancel=self.cancel,
+                              max_depth=self._scope.max_depth, breakdown=self._scope.breakdown)
         except ComparisonCancelledError:
             return
         except (OSError, SavedScanError) as error:
@@ -548,7 +569,7 @@ class ScanWorker(QThread):
     def _validate_path(self) -> bool:
         if not isinstance(self.path, str):
             return True
-        valid = os.path.isdir(self.path)
+        valid = os.path.isdir(scan_folder_path(self.path))
         if self._cancel.is_set():
             self.cancelled.emit(None)
             return False

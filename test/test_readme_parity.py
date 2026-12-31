@@ -55,7 +55,7 @@ def test_every_language_is_there() -> None:
 
 def _readme_pictures(language: str) -> list[str]:
     media = "Description/Intro"
-    return [f"{media}/preview_{language}.webp", f"{media}/images/{language}/05-chart.png",
+    return [f"Description/Promo/Intro/preview_{language}.webp", f"{media}/images/{language}/05-chart.png",
             f"docs/images/main_window_{language}.png", f"{media}/images/{language}/10-review.png"]
 
 

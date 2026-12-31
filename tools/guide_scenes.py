@@ -1,4 +1,4 @@
-"""The storyboard of the feature videos: one method per scene of ``guide_text``, each at most six seconds long."""
+"""The storyboard of the feature videos: each scene of ``guide_text``, each at most six seconds long."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
-from PySide6.QtGui import QAction, QColor, QFont, QImage, QPainter
+from PySide6.QtGui import QAction, QColor, QFont, QImage, QPainter, QTextCursor
 from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QMenu, QScrollArea, QWidget
 
 from je_file_tree.core.background import MonitorConfig
@@ -18,12 +18,15 @@ from je_file_tree.core.task_registry import TaskControls, TaskState
 from je_file_tree.gui import icon, scan_overview
 from je_file_tree.gui.background_settings import CONFIG_KEY
 from je_file_tree.gui.dialog_cards import DialogCards
+from je_file_tree.gui.index_options import configure_index
 from je_file_tree.gui.results_view import DASHBOARD_TAB, SUGGESTIONS_PAGE
 from je_file_tree.gui.scan_preferences import ScanOptions
 from je_file_tree.gui.scan_presets import ScanPreset, write_presets
 from je_file_tree.gui.space_strip import SpaceStrip
 from je_file_tree.gui.task_sources import feed_for
+from je_file_tree.gui.window_settings import RESULTS_PAGE
 from tools import guide_demo, guide_text as text, intro_demo as demo
+from tools.guide_examples import EXAMPLES, example
 from tools.guide_film import SECONDS, GuideFilm, Track, with_menu
 from tools.guide_stage import GuideStage, encoded
 from tools.intro_film import BACK, H, View, W, draw_line, ease, font, scene
@@ -31,11 +34,26 @@ from tools.intro_stage import HEIGHT, SCALE, WIDTH
 from tools.make_intro_media import BAR, Shoot
 
 _TARGET = 20  # gigabytes asked for in the plan
-_QUEUED = ("Downloads/linux-desktop.iso", "Downloads/office-setup.exe", "Downloads/photo-tool-installer.msi",
-           "Projects/shop-site/backup-old.zip", "Downloads/harbour-4k (1).mp4")
+_PIP_STORES = 2
+_QUEUED = ("Downloads/linux-desktop.iso", "Downloads/sdk-setup.exe", "Downloads/build-setup.msi",
+           "Projects/shop-site/web-141.zip", "Downloads/testrun-4k (1).mp4")
 _DENIED = "存取被拒。"
 _ERRORS = (("AppData\\Local\\Temp\\locked", _DENIED), ("AppData\\Local\\Sync\\private", _DENIED),
            ("Documents\\Shared\\payroll", _DENIED))
+
+
+MENU_TOURS = {
+    "multi_scan": ("file", "multi_scan"), "fast_scan": ("options", "mft_scan"),
+    "owners": ("options", "capture_owners"), "projects": ("tools", "projects"),
+    "git_history": ("tools", "git_history"), "virtual_disks": ("tools", "virtual_disks"),
+    "problem_files": ("tools", "problem_files"), "special_files": ("tools", "special_files"),
+    "file_times": ("tools", "file_times"), "policy": ("options", "cleanup_policy"),
+    "undo": ("edit", "recent_actions"), "live_compare": ("file", "live_compare"),
+    "offline": ("file", "export_report_page"), "follow_changes": ("options", "follow_changes"),
+    "recurring": ("file", "recurring"), "scan_options": ("options", "scan_workers"),
+    "local_index": ("options", "local_index"), "shortcuts": ("options", "shortcuts"),
+    "help_page": ("help", "help"),
+}
 
 
 class Guide(Shoot):
@@ -59,10 +77,46 @@ class Guide(Shoot):
             self.stage.wait(.3)
         for name in names:
             self.film.begin(text.SCENES.index(name))
-            getattr(self, name)()
+            if name in EXAMPLES:
+                self.film.illustrate(lambda painter, now, key=name: example(painter, now, key))
+            elif name in MENU_TOURS:
+                menu, action = MENU_TOURS[name]
+                self.menu_scene("menu_" + menu, self.stage.window._actions[action],
+                                "menu_export" if name == "offline" else "")
+                self._tool_detail(name)
+            else:
+                getattr(self, name)()
             self.film.finish(name)
 
     # --- helpers ------------------------------------------------------------
+
+    def _tool_detail(self, name: str) -> None:
+        """Open views backed by the example scan, leaving system actions at their menu entries."""
+        window = self.stage.window
+        openers = {
+            "projects": window.show_projects, "virtual_disks": window.show_virtual_disks,
+            "policy": window.edit_cleanup_policy, "local_index": lambda: configure_index(window),
+            "shortcuts": window.edit_shortcuts,
+        }
+
+        def focus(dialog: QDialog) -> None:
+            if name == "projects":
+                self._project_ranking(dialog)
+                return
+            self.stage.wait(.55)
+            self.snap(over=dialog)
+            self.film.hold(.35)
+            self.close_look(dialog, scale=1.30)
+            self.film.hold(self.film.left())
+
+        if name in openers:
+            self.dialog(openers[name], focus)
+        elif name == "help_page":
+            window.show_help()
+            focus(window._help_dialog)
+            window._help_dialog.reject()
+        else:
+            self.film.go(view=self.camera(self.film.cursor, 1.85), seconds=.8)
 
     @property
     def results(self) -> QWidget:
@@ -96,10 +150,12 @@ class Guide(Shoot):
         self.snap()
 
     def choose(self, menu: QMenu, entry: str, corner: QPoint, *, above: bool = False,
-               behind: QImage | None = None) -> tuple[QImage, QPoint]:
+               behind: QImage | None = None, align_right: bool = False) -> tuple[QImage, QPoint]:
         """Show ``menu`` at ``corner`` of the window and move to ``entry``; gives the picture and the menu's end."""
         picture, place = self.stage.menu_picture(menu, entry)
         size = picture.size() / SCALE
+        if align_right:
+            corner = QPoint(corner.x() - size.width(), corner.y())
         corner = QPoint(corner.x(), max(4, corner.y() - size.height())) if above else corner
         window = behind if behind is not None else scene(
             self.stage.picture(), self.stage.workspace.windowTitle(), self.icon, BAR * SCALE)
@@ -178,6 +234,13 @@ class Guide(Shoot):
         self.film.go(cursor=self.at(opener), view=self.look(opener, 1.45), seconds=1.2)
         self.film.click()
 
+    def live_scan(self) -> None:
+        self.results.begin_scan()
+        self.stage.window.pages.setCurrentIndex(RESULTS_PAGE)
+        self.stage.window.path_edit.setText(demo.HOME)
+        self.film.view = self.film.rest
+        self._growing(5.4)
+
     def overview(self) -> None:
         self.stage.errors = [(f"{demo.HOME}\\{path}", reason) for path, reason in _ERRORS]
         self.stage.show_results()
@@ -221,7 +284,17 @@ class Guide(Shoot):
         self.film.go(view=self.look(results.charts.treemap, 1.5), cursor=self._tile("Downloads/linux-desktop.iso"),
                      seconds=1.1)
         self.film.hold(.5)
-        self.film.go(cursor=self._tile("Videos/2026 Travel/harbour-4k.mp4"), seconds=.7)
+        self.film.go(cursor=self._tile("Videos/CI runs/testrun-4k.mp4"), seconds=.7)
+
+    def other_charts(self) -> None:
+        self.cut()
+        for mode in ("bars", "sunburst", "tree"):
+            self.point(self.results._chart_buttons[mode], seconds=.35)
+            self.film.click()
+            self.results.set_chart_mode(mode)
+            self.stage.wait(.6)
+            self.snap()
+            self.film.hold(.95)
 
     def largest(self) -> None:
         self.open("largest")
@@ -245,7 +318,7 @@ class Guide(Shoot):
         self.open("search")
         box = self.results.search.box
         self.press(box, QPoint(120, box.height() // 2))
-        self.type_in(box, "harbour", pause=.07)
+        self.type_in(box, "testrun-4k", pause=.06)
         self.stage.wait(.9)
         self.snap()
         self.point(box, QPoint(260, box.height() * 4), zoom=1.4, area=self.results.search)
@@ -270,6 +343,46 @@ class Guide(Shoot):
             self.point(view.viewport(), self.cell(view, row), zoom=zoom, area=search if zoom else None, seconds=.8)
             self.film.hold(.7)
 
+    def text_search(self) -> None:
+        """Use the real content filter against the two in-memory text files only."""
+        self.results.show_search()
+        search = self.results.search
+        search.box.setText("ext:txt")
+        search.rerun()
+        names = {"notes.txt", "CMakeLists.txt"}
+        self.stage.until(lambda: not search.busy and {node.name for node in search.model.rows()} == names,
+                         "the two sample text files")
+        self.stage.wait(.2)
+        panel = search.contents
+        self.film.cursor = self.at(search.box, QPoint(68, search.box.height() // 2))
+        self.cut()
+        self.film.view = self.look(panel, 1.94)
+        self.film.hold(.35)
+        self.point(panel.encoding, zoom=2.18, seconds=.64)
+        self.film.click()
+        panel.encoding.setCurrentIndex(panel.encoding.findData("cp950"))
+        self.stage.wait(.1)
+        self.snap(fade=False)
+        self.film.hold(.32)
+        at = QPoint(55, panel.box.height() // 2)
+        self.point(panel.box, at, zoom=2.10, area=panel, seconds=.56)
+        self.film.click()
+        panel.box.setFocus()
+        self.type_in(panel.box, "警告", pause=.17)
+        self.film.hold(.3)
+        self.point(panel.button, zoom=2.14, area=panel, seconds=.56)
+        self.film.click()
+        panel.button.click()
+        self.stage.until(lambda: not panel.worker and search.model.rows() == [self.nodes["Documents/notes.txt"]],
+                         "the matching release checklist")
+        self.stage.wait(.15)
+        self.snap(fade=False)
+        view = search.cards.tiles if search.cards.tiles.isVisible() else search.table
+        spot = self.at(view.viewport(), self.cell(view, 0))
+        centre = (spot + self.at(search.location)) * .5
+        self.film.go(cursor=spot, view=self.camera(centre, 1.92), seconds=.53)
+        self.film.hold(self.film.left())
+
     def preview(self) -> None:
         results = self.results
         results.select_node(self.nodes["Pictures/Panorama/panorama-1.tif"])
@@ -281,10 +394,19 @@ class Guide(Shoot):
         preview, body = results.details.preview, results.details.body
         preview.enabled.setChecked(True)
         self._show_preview(preview, body)
-        self.point(preview, zoom=1.5, area=results.details, seconds=1.0)
-        self.film.hold(1.0)
-        results.select_node(self.nodes["Documents/notes.txt"])
+        self.point(preview, zoom=1.65, area=results.details, seconds=.7)
+        self.film.hold(.65)
+        self.film.go(view=self.film.rest, seconds=.34)
+        results.show_search()
+        self.stage.wait(.3)
+        self.snap()
+        location = results.search.location
+        self.stage.until(lambda: location.isVisible() and location.isEnabled(), "the first matching line")
+        self.press(location, view=self.look(location, 2.08))
+        self.stage.until(lambda: results.details.node is self.nodes["Documents/notes.txt"], "the matching file")
         self._show_preview(preview, body)
+        self.stage.until(lambda: preview.lines.shows_first_hit, "the highlighted warning")
+        self.point(preview.lines, zoom=2.4, area=preview.lines, seconds=.56)
 
     def _show_preview(self, preview: QWidget, body: QScrollArea) -> None:
         """Wait for the preview of the selected file and scroll it into view."""
@@ -420,6 +542,43 @@ class Guide(Shoot):
     def git(self) -> None:
         self._survey("git")
 
+    def _project_ranking(self, dialog: QDialog) -> None:
+        """Rank eligible builds and trace the first project's size back to its recorded path."""
+        dialog.resize(1230, 616)
+        self.stage.until(lambda: dialog.model.rowCount() > 0, "the project inventory")
+        self.snap(over=dialog)
+        self.close_look(dialog, dialog.filters.rank, scale=1.12, seconds=.4)
+        self.film.click()
+        dialog.filters.rank.setCurrentIndex(dialog.filters.rank.findData("reviewable"))
+        self.stage.until(lambda: dialog.model.rowCount() > 0 and dialog.worker.query.order == "reviewable",
+                         "projects ranked by eligible bytes")
+        self.snap(over=dialog, fade=False)
+        toggle = dialog.filters.reviewable
+        self.close_look(dialog, toggle, QPoint(8, toggle.height() // 2), scale=1.22, seconds=.45)
+        self.film.click()
+        toggle.click()
+        self.stage.until(lambda: dialog.model.rowCount() > 0 and dialog.worker.query.reviewable_only,
+                         "projects with review candidates")
+        self.snap(over=dialog, fade=False)
+        index = dialog.proxy.index(0, 10)
+        point = dialog.view.visualRect(index).center() - QPoint(21, 0)
+        self.close_look(dialog, dialog.view.viewport(), point, scale=1.20, seconds=.3)
+        self.film.click()
+        dialog.view.selectRow(0)
+        self.stage.wait(.15)
+        self.snap(over=dialog, fade=False)
+        self.film.hold(.1)
+        self.close_look(dialog, dialog.details, scale=1.08, seconds=.45)
+        self.film.click()
+        dialog.details.click()
+        self.stage.until(lambda: dialog.locations.model.rowCount() > 0, "the selected project's folders")
+        self.stage.wait(.15)
+        self.snap(over=dialog, fade=False)
+        locations = dialog.locations.view
+        path = locations.visualRect(dialog.locations.model.index(0, 0))
+        self.close_look(dialog, locations.viewport(), path.center() + QPoint(80, 0), scale=1.29, seconds=.45)
+        self.film.hold(self.film.left())
+
     def _survey(self, key: str) -> None:
         self.open(key)
         panel = getattr(self.results, key)
@@ -437,12 +596,29 @@ class Guide(Shoot):
 
         def filming(dialog: QDialog) -> None:
             self.stage.until(lambda: dialog.model.rowCount() > 0, "the development tools")
-            dialog.view.selectRow(0)
+            dialog.resize(1140, 642)
+            tool = dialog.filters.tool
             self.stage.wait(.2)
             self.snap(over=dialog)
-            self.film.hold(.4)
-            self.close_look(dialog, dialog.copy_clean, scale=1.25)
-            self.film.hold(1.0)
+            self.close_look(dialog, tool, scale=1.14, seconds=.5)
+            self.film.click()
+            tool.setCurrentIndex(tool.findData("pip"))
+            self.stage.until(lambda: dialog.store_model.rowCount() == _PIP_STORES, "both recorded pip stores")
+            self.stage.wait(.2)
+            self.snap(over=dialog, fade=False)
+            self.film.hold(.6)
+            minimum = dialog.filters.minimum
+            self.close_look(dialog, minimum, scale=1.14, seconds=.35)
+            self.film.click()
+            minimum.setFocus()
+            self.type_in(minimum, "500", over=dialog, pause=.07)
+            self.stage.until(lambda: dialog.store_model.rowCount() == 1, "the pip store above 500 MiB")
+            self.stage.wait(.15)
+            self.snap(over=dialog, fade=False)
+            size = dialog.store_model.index(0, 1)
+            self.close_look(dialog, dialog.stores.viewport(), dialog.stores.visualRect(size).center(),
+                            scale=1.20, seconds=.55)
+            self.film.hold(self.film.left())
 
         self.dialog(window.show_dev_tools, filming)
 
@@ -698,12 +874,65 @@ class Guide(Shoot):
         self.stage.wait(.3)
         self.film.go(view=self.film.rest, seconds=.3)
         self.snap()
+        panel = self.results.changes
+        self.film.hold(.3)
+        self.point(panel.limits_button, zoom=1.28, seconds=.6)
+        self.film.click()
+        panel.limits_button.click()
+        dialog = panel._growth_dialog
+        dialog.editor.setPlainText("1GiB\nDownloads=200MiB")
+        dialog.editor.moveCursor(QTextCursor.MoveOperation.End)
+        self.stage.until(dialog.apply.isEnabled, "the growth limits")
+        checks = dialog.preview.checks
+        if tuple(row.path for row in checks) != ("", "Downloads") or any(not row.over_by for row in checks):
+            raise RuntimeError("The demo should show both limits exceeded")
+        dialog.apply.setFocus()
+        self.stage.wait(.15)
+        self.film.go(view=self.film.rest, seconds=.25)
+        self.snap(over=dialog)
+        self.close_look(dialog, dialog.table, scale=1.4, seconds=.55)
+        self.film.hold(self.film.left() - 1.6)
+        arrow = QPoint(dialog.files.width() - 10, dialog.files.height() // 2)
+        self.film.go(cursor=self.spot_over(dialog, dialog.files, arrow), seconds=.4)
+        self.film.hold(.35)
+        self.film.go(cursor=self._over(dialog, dialog.apply), seconds=.55)
+        self.film.click()
+        dialog.apply.click()
+        self.stage.wait(.1)
 
     def growth(self) -> None:
         changes = self.results.changes
         self.cut()
-        self.film.hold(.6)
-        self.point(changes.cards, QPoint(230, 60), zoom=1.5, area=changes, seconds=1.0)
+        self.film.hold(.4)
+        self.point(changes.cards, QPoint(230, 60), zoom=1.5, area=changes, seconds=.9)
+        self.film.hold(1.1)
+        button = changes.html
+        self.point(button, QPoint(button.width() - 7, button.height() // 2), zoom=1.65, seconds=.8)
+        self.film.click()
+        corner = button.mapTo(self.stage.workspace, button.rect().bottomRight())
+        self.choose(button.menu(), button.shared.text(), corner, align_right=True)
+
+    def filter_changes(self) -> None:
+        panel = self.results.changes
+        self.cut()
+        self.point(panel.filter_button, seconds=.6)
+        self.film.click()
+        panel._edit_filters()
+        dialog = panel._dialog
+        self.stage.wait(.2)
+        self.snap(over=dialog)
+        self.close_look(dialog, dialog.path, scale=1.65)
+        self.type_in(dialog.path, "Downloads", over=dialog, pause=.06)
+        self.film.go(cursor=self._over(dialog, dialog.depth), seconds=.4)
+        dialog.depth.setValue(2)
+        self.snap(over=dialog)
+        self.film.go(cursor=self._over(dialog, dialog.breakdown), seconds=.4)
+        self.film.click()
+        dialog.breakdown.setChecked(True)
+        self.snap(over=dialog)
+        self.film.go(cursor=self._over(dialog, dialog.apply), seconds=.45)
+        self.film.hold(self.film.left())
+        dialog.reject()
 
     def history(self) -> None:
         self.open("history")
@@ -721,7 +950,7 @@ class Guide(Shoot):
     def reports(self) -> None:
         self.results.tabs.setCurrentIndex(DASHBOARD_TAB)
         self.stage.wait(.2)
-        self.menu_scene("menu_file", self.stage.window._actions["export_report_xlsx"], "menu_export")
+        self.menu_scene("menu_file", self.stage.window._actions["export_report_inventory"], "menu_export")
         self.film.hold(1.2)
 
     def csv(self) -> None:
@@ -769,7 +998,7 @@ class Guide(Shoot):
     def budgets(self) -> None:
         workspace = self.stage.workspace
         store = workspace.budgets
-        for name, place, limit in (("下載", "Downloads", 20), ("影片", "Videos", 60), ("專案", "Projects", 15),
+        for name, place, limit in (("下載", "Downloads", 20), ("測試錄影", "Videos", 60), ("專案", "Projects", 15),
                                    ("暫存檔", "AppData\\Local\\Temp", 10)):
             store.put(name, f"{demo.HOME}\\{place}", limit * demo.GB)
         root = self.stage.demo.root
@@ -854,10 +1083,15 @@ class Guide(Shoot):
 
     def computers(self) -> None:
         saved = dict(guide_demo.computers(self.stage.now))
-        scan_overview.import_scan = lambda file: scan_overview.ImportedScan(Path(file).stem, saved[Path(file).stem])
+
+        def import_example(file: str, **_options: object) -> scan_overview.ImportedScan:
+            label = Path(file).stem
+            return scan_overview.ImportedScan(label, saved[label])
+
+        scan_overview.import_scan = import_example
 
         def filming(dialog: QDialog) -> None:
-            self.stage.until(lambda: dialog.table.rowCount() > 0, "the saved scans")
+            self.stage.until(lambda: dialog.table.model().rowCount() > 0, "the saved scans")
             self.stage.wait(.2)
             self.snap(over=dialog)
             self.film.hold(.5)
@@ -870,7 +1104,7 @@ class Guide(Shoot):
     # --- 8: the workspace -------------------------------------------------------------------
 
     def presets(self) -> None:
-        folders = (("下載資料夾", "Downloads"), ("專案（含隱藏檔）", "Projects"), ("照片", "Pictures"))
+        folders = (("開發工具", "Tools"), ("專案（含隱藏檔）", "Projects"), ("照片", "Pictures"))
         write_presets(self.stage.window.settings, tuple(
             ScanPreset(name, f"{demo.HOME}\\{place}", ScanOptions()) for name, place in folders))
         self.menu_scene("menu_options", self.stage.window._actions["scan_presets"])

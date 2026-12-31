@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import csv
 import json
+import ntpath
 import os
+import posixpath
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from je_file_tree.core import export
+from je_file_tree.core import export, node
 from je_file_tree.core.analysis import (
     AGES,
     CATEGORIES,
@@ -28,9 +31,40 @@ from je_file_tree.core.analysis import (
     subtract_stats,
     summarise,
 )
-from je_file_tree.core.formatting import format_count, format_share, format_size, format_time
+from je_file_tree.core.formatting import format_byte_share, format_count, format_share, format_size, format_time
 from je_file_tree.core.node import Node, folder_holding, outermost
 from je_file_tree.core.scanner import ScanOptions, scan
+
+
+@pytest.mark.parametrize("paths", [ntpath, posixpath])
+@pytest.mark.parametrize("combined", [False, True])
+def test_deep_node_paths_preserve_native_roots_and_unusual_components(monkeypatch, paths, combined) -> None:
+    platform = SimpleNamespace(path=paths, sep=paths.sep, altsep=paths.altsep)
+    monkeypatch.setattr(node, "os", platform)
+    roots = (r"C:\work", r"\\server\share", r"\\?\C:\工程", "C:", "/", "//work", "./private")
+    for base in roots:
+        prefix = ["", base] if combined else [base]
+        for name in ("path", "", ".", "..", "/absolute", "D:", r"E:\else", r"\reset", r"\\other\share",
+                     "with space", "trailing/", "x:y", "line\nbreak", "二 🙂", "d\udc80"):
+            for index in (2, 5, 9):
+                names = prefix + ["folder"] * (10 - len(prefix))
+                names[index] = name
+                current = None
+                for part in names:
+                    current = Node(part, True, parent=current)
+                assert current.path == paths.join(*names)
+
+
+def test_deep_node_path_uses_current_ancestry_without_recursion_or_a_stale_cache() -> None:
+    root = Node(os.path.abspath("old"), True)
+    current = root
+    depth = sys.getrecursionlimit() + 1
+    for _ in range(depth):
+        current = Node("s", True, parent=current)
+    tail = os.sep.join(["s"] * depth)
+    assert current.path == os.path.join(root.name, tail)
+    root.name = os.path.abspath("renamed")
+    assert current.path == os.path.join(root.name, tail)
 
 
 def test_json_export_handles_folders_deeper_than_python_recursion_limit(tmp_path: Path) -> None:
@@ -237,6 +271,14 @@ def test_format_count_share_and_time() -> None:
     assert format_share(0.4251) == "42.5 %"
     assert format_time(0) == ""
     assert len(format_time(1_700_000_000)) == len("2023-11-14 22:13")
+
+
+@pytest.mark.parametrize(("part", "whole", "text"), [
+    (0, 0, "—"), (1, 10**18, "<0.1 %"), (10**18 - 1, 10**18, ">99.9 %"),
+    (0, 1, "0.0 %"), (1, 1, "100.0 %"), (1, 1000, "0.1 %"), (999, 1000, "99.9 %"), (1, 3, "33.3 %"),
+])
+def test_format_known_byte_shares(part, whole, text):
+    assert format_byte_share(part, whole) == text
 
 
 # --- export ---------------------------------------------------------------

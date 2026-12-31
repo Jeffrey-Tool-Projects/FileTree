@@ -4,9 +4,12 @@ import subprocess  # nosec B404 - a fixed import check in a fresh interpreter
 import sys
 import threading
 
+import pytest
 from PySide6.QtCore import Qt
 
 from test_gui import _scanned, _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
+from test_project_review import build_workspace as build_workspace  # noqa: PLC0414 - shared project fixture
+from je_file_tree.core.inventory_page import prepare_inventory
 from je_file_tree.core.report import check_cancel
 from je_file_tree.core.scanner import scan
 from je_file_tree.gui.charts import BARS, ChartStack
@@ -53,19 +56,20 @@ def test_real_html_worker_saves_whole_scan_without_mutating_charts(qapp, window,
         dialog.deleteLater()
 
 
-def test_stop_and_close_join_worker_and_keep_old_output(qapp, tmp_path, sample_tree, monkeypatch):
-    target = tmp_path / "existing.xlsx"
+@pytest.mark.parametrize(("kind", "prepare"), [("xlsx", "prepare_report"), ("inventory", "prepare_inventory")])
+def test_stop_and_close_join_worker_and_keep_old_output(qapp, tmp_path, sample_tree, monkeypatch, kind, prepare):
+    target = tmp_path / "existing"
     target.write_bytes(b"previous")
     entered, release = threading.Event(), threading.Event()
-    original = report_module.prepare_report
+    original = getattr(report_module, prepare)
     def slow(*args, **kwargs):
         entered.set()
         assert release.wait(10)
         check_cancel(kwargs["cancel"])
         return original(*args, **kwargs)
-    monkeypatch.setattr(report_module, "prepare_report", slow)
+    monkeypatch.setattr(report_module, prepare, slow)
     charts = ChartStack()
-    dialog = ReportDialog(analyse(scan(sample_tree)), "xlsx", str(target), "auto", charts)
+    dialog = ReportDialog(analyse(scan(sample_tree)), kind, str(target), "auto", charts)
     _wait(qapp, entered.is_set)
     dialog.stop()
     release.set()
@@ -114,6 +118,45 @@ def test_main_menu_saves_the_folder_page(qapp, window, sample_tree, tmp_path, mo
     assert offered == [("folders.html", "HTML reports (*.html)")]
     text = target.read_text(encoding="utf-8")
     assert '"big.bin"' in text and "data:image/png" not in text
+
+
+def test_inventory_export_applies_current_policy_off_thread_without_charts(
+        qapp, window, build_workspace, tmp_path, monkeypatch):
+    folder, policy = build_workspace
+    action = window._actions["export_report_inventory"]
+    assert not action.isEnabled()
+    _scanned(window, qapp, folder)
+    window._cleanup_policy = policy
+    root = window.results.outcome.result.root
+    expected = prepare_inventory(root, policy=policy)
+    unrestricted = prepare_inventory(root)
+    assert expected.projects.review_size < unrestricted.projects.review_size
+    target, offered, jobs = tmp_path / "save.html", [], []
+    monkeypatch.setattr(main_module.QFileDialog, "getSaveFileName",
+                        lambda *args: offered.append(args[2:]) or (str(target), ""))
+
+    def inspect(*args, **kwargs):
+        result = prepare_inventory(*args, **kwargs)
+        jobs.append((threading.current_thread(), result))
+        return result
+
+    def execute(dialog):
+        _wait(qapp, lambda: not dialog.worker.isRunning())
+        assert dialog.saved and not dialog.worker.job.charts
+        assert dialog.status.text() == f"Saved the inventory to {target}"
+        dialog.reject()
+        return 0
+
+    monkeypatch.setattr(report_module, "prepare_inventory", inspect)
+    monkeypatch.setattr(ReportDialog, "exec", execute)
+    assert action.isEnabled()
+    action.trigger()
+    assert offered == [("inventory.html", "HTML reports (*.html)")]
+    assert len(jobs) == 1 and jobs[0][0] is not threading.current_thread() and jobs[0][1] == expected
+    html = target.read_text(encoding="utf8")
+    assert f"{expected.projects.review_size} B" in html and "Project and tool storage" in html
+    assert all(word not in html for word in ("node_modules", "package.json", "Cargo.toml", str(folder), "data:image"))
+    assert window.settings.value("export_dir") == str(tmp_path)
 
 
 def test_starting_the_window_does_not_load_the_excel_writer():

@@ -52,6 +52,33 @@ def console_labels(language: str) -> dict[str, str]:
     return report_labels(language, STRINGS[language].__getitem__)
 
 
+def inventory_labels(language: str, text: Callable[[str], str] | None = None) -> dict[str, str]:
+    """Capture all project and tool headings for the writer without requiring a Qt application."""
+    from je_file_tree.gui.strings import STRINGS  # noqa: PLC0415 - loaded only on demand
+
+    names = ("project_partial", "report_skipped", "report_denied", "report_pending", "project_generated",
+             "project_git", "project_other", "project_review_size", "project_reviewable", "dev_tools_tool",
+             "dev_tools_stores")
+    catalogue = STRINGS[language]
+    get = text or catalogue.__getitem__
+    return {"language": language, **{key: get(key) for key in names},
+            **{key: get(key) for key in catalogue if key.startswith("inv_") and key != "inv_saved"}}
+
+
+def change_labels(language: str) -> dict[str, str]:
+    """Return comparison texts without importing Qt or changing the active window's language."""
+    from je_file_tree.gui.strings import STRINGS  # noqa: PLC0415 - loaded only on demand
+
+    fields = ("column_before", "column_change", "column_path", "changes_new", "changes_gone", "changes_whole_scan",
+              "changes_unknown_time", "report_bytes", "multi_roots", "tab_changes", "saved_path", "saved_depth",
+              "saved_after", "saved_all_levels", "saved_minimum", "saved_breakdown_hint", "saved_matches",
+              "budget_limit", "budget_status", "budget_over", "budget_within", "budget_excess", "budget_unknown",
+              "budget_reason_incomplete", "budget_reason_linked", "budget_reason_not_folder", "saved_limit_stats")
+    texts = STRINGS[language]
+    return {"language": language, **{field: texts[field] for field in fields},
+            **{key: value for key, value in texts.items() if key.startswith(("delta_", "saved_kind"))}}
+
+
 def _excel_value(value: Cell) -> Cell:
     if isinstance(value, int) and abs(value) < _EXACT_INTEGER_LIMIT:
         return value

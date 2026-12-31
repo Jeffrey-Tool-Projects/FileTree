@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FileTree｜工程師的磁碟空間分析工具 · Facebook 影片</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #091524; color: #f5faff; font: 16px/1.55 "Segoe UI","Microsoft JhengHei",sans-serif }
+  main { margin: auto; width: min(94%, 970px); padding: 20px 0 40px }
+  header, section, nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap }
+  header { border-bottom: 1px solid #30465c; padding-bottom: 14px }
+  h1, h2 { margin: 0; font-size: 21px }
+  h1 { font-size: clamp(19px, 3vw, 26px) }
+  span, a, summary { color: #74ecd0 }
+  a { text-underline-offset: 5px; padding: 6px 0 }
+  a:hover, summary:hover { color: white }
+  small, p { font-size: 15px; color: #bfd2e5 }
+  p { margin: 8px 0 16px }
+  .clips { display: grid; gap: 36px; grid-template-columns: 64fr 45fr }
+  article { min-width: 0 }
+  video { display: block; width: 100%; height: min(62vh, 62vw, 700px); margin: 10px 0; background: #06101d; border-radius: 12px }
+  .download { background: #74ecd0; color: #091524; padding: 6px 12px; font-weight: bold; border-radius: 6px; text-decoration: none }
+  .download:hover { color: #091524; background: #b2ffec }
+  .formats { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 10px 0 }
+  .formats[hidden] { display: none }
+  button { padding: 6px 12px; border: 1px solid #74ecd0; border-radius: 6px; background: #102137; color: #74ecd0; font: inherit; cursor: pointer }
+  button:hover { background: #1b4050; color: white }
+  .copy-status { margin: 0; color: #f5faff }
+  .copy-status:not(:empty) { margin: 8px 0 }
+  :focus-visible { outline: 3px solid #ffcc76; outline-offset: 3px }
+  summary { cursor: pointer; padding: 12px 0 4px }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 6px 0; padding: 14px; background: #102137; border-radius: 8px }
+  .error { color: #ffcc76 }
+  h1 { text-wrap: balance }
+  #story { border: 1px solid #314b61; border-radius: 12px; padding: 0 14px; margin-bottom: 16px; background: #102137 }
+  #story summary { padding: 10px 0; font-weight: 600 }
+  .storybar:not([hidden]), .storybar div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px }
+  #story code { font: inherit; user-select: all }
+  .project a { overflow-wrap: anywhere }
+  .storytools:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+  #filter-status { color: white }
+  #counter { color: white; font-variant-numeric: tabular-nums }
+  #cycle { background: #74ecd0; color: #091524 }
+  #cycle:hover { background: #b2ffec }
+  #story button:disabled { color: #adbfcd; border-color: #617f92; cursor: default }
+  #story ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 245px),1fr)); gap: 14px }
+  #story li { min-width: 0; overflow-wrap: anywhere }
+  #story img { display: block; width: 100%; height: auto; border-radius: 8px; object-fit: contain }
+  #story time { color: #ffcc76; font-variant-numeric: tabular-nums; margin-right: 10px }
+  #story li p { margin: 4px 0 0 }
+  #story li div { margin-top: 8px }
+  @media screen {
+    #story.single ol { grid-template-columns: 100% }
+    #story.single li:not(.shown) { display: none }
+    #story.single .shown { display: grid; grid-template-columns: minmax(0, 46%) 1fr; align-items: center; gap: 4% }
+    #story.single img { max-height: 53vh }
+    #story.single li div { min-width: 0; margin: 0 }
+    #story.single li.unavailable { display: block; padding: 8px }
+    #story.single li.unavailable img { display: none }
+    #story.single strong { display: block; font-size: clamp(18px, 2vw, 24px) }
+    #story.single li p { font-size: 18px }
+  }
+  @media screen and (max-width: 600px) {
+    #story.single .shown { display: block }
+    #story.single img { max-height: 44vh; margin-bottom: 8px }
+    #story.single strong { display: inline; font-size: 16px }
+    #story.single li p { font-size: 16px }
+    .storybar div { width: 100% }
+    .storybar button { padding: 7px 10px }
+  }
+  @media print {
+    @page { size: A4; margin: 10mm }
+    body { color: #14253a; background: white }
+    main { width: 100%; margin: 0; padding: 0 }
+    main:has(#story[open]) > :is(p, .clips), #story .storybar, #story summary, #story .storytools { display: none }
+    main:has(#story[open]) header { padding: 0 0 2mm; border-color: #c8d2dc }
+    h1 { font-size: 13pt }
+    h1 span, header small, #story time { color: #075f5a }
+    header small, #story p { color: #334c61; font-size: 9pt }
+    #story { margin: 0; border: 0; padding: 0; background: white }
+    #story ol { grid-template-columns: repeat(3, 1fr); gap: 3mm 4mm; margin: 3mm 0 }
+    #story img { height: 68mm; border-radius: 0 }
+    #story li { text-align: center; font-size: 8pt; line-height: 1.2; break-inside: avoid }
+    #story li div { margin-top: 1mm }
+    #story li p { font-size: 8pt; margin-top: 1mm }
+    #story time { margin-right: 2mm }
+    #story > p { margin: 0; text-align: center; line-height: 1.35 }
+    #story .project a { color: #075f5a; text-underline-offset: 1pt; padding: 0 }
+  }
+  @media (max-width: 760px) {
+    .clips { grid-template-columns: 100%; gap: 20px }
+    video { height: auto; max-height: 66vh }
+  }
+</style>
+<main>
+  <header>
+    <h1><span>FileTree</span>　工程師的磁碟空間分析工具</h1>
+    <small>Facebook 影片　每支 36 秒</small>
+  </header>
+  <p>點影片即可播放或暫停，按喇叭開啟配樂。兩支影片都可離線播放。發文時請使用原始 MP4。</p>
+  <details id="story" data-step="$step">
+    <summary>影片播不了？看 9 幕圖解與字幕</summary>
+    <div class="storybar" hidden>
+      <div>
+        <button type="button" id="prev">上一幕</button>
+        <span role="status" id="counter"></span>
+        <button type="button" id="next">下一幕</button>
+      </div>
+      <div>
+        <button type="button" id="cycle">自動播放圖解</button>
+        <button type="button" id="grid">看全部</button>
+      </div>
+    </div>
+    <ol aria-label="動態消息與 Reels 共用的逐幕圖解">$story</ol>
+    <div class="storytools" hidden>
+      <button type="button" id="copy-filter">複製搜尋條件</button>
+      <button type="button" id="print-story">列印九幕圖解</button>
+      <span role="status" id="filter-status"></span>
+    </div>
+    <p>片中使用示範資料。勾選只會試算，實際可釋放的空間依你的環境而定。</p>
+    <p class="project">下載與教學　<a href="https://jeffrey-tool-projects.github.io/FileTree/zh-TW/" target="_blank" rel="noopener">https://jeffrey-tool-projects.github.io/FileTree/zh-TW/</a></p>
+  </details>
+  <noscript><p>瀏覽器已停用指令碼。展開圖解就能閱讀全部步驟。下載 MP4 和封面時，請將原檔與這份網頁放在同一個資料夾。</p></noscript>
+  <div class="clips">
+    <article>
+      <section><h2>動態消息</h2><small>4:5　1080 × 1350</small></section>
+      <video controls playsinline muted autoplay preload="auto" aria-label="動態消息版" aria-describedby="feed-error" poster="$Feed_cover">
+        <source type="video/webm" src="$Feed_webm">
+        <source type="video/mp4" src="$Feed_mp4">
+      </video>
+      <div class="formats" hidden>
+        <small role="status"></small><button type="button">改播 MP4</button>
+        <button type="button" class="copy" aria-label="複製動態消息貼文">複製貼文</button>
+      </div>
+      <p class="copy-status" role="status"></p>
+      <p class="error" id="feed-error" role="alert" hidden></p>
+      <button type="button" class="read" aria-controls="story" hidden>從這裡看圖解</button>
+      <nav aria-label="動態消息素材">
+        <a class="download" href="FileTree_Feed_zh-TW.mp4" download="FileTree_Feed_zh-TW.mp4">下載 MP4</a>
+        <a href="$Feed_post" download="Facebook_Feed_zh-TW.txt">貼文 TXT</a>
+        <a class="cover" href="FileTree_Feed_zh-TW.jpg" download="FileTree_Feed_zh-TW.jpg">封面</a>
+        <a href="$Feed_srt" download="FileTree_Feed_zh-TW.srt">字幕</a>
+      </nav>
+      <details><summary>展開動態消息貼文</summary><pre>$Feed_text</pre></details>
+    </article>
+    <article>
+      <section><h2>Reels</h2><small>9:16　1080 × 1920</small></section>
+      <video controls playsinline muted preload="auto" aria-label="Reels 版" aria-describedby="reels-error" poster="$Reels_cover">
+        <source type="video/webm" src="$Reels_webm">
+        <source type="video/mp4" src="$Reels_mp4">
+      </video>
+      <div class="formats" hidden>
+        <small role="status"></small><button type="button">改播 MP4</button>
+        <button type="button" class="copy" aria-label="複製 Reels 短文">複製短文</button>
+      </div>
+      <p class="copy-status" role="status"></p>
+      <p class="error" id="reels-error" role="alert" hidden></p>
+      <button type="button" class="read" aria-controls="story" hidden>從這裡看圖解</button>
+      <nav aria-label="Reels 素材">
+        <a class="download" href="FileTree_Reels_zh-TW.mp4" download="FileTree_Reels_zh-TW.mp4">下載 MP4</a>
+        <a href="$Reels_post" download="Facebook_Reels_zh-TW.txt">短文 TXT</a>
+        <a class="cover" href="FileTree_Reels_zh-TW.jpg" download="FileTree_Reels_zh-TW.jpg">封面</a>
+        <a href="$Reels_srt" download="FileTree_Reels_zh-TW.srt">字幕</a>
+      </nav>
+      <details><summary>展開 Reels 短文</summary><pre>$Reels_text</pre></details>
+    </article>
+  </div>
+</main>
+<script>
+  const videos = document.querySelectorAll('video');
+  const story = document.getElementById('story');
+  const positions = new Map();
+  let active = null;
+  let fromClip = null;
+  function positionOf(video) {
+    if (video.ended) return 0;
+    return video.currentTime || positions.get(video) || 0;
+  }
+  function stopVideos() {
+    for (const video of videos) {
+      video.autoplay = false;
+      video.pause();
+    }
+  }
+  async function copyText(text, note, success, expand) {
+    note.textContent = '';
+    try {
+      await navigator.clipboard.writeText(text.textContent);
+      note.textContent = success;
+    } catch {
+      if (expand) expand();
+      const selection = window.getSelection();
+      if (selection) selection.selectAllChildren(text);
+      note.textContent = selection && selection.toString() === text.textContent
+        ? '全文已選取。請按 Ctrl+C 或使用裝置的複製功能。'
+        : '請手動選取並複製文字。';
+    }
+  }
+  function setupStory() {
+    const scenes = Array.from(story.querySelectorAll('li'));
+    const copyFilter = document.getElementById('copy-filter');
+    const filterStatus = document.getElementById('filter-status');
+    const query = document.getElementById('query');
+    const prev = document.getElementById('prev');
+    const next = document.getElementById('next');
+    const cycle = document.getElementById('cycle');
+    const grid = document.getElementById('grid');
+    const counter = document.getElementById('counter');
+    const last = scenes.length - 1;
+    const delay = Number(story.dataset.step) * 1000;
+    let current = 0;
+    let timer;
+    function updateFilter() {
+      copyFilter.hidden = story.classList.contains('single') && !scenes[current].contains(query);
+      filterStatus.textContent = '';
+    }
+    function show(index) {
+      current = Math.max(0, Math.min(last, index));
+      scenes.forEach((scene, i) => scene.classList.toggle('shown', i === current));
+      counter.textContent = (current + 1) + ' / ' + scenes.length;
+      prev.disabled = current === 0;
+      next.disabled = current === last;
+      story.classList.add('single');
+      grid.textContent = '看全部';
+      updateFilter();
+    }
+    function pause() {
+      clearInterval(timer);
+      timer = undefined;
+      cycle.textContent = '自動播放圖解';
+    }
+    function step(offset) {
+      pause();
+      show(current + offset);
+    }
+    prev.addEventListener('click', () => step(-1));
+    next.addEventListener('click', () => step(1));
+    grid.addEventListener('click', () => {
+      pause();
+      const single = story.classList.toggle('single');
+      grid.textContent = single ? '看全部' : '看單幕';
+      updateFilter();
+    });
+    cycle.addEventListener('click', () => {
+      if (timer) return pause();
+      stopVideos();
+      show(current === last ? 0 : current);
+      cycle.textContent = '暫停圖解';
+      timer = setInterval(() => {
+        if (current === last) pause();
+        else show(current + 1);
+      }, delay);
+    });
+    copyFilter.addEventListener('click', () => {
+      pause();
+      copyText(query, filterStatus, '已複製搜尋條件。請按 Ctrl + F 貼上。');
+    });
+    document.getElementById('print-story').addEventListener('click', () => {
+      pause();
+      window.print();
+    });
+    story.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (!story.open || !story.classList.contains('single')) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      step(event.key === 'ArrowLeft' ? -1 : 1);
+    });
+    show(0);
+    story.querySelector('.storytools').hidden = false;
+    story.querySelector('.storybar').hidden = false;
+    return {pause, select: seconds => show(Math.floor(seconds * 1000 / delay))};
+  }
+  const slides = setupStory();
+  function bindStory({pause, select}) {
+    const scenes = story.querySelectorAll('li');
+    function openStory() {
+      pause();
+      stopVideos();
+      const video = fromClip || active;
+      if (video) select(positionOf(video));
+      fromClip = active = null;
+    }
+    for (const button of document.querySelectorAll('.read')) {
+      button.addEventListener('click', () => {
+        fromClip = button.closest('article').querySelector('video');
+        if (story.open) openStory();
+        else story.open = true;
+        story.querySelector('summary').focus();
+        story.scrollIntoView({block: 'start'});
+      });
+    }
+    story.addEventListener('toggle', () => story.open ? openStory() : pause());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+    window.addEventListener('pagehide', pause);
+    for (const video of videos) {
+      video.addEventListener('playing', () => { active = video; pause(); });
+      video.addEventListener('timeupdate', () => {
+        if (!video.error && video.readyState >= 1) positions.set(video, video.currentTime);
+      });
+    }
+    for (const scene of scenes) {
+      const image = scene.querySelector('img');
+      const skipImage = () => scene.classList.add('unavailable');
+      image.addEventListener('error', skipImage);
+      if (image.complete && !image.naturalWidth) skipImage();
+    }
+  }
+  bindStory(slides);
+  let navigation = 0;
+  function followLink() {
+    const ticket = ++navigation;
+    const entry = /^#(feed|reels|story)(?:=(\d{1,2}(?:\.\d{1,2})?))?$$/.exec(location.hash);
+    if (!entry) return;
+    stopVideos();
+    slides.pause();
+    const duration = story.querySelectorAll('li').length * Number(story.dataset.step);
+    const seconds = Number(entry[2]);
+    const position = seconds > 0 && seconds < duration ? seconds : 0;
+    if (entry[1] === 'story') {
+      fromClip = active = null;
+      story.open = true;
+      slides.select(position);
+      story.scrollIntoView({block: 'start'});
+      return;
+    }
+    story.open = false;
+    const selected = entry[1] === 'reels' ? videos[1] : videos[0];
+    active = selected;
+    positions.set(selected, position);
+    const resume = () => {
+      if (ticket !== navigation || story.open || active !== selected) return;
+      selected.currentTime = position;
+      selected.play().catch(error => {
+        if (ticket !== navigation || error.name === 'AbortError') return;
+        const note = document.getElementById(selected.getAttribute('aria-describedby'));
+        note.textContent = '請按影片上的播放鍵，或選擇另一種格式。';
+        note.hidden = false;
+        selected.closest('article').querySelector('.read').hidden = false;
+      });
+    };
+    if (selected.readyState >= 1) resume();
+    else selected.addEventListener('loadedmetadata', resume, {once: true});
+    const focusClip = () => {
+      if (ticket !== navigation || story.open) return;
+      if (window.matchMedia('(max-width: 760px)').matches) selected.scrollIntoView({block: 'center'});
+    };
+    if (document.readyState === 'complete') focusClip();
+    else window.addEventListener('load', focusClip, {once: true});
+  }
+  window.addEventListener('hashchange', followLink);
+  followLink();
+  for (const video of videos) {
+    const article = video.closest('article');
+    const formats = article.querySelector('.formats');
+    const toggle = formats.querySelector('button');
+    const note = article.querySelector('.error');
+    const copyStatus = article.querySelector('.copy-status');
+    const read = article.querySelector('.read');
+    const post = article.querySelector('pre');
+    formats.querySelector('.copy').addEventListener('click', () => {
+      copyText(post, copyStatus, '已複製全文，可貼到 Facebook。', () => {
+        article.querySelector('details').open = true;
+      });
+    });
+    const mp4 = video.querySelector('source[type="video/mp4"]');
+    const webm = video.querySelector('source[type="video/webm"]');
+    let useMp4 = false;
+    let request = 0;
+    article.querySelector('.download').href = mp4.src;
+    article.querySelector('.cover').href = video.poster;
+    function updateFormat(isMp4) {
+      useMp4 = isMp4;
+      formats.querySelector('small').textContent = isMp4 ? 'MP4 原始影片' : 'WebM 預覽';
+      toggle.textContent = isMp4 ? '改播 WebM' : '改播 MP4';
+      toggle.setAttribute('aria-label', video.getAttribute('aria-label') + '，' + toggle.textContent);
+      formats.hidden = false;
+    }
+    function showError(error) {
+      note.textContent = error.name === 'NotAllowedError'
+        ? '請按影片上的播放鍵，或下載 MP4 後觀看。'
+        : '無法在這裡播放。請按「' + toggle.textContent + '」，或下載 MP4 用媒體播放器開啟。';
+      note.hidden = false;
+      read.hidden = false;
+    }
+    toggle.addEventListener('click', async () => {
+      const attempt = ++request;
+      const position = positionOf(video);
+      positions.set(video, position);
+      video.autoplay = false;
+      updateFormat(!useMp4);
+      try {
+        video.src = useMp4 ? mp4.src : webm.src;
+        if (position > 0) video.currentTime = position;
+        await video.play();
+      } catch (error) {
+        if (attempt === request && error.name !== 'AbortError') showError(error);
+      }
+    });
+    video.addEventListener('play', () => {
+      for (const other of videos) if (other !== video) other.pause();
+    });
+    video.addEventListener('playing', () => { note.hidden = read.hidden = true; });
+    video.addEventListener('loadedmetadata', () => updateFormat(video.currentSrc.startsWith('data:video/mp4')));
+    video.addEventListener('error', showError);
+    mp4.addEventListener('error', showError);
+    updateFormat(video.currentSrc.startsWith('data:video/mp4'));
+    if (video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) showError(video.error || {});
+  }
+</script>
+</html>

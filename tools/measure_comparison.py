@@ -151,8 +151,9 @@ def measure(folders: int, limit: int, min_change: int) -> dict[str, int]:
         raise ValueError("Expected positive folder and row counts and a non-negative threshold")
     scans = _scans(folders)
     before, after = scans["before"].scan, scans["after"].scan
-    args = argparse.Namespace(limit=limit, min_change=min_change, max_depth=None, breakdown=False,
-                              kind="all", path_contains="", csv=None)
+    # Use the actual console defaults outside the measured region. Both trees are already in memory.
+    args = cli._parser().parse_args(["compare", scans["before"].label, scans["after"].label, "--limit", str(limit),
+                                     "--min-change", str(min_change)])
     with _trace():
         output = StringIO()
         with redirect_stdout(output):

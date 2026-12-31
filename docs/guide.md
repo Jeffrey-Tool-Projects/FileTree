@@ -1,11 +1,17 @@
 # FileTree guide
 
-This guide explains how to use FileTree: every page, tool and setting, in the order you are likely to need them.
+FileTree is a disk space analyzer for engineers. This guide covers project scans, comparisons, cleanup reviews, scheduled reports and the command line.
 For a short introduction, see the [README](../README.md).
 
 [English](guide.md) | [繁體中文](guide_zh-TW.md) | [简体中文](guide_zh-CN.md) | [日本語](guide_ja.md) | [한국어](guide_ko.md)
 
-**In a hurry?** The [introduction video](../Description/Intro/FileTree_intro_en.mp4) goes through the main pages in 73 seconds. It has captions and no sound; GitHub offers it as a download. The pictures below come from the same made-up folder.
+**In a hurry?** The [introduction video](../Description/Promo/Intro/FileTree_intro_en.mp4) goes through the main pages in 73 seconds. It has captions and no sound; GitHub offers it as a download. The pictures below come from the same made-up folder.
+
+Open `index.html` inside the complete [Promo folder](../Description/Promo/) for the Traditional Chinese guide. Search for `node_modules`, `--max-growth` or `03:54` and press **Enter** to play the first match. **Esc** restores the eight chapters. The guide and overview display the current instruction below the video, with controls to replay it or step forward and back.
+
+During playback, choose **標記播放位置** and bookmark the updated page locally. Reopen it to play from that second. For example, `index.html#full=246` opens the pip example at 04:06. **清除標記** clears the marker from the current tab. The local address includes the path on your computer.
+
+In [the illustrated guide](../Description/Promo/introduction_zh_TW.html), use the 03:54, 04:06 and 07:06 links to watch project details, pip filtering and report export. **暫停並回到圖解** pauses playback and returns to the link you chose.
 
 **Contents**
 
@@ -81,6 +87,8 @@ Pick a place to scan in any of these ways:
 - type or paste a path at the top and press Enter. Network paths such as `\\server\share` work too;
 - choose **File → Scan several folders…**, or **Scan all drives** on the home page, to see several places as one result;
 - start FileTree with a folder: `je-file-tree D:\Projects`.
+
+**Long paths on Windows.** Paste an absolute path into the top bar or pass it to `scan`. You can scan deep build trees, preview files, search text and check for duplicates without changing Windows settings. FileTree keeps the usual paths in filters, results and exports. Use `longpath:true` to find paths that reach 260 UTF-16 units, including the drive and separators. Some characters, such as emoji, count twice. File Explorer, other programs and file operations may still have length limits.
 
 ![The home page: common tasks, drives with their free space, and Quick access folders](../Description/Intro/images/en/01-home.png)
 
@@ -184,6 +192,12 @@ Shows space per file owner. On Windows, owners are only known if you turned on *
 
 Shows the selected entry's sizes, dates and contents by type and age. **Preview contents** shows a picture, the start of a text file or the contents of an archive.
 
+To inspect a search result, select the file and turn on **Preview contents**. For files without a signature the preview starts in UTF-8, or in the encoding you selected for that content search. Switching encoding in the preview checks the file again and affects only that selection. A UTF-8 or UTF-16 signature takes priority.
+
+The preview highlights the first match on each matching line. Use the arrows to move between these lines. The regular preview reads up to 64 KiB and displays up to 400 lines of 2,000 characters each.
+
+If the first match is outside this preview, choose **Show first match**. FileTree checks the file again and reads up to 16 MiB using the search encoding. The excerpt can include up to two lines on either side. Line numbers refer to the original file. The counter covers matching lines in the excerpt. Choose **Back to start** to see the beginning of the file.
+
 ![Search results for a name, with the conditions above and the largest matches first](../Description/Intro/images/en/07-search.png)
 
 ## Search
@@ -226,7 +240,7 @@ The **Removal advice** column in the tree, Largest files and Search answers whet
 
 ### Smart cleanup
 
-**Smart cleanup** groups suggestions by rule and explains the risk and consequences. Combine a path or rule name with a risk level and a minimum size. The size filter applies to each entry, including entries exactly at 1, 10 or 100 MiB or 1 GiB. The summary shows the number of matches and their total logical size. Moving them to the bin does not immediately free that space.
+**Smart cleanup** groups suggestions by rule and explains the risk and consequences. Combine a path or rule name with a risk level and a minimum size. The size filter applies to each entry, including entries exactly at 1, 10 or 100 MiB or 1 GiB. The summary shows the number of matches and their total logical size. Moving them to the bin does not immediately free that space. The filters wrap on narrow screens and move back together when you widen the window.
 
 Choose **Review selection…** for checked matches or **Review all…** for every match. **Reset filters** clears the search, risk and size filters in one step. It keeps your sort order and leaves your clean-up policy unchanged.
 
@@ -370,12 +384,17 @@ Rename patterns take `{name}`, `{stem}`, `{ext}`, `{n}` or `{n:3}`, `{date}`, `{
   - Use **↑** and **↓** to move between rows. **Tab** moves to the next control outside the table and **Shift+Tab** to the previous one. The selected row stays selected. This also works in **Compare computers** and **Changes between scans**.
   - You can open another scan from **Changes**. If it fails to load, the previous comparison stays visible. **Stop comparing** returns you to the page where you started, even after several comparisons. If you have switched to another page, you stay there.
   - Choose **Filter…** on **Changes**. For example, enter `Photos/`, choose **Size increased**, set the minimum to `1.5` **MiB** and choose **Apply**. Paths ignore case. Use `/` between folders. The counter shows matches and the total number of confirmed changes. Choose **×** to clear the filters.
+  - On **Changes**, choose **Growth limits…**. Enter `1GiB` for the whole scan and `dist=200MiB` on the next line for the `dist` folder. Apply the limits to include the checks in both HTML reports. Filtering the list does not change the calculations. A folder missing from both scans or a path with incomplete coverage gives an unknown result. Rescanning the same location checks the limits again. Changing the baseline or location, or ending the comparison, clears them.
+  - Select **Depth** to compare just the root (`0`), its immediate folders (`1`) or more levels. Choose **Count each byte once** to exclude each compared subfolder from its parent. The deepest level still includes all its contents. The summary shows the effective depth when the saved scan is shallower. **×** restores the default depth and counting method as well as clearing list filters.
+  - Share a comparison with **Save HTML…** on **Changes** or in the two-scan dialog. The page includes the total number of matches and the 1,000 largest changes by absolute size. Folder totals reflect the selected depth and counting method. Path and size filters affect only the listed changes. For every matching row, export the list as CSV.
   - The current list export includes only the visible matches. The summary and charts still cover the whole comparison. This tab reuses the filters when you scan again. **Stop comparing** clears them.
   - Choose a different file when exporting scan results. FileTree checks **Changes** in every tab of this window, including scans you selected from history and replacements still loading. Once a scan has loaded, you can disconnect its drive and save elsewhere. Once no tab uses a scan, you can reuse its name for new exports. Exports already requested still protect the original.
   - If FileTree can’t check a scan that is still loading, saving stops even if the destination has a different name. Wait for the scan to finish loading or choose **Stop comparing** in the tab that opened it. Then save again.
 - **Compare two folders.** **File → Compare two folders…** lists what differs between two folders and can verify selected files by content. It changes nothing.
   - Select the files you want to check and choose **Verify selected contents**. If a CSV is still saving, verification waits. You can press **Stop** while it waits. When the export finishes, the list is still there and you can verify again or save another CSV.
 - **Compare computers.** Choose **File → Compare computers…** to see up to 16 saved scans side by side. At the selected depth, the table shows up to 1,000 folders, ranked by each folder’s largest known size across scans. The status line gives the full count. CSV and HTML include the rows shown. Choose a separate file for the report. FileTree rejects a destination that points to any loaded scan, even if you changed its label.
+  - `je-file-tree --open-scans old.json today.json` opens this window directly. From the project root, use `python -m je_file_tree --open-scans old.json today.json`. Supply 1 to 16 local JSON paths in the order you want. The viewer skips the startup scan, administrator prompt and background services. An unreadable snapshot is listed with its error, and the others remain available. To save a copy with numbered folders, open **Changes between scans…**, focus **Save HTML…** and press **↓**.
+  - To go straight to **Changes between scans**, run `je-file-tree --open-changes old.json today.json --growth-file growth-limits.txt`. Use two complete local snapshots in order. Omit `--growth-file growth-limits.txt` to compare without limits. The direct comparison checks both files and the optional limits file against `FILETREE_SCAN_INPUT_ROOT` when set. An invalid rule stops the import and reports its line. Swapping the scans reverses the growth checks. Use `je-file-tree-cli compare` to check the exit code in CI.
   - Before your first scan, press **Ctrl+K**, search for **Changes between scans** or **Compare computers JSON**, then press **Enter**. **F1** shows the menu paths and the steps for comparing scans.
   - Drop one or more local `.json` files into **Compare computers**, or select them with **Add saved scans…**. FileTree reads the files in place. If you include a web link or a file of another type, the entire drop is ignored. Use the main window to drop folders for a new scan.
   - You can add scans or change the depth while files are loading. FileTree keeps the scans it has already read and uses your last depth setting. Files appear in the order you added them. The status area lists unreadable files and tells you if you selected more than 16. FileTree skips a file it cannot read and continues with the rest. If the table fails to load, change the depth to try again with the scans already in the list.
@@ -390,6 +409,10 @@ Rename patterns take `{name}`, `{stem}`, `{ext}`, `{n}` or `{n:3}`, `{date}`, `{
 - **Changes between scans…** In **Compare computers**, add two or more JSON scans and choose this button. The first two scans open in the order you added them. Swap them to reverse the comparison, or choose another pair. Both must be complete. Compare two single folders or two combined scans. Only the selected pair sets the available depth.
   - Filter by path, kind of change, minimum size or depth, then choose **Apply**. Use `/` between folder names. The totals always cover both whole scans.
   - Select **Count each byte once** to see which folders account for the change. Deeper files count towards the last visible level. **Reset filters** brings back all changes for this pair.
+  - Choose **Growth limits…** and enter one limit per line. Use `1GiB` for the whole scan and `dist=200MiB` for the `dist` folder. Select a single folder row before opening the dialog to use **Insert selected folder**, then type the size. Combined scans take one total limit only.
+  - To check several folders at once, select their rows with **Ctrl** or **Shift**, then open **Growth limits… → Set multiple limits…**. Enter a limit per folder. Use `0` to flag any increase. **Add to draft** keeps existing limits and adds eligible folders in list order. The whole-scan row and paths that cannot be represented on one line are skipped. Review the checks, then choose **Apply**. Undo once to remove the entire addition before applying.
+  - The live comparison supports the same steps in its list and tiles. Filtering keeps the selected folders that remain visible. File actions in the live comparison menu apply only to the folder under the pointer. Inserting a single folder that already has a rule selects its limit for editing.
+  - **Apply** includes every check in both HTML versions, even if the filter hides all changes. A folder absent from both scans or beyond the saved depth shows as unknown. Swapping the scans reverses the calculation. Each pair keeps its own limits until the comparison window closes. To remove limits, clear the lines and apply.
   - The table shows up to 1,000 matches with the largest changes first. The CSV includes every match, even those beyond the preview. It keeps exact byte counts.
   - **Stop** cancels a comparison or CSV export. Even during sorting, FileTree checks for cancellation between batches. Quitting FileTree also closes the scan windows and their file pickers. Cancelling before the new file replaces the old one leaves the previous CSV intact. A completed save stays in place.
   - If the comparison fails, check the message and choose **Apply** to try again. If saving the CSV fails, you can save again from the same preview.
@@ -439,6 +462,7 @@ All of these are under **File → Export**. A file is replaced only when the new
 | Folder list, Largest files, Current list (CSV) | Rows for a spreadsheet. The current list keeps your filter and order. |
 | Folder tree (JSON) | The whole tree, for comparing later or for other programs. |
 | Scan report (HTML or Excel) | Summary, largest folders and files, types and ages. The HTML report also has pictures of the charts. |
+| Project and tool usage without paths (HTML) | Offline, printable sizes for Git, rebuildable data, source files and tool stores. |
 | Folder page to click through (HTML) | One offline page for any web browser. Folders open with a click, and you can sort each list. It holds the 100,000 largest entries and says how many it leaves out. |
 | Chart on screen (PNG), Bars or sunburst (SVG) | The chart as you see it. |
 | Current view (PDF) | One page, as printed with Ctrl+P. |
@@ -480,6 +504,8 @@ FileTree protects scans in use or loading on **Changes** in every tab of this wi
 | `compare` | Compares two saved folder trees without scanning the source folders. |
 | `search` | Finds entries by name, size, age, type, owner and depth, and with `--contains` files by the text inside them. |
 | `duplicates` | Lists files with the same content. |
+| `projects` | Ranks projects and shows the shares used by Git, rebuildable data and other files. |
+| `dev-tools` | Lists each development tool and its storage locations without running any commands. |
 | `cleanup` | Lists clean-up candidates with their rule and risk. |
 | `leftovers` | Lists folders that uninstalled programs may have left behind. |
 | `budget` | Checks folders against size limits. |
@@ -498,12 +524,30 @@ je-file-tree-cli scan D:\ --html report.html --folder-page folders.html --excel 
 je-file-tree-cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
+je-file-tree-cli search D:\Dev --name "*.log" --contains "BUILD FAILED" --ci-summary
+je-file-tree-cli search D:\Dev --name "*.log" --contains "警告" --encoding cp950 --ci-summary
+je-file-tree-cli search D:\Dev --name "*.log" --contains "警告" --encoding cp950 --line-number
+je-file-tree-cli search D:\Dev --name "*.log" --contains "警告" --encoding cp950 --line-number --limit 1 --csv matches.csv
+je-file-tree-cli duplicates D:\Dev\dist --min-size 1MiB --ci-summary
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
+je-file-tree-cli projects D:\Dev --sort generated --limit 20 --locations 10 --csv projects.csv --locations-csv paths.csv
+je-file-tree-cli projects D:\Dev --sort reviewable --reviewable-only --locations 10 --locations-csv review.csv
+je-file-tree-cli dev-tools C:\Users\demo --sort size --csv stores.csv
+je-file-tree-cli compare before.json after.json --max-growth 1GiB --growth-budget dist=200MiB --html changes.html
+je-file-tree-cli projects D:\Dev --kind go --kind dotnet --sort generated-share --min-size 10MiB
+je-file-tree-cli dev-tools C:\Users\demo --tool pip --tool cargo --store-limit 5
+je-file-tree-cli dev-tools C:\Users\demo --tool pip --path-contains AppData/Local --min-store-size 500MiB --csv pip.csv
+je-file-tree-cli projects D:\Dev --reviewable-only --ci-summary
+je-file-tree-cli dev-tools C:\Users\demo --tool pip --tool cargo --ci-summary
+je-file-tree-cli scan D:\Dev --ci-summary --inventories
+je-file-tree-cli scan D:\Dev --inventory-html inventory.html --language zh-TW
+je-file-tree-cli scan D:\Dev --policy cleanup-policy.json --projects-csv projects.csv
+je-file-tree-cli scan D:\Dev --projects-csv projects.csv --project-locations-csv paths.csv --dev-tools-csv stores.csv --json tree.json
 je-file-tree-cli disks
 ```
 
-The three reports of the window can be saved with `scan`: `--html`, `--folder-page` and `--excel`, in the language given with `--language` (`en`, `zh-TW`, `zh-CN`, `ja` or `ko`). The tables are the same; the HTML report shows the treemap only.
+With `scan`, use `--html` for the standard report, `--folder-page` for an expandable tree, `--excel` for a workbook or `--inventory-html` for project and tool usage. Choose the report language with `--language` (`en`, `zh-TW`, `zh-CN`, `ja` or `ko`). The standard CLI report shows the treemap only.
 
 `scan --max-depth 1` saves the root and its immediate subfolders in `--json` and `--folders`. Use `0` for the root alone. Folder sizes still include deeper files. Comparisons stop at the shallowest saved limit. The `changes` record gives that limit as `max_depth`, or `null` for all levels.
 
@@ -551,6 +595,35 @@ The following options apply to commands that scan a folder.
 
 `%d` and `%t` in an export's file name become the date and time, and `%%` is a percent sign. Run a command with `--help` for its other options.
 
+Use `search --contains` alone to look inside files. Add `--name "*.log"` to limit the search to logs. FileTree looks for literal text without matching case. It reads up to 16 MiB per file, skips online-only files and reports binary files separately. `--kind folders` cannot be combined with a content search.
+
+Use `je-file-tree --version` or `je-file-tree-cli --version` to check the installed version. From a source checkout, run `python -m je_file_tree --help` for window examples or `python -m je_file_tree.cli search --help` for search options. Help and version requests exit without starting a scan.
+
+To prepare a search from a terminal or shortcut, run `je-file-tree --open-search Search --name "*.log" --contains "CACHE MISS"`. Replace `Search` with a local folder. For an older build, try `je-file-tree --open-search Search --name ext:txt --contains "警告" --encoding cp950`. The normal scan lists candidate files. Review or edit the text, then press Enter in the content field to search them. Without `--name` all files in the scan are candidates. Omit `--contains` and `--encoding` to search by name alone. To keep text out of shell history, enter it in the window. For JSON or a CI check, use `je-file-tree-cli search`.
+
+After a content search, a single result immediately shows its first matching line number above the list. With several results, select one card or row. You can sort the list or switch views. Use the line number button or press Enter on the selected result to open Details. This keeps your preview setting. To read the text, turn on **Preview contents**.
+
+Select the encoding next to the content field and press Enter in that field. Changing the text or encoding cancels the previous read and restores the full list for export. For files without a signature, `auto` checks the first non-ASCII sample for UTF-8 and otherwise uses the system encoding (Latin-1 on a UTF-8 system). Some byte sequences are valid in more than one encoding. For a Windows log in Traditional Chinese, try `--encoding cp950`. Use `utf-16le` or `utf-16be` for UTF-16 logs without a signature. The CLI requires nonempty `--contains` text with `--encoding`. A decoding error in explicit mode counts toward `contents.unreadable`. UTF-8 and UTF-16 signatures take precedence.
+
+To locate an error in a long log, select a content search result and open Details. You can see the first matching line number even if the preview is off or the match is beyond the displayed text. To get that number in a report, add `--line-number` or `-n` to `search --contains`. Each listed file gets a `line` field starting at 1. A match spanning lines uses its starting line. The report omits the line’s text.
+
+Right-click a content match and choose **Export all matching files with line numbers (CSV)…** to include matches beyond the visible list. In a terminal, `search --csv matches.csv` saves all confirmed matches in tree order, even with `--limit 1`. Add `--line-number` to a content search for the `first_match_line` column. Sum `counted_bytes` to avoid double-counting files inside matching folders. `--ci-summary` limits the console to totals. The CSV still contains full paths.
+
+Select one or more content search results and right-click **Copy paths with first matching line numbers**. Each line looks like `D:\Dev\build.log:22001`. Check the full paths before sharing.
+
+A complete folder scan can still be followed by an incomplete content check. Look at `partial` in the scan record and `complete` in the next record. If a file changes or cannot be read, `duplicates` counts it in `unreadable_files`. For `search --contains`, check `contents.unreadable`, `contents.online_only` and `contents.only_beginning_read`. A nonzero count in these fields leaves the report incomplete and returns `1`. Confirmed matches remain available. `--limit` shortens only the list. An unknown budget also leaves the report incomplete. If another folder exceeds its budget, the exit code stays `4`.
+
+With `--ci-summary`, `search` and `duplicates` each print one JSON record. `partial` describes the scan and `complete` covers the whole check. `search_summary` includes `count` and `bytes`. A content search also reports `contents`. `duplicates_summary` includes `groups`, `copies` (all files in those groups), `extra_bytes` (logical bytes beyond one copy per group) and `unreadable_files`. Hard links count once. `extra_bytes` does not estimate free space. Totals cover all matches, regardless of `--limit`. An interrupted check reports `null` for unavailable counters. Output omits paths, owner names and query text. Your shell or CI runner may still log the command itself.
+
+With `search`, use `--min-matches` and `--max-matches` together or separately. Both bounds are inclusive and apply to the full `count` before `--limit`. A content search counts each matching file once. To check for exactly one log containing `BUILD SUCCESSFUL`, set both bounds to `1`.
+
+```text
+je-file-tree-cli search D:\Dev --name "*.log" --contains "BUILD FAILED" --max-matches 0 --ci-summary
+je-file-tree-cli search D:\Dev --name "*.log" --contains "BUILD SUCCESSFUL" --min-matches 1 --max-matches 1 --ci-summary
+```
+
+When a bound is set, `match_check` reports `min`, `max` and `passed` in either output format. An omitted bound is `null`. A complete search returns `0` for a pass and `4` for a failure. A partial search returns `1` and leaves `passed` at `null`. An interrupted summary also leaves it at `null` and returns `130`. CSV output still contains all confirmed matches.
+
 The output is one JSON record per line, for scripts to read; errors go to standard error. The exit code tells how it went:
 
 | Exit code | Meaning |
@@ -559,8 +632,102 @@ The output is one JSON record per line, for scripts to read; errors go to standa
 | 1 | Something was left out or could not be read, a budget's size is unknown, or `leftovers` found no list of installed programs. |
 | 2 | An argument is wrong. |
 | 3 | A scan, comparison or export failed. |
-| 4 | A folder is over its budget. |
+| 4 | Folder usage exceeds its budget, growth exceeds a limit, or the search count is outside the requested range. |
 | 130 | Interrupted with Ctrl+C. |
+
+### Project and tool inventories
+
+Under **Tools → Projects and rebuildable data**, filter by path, project type or minimum size. FileTree ranks all matches before showing up to 1,000. Click a heading to sort the visible rows. The percentage uses known logical bytes. In **Development tools**, select a tool to see every location. Double-click a location to select that folder in the tree.
+
+FileTree recognises Go, .NET, Visual Studio, CMake, Swift, Dart, Zig, Elixir, OCaml, Haskell, Ruby and PHP alongside Git, Python, Node.js, Rust, JVM and Conda. A project can have several kinds. A name such as `obj` or `vendor` alone does not make a folder rebuildable. Review eligibility still depends on age, coverage, protection and the selected policy.
+
+Select a project and click **Show locations** to see its 100 largest Git and rebuildable paths. Double-click a row to find it in the tree. A Git pointer file contributes only its own size. Review includes eligible paths beyond this preview. Above 1,000 candidates, the button sends the largest 1,000 for review. Check the list before moving anything.
+
+With `projects`, repeat `--kind` to match any listed kind. `--path-contains` searches the full path. `--sort generated` ranks by bytes and `--sort generated-share` by fraction. `--policy` adjusts `reviewable_count`. With `dev-tools`, repeat `--tool` to match several tools. `--min-size` applies to each project or the sum for each tool. `--store-limit` caps the preview at 100 locations per tool by default.
+
+In **Development tools**, use Ctrl+F to search storage paths, pick a tool or set a minimum logical size per location. The CLI applies `--path-contains` and `--min-store-size` to recorded locations before testing each tool's remaining total against `--min-size`. Shares use the matching locations for that tool. CSV includes all matches across tools, regardless of the selected row. Clearing the filters restores the original inventory without scanning again. Copied commands use the tool's own settings and may affect locations outside the filter.
+
+`projects --locations 10` includes up to ten paths in each JSON entry. The range is 1–100. `location_count` counts all recorded Git and rebuildable paths. `reviewable_bytes` is the logical size of all eligible items. Both fields appear in the project CSV.
+
+**Export locations CSV** includes all Git and rebuildable paths in the matching projects, even beyond the preview. In the CLI use `projects --locations-csv paths.csv` or `scan --project-locations-csv paths.csv`. Each path appears once. `project_path` is the outermost matching project, `owner_path` the nearest detected project. `share_of_project` is the fraction of the outer project’s logical size. `reviewable=1` means a person can review this item under the current policy.
+
+Rank by **Reviewable size** (`--sort reviewable`) to compare the logical size of all eligible items. **Eligible only** (`--reviewable-only`) hides projects with no candidates and restricts location previews, `location_count` and the locations CSV to eligible paths. Each matching project retains its full known size, including Git data. `reviewable_bytes` appears on every JSON row and in the totals even without `--locations`. Actual free space depends on the storage layout and what you choose to remove. As you filter or export, the age check uses the time when you opened the inventory. Reopen it to refresh eligibility.
+
+Use `--ci-summary` with `projects` or `dev-tools` to log one JSON record without paths or names. `detected` counts all recognised projects or tools. `count` and `totals` cover all matches before display limits. On a partial scan, check `totals.complete` for coverage of those matches. If interrupted, the inventory totals are `null` when a partial record is available. Read or export errors return `inventory_failed` (3). CSVs keep their paths.
+
+With `scan --ci-summary --inventories`, one scan gives you `inventories.projects` and `inventories.dev_tools`. Add `--compare` to check growth at the same time. Both inventories cover the current scan, even when you filter changes. A tool cache can sit inside a project, so keep their sizes separate. Check `inventories.partial` for the current scan. If a stopped scan produces a partial record, `inventories` is `null`.
+
+Use **File → Export → Project and tool usage without paths** or `scan --inventory-html inventory.html` for a printable page. It covers the current scan, including matches outside the preview. Sizes count only the outermost project folders. Tool rows are ranked by estimated size on disk. Review estimates use the current window settings or the policy you supply in the CLI. Without a policy file, the CLI uses the default rules. Stopping a scan leaves those estimates unavailable.
+
+For matching rules across the window and CI, export the cleanup policy as `cleanup-policy.json`. Use `scan --policy cleanup-policy.json` with `--inventory-html`, `--projects-csv`, `--project-locations-csv` or `--ci-summary --inventories`. FileTree reads the policy once before scanning. Only review eligibility changes. Disk usage and scan scope stay the same. Keep the policy separate from every output.
+
+The page keeps built-in tool names, counts and exact sizes. It leaves out project names, paths and scan times. CSV exports and normal console output still contain paths. Add `--ci-summary` to omit paths in the log. The page works offline without scripts. If you print to PDF, disable browser headers and footers to avoid adding the page’s local file path.
+
+`detected` counts all recognised items. `count` and `totals` cover every match before `--limit`. Nested projects appear individually. Sum only rows with `included_in_totals=1` in the CSV. The exports contain every match, including stores beyond the preview. `complete` describes the row and `scan_complete` describes the scan. `--projects-csv` and `--dev-tools-csv` reuse the same scan as `--json`.
+
+### Checking build growth
+
+Save `before.json` before the build. After it finishes, run the next scan from a directory outside the project so that reports stay outside the measured tree.
+
+```powershell
+je-file-tree-cli scan D:\Dev\app --json before.json
+je-file-tree-cli scan D:\Dev\app --compare before.json --json after.json --breakdown --change-depth 2 --max-growth 1GiB --growth-budget dist=200MiB --changes-html changes.html
+```
+
+Both `compare` and `scan --compare` check net logical growth. Equality passes. Repeat `--growth-budget` with distinct relative folder paths on single-root scans. Combined scans accept `--max-growth` for the total. `1G`, `1GB` and `1GiB` each mean 1,073,741,824 bytes.
+
+For repeatable builds, save the following two lines as `growth-limits.txt` (UTF-8). You can also paste them into **Growth limits…**.
+
+```text
+1GiB
+dist=200MiB
+```
+
+```powershell
+je-file-tree-cli compare before.json after.json --growth-file growth-limits.txt
+```
+
+In either comparison window, choose **Growth limits… → Limit files → Open limits…** to preview this file. An invalid file leaves your draft intact. Undo restores the text you had before opening the file. Choose **Save limits as…** to write a separate copy. **Apply** updates the comparison.
+
+Use **F4** for the next issue and **Shift+F4** for the previous one. The editor selects the size of an exceeded limit, the path of an unknown folder or the first invalid line. To edit any result, double-click its path or size, or focus that cell and press **Enter**.
+
+When you open or paste a large set of limits, the editor can show a long run of empty lines as one line with a count. Keep this line intact to preserve the blanks when copying or saving. Error messages still use the original line numbers.
+
+When the HTML report shows more than one status, select a status or use the arrow keys to filter the limits. Printing includes the visible limits and the folder changes below them. Use **Jump to folder changes** to skip a long list. The HTML file keeps every limit. To hide paths, save a separate shared copy.
+
+The file works with `compare` and `scan --compare`. Blank lines are ignored. Each file must contain a rule and be at most 8 MiB. Repeat `--growth-file` to combine files. Inline rules come first, then files in command order. Each scope can appear only once. If set, `FILETREE_SCAN_INPUT_ROOT` also covers the limits files. Choose separate output names for reports.
+
+`growth_budget.budgets` lists the change and `over_by` for each rule. An empty path means the root. A folder missing on one covered side counts as an addition or removal. If missing on both sides, unreadable or beyond an export’s depth, the change stays `null`. Inspect `reason` and `unknown`. A complete comparison returns `4` for any known excess, `1` for an unresolved check alone and `0` when all checks pass. An incomplete live comparison returns `1`. Offline comparison rejects incomplete files.
+
+Live comparisons leave a folder rule unresolved if the new path passes through a link (`after_linked`) or a file (`after_not_folder`). Saved scans only describe folders, so offline comparisons cannot distinguish these replacements from removal.
+
+Filters and preview limits do not affect these checks. Use `--breakdown` to count each byte once. Set the display depth with `scan --compare … --change-depth 2` or `compare … --max-depth 2`. The `scan --max-depth` option still controls the JSON and folder CSV exports.
+
+Use `compare --html` for a comparison page or `scan --compare … --changes-html` alongside the ordinary `scan --html` report. The comparison page includes all requested growth limits and the same `--limit` preview as JSON. An incomplete scan leaves the net change unknown. `--language` selects `en`, `zh-TW`, `zh-CN`, `ja` or `ko`. The page uses no scripts or external resources. Check paths and folder names before sharing.
+
+Before attaching a report to an issue, open the menu next to **Save HTML…** and choose **Save HTML with paths hidden…**. This works for a live comparison and for two saved scans. The command line can write both versions from one comparison.
+
+```text
+je-file-tree-cli compare before.json after.json --growth-budget dist=200MiB --html local.html --shared-html changes-shared.html
+je-file-tree-cli scan D:\Dev\app --compare before.json --shared-changes-html changes-shared.html
+```
+
+Only `changes-shared.html` hides the scan roots, saved times, folder names and search text. Match a numbered folder in the growth limits to the same number in the changes table. The numbers are local to one report. Exact sizes, counts and limits remain visible. Review them before sharing. JSON, CSV, console output and other reports retain paths. The command saves files locally.
+
+To keep paths and saved times out of the comparison log, add `--ci-summary` to `compare` or `scan --compare`. The command emits one `comparison_summary` JSON record. It skips ranking if no comparison HTML or CSV is requested. File exports and exit codes keep their usual behavior.
+
+```text
+je-file-tree-cli compare before.json after.json --ci-summary --max-growth 1GiB --growth-budget dist=200MiB --shared-html changes-shared.html
+```
+
+`count` includes all matching changes. `growth_budget` gives the number of limits checked (`checked`), exceeded (`exceeded`) or unverifiable (`unknown`). `max_over_by` is the largest excess in bytes, `0` if all known checks pass, or `null` if no check has a known result. Incomplete totals and net changes are `null`. Errors are reduced to `invalid_arguments` (2) or `comparison_failed` (3). The CI runner may still log the command line.
+
+Use `--ci-summary` on the initial scan, too. Run the first command before building, the second after building. Without `--compare`, `scan` emits one `scan_summary` record after saving any requested files. On a partial scan, `known_bytes` counts the bytes seen so far, while `logical_bytes`, `files` and `folders` are `null`. Read or export failures return `scan_failed` (3). Keep both snapshots private.
+
+```text
+je-file-tree-cli scan D:\Dev\app --json before.json --ci-summary
+je-file-tree-cli scan D:\Dev\app --compare before.json --json after.json --ci-summary --max-growth 1GiB --growth-budget dist=200MiB --shared-changes-html changes-shared.html
+```
 
 ## Keyboard shortcuts
 

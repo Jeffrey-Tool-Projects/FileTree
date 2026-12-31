@@ -37,7 +37,7 @@ Two rules hold the layers together:
 
 | Area | Core | Window |
 |---|---|---|
-| Scan | `scanner.py`, `node.py`, `native_scan.py`, `mft_scan.py`, `multi_scan.py`, `exclusions.py`, `allocation.py` | `window_scans.py`, `scan_worker.py`, `scan_bar.py`, `live_refresh.py` |
+| Scan | `scanner.py`, `scan_paths.py`, `node.py`, `native_scan.py`, `mft_scan.py`, `multi_scan.py`, `exclusions.py`, `allocation.py` | `window_scans.py`, `scan_worker.py`, `scan_bar.py`, `live_refresh.py` |
 | Changes after a scan | `change_watch.py`, `refresh.py` | `change_watch.py`, `folder_refresh.py` |
 | Kept results | `last_result.py`, `reopen.py`, `windows_journal.py` | `last_results.py`, `index_options.py` |
 | Space outside the files | `hidden_space.py`, `capacity.py` | `hidden_space_dialog.py`, `capacity_panel.py` |
@@ -50,10 +50,11 @@ Two rules hold the layers together:
 | Duplicates | `duplicates.py`, `duplicate_links.py`, `similar_*.py` | `duplicates_panel.py`, `copy_comparison.py` |
 | Media | `media_info.py`, `media_distribution.py`, `media_cache.py` | `media_distribution.py`, `media_gallery.py` |
 | Rename, move, copy, archive | `namespace_moves.py`, `rename_template.py`, `organize_rules.py`, `verified_copy.py`, `zip_archive.py`, `compression.py` | `namespace_dialog.py`, `organize_dialog.py`, `copy_dialog.py`, `zip_dialog.py`, `compression.py` |
-| History and budgets | `history.py`, `compare.py`, `live_compare.py`, `folder_budgets.py`, `forecast.py` | `history.py`, `changes_panel.py`, `live_compare.py`, `folder_budget_store.py`, `forecast.py` |
+| History and budgets | `history.py`, `compare.py`, `growth.py`, `live_compare.py`, `folder_budgets.py`, `forecast.py` | `history.py`, `changes_panel.py`, `live_compare.py`, `folder_budget_store.py`, `forecast.py` |
 | Background work | `background.py`, `automation.py`, `recurring.py`, `task_registry.py` | `background_monitor.py`, `task_center.py`, `task_sources.py` |
-| Drives and programs | `disks.py`, `programs.py`, `leftovers.py`, `projects.py`, `dev_tools.py`, `virtual_disks.py` | `volumes.py`, `disks_dialog.py`, `programs.py`, `projects.py`, `virtual_disks.py` |
-| Scan reports | `report.py`, `report_page.py`; `report_files.py` outside the core | `report_dialog.py`, `report_export.py` |
+| Drives and programs | `disks.py`, `programs.py`, `leftovers.py`, `virtual_disks.py` | `volumes.py`, `disks_dialog.py`, `programs.py`, `virtual_disks.py` |
+| Development inventories | `projects.py`, `dev_tools.py`, `inventory_csv.py` | `projects.py`, `project_locations.py`, `dev_tools.py`, `inventory_tables.py`, `inventory_export.py` |
+| Scan reports | `report.py`, `report_page.py`, `inventory_page.py` and the shared `report_files.py` | `report_dialog.py`, `report_export.py` |
 | Errors and problem reports | `run_log.py` | `diagnostics.py`, `problem_report.py` |
 | Look and language | `formatting.py` | `themes.py`, `fluent_style.py`, `text_scale.py`, `i18n.py`, `strings/` |
 
@@ -62,6 +63,10 @@ Two rules hold the layers together:
 | Start with | Goes to | Result |
 |---|---|---|
 | `je-file-tree [folder]`, `python -m je_file_tree`, `python start_file_tree.py` | `gui.app.run` | Opens the window and scans the folder if one is given |
+| `je-file-tree --help`, `je-file-tree --version` | `gui.startup_info.show_information` | Shows examples or the installed version before loading settings, requesting elevation or starting a scan. Windowed launchers display a dialog. `je-file-tree-cli --version` uses the same package version. |
+| `je-file-tree --open-search Search --name "*.log" --contains "CACHE MISS"` | `gui.startup_search.startup_search` | Scans a local folder, opens Search and waits for an explicit content search |
+| `je-file-tree --open-scans old.json today.json` | `gui.app._open_scans` | Opens the existing comparison dialog on 1 to 16 local snapshots and exits when it closes |
+| `je-file-tree --open-changes old.json today.json --growth-file growth-limits.txt` | `gui.startup_changes.open_changes` | Opens one saved comparison with optional limits, without showing the overview |
 | `je-file-tree-cli <command>`, `python -m je_file_tree.cli` | `cli.main` | Newline-delimited JSON on standard output and an exit code. Writes reports to explicitly requested destinations. |
 | `python tools/build_nuitka.py` | Nuitka | A stand-alone program in `build/`; see the [build guide](nuitka.md) |
 
@@ -76,6 +81,30 @@ The functions other Python code is meant to call:
 In the window, `gui.app.create_window` makes one window and `create_workspace` a window with scan tabs.
 Both are passive: only the real entry point records errors (`gui.diagnostics`), starts the update check, the tray
 icon and the schedules.
+
+`gui.startup_search` claims direct search requests before a positional argument can become a scan
+root. It resolves the folder before any elevation request and validates single-line inputs against the
+same UTF-16 limits and content encodings as the GUI. The workspace's first tab holds the draft for
+one scan. Stopping, replacing or failing that scan or navigating away discards the draft. On success,
+`SearchPanel.prepare` runs the ordinary metadata query. With `--contains` it limits candidates to
+files, fills the editable content field and waits for Enter or the search button. The command does
+not save the draft as a named search. `je-file-tree-cli search` remains the unattended path.
+
+`gui.scan_overview.startup_files` separates `--open-scans` from workspace startup before the
+first positional argument can become a scan root. It preserves input order, accepts
+`--portable` and applies the same local JSON path checks as drag and drop. The standalone
+dialog reads its own presentation settings. Its worker handles bad files independently
+and joins on close. This route skips the administrator prompt, workspace restoration,
+last-folder scan, update check, tray icon and schedules.
+
+`gui.startup_changes` handles `--open-changes` and claims malformed `--growth-file` requests before
+the workspace can start. A cancellable worker selects both local JSON inputs, reads the optional
+limit file, loads the pair in order and checks that the saved scopes are complete and compatible.
+It shares `core.scan_overview.configured_input_root` with the CLI. The progress window appears only
+on a slow read. On success, `SavedChangesDialog` receives both directions of the growth check and
+retains the three input identities for exports even when a user clears all limits. A rejected
+argument returns 2, an unreadable or invalid pair or limits file returns 3 and a stopped import
+returns 130. Closing the comparison returns 0 regardless of growth. Build jobs still use the CLI.
 
 ## 4. Main flows
 
@@ -94,6 +123,11 @@ icon and the schedules.
 
 Stopping gives an incomplete outcome with everything read so far. A new scan replaces the old one only after
 the old worker has really finished.
+
+On Windows, `core.scan_paths.read_path` gives read-only OS calls an extended path when needed.
+Keep the ordinary path for `Node`, exclusions, progress, comparisons and exports. Content readers
+check identity on that same extended path before and after the read. Changes to file names and
+contents still go through the existing operation-specific checks.
 
 ### Showing results
 
@@ -268,7 +302,54 @@ Charts in the workspace use the owning window's export workers so the chart widg
 can be replaced while its image is being written.
 
 Full search exports use the nodes and byte contributions captured in traversal
-order. Consecutive matches with the same parent can reuse a directory prefix.
+order. The content worker counts regular files and streams them to the reader.
+It ranks the matches once and hands the list and CSV rows to the GUI together.
+When the same query runs on a refreshed tree, the worker keeps only the original
+nodes still present in the new result. A replacement with the same path must be
+checked again. The GUI withholds the old rows and export while the worker runs.
+
+The GUI and `search --contains --line-number` count line breaks before each
+confirmed hit as the decoder advances. A split CRLF counts once. The reader
+keeps one unsigned line number per matching file in traversal order. The worker
+maps those numbers back to the ranked nodes by identity. The search context menu
+captures the paths and first line numbers of the selection before opening. A
+refresh can detach the selected nodes while the menu is open. Count-only CI reports
+skip both line accounting and the per-file arrays. No log text is saved.
+
+`gui.search_panel` shows the first matching line above a single hit or for one
+selected row. Cards and the sorted table use the same selection model. A single
+selection follows that file in the tree unless a tree filter hides it. The line
+button or explicit activation opens Details. `gui.preview_pane` keeps the preview
+switch unchanged and reveals the line, jump control or highlighted text through
+both scroll areas while focus remains in the preview.
+
+The GUI and `search --csv` send the original traversal rows to `core.search_export`.
+A separate content-search menu action and CLI `--line-number` opt in to the
+`first_match_line` column. With unchanged rows, the writer consumes the packed
+line numbers in order. After a refresh it walks surviving files by identity.
+A reordered list falls back to a single lookup table for the remaining rows.
+The save dialog checks its result again on return. Changing filters cancels the
+worker before publication. A CSV explicitly requested with `--ci-summary` contains
+the full paths even though the console lists only totals.
+
+Search and previews use `core.text_encoding` for the supported encodings, signature
+precedence and binary checks. The details pane asks the current tab for the query,
+encoding and first line only for visible content matches. A manual preview override is local
+to the selection and repeats the guarded, bounded read. `gui.preview_lines` maps the
+first folded match on each displayed line back to UTF-16 positions in the original
+text. Navigating the highlights requires no additional file reads.
+
+The ordinary preview still reads only the first 64 KiB of text. Only a click
+on **Show first match** starts a guarded excerpt read on the preview worker.
+It uses the original search encoding, decoder, matcher and 16 MiB ceiling,
+checks the line against the completed search and retains only a bounded text
+window. The excerpt carries its original starting line into `gui.preview_lines`.
+A new selection or search invalidates pending and displayed excerpts.
+If a hidden tab loses its excerpt or needs a different automatic encoding, it
+defers the ordinary preview until the tab is visible. A stop, a changed
+selection or turning previews off cancels the deferred read.
+
+Consecutive matches with the same parent can reuse a directory prefix.
 The writer drops that prefix when the parent changes or is missing, or when a
 name is empty or contains a slash, backslash or colon.
 
@@ -311,6 +392,17 @@ depends on none of them. What it promises to the outside:
   existing ones keep their meaning.
 - **Console output.** One JSON document per line, with the exit codes listed in the
   [guide](docs/guide.md#command-line).
+  Reports distinguish the coverage of the scan from the completeness of the requested
+  analysis. A changed file can leave a content or duplicate check incomplete even after
+  a full scan. For `search` and `duplicates`, `--ci-summary` emits the scan counts and an
+  explicit list of counters in a single record. It excludes query text and names.
+  Optional `search --min-matches` and `--max-matches` check the total before display
+  limits in either output format. `match_check.passed` remains `null` on an incomplete
+  report or interruption. A complete result outside the inclusive range returns
+  exit code 4 after writing any requested CSV. Checks reuse the existing count.
+  `search.matching_files` passes filtered candidates to `content_search.search_contents`
+  in traversal order. Work is bounded to four batches per worker. File-group counts
+  reuse the duplicate reader without folder comparison, proofs or per-file output.
   The `compare` command reads two saved scans through `core.scan_overview.import_scan`.
   It passes their folder indexes to `core.compare.iter_saved_changes` without opening the recorded paths.
   Both the command and the computer overview cap each input at 512 MiB during the read.
@@ -327,6 +419,128 @@ depends on none of them. What it promises to the outside:
   Live comparisons pass only confirmed changes to the collector. The JSON record and
   exit code signal incomplete coverage. Filters leave the scan and its other exports
   unchanged. Offline `net_change` still uses the two root sizes.
+  The optional `growth_budget` record compares whole subtrees independently of the preview,
+  CSV filters and breakdown. `core.growth.check_growth` reads recorded sizes at their original
+  depth. Missing paths on both sides and unknown coverage have no signed change. Complete
+  comparisons return 4 on a known excess and 1 for unresolved checks without an excess.
+  Live `--change-depth` limits the comparison independently of `--max-depth` on exports.
+  Live rules share a walk down the named branches. Each rule holds an iterator over
+  its remaining path components. A link or file blocking a rule makes its result unknown.
+- **Comparison views and HTML.** `gui.change_filters.ChangeView` keeps the requested depth,
+  counting method and list filters together. The live panel reuses its loaded scan.
+  Only depth and counting changes rerun `CompareWorker`. A successful worker publishes
+  the settings and rows together. Charts use the full comparison at the effective depth.
+  List filters only affect the preview and exported list. The saved-pair dialog keeps its
+  ranked preview for HTML. It reuses that preview for CSV only if it contains every match.
+  `core.change_page` streams a script-free, printable page through the normal atomic export
+  path. It takes two small source descriptions, the same `ChangeReport` as the preview and
+  any growth checks. The live window captures those inputs before opening the file chooser.
+  `core.growth.summarize_growth` gives the editor, CLI and HTML writer the same counts.
+  For mixed results, native radio buttons and CSS filter the limits on screen and in print.
+  The page retains every check. The filter never changes the independent folder preview.
+  The console takes `--html` on `compare` and `--changes-html` on `scan --compare` so a scan
+  can save its own HTML report at the same time. Both protect all loaded input files.
+  `--shared-html` and `--shared-changes-html` use the same preview for a separate local
+  copy. `gui.change_export` offers both choices in the live and saved comparison views.
+  The renderer omits root names, saved times and filter text, then numbers the folders
+  in display order. It retains only the growth checks' lookup keys so a matching change
+  can reuse its number. The scan, JSON, CSV and regular report keep their original data.
+  `gui.saved_growth` previews per-pair limits by looking up complete saved indexes.
+  Both scan directions keep a separate result until the comparison window closes.
+  Applying a limit preserves the sorted preview and selection. The HTML writer
+  takes the same measurements even when no changes match the list filters.
+  For a live tree, `CompareWorker` records `Coverage` alongside the rows. `GrowthLookup`
+  reuses it, waits 160 ms after an edit, and runs at most one lookup at a time.
+  Only the latest draft can enable Apply. A rescan rechecks limits against the
+  same saved baseline and root locations. The HTML writer captures those checks
+  before the file chooser opens so later edits cannot change the exported values.
+  `core.growth_input` parses the editor text and `--growth-file`. The CLI reads
+  each UTF-8 file through the same bounded reader as saved scans, including the
+  configured input root and identity checks. It validates scopes across direct
+  options and files, then protects each input through report publication.
+  Limit checks and wide live folders use `core.pacing.paced_entries`. They discard
+  partial results on cancellation, including a stop during the last batch.
+  `gui.growth_files` reads or atomically saves an editor draft on a worker.
+  Opening replaces the text in a single undoable edit only after all checks finish.
+  `GrowthLookup` processes large pasted drafts in the background and prepares both
+  directions for a saved pair. The accepted preview retains its input identities
+  so that changing direction or rescanning keeps the original limit files protected.
+  `gui.growth_navigation.RuleNavigator` indexes exceeded and unknown rows in input
+  order. It uses `GrowthRule.line` and Qt document blocks to select the original
+  size or folder in the draft, even after blanks or path normalization.
+  `core.growth_input` splits bounded groups at complete line endings. The input
+  stays in memory but a bad first line never creates a list for the rest of the file.
+  `gui.growth_editor.LimitEditor` folds runs of empty lines in large files and pastes.
+  A Qt character property identifies a folded line through undo and redo. The editor
+  maps source lines to visible blocks and restores the blanks for copying and saving.
+  `gui.change_selection` captures the original paths of selected rows in display order.
+  Filter changes restore only surviving rows from the same comparison. The live table and
+  tile view share this selection. Their file menu targets the clicked item alone.
+  `gui.growth_selection` checks multi-folder additions in short event-loop turns. It
+  keeps existing rules and lets the editor append the new ones as one undoable edit.
+  A closed editor or a newer draft discards an outstanding selection.
+  With `--ci-summary`, the CLI emits one aggregate record from an explicit set of fields
+  and replaces argument and I/O diagnostics with fixed error codes. For an initial scan,
+  `scan_summary` is emitted after requested exports succeed and separates known bytes
+  from incomplete totals. For a comparison without row exports, `comparison_summary`
+  counts filtered changes directly, skipping the ranked preview. The CI runner controls
+  any logging of the command line itself.
+- **Project and tool inventories.** `projects` and `dev-tools` consume the same recorded
+  tree and coverage as the scan summary. Project accounts fold into their parents before
+  ranking. Only the outermost matching rows enter totals. The CSV marks them with
+  `included_in_totals`. Tool grouping stops at each outermost recognised store before
+  applying tool filters. Eligibility for manual review continues to use `find_reviewable`.
+  Both dialogs run traversal and CSV writes on workers, discard outdated results and
+  protect comparison inputs at file selection and publication. The CLI can also write both
+  inventories with `scan --projects-csv … --project-locations-csv … --dev-tools-csv …` in the same scan.
+  The dialog uses one `ProjectInventory.as_of` timestamp for age checks across filters,
+  index queries and exports. Reopening the dialog starts a new inventory. The dialog
+  asks for an optional `ProjectIndex` with the first inventory. Each recorded
+  project refers to its nearest parent by discovery order. Further filters recompute
+  disjoint totals and rankings from these records. Independent heaps keep the largest
+  1,000 review candidates and up to 100 Git and generated paths. The CLI requests
+  `review_limit=0` to skip the dialog's node list. Location previews and CSV rows keep
+  their own limits. A completed child can pass its heap to an empty parent. Other nested heaps merge into
+  the parent while full counts and sizes travel separately. Ranking by reviewable size
+  uses all eligible bytes. The eligible-only filter takes its path preview from the
+  candidate heap and excludes empty matches before ranking. A location belongs to one outermost matching
+  scope and retains its nearest detected project. The optional location CSV streams at
+  discovery time, independently of both preview limits. An eligible descendant qualifies
+  every enclosing project that passed the other filters. Project summaries stream as each
+  account closes. The location view navigates to recorded nodes.
+  Project review still uses the central review queue. Either 4,096 projects or 16,384
+  combined review and location references can fit in the index. Above either limit,
+  the next query walks the recorded tree again.
+  Neither the CLI nor the ordinary `projects()` API builds the index by default.
+  For `projects --ci-summary` and `dev-tools --ci-summary` the CLI emits coverage and
+  aggregate counts after any requested CSV writes. It skips building JSON rows and
+  limits the project preview to one internal row without locations. An interrupted
+  report has null inventory totals and the ordinary cancellation status.
+  Adding `--inventories` to a live `scan --ci-summary` reuses the recorded tree and the
+  same project and store traversals as the optional CSV files. This extra field describes
+  only the current scan, independent of the comparison's change filters and earlier coverage.
+  Both paths into the CLI call `project_counts` and `tool_counts` for the same numeric schema.
+  The shared outer-store walk keeps an iterator for each branching ancestor. A report
+  that needs only tool totals uses `summarise_tools` to accumulate sizes, counts and gaps
+  without collecting or sorting store nodes. When CSV needs those nodes, the same
+  `ToolSummary` comes from the completed groups. A stopped traversal discards its counters.
+  `scan --inventory-html` uses those same traversals even with CSV exports, CI counts and
+  a comparison in one command. `InventoryPage.from_results` reduces both inventories to
+  immutable counters and built-in tool keys. The script-free page shows exact sizes and
+  tool names. Its writer receives no scanned nodes, commands, filters or project names.
+  The window passes its current cleanup policy and coverage into `prepare_inventory` on
+  `ReportWorker`. This route skips detailed report tables and chart capture. Both routes
+  use the standard output guard and an atomic file replacement.
+  The optional `scan --policy` uses the same policy loader as `projects` and `cleanup`.
+  It captures the input identity when reading, validates targets before and after scanning,
+  and protects that identity alongside the baseline and growth rules at publication.
+  `ToolQuery.select` filters the recorded outer stores by path and per-location size,
+  then checks the remaining total per tool. The dialog keeps the original inventory and
+  whole-scan coverage while a worker builds each filtered view. The view and its CSV
+  share those groups. Changing filters invalidates the pending results and export action.
+  Project and store filters share `InventoryFilters`. For at least 4,096 locations,
+  `StoreModel` orders captured row ordinals on a worker. Only the current order reaches
+  `_TableModel._apply_order`, which remaps persistent cells on the GUI thread.
 - **Saved scans.** JSON with `"format": "file-tree/1"`. Older saved scans must stay readable.
   A bounded export records `max_depth`. Comparisons stop at the shallowest recorded limit.
   Folder errors mark the affected totals as unknown. A live comparison or a computer overview

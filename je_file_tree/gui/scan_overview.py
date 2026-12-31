@@ -63,6 +63,34 @@ _LOG = logging.getLogger(__name__)
 _MAX_DEPTH = 50
 
 
+def local_argument(name: str) -> str | None:
+    """Accept a native local path from a startup argument without probing the disk."""
+    if (not name or name.startswith("-") or name.replace("\\", "/").startswith("//") or "\0" in name
+            or (not Path(name).drive and QUrl(name).scheme())):
+        return None
+    path = Path(name).absolute()
+    if not path.is_absolute() or str(path).replace("\\", "/").startswith("//"):
+        return None
+    return str(path)
+
+
+def startup_files(arguments: Sequence[str]) -> tuple[str, ...] | None:
+    """Return ordered local snapshots, an empty tuple for an invalid request, or None for normal startup."""
+    option = "--open-scans"
+    if not any(arg.partition("=")[0] == option for arg in arguments):
+        return None
+    words = [arg for arg in arguments if arg != "--portable"]
+    if words[0] != option or not 1 <= len(words) - 1 <= MAX_SCANS:
+        return ()
+    urls = []
+    for name in words[1:]:
+        path = local_argument(name)
+        if path is None or not name.casefold().endswith(".json"):
+            return ()
+        urls.append(QUrl.fromLocalFile(path))
+    return tuple(_dropped_files(urls))
+
+
 def _dropped_files(urls: Sequence[QUrl]) -> list[str]:
     """Accept a whole selection of local JSON paths. The import worker checks the files."""
     files = []

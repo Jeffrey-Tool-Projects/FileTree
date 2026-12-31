@@ -15,9 +15,9 @@ from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPolygonF, QRegion
 
 W, H, FPS = 1920, 1080, 30
-BACK = QColor("#2b2f36")  # the ground of FileTree's icon
-DEEP = QColor("#1c1f24")
-INK, SOFT = QColor("#f5f7f9"), QColor("#b9c1cc")
+BACK = QColor("#101d30")
+DEEP = QColor("#091221")
+INK, SOFT = QColor("#f5f7f9"), QColor("#d5e5f4")
 STAGE = 930  # height of the part the window is shown in; the caption stands below it
 _CAPTION_X, _HEADLINE_Y, _DETAIL_Y = 211, 994, 1041
 _MARKS_H = 8
@@ -66,8 +66,9 @@ class Encoder:
         self.frames = 0
         self._process = subprocess.Popen(  # noqa: S603 - a fixed program without a shell
             [program, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{W}x{H}",
-             "-r", str(FPS), "-i", "-", "-an", "-c:v", "libx264", "-preset", "slow", "-crf", "33",
-             "-tune", "animation", "-g", "300", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(target)],
+             "-r", str(FPS), "-i", "-", "-an", "-c:v", "libx264", "-preset", "faster", "-crf", "27",
+             "-tune", "animation", "-g", "180", "-threads", "3",
+             "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(target)],
             stdin=subprocess.PIPE)
 
     def add(self, frame: QImage) -> None:
@@ -241,7 +242,8 @@ class Film:
                 painter.setOpacity(strength)
                 draw_line(painter, QPointF(_CAPTION_X, _HEADLINE_Y), text[0],
                           font(self.language, 40, QFont.Weight.DemiBold), INK)
-                draw_line(painter, QPointF(_CAPTION_X, _DETAIL_Y), text[1], font(self.language, 26), SOFT)
+                draw_line(painter, QPointF(_CAPTION_X, _DETAIL_Y), text[1],
+                          font(self.language, 32), SOFT, W - 2 * _CAPTION_X)
         painter.setOpacity(1)
         self._draw_marks(painter)
 

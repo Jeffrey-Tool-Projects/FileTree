@@ -58,6 +58,25 @@ def _wait_exports(qapp, window):
     _wait(qapp, lambda: not window._captures and not window._exports)
 
 
+@pytest.mark.parametrize("shared", [False, True])
+def test_live_change_report_protects_the_original_across_the_save_dialog(window, qapp, compared, monkeypatch, shared):
+    source, notices = compared
+    original = source.read_bytes()
+
+    def choose(*_args):
+        window.results.changes.stop_comparing()
+        return str(source), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
+    if shared:
+        window.results.changes.html.shared.trigger()
+    else:
+        window.results.changes.html.click()
+    _wait_exports(qapp, window)
+    assert source.read_bytes() == original and len(notices) == 1
+    assert tr("overview_scans_output") in notices[0]
+
+
 @pytest.mark.parametrize("close", [False, True])
 def test_another_tab_protects_comparisons_until_stopped_or_closed(
         workspace, qapp, compared_tabs, tmp_path, monkeypatch, close):
@@ -438,7 +457,7 @@ def test_export_workers_refuse_the_active_scan(window, qapp, compared, monkeypat
         (window.export_list,), (window.export_results, "folders"), (window.export_results, "largest"),
         (window.export_results, "json"), (window.export_chart, "png"), (window.export_chart, "svg"),
         (window.export_view_pdf,), (window.export_report, "html"), (window.export_report, "page"),
-        (window.export_report, "xlsx"),
+        (window.export_report, "xlsx"), (window.export_report, "inventory"),
     ):
         notices.clear()
         checked_on.clear()

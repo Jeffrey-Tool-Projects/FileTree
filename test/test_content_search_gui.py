@@ -5,7 +5,7 @@ import threading
 import pytest
 
 from test_gui import _scanned, _wait, window as window  # noqa: PLC0414 - explicit fixture re-export
-from je_file_tree.gui import content_search as module
+from je_file_tree.gui import content_search as module, i18n
 from je_file_tree.gui.content_search import ContentWorker
 from je_file_tree.gui.task_sources import feed_for
 
@@ -88,11 +88,11 @@ def _held(monkeypatch):
     """Hold the reading until the event is set; stopping still gets through."""
     entered, release, original = threading.Event(), threading.Event(), module.search_contents
 
-    def slow(files, text, *, cancel, progress):
+    def slow(files, text, *, cancel, progress, encoding, capture):
         entered.set()
         while not release.wait(.01) and not cancel.is_set():
             pass
-        return original(files, text, cancel=cancel, progress=progress)
+        return original(files, text, cancel=cancel, progress=progress, encoding=encoding, capture=capture)
     monkeypatch.setattr(module, "search_contents", slow)
     return entered, release
 
@@ -156,3 +156,152 @@ def test_an_error_while_reading_does_not_leave_the_page_waiting(window, qapp, fo
     _look_for(search, qapp, "needle")
     assert len(_listed(search)) == 5 and "Stopped" in search.contents.note.text()
     assert search.contents.button.text() == "Search inside files"
+
+
+@pytest.mark.parametrize("edit", ["clear", "text", "encoding"])
+def test_editing_contents_disarms_pending_results_and_restores_full_export(window, qapp, folder, monkeypatch, edit):
+    entered, release = _held(monkeypatch)
+    search = _searched(window, qapp, folder)
+    panel = search.contents
+    panel.box.setText("needle")
+    panel.start()
+    _wait(qapp, entered.is_set)
+    worker = panel.worker
+    if edit == "clear":
+        panel.box.clear()
+    elif edit == "text":
+        panel.box.setText("different")
+    else:
+        panel.encoding.setCurrentIndex(panel.encoding.findData("cp950"))
+    assert worker.cancel.is_set() and panel.worker is None
+    release.set()
+    _wait(qapp, lambda: worker not in panel._running)
+    assert panel.note.isHidden() and panel.all_button.isHidden()
+    assert len(_listed(search)) == search.export_all._result.count == 5
+
+
+def test_manual_big5_changes_both_results_and_exports_and_survives_retranslation(window, qapp, folder):
+    (folder / "old.log").write_bytes("警".encode("cp950"))
+    (folder / "new.log").write_bytes("警".encode("utf-8-sig"))
+    search = _searched(window, qapp, folder, "*.log")
+    panel = search.contents
+    assert panel.encoding.currentData() == "auto"
+    _look_for(search, qapp, "警")
+    assert _listed(search) == ["new.log"] and search.export_all._result.count == 1
+    panel.encoding.setCurrentIndex(panel.encoding.findData("big5"))
+    assert panel.note.isHidden() and panel.all_button.isHidden()
+    assert _listed(search) == ["new.log", "old.log"] and search.export_all._result.count == 2
+    _look_for(search, qapp, "警")
+    assert _listed(search) == ["new.log", "old.log"] and "Big5" in panel.note.text()
+    original = i18n.current_language()
+    try:
+        for language in i18n.LANGUAGES:
+            i18n.set_language(language)
+            panel.retranslate()
+            assert panel.encoding.currentData() == "big5"
+            assert panel.encoding.accessibleName() == i18n.tr("contents_encoding_name")
+            assert panel.encoding.toolTip() == i18n.tr("contents_encoding_help")
+            assert "Big5" in panel.note.text() and not panel.all_button.isHidden()
+            assert [panel.encoding.itemData(i) for i in range(panel.encoding.count())] == list(module.ENCODINGS)
+            assert all(panel.encoding.itemText(i) for i in range(panel.encoding.count()))
+    finally:
+        i18n.set_language(original)
+        panel.retranslate()
+    panel.box.setText("updated")
+    assert panel.note.isHidden() and panel.all_button.isHidden()
+    assert panel.encoding.currentData() == "big5"
+
+
+def test_manual_encoding_shows_the_unreadable_count_and_a_hint(window, qapp, folder):
+    (folder / "wrong.log").write_bytes(b"\xff\xaf")
+    (folder / "ok.log").write_bytes(b"needle")
+    search = _searched(window, qapp, folder, "*.log")
+    panel = search.contents
+    panel.encoding.setCurrentIndex(panel.encoding.findData("utf-8"))
+    _look_for(search, qapp, "needle")
+    assert _listed(search) == ["ok.log"] and search.export_all._result.count == 1
+    assert "1 that could not be read" in panel.note.text()
+    assert i18n.tr("contents_encoding_error") in panel.note.text()
+    assert "UTF-8" in panel.note.text()
+    panel.all_button.click()
+    assert _listed(search) == ["ok.log", "wrong.log"] and panel.encoding.currentData() == "utf-8"
+
+
+@pytest.mark.parametrize("action", ["complete", "stop", "edit", "rerun"])
+def test_refresh_neither_reopens_files_nor_publishes_stale_rows(window, qapp, folder, monkeypatch, action):
+    search = _searched(window, qapp, folder)
+    panel = search.contents
+    started, finish = threading.Event(), threading.Event()
+    caller, original = threading.current_thread(), module.search_contents
+    rank, threads, reads = module.file_result, [], []
+
+    def read(files, *args, **kwargs):
+        reads.append(threading.current_thread())
+        assert iter(files) is files
+        return original(files, *args, **kwargs)
+
+    def controlled(files, limit, cancel, *, within):
+        threads.append(threading.current_thread())
+        if within is not None:
+            started.set()
+            while not finish.wait(.01) and not cancel.is_set():
+                pass
+        return rank(files, limit, cancel, within=within)
+
+    monkeypatch.setattr(module, "file_result", controlled)
+    monkeypatch.setattr(module, "search_contents", read)
+    _look_for(search, qapp, "needle")
+    first = search.export_all._result
+    assert first.count == 2 and first.rows.nodes is panel._found.matches.files
+    assert panel.narrowed(search._matches) is first
+    assert len(threads) == 1
+    root = window.results.tree_model.root
+    root.children.remove(next(node for node in search.model.rows() if node.name == "one.txt"))
+    search.rerun()
+    try:
+        _wait(qapp, started.is_set)
+        assert panel.refreshing and search.busy
+        assert search.export_all._result is None and not _listed(search)
+        previous = panel.worker
+        if action == "stop":
+            panel.button.click()
+        elif action == "edit":
+            panel.box.setText("fresh")
+        elif action == "rerun":
+            search.rerun()
+            _wait(qapp, lambda: panel.worker is not previous)
+        if action != "complete":
+            assert previous.cancel.is_set()
+    finally:
+        finish.set()
+    _wait(qapp, lambda: not search.busy and not panel._running)
+    assert len(reads) == 1 and caller not in threads and caller not in reads
+    if action in ("complete", "rerun"):
+        assert _listed(search) == ["three.txt"]
+        assert "changed since" in panel.note.text()
+    else:
+        assert len(_listed(search)) == 4
+    assert search.export_all._result is search._result
+    assert sorted(node.name for node in search._result.rows.nodes) == _listed(search)
+
+
+def test_stop_during_candidate_count_never_reads_a_file(window, qapp, folder, monkeypatch):
+    search = _searched(window, qapp, folder)
+    panel = search.contents
+    entered = threading.Event()
+    reads = []
+
+    def count(nodes, cancel):
+        entered.set()
+        cancel.wait(5)
+        yield nodes[0]
+
+    monkeypatch.setattr(module, "file_candidates", count)
+    monkeypatch.setattr(module, "search_contents", lambda *a, **kw: reads.append(True))
+    panel.box.setText("needle")
+    panel.start()
+    _wait(qapp, entered.is_set)
+    panel.stop()
+    _wait(qapp, lambda: not panel._running)
+    assert not reads
+    assert len(_listed(search)) == search.export_all._result.count == 5

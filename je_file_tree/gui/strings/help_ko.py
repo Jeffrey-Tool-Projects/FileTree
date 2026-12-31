@@ -66,10 +66,17 @@ Enter를 누르면 폴더가 열리고, Backspace는 상위 폴더로, Alt+Left�
 <ul>
 <li><b>{menu_file} → {menu_export} → {action_export_json}</b>으로 스캔을 저장합니다.
 다음 스캔을 마치면 <b>{menu_file} → {action_compare}</b>에서 이전 파일을 엽니다.
-<b>{tab_changes}</b> 탭에서 <i>{changes_filter}</i>로 목록을 좁히거나 <i>{changes_stop}</i>를 누릅니다.</li>
+<b>{tab_changes}</b> 탭에서 <i>{changes_filter}</i>로 목록을 좁히거나 <i>{changes_stop}</i>를 누릅니다.
+<i>{saved_limits}</i>에서 전체 또는 폴더별 한도를 설정하면 같은 위치를 다시 스캔할 때 한도를 다시 확인합니다.</li>
 <li>다시 스캔하지 않고 비교하려면 <b>{menu_file} → {action_scan_overview}</b>를 엽니다.
 <i>{overview_scans_add}</i>로 누락 없이 완료된 JSON 스캔 두 개를 불러온 뒤 <b>{saved_changes}</b>을 선택합니다.
 <i>{saved_breakdown}</i>을 선택하면 하위 폴더의 크기 변화를 상위 폴더에서 중복 계산하지 않습니다.
+<i>{saved_limits}</i>에서 전체는 1GiB, 폴더는 dist=200MiB처럼 한 줄에 한도를 하나씩 입력하세요.
+두 비교 화면 모두에서 여러 폴더를 선택한 후 한도 편집기에서 <i>{growth_batch}</i>을 누르세요.
+폴더별 한도를 입력해도 기존 한도는 유지됩니다.
+<i>{growth_files}</i>에서 UTF-8 텍스트를 열거나 빌드에 사용할 사본을 저장할 수 있습니다.
+{growth_jump_hint}
+적용 후 검사 결과가 여러 상태로 나뉘면 HTML 보고서에서 상태별로 필터링할 수 있습니다. {delta_print_limits}
 <i>{saved_csv}</i>를 누르면 미리 보기에 표시되지 않은 결과도 저장됩니다.
 두 원본을 유지하려면 새 파일 이름을 사용하세요.</li>
 <li><b>{action_history}</b>: 시간에 따른 폴더 크기 변화입니다.</li>

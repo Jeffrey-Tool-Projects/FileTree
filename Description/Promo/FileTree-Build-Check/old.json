@@ -1,0 +1,167 @@
+{
+  "format": "file-tree/1",
+  "saved": "2026-12-16T12:30:00+00:00",
+  "hard_link_accounting": false,
+  "root": {
+    "name": "D:\\Dev",
+    "size": 123480309760,
+    "allocated": 123480309760,
+    "files": 43,
+    "folders": 14,
+    "modified": "",
+    "accounted_size": 123480309760,
+    "accounted_allocated": 123480309760,
+    "children": [
+      {
+        "name": "BuildLab",
+        "size": 96636764160,
+        "allocated": 96636764160,
+        "files": 4,
+        "folders": 0,
+        "modified": "",
+        "accounted_size": 96636764160,
+        "accounted_allocated": 96636764160
+      },
+      {
+        "name": "Projects",
+        "size": 8589934592,
+        "allocated": 8589934592,
+        "files": 2,
+        "folders": 0,
+        "modified": "",
+        "accounted_size": 8589934592,
+        "accounted_allocated": 8589934592
+      },
+      {
+        "name": "Clips",
+        "size": 6442450944,
+        "allocated": 6442450944,
+        "files": 28,
+        "folders": 1,
+        "modified": "",
+        "accounted_size": 6442450944,
+        "accounted_allocated": 6442450944,
+        "children": [
+          {
+            "name": "Screenshots",
+            "size": 209715200,
+            "allocated": 209715200,
+            "files": 25,
+            "folders": 0,
+            "modified": "",
+            "accounted_size": 209715200,
+            "accounted_allocated": 209715200
+          }
+        ]
+      },
+      {
+        "name": "Artifacts",
+        "size": 4294967296,
+        "allocated": 4294967296,
+        "files": 1,
+        "folders": 0,
+        "modified": "",
+        "accounted_size": 4294967296,
+        "accounted_allocated": 4294967296
+      },
+      {
+        "name": "Backup",
+        "size": 4294967296,
+        "allocated": 4294967296,
+        "files": 1,
+        "folders": 0,
+        "modified": "",
+        "accounted_size": 4294967296,
+        "accounted_allocated": 4294967296
+      },
+      {
+        "name": "Tools",
+        "size": 1610612736,
+        "allocated": 1610612736,
+        "files": 4,
+        "folders": 5,
+        "modified": "",
+        "accounted_size": 1610612736,
+        "accounted_allocated": 1610612736,
+        "children": [
+          {
+            "name": "pip",
+            "size": 1207959552,
+            "allocated": 1207959552,
+            "files": 2,
+            "folders": 2,
+            "modified": "",
+            "accounted_size": 1207959552,
+            "accounted_allocated": 1207959552,
+            "children": [
+              {
+                "name": "Cache",
+                "size": 1207959552,
+                "allocated": 1207959552,
+                "files": 2,
+                "folders": 1,
+                "modified": "",
+                "accounted_size": 1207959552,
+                "accounted_allocated": 1207959552,
+                "children": [
+                  {
+                    "name": "http-v2",
+                    "size": 1207959552,
+                    "allocated": 1207959552,
+                    "files": 2,
+                    "folders": 0,
+                    "modified": "",
+                    "accounted_size": 1207959552,
+                    "accounted_allocated": 1207959552
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "npm-cache",
+            "size": 402653184,
+            "allocated": 402653184,
+            "files": 2,
+            "folders": 1,
+            "modified": "",
+            "accounted_size": 402653184,
+            "accounted_allocated": 402653184,
+            "children": [
+              {
+                "name": "_cacache",
+                "size": 402653184,
+                "allocated": 402653184,
+                "files": 2,
+                "folders": 0,
+                "modified": "",
+                "accounted_size": 402653184,
+                "accounted_allocated": 402653184
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Sources",
+        "size": 1073741824,
+        "allocated": 1073741824,
+        "files": 2,
+        "folders": 0,
+        "modified": "",
+        "accounted_size": 1073741824,
+        "accounted_allocated": 1073741824
+      },
+      {
+        "name": "CrashDumps",
+        "size": 536870912,
+        "allocated": 536870912,
+        "files": 1,
+        "folders": 0,
+        "modified": "",
+        "accounted_size": 536870912,
+        "accounted_allocated": 536870912
+      }
+    ]
+  }
+}

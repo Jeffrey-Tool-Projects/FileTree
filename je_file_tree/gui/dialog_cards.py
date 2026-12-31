@@ -62,8 +62,9 @@ class DialogCheckBox(QCheckBox):
 class DialogRow(QWidget):
     """Stack a row when its controls would be narrower than their translated minimums."""
 
-    def __init__(self, *controls: QWidget, stretch: int | None = None) -> None:
+    def __init__(self, *controls: QWidget, stretch: int | None = None, prefer_inline: bool = False) -> None:
         super().__init__()
+        self._prefer_inline = prefer_inline
         self._row = QHBoxLayout(self)
         self._row.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         self._row.setContentsMargins(0, 0, 0, 0)
@@ -76,17 +77,29 @@ class DialogRow(QWidget):
     def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt
         return QSize(max((size.width() for size in self._sizes()), default=0), self._row.minimumSize().height())
 
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt
+        """Let nested groups reclaim a full row after a narrow or hidden layout."""
+        hint = super().sizeHint()
+        # A stacked layout requests only its widest control. A stretching sibling then
+        # takes the entire surplus, leaving the group stacked even in a wide window.
+        if self._prefer_inline or isinstance(self.parentWidget(), DialogRow):
+            hint.setWidth(max(hint.width(), self._inline_width()))
+        return hint
+
     def _sizes(self) -> list[QSize]:
         items = (self._row.itemAt(i) for i in range(self._row.count()))
         return [item.sizeHint() if isinstance(item.widget(), QLineEdit) else item.minimumSize()
                 for item in items if not item.isEmpty()]
 
+    def _inline_width(self) -> int:
+        sizes = self._sizes()
+        return sum(size.width() for size in sizes) + self._row.spacing() * max(0, len(sizes) - 1)
+
     def event(self, event) -> bool:
         if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
-            sizes = self._sizes()
-            width = sum(size.width() for size in sizes) + self._row.spacing() * max(0, len(sizes) - 1)
             direction = QBoxLayout.Direction
-            self._row.setDirection(direction.TopToBottom if width > self.width() else direction.LeftToRight)
+            stacked = self._inline_width() > self.width()
+            self._row.setDirection(direction.TopToBottom if stacked else direction.LeftToRight)
             # A wrapping check box squeezed beside other controls takes a second line; the row's fixed
             # height kept only the first (media page at 125-250 %, U-20261219-02).
             wanted = self._row.heightForWidth(self.width()) if self._row.hasHeightForWidth() else -1

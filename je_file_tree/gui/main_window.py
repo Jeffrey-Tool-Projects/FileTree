@@ -89,9 +89,9 @@ from je_file_tree.gui.window_settings import (
     RESULTS_PAGE,
     SEARCHES_KEY,
     STATUS_TIMEOUT_MS,
-    UNITS,
     read_flag,
     saved_searches,
+    saved_unit,
 )
 from je_file_tree.gui.task_sources import track_for
 from je_file_tree.gui.worker_lifecycle import WorkerDialog, after_threads, queue_worker
@@ -110,7 +110,7 @@ _MAX_REFUSAL_NOTICE = 1024
 _WAIT_FOR_SCAN = frozenset({
     "rescan", "export_folders", "export_largest", "export_list", "export_json", "export_chart_png",
     "export_chart_svg", "print_view", "export_view_pdf", "export_report_html", "export_report_page",
-    "export_report_xlsx", "trash",
+    "export_report_xlsx", "export_report_inventory", "trash",
     "permanent_delete", "find", "compare", "special_files", "problem_files", "dev_tools", "live_compare",
     "git_history", "history",
     "recurring", "scan_presets", "projects", "programs", "leftovers", "virtual_disks", "file_times",
@@ -161,9 +161,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._exports: set[ExportWorker] = set()
         self._protected = protected_places()  # system and program folders: ask twice before moving them
         self._last_path, self._last_roots = "", ()
-        self._unit = str(self.settings.value("unit", AUTO_UNIT))
-        if self._unit not in UNITS:
-            self._unit = AUTO_UNIT
+        self._unit = saved_unit(self.settings)
         self.welcome = WelcomePage(settings=self.settings)
         self.results = ResultsView(settings=self.settings)
         self._follow = FollowChanges(self)
@@ -347,6 +345,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                 menu.addAction(tr("interface_copy_rows")).triggered.connect(lambda: copy_selected(source))
         else:
             self._add_single_entries(menu, node)
+        self._add_search_location_entry(menu, picked)
         virtual = self.results.outcome is not None and self.results.outcome.result.root.path is None
         movable = [] if virtual else [entry for entry in _movable(picked) if system_file(entry.path) is None]
         if movable:
@@ -368,6 +367,16 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                 menu.addAction(self._actions[key])
         menu.exec(point)
         menu.deleteLater()
+
+    def _add_search_location_entry(self, menu: QMenu, picked: Sequence[Node]) -> None:
+        view = self.results.menu_source
+        if view is None or view.model() is not self.results.search_table.model():
+            return
+        paths = self.results.search.contents.match_locations(picked)
+        if paths:
+            menu.addAction(tr("contents_copy_locations")).triggered.connect(
+                lambda: file_actions.copy_path("\n".join(f"{path}:{line}" for path, line in paths)))
+            self.results.search.export_all.add_line_action(menu)
 
     def _queue_compared(self, nodes: list[Node]) -> None:
         """Copies sent from the comparison window; the queue rechecks them against the verified groups."""
@@ -1458,6 +1467,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.node_menu_requested.connect(self.show_menu_for)
         self.results.rescan_requested.connect(self.rescan_folder)
         self.results.export_list_requested.connect(self.export_list)
+        self.results.changes.html.requested.connect(self.export_changes)
         self.results.chart_menu_requested.connect(lambda node, picked, point:
                                                   self.show_menu_for(node, picked, point, chart=True))
         self.results.apply_chart_settings({key: self.settings.value(key) for key in _CHART_SETTINGS

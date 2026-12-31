@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import threading
 
 from je_file_tree.core.node import Node
-from je_file_tree.core.pacing import give_way
+from je_file_tree.core.pacing import give_way, paced_entries
 from je_file_tree.core.scanner import EXCLUDED, HIDDEN_OMITTED, NOT_SCANNED
 
 
@@ -25,7 +25,7 @@ class Coverage:
     @property
     def complete(self) -> bool:
         """Whether every discovered branch and entry was read."""
-        return not (self.skipped_folders or self.inaccessible_folders or self.pending_folders)
+        return not (self.unsafe or self.skipped_folders or self.inaccessible_folders or self.pending_folders)
 
     def can_clean(self, node: Node) -> bool:
         """Whether this snapshot contains complete coverage of the proposed entry."""
@@ -54,9 +54,13 @@ def coverage_of(root: Node, *, cancel: threading.Event | None = None,
         elif folder.name or folder.parent is not None:  # it has a path; building it cost 1.5 s per 20,000 folders
             known += 1
         children = folder.children if entries is None else entries(folder)
-        if folder.error is not None or any(child.error is not None for child in children):
+        has_gap = folder.error is not None
+        for child in paced_entries(children, cancel):
+            has_gap = has_gap or child.error is not None
+            if child.is_dir and not child.is_link:
+                stack.append(child)
+        if has_gap:
             unsafe.add(folder)
-        stack.extend(child for child in children if child.is_dir and not child.is_link)
     for folder in reversed(folders):
         if cancel is not None and cancel.is_set():
             return None

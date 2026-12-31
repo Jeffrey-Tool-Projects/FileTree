@@ -17,6 +17,7 @@ from PySide6.QtCore import QObject, QTimer
 from je_file_tree.core.formatting import format_count
 from je_file_tree.core.node import Node
 from je_file_tree.core.refresh import kept_subfolders, unchanged_listing
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.snapshot import stat_snapshot, unpack_snapshot
 from je_file_tree.gui.i18n import tr
@@ -48,7 +49,7 @@ class ListingWorker(ScanWorker):
                 self.cancelled.emit(None)
                 return
             try:
-                if self.expected and not _same_folder(self.expected[index], stat_snapshot(path)):
+                if self.expected and not _same_folder(self.expected[index], stat_snapshot(read_path(path))):
                     break
                 result = scan(path, options=replace(self._options, keep=keep), cancel=self._cancel, pause=self._pause)
                 self.linked = self.linked or _has_links(result.root)
@@ -64,7 +65,7 @@ class ListingWorker(ScanWorker):
                 if self._cancel.is_set():
                     self.cancelled.emit(None)
                     return
-                if not _same_folder(expected, stat_snapshot(path)):
+                if not _same_folder(expected, stat_snapshot(read_path(path))):
                     results.clear()
                     break
         self._scanning = False

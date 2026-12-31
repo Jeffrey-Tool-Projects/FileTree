@@ -10,14 +10,14 @@ from __future__ import annotations
 import ntpath
 import os
 import re
-import stat
 import sys
 import threading
 from dataclasses import dataclass, field
-from pathlib import Path
 
+from je_file_tree.core.archives import opened
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
+from je_file_tree.core.scan_paths import read_path, windows_length
 from je_file_tree.core.shell_link import MAX_BYTES, ShortcutError, local_target
 from je_file_tree.core.snapshot import unpack_snapshot
 
@@ -67,7 +67,8 @@ def problem_files(root: Node, *, limit: int = 1000, cancel: threading.Event | No
         raise ValueError("limit must be positive")
     result = ProblemFiles()
     links: list[Node] = []
-    start = len(root.path or "")
+    measure = windows_length if platform == "win32" else len
+    start = measure(root.path or "")
     stack: list[tuple[Node, int]] = [(root, start)]
     while stack:
         folder, length = stack.pop()
@@ -77,7 +78,7 @@ def problem_files(root: Node, *, limit: int = 1000, cancel: threading.Event | No
         result.incomplete |= bool(folder.error)
         above = length + (0 if not length or folder.name.endswith(("/", "\\")) else 1)
         for child in folder.children:
-            size = above + len(child.name)
+            size = above + measure(child.name)
             if child.is_dir and not child.is_link:
                 stack.append((child, size))
             elif _may_point(child, platform):
@@ -136,19 +137,17 @@ def _target(node: Node) -> str | None:
         return None
     try:
         if node.is_link:
-            text = os.readlink(path)
+            text = os.readlink(read_path(path))
             target = os.path.join(os.path.dirname(path), text)
             # POSIX resolves ".." after following a linked folder, so shortening the text could name another place.
             return os.path.normpath(target) if sys.platform == "win32" else target
-        return _shortcut_target(path)
+        return _shortcut_target(node)
     except (OSError, ValueError):
         return None
 
 
-def _shortcut_target(path: str) -> str | None:
-    if not stat.S_ISREG(os.lstat(path).st_mode):
-        return None
-    with Path(path).open("rb") as stream:
+def _shortcut_target(node: Node) -> str | None:
+    with opened(node) as stream:
         data = stream.read(MAX_BYTES + 1)
     try:
         return local_target(data) if len(data) <= MAX_BYTES else None
@@ -165,8 +164,8 @@ def target_exists(target: str) -> bool | None:
             return None  # network places and volume names: asking could wait for a server
         if not os.path.exists(drive + "\\"):
             return None  # an absent drive says nothing about the file
-        if len(target) >= WINDOWS_PATH_LIMIT:  # without the prefix Windows finds no such path, existing or not
-            target = "\\\\?\\" + ntpath.normpath(target)
+        if windows_length(target) >= WINDOWS_PATH_LIMIT:
+            target = read_path(ntpath.normpath(target))
     try:
         os.lstat(target)
     except FileNotFoundError:

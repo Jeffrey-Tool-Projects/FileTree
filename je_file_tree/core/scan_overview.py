@@ -66,6 +66,17 @@ class Overview:
     depth: int
 
 
+def configured_input_root() -> Path | None:
+    """Resolve the optional input directory for scans and limits supplied on a command line."""
+    configured = os.getenv("FILETREE_SCAN_INPUT_ROOT")
+    if configured is None:
+        return None
+    root = Path(configured)
+    if not root.is_absolute() or not root.is_dir():
+        raise ValueError("FILETREE_SCAN_INPUT_ROOT must be an absolute path to an existing directory")
+    return root.resolve(strict=True)
+
+
 def select_import(file: str | os.PathLike[str], *, input_root: Path | None = None) -> ReportInput:
     """Check an overview or offline comparison input before reading any of the scans."""
     return select_scan_input(file, input_root=input_root, max_bytes=MAX_BYTES)

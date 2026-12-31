@@ -12,6 +12,7 @@ from je_file_tree.core.snapshot import snapshot_times
 # The scanner leaves such a folder out of its parents' ``dir_count``, so removing or
 # replacing it must not subtract a folder it never added.
 EXCLUDED = "excluded: skipped by the exclusions"
+_BULK_JOIN_MIN = 6
 
 
 def _own_folder(node: Node) -> int:
@@ -177,6 +178,16 @@ class Node:
             names.append(node.name)
             node = node.parent
         names.reverse()
+        # Keep both possible roots, including the empty multi-scan parent, under
+        # os.path.join's drive/UNC rules. Joining the remaining components once
+        # took 21 µs vs 297 µs for 400 names on Windows, with a gain from six.
+        if len(names) >= _BULK_JOIN_MIN:
+            tail = os.sep.join(names[2:])
+            # An absolute component, empty intermediate name or alternate drive
+            # can reset the prefix. Preserve native semantics for such inputs.
+            if (not tail.startswith(os.sep) and os.sep * 2 not in tail
+                    and (not os.altsep or (os.altsep not in tail and ":" not in tail))):
+                return os.path.join(names[0], names[1], tail)
         return os.path.join(*names)
 
     @property

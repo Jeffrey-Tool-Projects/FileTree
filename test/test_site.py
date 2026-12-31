@@ -1,5 +1,6 @@
 """The website builds one complete page per language, with the same sections in every language."""
 
+from fnmatch import fnmatchcase
 import importlib
 import json
 import re
@@ -138,6 +139,18 @@ def test_video_guide_and_downloads(tmp_path: Path) -> None:
         assert link and (page.parent / link[1]).resolve() == guide
     text = (guide / "index.html").read_text(encoding="utf-8")
     assert '<video' in text and '#t=' in text
+    workflow = (site.ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    triggers = re.findall(r'^      - "(Description/Promo/[^"]+)"', workflow, re.MULTILINE)
+    for example in ("FileTree_Inventory_zh-TW.html", "FileTree_Changes_zh-TW.html",
+                    "FileTree_Changes_Shared_zh-TW.html",
+                    "FileTree_Changes_Filter_zh-TW.html", "FileTree_Build_Check_zh-TW.zip",
+                    "FileTree_100_Steps_zh-TW.pdf"):
+        assert f'href="./{example}"' in text
+        assert any(fnmatchcase(f"Description/Promo/{example}", pattern) for pattern in triggers), example
+        assert (guide / example).read_bytes() == (site.ROOT / "Description" / "Promo" / example).read_bytes()
+    assert '../Video/FileTree_Full_zh-TW.mp4#t=210' in text
+    assert 'class="save-movie" href="../Video/FileTree_Full_zh-TW.mp4"' in text
+    assert 'href="#illustrations"' in text and 'id="illustrations"' in text
     figures = re.findall(r'<img [^>]*src="images/(\d+)-[^"]+".*?<figcaption>圖 (\d+)', text)
     assert figures and figures == [(f"{i:02}", str(i)) for i in range(1, len(figures) + 1)]
     for link in re.findall(r'(?:src|href|poster)="([^"]+)"', text):

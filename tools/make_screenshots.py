@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 if os.environ.get("QT_QPA_PLATFORM") == "offscreen" and sys.platform == "win32":
     os.environ.setdefault("QT_QPA_FONTDIR", str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"))
 
-from PySide6.QtCore import QSettings, Qt  # noqa: E402
+from PySide6.QtCore import QAbstractAnimation, QSettings, Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from je_file_tree.core.node import Node  # noqa: E402
@@ -34,18 +34,18 @@ from je_file_tree.gui.scan_worker import analyse  # noqa: E402
 OUTPUT = ROOT / "docs" / "images"
 MB = 1024 * 1024
 _FOLDERS = {
-    "Videos": [("holiday-2025.mp4", 4200), ("birthday.mov", 1900), ("screen-recording.mkv", 850)],
-    "Games": [("assets.pak", 3800), ("textures.pak", 2100), ("game.exe", 180), ("engine.dll", 95)],
-    "Downloads": [("installer.msi", 720), ("dataset.zip", 1450), ("manual.pdf", 25), ("setup.exe", 310)],
-    "Pictures": [(f"IMG_{number:04d}.jpg", 6) for number in range(60)] + [("panorama.png", 140)],
-    "Music": [(f"track-{number:02d}.flac", 32) for number in range(30)],
-    "Documents": [("report.docx", 3), ("budget.xlsx", 2), ("thesis.pdf", 48), ("notes.txt", 1)],
+    "Artifacts": [("api-142.zip", 4200), ("web-142.7z", 1900), ("symbols.zip", 850)],
+    "Tools": [("data.vhdx", 3800), ("test.db", 2100), ("build.exe", 180), ("compiler.dll", 95)],
+    "Fixtures": [("sandbox.img", 720), ("dataset.zip", 1450), ("schema.sql", 25), ("test.db", 310)],
+    "Captures": [(f"test_{number:04d}.jpg", 6) for number in range(60)] + [("baseline.png", 140)],
+    "Cache": [(f"package-{number:02d}.tgz", 32) for number in range(30)],
+    "Docs": [("report.docx", 3), ("capacity.xlsx", 2), ("spec.pdf", 48), ("notes.txt", 1)],
     "Projects": [("build.log", 12), ("main.py", 1), ("data.json", 64), ("backup.7z", 900)],
 }
 
 
 def demo_tree() -> Node:
-    """A home folder with typical content and sizes."""
+    """An engineer's home folder with sample build outputs and test data."""
     rng = random.Random(7)  # noqa: S311 - made-up sizes for a picture, not security
     root = Node("C:\\Users\\demo", True, children=[])
     for folder_name, files in _FOLDERS.items():
@@ -97,8 +97,12 @@ def main() -> None:
             time.sleep(.01)
         if window.current.results.cleanup.proposal_summary is None:
             raise RuntimeError("The clean-up analysis did not finish in time")
-        for _ in range(10):
-            app.processEvents()
+        # The path field's clear button fades in on Qt's animation timer. Processing
+        # events a fixed number of times can capture a different opacity on each run.
+        for animation in window.current.path_edit.findChildren(QAbstractAnimation):
+            if animation.totalDuration() > 0:
+                animation.setCurrentTime(animation.totalDuration())
+        app.processEvents()
         picture = OUTPUT / f"main_window_{language}.png"
         if not window.grab().save(str(picture)):
             raise RuntimeError(f"{picture} could not be written")

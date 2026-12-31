@@ -27,26 +27,26 @@ DISK_TOTAL, DISK_FREE = 512 * GB, 38 * GB
 # folder path below the home folder -> (file name, megabytes, days since the last change)
 Folders = Mapping[str, tuple[tuple[str, float, int], ...]]
 _FILES: Folders = {
-    "Videos/2026 Travel": (("harbour-4k.mp4", 14_800, 96), ("mountains-4k.mp4", 11_200, 95),
-                           ("city-night.mov", 7_900, 94)),
-    "Videos/Recordings": (("lecture-01.mkv", 3_400, 310), ("lecture-02.mkv", 3_100, 303),
+    "Videos/CI runs": (("testrun-4k.mp4", 14_800, 96), ("regression-4k.mp4", 11_200, 95),
+                           ("checkout-ui.mov", 7_900, 94)),
+    "Videos/Recordings": (("release-demo.mkv", 3_400, 310), ("load-test.mkv", 3_100, 303),
                           ("screen-2025.mkv", 2_700, 420)),
-    "Games/Sky Harbor": (("world.pak", 17_400, 40), ("textures.pak", 7_900, 40), ("audio.pak", 2_300, 40),
-                         ("SkyHarbor.exe", 1_840, 40), ("engine.dll", 960, 40)),
-    "Games/Pixel Farm": (("data.pak", 2_200, 210), ("PixelFarm.exe", 710, 210)),
-    "Downloads": (("harbour-4k (1).mp4", 14_800, 90), ("linux-desktop.iso", 5_900, 260), ("map-pack.zip", 4_700, 180),
-                  ("office-setup.exe", 3_150, 400), ("photo-tool-installer.msi", 1_780, 350),
-                  ("invoice.pdf", 2, 12)),
+    "Tools/BuildLab": (("data.vhdx", 17_400, 40), ("test.db", 7_900, 40), ("runtime.bin", 2_300, 40),
+                         ("BuildLab.exe", 1_840, 40), ("compiler.dll", 960, 40)),
+    "Tools/TestRunner": (("emulator.img", 2_200, 210), ("TestRunner.exe", 710, 210)),
+    "Downloads": (("testrun-4k (1).mp4", 14_800, 90), ("linux-desktop.iso", 5_900, 260), ("api-142.zip", 4_700, 180),
+                  ("sdk-setup.exe", 3_150, 400), ("build-setup.msi", 1_780, 350),
+                  ("api-spec.pdf", 2, 12)),
     "Pictures/Panorama": tuple(
         (f"panorama-{number}.tif", 1_900 - 140 * number, 200 + number) for number in range(1, 7)),
-    "Documents": (("thesis.docx", 48, 5), ("budget-2026.xlsx", 6, 9), ("notes.txt", 1, 1)),
+    "Documents": (("release-plan.docx", 48, 5), ("capacity-2026.xlsx", 6, 9), ("notes.txt", 1, 1)),
     "Documents/Scans": tuple((f"archive-{year}.pdf", 1_080 - 60 * (2026 - year), 130) for year in range(2022, 2027)),
-    "Music/Live": tuple((f"track-{number:02d}.flac", 330 + 9 * number, 500) for number in range(1, 21)),
-    "Projects/shop-site": (("backup-old.zip", 4_100, 290), ("orders.sql", 2_650, 25), ("design.psd", 1_250, 60),
+    "Fixtures/Audio": tuple((f"sample-{number:02d}.flac", 330 + 9 * number, 500) for number in range(1, 21)),
+    "Projects/shop-site": (("web-141.zip", 4_100, 290), ("orders.sql", 2_650, 25), ("design.psd", 1_250, 60),
                            ("app.js", 1, 2)),
     "Projects/shop-site/node_modules": tuple((f"package-{number:02d}.js", 44, 120) for number in range(1, 40)),
     "AppData/Local/Temp": tuple((f"setup-{number:02d}.tmp", 210 + 17 * number, 30 + number) for number in range(1, 22)),
-    "AppData/Local/CrashDumps": (("SkyHarbor.exe.4120.dmp", 2_900, 48), ("SkyHarbor.exe.7716.dmp", 2_300, 61)),
+    "AppData/Local/CrashDumps": (("BuildLab.exe.4120.dmp", 2_900, 48), ("BuildLab.exe.7716.dmp", 2_300, 61)),
     "AppData/Local/Google/Chrome/User Data/Default/Cache": tuple(
         (f"f_{number:06d}", 46, 20 + number % 25) for number in range(1, 60)),
     "AppData/Local/D3DSCache": tuple((f"shader-{number:02d}.bin", 88, 33) for number in range(1, 18)),
@@ -63,7 +63,7 @@ class Demo:
 
     def duplicates(self) -> DuplicateResult:
         """The duplicate files of the tree, as a finished comparison of their contents would report them."""
-        groups = [self.group("Videos/2026 Travel/harbour-4k.mp4", "Downloads/harbour-4k (1).mp4"),
+        groups = [self.group("Videos/CI runs/testrun-4k.mp4", "Downloads/testrun-4k (1).mp4"),
                   self.group("Pictures/Camera/IMG_0412.jpg", "Pictures/Best/IMG_0412.jpg", "Documents/IMG_0412.jpg")]
         size = sum(node.size for group in groups for node in group.files)
         return DuplicateResult(groups, sum(len(group.files) for group in groups), size, 0)
@@ -88,10 +88,10 @@ def build(now: float, more: Folders | None = None) -> Demo:
     for number in range(1, _PHOTOS + 1):
         _file(camera, nodes, f"Pictures/Camera/IMG_{number:04d}.jpg", int(rng.uniform(4, 12) * MB),
               now - rng.randint(3, 700) * DAY)
-    photo, original = nodes["Pictures/Camera/IMG_0412.jpg"], nodes["Videos/2026 Travel/harbour-4k.mp4"]
+    photo, original = nodes["Pictures/Camera/IMG_0412.jpg"], nodes["Videos/CI runs/testrun-4k.mp4"]
     for path in ("Pictures/Best/IMG_0412.jpg", "Documents/IMG_0412.jpg"):
         _file(_folder(root, nodes, path.rpartition("/")[0]), nodes, path, photo.size, photo.modified)
-    copy = nodes["Downloads/harbour-4k (1).mp4"]
+    copy = nodes["Downloads/testrun-4k (1).mp4"]
     copy.size, copy.allocated = original.size, original.allocated
     for folder, files in (more or {}).items():
         parent = _folder(root, nodes, folder)

@@ -17,6 +17,13 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Iterable, Iterator, Sequence
+from itertools import islice
+from typing import TypeVar
+
+from je_file_tree.core.node import PACE_EVERY
+
+_Entry = TypeVar("_Entry")
 
 PAUSE_LIMIT = 0.05  # s: the longest one give_way() waits; past it the worker takes one more step
 
@@ -98,3 +105,28 @@ def stopped(cancel: threading.Event | None) -> bool:
     if isinstance(cancel, TaskControl):
         cancel.checkpoint()
     return cancel is not None and cancel.is_set()
+
+
+def paced_entries(entries: Sequence[_Entry], cancel: threading.Event | None) -> Iterable[_Entry]:
+    """Walk a sequence in bounded batches. Callers must discard results on cancellation.
+
+    Most folders are smaller than a batch. Return those sequences directly so that
+    pacing costs no extra per-entry work on the common path.
+    """
+    if cancel is not None and cancel.is_set():
+        return ()
+    if len(entries) <= PACE_EVERY:
+        return entries
+    return _batches(entries, cancel)
+
+
+def _batches(entries: Sequence[_Entry], cancel: threading.Event | None) -> Iterator[_Entry]:
+    stream = iter(entries)
+    for offset in range(0, len(entries), PACE_EVERY):
+        if offset:
+            if cancel is not None and cancel.is_set():
+                return
+            give_way()
+            if cancel is not None and cancel.is_set():
+                return
+        yield from islice(stream, PACE_EVERY)

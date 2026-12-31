@@ -30,6 +30,7 @@ from je_file_tree.core.scan_index import ScanIndex, fingerprint
 from je_file_tree.core.duplicate_folders import DuplicateFolderGroup, find_duplicate_folders
 from je_file_tree.core.pacing import give_way, stopped
 from je_file_tree.core.savings import Savings, estimate_savings
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.snapshot import (
     Snapshot, pack_snapshot, same_file_metadata, stable_snapshot, stat_snapshot, unpack_snapshot,
 )
@@ -73,6 +74,16 @@ class DuplicateResult:
     def extra(self) -> int:
         """Logical size of all extra copies; not an estimate of free-space recovery."""
         return sum(group.extra for group in self.groups)
+
+
+@dataclass(frozen=True, slots=True)
+class DuplicateTotals:
+    """Verified file groups, all copies in them, extra logical bytes and unreadable candidates."""
+
+    groups: int
+    copies: int
+    extra: int
+    skipped: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,18 +155,9 @@ def find_duplicates(root: Node, *, min_size: int = DEFAULT_MIN_SIZE, workers: in
     before every file and every 1 MB, and ``DuplicateSearchCancelledError`` is raised once it is set.
     """
     reader = _Reader(progress, cancel, index, workers=workers)
-    same_size = [files for files in _by_size(root, max(min_size, 1), cancel).values() if len(files) > 1]
-    if index is not None:
-        same_size = _candidates(same_size, index, cancel, head=True)
-    with ThreadPoolExecutor(max_workers=max(workers, 1), thread_name_prefix="file-tree-duplicates") as pool:
-        same_head = reader.round(pool, same_size, whole=False)
-        groups = [DuplicateGroup(files[0].size, files, digest=reader.digests[files[0]],
-                                 proofs={node: reader.proofs[node] for node in files})
-                  for files in same_head if files[0].size <= HEAD_BYTES]
-        longer = [files for files in same_head if files[0].size > HEAD_BYTES]
-        groups += [DuplicateGroup(files[0].size, files, digest=reader.digests[files[0]],
-                                  proofs={node: reader.proofs[node] for node in files})
-                   for files in reader.round(pool, longer, whole=True)]
+    groups = [DuplicateGroup(files[0].size, files, digest=reader.digests[files[0]],
+                             proofs={node: reader.proofs[node] for node in files})
+              for files in _equal_files(root, reader, min_size, workers, index, cancel)]
     groups.sort(key=lambda group: (-group.extra, group.files[0].name.lower()))
     folders = find_duplicate_folders(root, groups, cancel=cancel)
     if folders is None:
@@ -163,15 +165,55 @@ def find_duplicates(root: Node, *, min_size: int = DEFAULT_MIN_SIZE, workers: in
     return DuplicateResult(groups, reader.files_read, reader.bytes_read, reader.skipped, folders)
 
 
-def _by_size(root: Node, min_size: int, cancel: threading.Event | None) -> dict[int, list[Node]]:
-    sizes: dict[int, list[Node]] = defaultdict(list)
+def summarise_duplicates(root: Node, *, min_size: int = DEFAULT_MIN_SIZE, workers: int = DEFAULT_WORKERS,
+                         cancel: threading.Event | None = None) -> DuplicateTotals:
+    """Verify the same file groups without retaining proofs, ranking names or comparing folder trees.
+
+    Hard links count once. The extra bytes describe file contents, not recoverable disk space.
+    Cancellation raises DuplicateSearchCancelledError before a summary can be returned.
+    """
+    reader = _Reader(None, cancel, workers=workers, retain_proofs=False)
+    groups = copies = extra = 0
+    for files in _equal_files(root, reader, min_size, workers, None, cancel):
+        if stopped(cancel):
+            raise DuplicateSearchCancelledError
+        groups += 1
+        copies += len(files)
+        extra += files[0].size * (len(files) - 1)
+    if stopped(cancel):
+        raise DuplicateSearchCancelledError
+    return DuplicateTotals(groups, copies, extra, reader.skipped)
+
+
+def _equal_files(root: Node, reader: _Reader, min_size: int, workers: int, index: ScanIndex | None,
+                 cancel: threading.Event | None) -> list[list[Node]]:
+    same_size = [files for files in _by_size(root, max(min_size, 1), cancel).values() if isinstance(files, list)]
+    if index is not None:
+        same_size = _candidates(same_size, index, cancel, head=True)
+    with ThreadPoolExecutor(max_workers=max(workers, 1), thread_name_prefix="file-tree-duplicates") as pool:
+        same_head = reader.round(pool, same_size, whole=False)
+        groups = [files for files in same_head if files[0].size <= HEAD_BYTES]
+        longer = [files for files in same_head if files[0].size > HEAD_BYTES]
+        groups.extend(reader.round(pool, longer, whole=True))
+    return groups
+
+
+def _by_size(root: Node, min_size: int, cancel: threading.Event | None) -> dict[int, Node | list[Node]]:
+    # Allocating a separate list for each of 120,000 distinct sizes peaked at 15.9 MB on Windows.
+    sizes: dict[int, Node | list[Node]] = {}
     for node in root.iter_nodes():
         if stopped(cancel):
             raise DuplicateSearchCancelledError
         if node.is_dir:
             give_way()
         elif not node.is_link and node.size >= min_size and node.error is None:
-            sizes[node.size].append(node)
+            previous = sizes.get(node.size)
+            if previous is None:
+                sizes[node.size] = node
+            elif isinstance(previous, list):
+                previous.append(node)
+            else:
+                sizes[node.size] = [previous, node]
     return sizes
 
 
@@ -207,8 +249,9 @@ class _Reader:
     """Hashes files on a thread pool, counting what it read."""
 
     def __init__(self, progress: ProgressCallback | None, cancel: threading.Event | None,
-                 index: ScanIndex | None = None, *, workers: int = DEFAULT_WORKERS) -> None:
+                 index: ScanIndex | None = None, *, workers: int = DEFAULT_WORKERS, retain_proofs: bool = True) -> None:
         self._window = max(1, workers) * 4
+        self._retain_proofs = retain_proofs
         self._index = index
         self._progress = progress
         self._cancel = cancel
@@ -254,8 +297,10 @@ class _Reader:
         give_way()
         hasher = hashlib.blake2b(digest_size=_DIGEST_BYTES)
         try:
-            _check_snapshot(node, stat_snapshot(node.path))
-            with open(node.path, "rb") as stream:
+            path, recorded = node.path, node.snapshot
+            access = read_path(path)
+            _check_snapshot(node, stat_snapshot(access))
+            with open(access, "rb") as stream:
                 info = os.fstat(stream.fileno())
                 opened = pack_snapshot(info)
                 _check_snapshot(node, opened, descriptor=True)
@@ -265,7 +310,9 @@ class _Reader:
                     raise OSError("file changed while hashing")
                 if pack_snapshot(os.fstat(stream.fileno())) != opened:
                     raise OSError("open-file metadata changed while hashing")
-                _check_snapshot(node, stat_snapshot(node.path))
+                if path != node.path or recorded != node.snapshot:
+                    raise SnapshotChangedError("record changed while hashing")
+                _check_snapshot(node, stat_snapshot(access))
         except OSError:
             with self._lock:
                 self.skipped += 1
@@ -275,8 +322,9 @@ class _Reader:
         with self._lock:
             self.files_read += 1
             self.bytes_read += read
-            self.digests[node] = hasher.digest()
-            self.proofs[node] = opened
+            if self._retain_proofs:
+                self.digests[node] = hasher.digest()
+                self.proofs[node] = opened
             snapshot = DuplicateProgress(self.files_read, self._files_total, self.bytes_read, self._bytes_total)
         if self._progress is not None:
             self._progress(snapshot)

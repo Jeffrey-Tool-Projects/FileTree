@@ -9,6 +9,7 @@ import stat
 import sys
 from typing import Any
 
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.snapshot import pack_snapshot, path_metadata
 
 OwnerID = int | bytes
@@ -40,6 +41,7 @@ def file_owner(path: str, info: os.stat_result, *, windows: bool = False) -> Own
     if not windows or getattr(info, "st_file_attributes", 0) & _ELSEWHERE:
         return None
     try:
+        path = read_path(path)
         owner = _named_owner(path)
         current = path_metadata(os.lstat(path), getattr(info, "st_file_attributes", 0))
         if owner is not None and pack_snapshot(current) == pack_snapshot(info):

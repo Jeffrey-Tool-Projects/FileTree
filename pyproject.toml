@@ -8,7 +8,7 @@ version = "0.2.26"
 authors = [
     { name = "JE-Chen", email = "jechenmailman@gmail.com" },
 ]
-description = "See where your disk space goes: a fast folder-size scanner with a tree, a treemap and a list of the largest files."
+description = "Disk space analysis for engineers. Compare builds and inspect large files, Git worktrees and package caches."
 keywords = ["disk-usage", "disk-space", "folder-size", "treemap", "treesize", "pyside6", "qt"]
 requires-python = ">=3.11"
 dependencies = ["PySide6>=6.8", "openpyxl>=3.1.5", "py7zr>=1.0", "rarfile>=4.2", "Pillow>=12.3.0"]
@@ -24,6 +24,7 @@ classifiers = [
     "Environment :: MacOS X",
     "Environment :: X11 Applications :: Qt",
     "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Developers",
     "Natural Language :: English",
     "Natural Language :: Chinese (Simplified)",
     "Natural Language :: Chinese (Traditional)",

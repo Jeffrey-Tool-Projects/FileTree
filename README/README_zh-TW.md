@@ -1,18 +1,25 @@
 # FileTree
 
-**快速找出磁碟空間都被什麼占用了。**
+**工程師的磁碟空間分析工具**
 
-FileTree 會掃描資料夾或整顆磁碟，加總每個檔案的大小，把最大的排在最前面。
-你可以像使用檔案總管一樣瀏覽結果、用圖表查看，再決定要留下什麼。
-只有在你提出要求並確認之後，才會移除檔案。
+在建置前後各掃描一次專案目錄，比對 JSON 快照，找出用量增加的資料夾。
+查看 Git 工作樹、Docker 資料與套件快取的用量。在圖形介面逐項審查，或用唯讀命令列匯出報表。
 
 [English](../README.md) | [繁體中文](README_zh-TW.md) | [简体中文](README_zh-CN.md) | [日本語](README_ja.md) | [한국어](README_ko.md)
 
 [網站](https://jeffrey-tool-projects.github.io/FileTree/zh-TW/) | [使用指南](../docs/guide_zh-TW.md) | [下載](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-[![FileTree 操作動畫：掃描逐步完成、掃描總覽、方塊圖、清理建議，以及移動前的詢問](../Description/Intro/preview_zh-TW.webp)](../Description/Intro/FileTree_intro_zh-TW.mp4)
+[![FileTree 操作動畫：掃描逐步完成、掃描總覽、方塊圖、清理建議，以及移動前的詢問](../Description/Promo/Intro/preview_zh-TW.webp)](../Description/Promo/Intro/FileTree_intro_zh-TW.mp4)
 
-[看完整的介紹影片](../Description/Intro/FileTree_intro_zh-TW.mp4)：73 秒，附字幕、沒有聲音。在 GitHub 上需要下載後播放（5 MB）。
+[看 73 秒入門影片](../Description/Promo/Intro/FileTree_intro_zh-TW.mp4)，附字幕、沒有聲音。在 GitHub 上需要下載後播放。
+
+[10 分鐘完整功能介紹](../Description/Promo/FileTree_Full_zh-TW.mp4) · [96 秒總覽](../Description/Promo/FileTree_zh-TW.mp4) · [分章圖文教學](../Description/Promo/introduction_zh_TW.html)
+
+離線觀看時，請保留完整的 [Promo 資料夾](../Description/Promo/)，開啟 `index.html` 即可從九支影片中選片，並複製對應文案。完整教學有 100 段示範，可依功能、指令或時間搜尋。按「標記播放位置」後，可將目前進度加入瀏覽器書籤。
+
+[100 段操作圖解 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) 共 53 頁，可點選目錄跳到各章，也能複製九條練習指令。搜尋影片時間，或按播放器下方的頁碼，就能找到對應畫面。
+
+Facebook 短片若無法播放，可開啟[九幕圖解 PDF](../Description/Promo/Facebook/FileTree_9_Steps_zh-TW.pdf)，或在 `Facebook/播放影片.html` 展開逐幕圖解與字幕。
 
 ## 可以做什麼
 
@@ -62,10 +69,12 @@ Windows 可以用 `py -3` 代替 `python`。從原始碼執行請看[使用指�
 2. **看看掃描總覽。** 一條長條顯示最大的幾個資料夾各占多少，下方的卡片會帶你前往可清理的項目、重複檔案、大型檔案和問題。
 3. **往下查看。** 左側是資料夾樹，各頁面列在側邊欄：**資料夾內容**、**圖表**、**搜尋**、**最大的檔案**等。按兩下資料夾就能開啟。
 
+在 Windows 上可以直接貼上很長的建置資料夾路徑。用 `longpath:true` 找出其他程式可能無法開啟的項目。
+
 掃描可以隨時停止。FileTree 會保留已讀取的結果，將掃描標示為不完整。遇到無法讀取的資料夾時，「變化」會略過該資料夾及其上層無法確認的總量，仍會列出其他位置能確認的變化。
 
-- **比較目前的掃描。** 選擇「檔案 → 與先前儲存的掃描比較…」。在「變化」頁按「篩選…」，可依路徑、變化類型或最小增減量縮小範圍。按「結束比較」可回到開始比較前的頁面。在檢視切換按鈕上按 **Tab**，即可進入清單。 按 **Ctrl+C** 可複製選取的列，包含完整的資料夾名稱。
-- **比較兩份掃描檔。** 按 **Ctrl+K**，搜尋「查看兩次掃描的變化」並按 **Enter**。將兩份完整的 JSON 掃描檔拖入「比較多台電腦」，或按「加入儲存的掃描…」選檔，再按「查看兩次掃描的變化…」。總覽最多可並排顯示 16 份掃描，載入後即可拔除原磁碟。匯入、重算或匯出時按「停止」，可保留上一次的表格。
+- **比較目前的掃描。** 選擇「檔案 → 與先前儲存的掃描比較…」。在「變化」頁按「篩選…」，可依路徑、變化類型或最小增減量縮小範圍。按「結束比較」可回到開始比較前的頁面。在檢視切換按鈕上按 **Tab**，即可進入清單。 按 **Ctrl+C** 可複製選取的列，包含完整的資料夾名稱。 按「增量上限…」可為整體或指定資料夾設定增量上限。重新掃描同一位置時，FileTree 會再次檢查。
+- **比較兩份掃描檔。** 按 **Ctrl+K**，搜尋「查看兩次掃描的變化」並按 **Enter**。將兩份完整的 JSON 掃描檔拖入「比較多台電腦」，或按「加入儲存的掃描…」選檔，再按「查看兩次掃描的變化…」。總覽最多可並排顯示 16 份掃描，載入後即可拔除原磁碟。匯入、重算或匯出時按「停止」，可保留上一次的表格。按「增量上限…」可檢查整體或個別資料夾是否超標，並將結果列入 HTML 報表。結果有多種狀態時，可在報表中依狀態篩選上限再列印。
 - **比較兩個資料夾。** 選擇**檔案 → 比較兩個資料夾…** 查看差異。停止驗證檔案內容後，仍可重新驗證或匯出清單。
 
 報表、搜尋結果和圖表請另存新檔。從「視窗 → 通知與容量報表」匯出 CSV 時，也會保護同一視窗各分頁比較中的原檔。若無法核對掃描檔，請等載入結束後重試。儲存完成後再關閉分頁或對話框。按 **F1** 可查看步驟。
@@ -100,14 +109,42 @@ je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
+je-file-tree-cli projects D:\Dev --sort generated --limit 20 --locations 10 --csv projects.csv --locations-csv paths.csv
+je-file-tree-cli projects D:\Dev --sort reviewable --reviewable-only --locations 10 --locations-csv review.csv
+je-file-tree-cli dev-tools C:\Users\demo --sort size --csv stores.csv
+je-file-tree-cli compare before.json after.json --max-growth 1GiB --growth-budget dist=200MiB --html changes.html
 ```
+
+依「可審查容量」排序，就能看出哪些專案累積了較多符合清理規則的建置資料。勾選「只列可審查項目」，即可查看或匯出這些路徑。
+
+用 `projects --locations 10` 找出各專案中占用空間最大的 Git 和可重建資料路徑。用 `dev-tools` 查看各工具的儲存位置。建置流程可用 `--max-growth` 限制整體增量，也可用 `--growth-budget dist=200MiB` 指定單一資料夾。結束碼 `4` 表示超標。選「增量上限… → 上限檔案 → 另存上限檔…」，再用 `--growth-file growth-limits.txt` 讓每次建置沿用設定。
+
+在「開發工具」依路徑與單一位置的最小容量篩選，只匯出符合的快取位置。
+
+在 `projects` 或 `dev-tools` 加上 `--ci-summary`，終端機只會輸出一筆不含路徑的 JSON。CSV 仍保留路徑。 用 `scan --ci-summary --inventories` 可在一次掃描中取得兩組總計。 將視窗的清理設定匯出成 JSON，命令列加上 `--policy cleanup-policy.json` 就能沿用相同的專案審查規則。
+
+在「檔案 → 匯出」選「工程用量報表，隱藏路徑」，即可分享可列印的 HTML。報表保留工具名稱和容量，省略專案名稱、路徑及掃描時間。
+
+在變化表多選幾個資料夾，按「增量上限… → 批次設定上限…」即可設定相同的上限。按 **F4** 可跳到問題所在。
+
+用 `compare --html changes.html` 或 `scan --compare old.json --changes-html changes.html` 儲存離線比較報表。要隱藏路徑、儲存時間與搜尋文字，請用 `compare --shared-html changes-shared.html`，或在「變化」頁展開「儲存 HTML…」旁的選單。從第一次掃描起，在 `scan` 或 `compare` 加上 `--ci-summary`，終端機只會輸出一行不含路徑的 JSON 摘要。快照與 CSV 仍會保留路徑。
 
 執行 `compare` 時可加上 `--breakdown`，讓每個位元組只計一次。`--kind growth --path-contains Photos` 可找出路徑含 Photos 且容量增加的項目。`--limit 20` 顯示增減幅度最大的 20 筆，`--csv changes.csv` 儲存所有符合條件的項目。
 `scan --compare` 和 `compare` 都能用相同條件篩選變化，並用 `--csv` 匯出。用 `scan --compare old.json` 比較時，請用不同的檔名儲存新掃描，例如 `--json today.json`。若檔名衝突，掃描前的錯誤訊息會列出相關參數。若開啟前有掃描檔被替換，請確認輸入檔後重新比對。
 
 若要限制命令列可讀取的掃描檔，請將 `FILETREE_SCAN_INPUT_ROOT` 設為資料夾的絕對路徑。
 在指令後面加上 `--help` 可以查看選項；輸出格式和結束代碼請看[使用指南](../docs/guide_zh-TW.md#命令列)。
-要直接開啟視窗並掃描某個資料夾，請執行 `je-file-tree D:\Projects`。
+
+使用 `search --ci-summary` 或 `duplicates --ci-summary` 可取得不含檔名與搜尋文字的統計。漏讀時保留已確認的結果，並將 `complete` 設為 `false`，傳回結束碼 `1`。
+
+檢查建置日誌時，在 `search` 加上 `--contains "BUILD FAILED" --max-matches 0`，就能在任一檔案出現錯誤時回報。若至少要有一份檔案符合，可用 `--min-matches 1`。完整搜尋的數量不符條件時傳回 `4`。
+
+搜尋舊記錄檔的內容時，可在文字欄旁選擇編碼，或在 `search --contains` 加上 `--encoding cp950`。已有 UTF-8 或 UTF-16 編碼標記的檔案會依標記讀取。選取一份檔案後，清單上方會顯示第一筆符合的行號。按行號或在該筆結果按 Enter 開啟「詳細資訊」，勾選「預覽內容」即可查看文字。在搜尋結果上按右鍵，可複製所選檔案的路徑與行號，或匯出全部符合檔案與首筆行號。命令列可加上 `--line-number --csv matches.csv`。第一筆結果在預覽範圍外時，按「查看符合處」就能讀取那段文字。
+
+要直接開啟視窗並掃描某個資料夾，請執行 `je-file-tree D:\Projects`。 執行 `je-file-tree --open-scans old.json today.json`，可以在獨立視窗比較已存的快照。
+執行 `je-file-tree --open-changes old.json today.json --growth-file growth-limits.txt`，即可直接查看變化及增量上限的結果。
+用 `je-file-tree --help` 查看啟動範例，或用 `je-file-tree-cli search --help` 查看終端機的搜尋選項。
+執行 `je-file-tree --open-search Search --name "*.log" --contains "CACHE MISS"`，即可開啟已填好條件的「搜尋」分頁。在內容欄按 Enter，就會搜尋清單中的檔案。
 
 ## 鍵盤快速鍵
 

@@ -15,6 +15,7 @@ from typing import BinaryIO
 from je_file_tree.core.duplicates import _check_snapshot
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.snapshot import pack_snapshot, stat_snapshot
 
 MAX_METADATA_BYTES = 32 * 1024 * 1024
@@ -115,7 +116,8 @@ def zip_members(stream: MetadataReader) -> Iterable[ArchiveMember]:
 def verified_descriptor(node: Node) -> Iterator[int]:
     """Open a recorded regular file that is unchanged since its scan; refuses links and files kept online."""
     path = node.path
-    current = stat_snapshot(path)
+    access = read_path(path)
+    current = stat_snapshot(access)
     recorded = node.snapshot
     snapshot = _check_snapshot(node, current)
     if not stat.S_ISREG(snapshot.mode):
@@ -123,7 +125,7 @@ def verified_descriptor(node: Node) -> Iterator[int]:
     # A FIFO substituted after the path check must not block the worker before fstat can refuse it.
     flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
              | getattr(os, "O_NONBLOCK", 0))
-    descriptor = os.open(path, flags)
+    descriptor = os.open(access, flags)
     try:
         before = pack_snapshot(os.fstat(descriptor))
         if before != current:
@@ -131,7 +133,7 @@ def verified_descriptor(node: Node) -> Iterator[int]:
         yield descriptor
         if before != pack_snapshot(os.fstat(descriptor)):
             raise SourceChangedError("Archive metadata changed while reading")
-        if recorded != node.snapshot or path != node.path or current != stat_snapshot(path):
+        if recorded != node.snapshot or path != node.path or current != stat_snapshot(access):
             raise SourceChangedError("Source changed while reading")
     finally:
         os.close(descriptor)

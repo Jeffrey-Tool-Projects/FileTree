@@ -1,18 +1,23 @@
 # FileTree
 
-**Find out what's filling up your disk.**
+**Disk space analysis for engineers**
 
-FileTree scans a folder or a whole drive, adds up every file and shows the biggest things first.
-Browse the result like File Explorer, see it as a chart, and decide what to keep.
-Nothing is removed unless you ask for it and confirm it.
+Scan your project before and after a build. Compare the JSON snapshots to see which folders grew.
+Check Git worktrees, Docker data and package caches. Review cleanup suggestions in the app or export reports with the read-only CLI.
 
 [English](README.md) | [繁體中文](README/README_zh-TW.md) | [简体中文](README/README_zh-CN.md) | [日本語](README/README_ja.md) | [한국어](README/README_ko.md)
 
 [Website](https://jeffrey-tool-projects.github.io/FileTree/) | [Guide](docs/guide.md) | [Downloads](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-[![FileTree in motion: a scan filling in, the dashboard, the treemap, clean-up suggestions and the question before anything moves](Description/Intro/preview_en.webp)](Description/Intro/FileTree_intro_en.mp4)
+[![FileTree in motion: a scan filling in, the dashboard, the treemap, clean-up suggestions and the question before anything moves](Description/Promo/Intro/preview_en.webp)](Description/Promo/Intro/FileTree_intro_en.mp4)
 
-[Watch the whole introduction](Description/Intro/FileTree_intro_en.mp4): 73 seconds with captions, no sound. GitHub offers it as a download (5 MB).
+[Watch the whole introduction](Description/Promo/Intro/FileTree_intro_en.mp4): 73 seconds with captions, no sound. GitHub offers it as a download.
+
+To watch offline, keep the [Promo folder](Description/Promo/) together and open `index.html`. Choose from nine videos and copy the description for each one. Search the full guide’s 100 scenes by feature, command or timestamp. Use **標記播放位置** to bookmark the current second in your browser.
+
+[Read all 100 steps in Traditional Chinese](Description/Promo/FileTree_100_Steps_zh-TW.pdf). The 53-page PDF includes a linked contents page and nine commands you can copy. Search for a timestamp or use the page number shown below the video.
+
+If the Facebook clips will not play, open the [nine-scene PDF in Traditional Chinese](Description/Promo/Facebook/FileTree_9_Steps_zh-TW.pdf) or expand the illustrated guide in `Facebook/播放影片.html`.
 
 ## What you can do
 
@@ -62,10 +67,12 @@ On Windows you can type `py -3` instead of `python`. The [guide](docs/guide.md#i
 2. **Look at the dashboard.** One bar shows how the largest folders share the space, and the cards under it lead to what can be cleaned, duplicates, large files and problems.
 3. **Go deeper.** The folder tree is on the left and the pages are in the sidebar: **Folder contents**, **Chart**, **Search**, **Largest files** and more. Double-click a folder to open it.
 
+On Windows you can paste a long build folder path directly into FileTree. Use `longpath:true` to find entries that may give other programs trouble.
+
 You can stop a scan at any time. FileTree keeps the results and marks the scan as incomplete. If a folder is unreadable, **Changes** skips uncertain totals for that folder and its parents and shows what it can confirm elsewhere.
 
-- **Compare the current scan.** Choose **File → Compare with a saved scan…**. On **Changes**, use **Filter…** to narrow the list by path, change type or minimum size change. **Stop comparing** takes you back to the page you started from. Press **Tab** from the view buttons to move into the list. **Ctrl+C** copies the selected rows with their full folder names.
-- **Compare saved scans.** Press **Ctrl+K**, search for **Changes between scans** and press **Enter**. In **Compare computers**, drop two complete JSON scans or choose **Add saved scans…**, then open **Changes between scans…**. The overview holds up to 16 scans. You can disconnect the drives once the scans load. **Stop** cancels an import, recalculation or export and keeps the previous table.
+- **Compare the current scan.** Choose **File → Compare with a saved scan…**. On **Changes**, use **Filter…** to narrow the list by path, change type or minimum size change. **Stop comparing** takes you back to the page you started from. Press **Tab** from the view buttons to move into the list. **Ctrl+C** copies the selected rows with their full folder names. Set **Growth limits…** for the whole scan or individual folders. FileTree checks them again when you rescan the same location.
+- **Compare saved scans.** Press **Ctrl+K**, search for **Changes between scans** and press **Enter**. In **Compare computers**, drop two complete JSON scans or choose **Add saved scans…**, then open **Changes between scans…**. The overview holds up to 16 scans. You can disconnect the drives once the scans load. **Stop** cancels an import, recalculation or export and keeps the previous table. Use **Growth limits…** to check how much the whole scan or a folder grew and include the results in HTML. When results differ, filter the limits by status before printing.
 - **Compare two folders.** Choose **File → Compare two folders…** to see the differences. You can stop checking file contents and retry or export the list.
 
 Save reports, search results and charts under new names. FileTree protects comparison files across tabs in this window, even when you export a CSV from **Window → Notifications and capacity reports**. If FileTree can’t check a scan, let it finish loading and try again. Wait for saving to finish before closing the tab or dialog. Press **F1** for help.
@@ -100,14 +107,42 @@ je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
+je-file-tree-cli projects D:\Dev --sort generated --limit 20 --locations 10 --csv projects.csv --locations-csv paths.csv
+je-file-tree-cli projects D:\Dev --sort reviewable --reviewable-only --locations 10 --locations-csv review.csv
+je-file-tree-cli dev-tools C:\Users\demo --sort size --csv stores.csv
+je-file-tree-cli compare before.json after.json --max-growth 1GiB --growth-budget dist=200MiB --html changes.html
 ```
+
+Choose **Reviewable size** to rank projects by the size of builds eligible for review. **Eligible only** narrows the list and exported locations to candidates under the current policy.
+
+Use `projects --locations 10` to find the largest Git and rebuildable paths in each project. `dev-tools` lists the folders used by each tool. For a build check, set `--max-growth` for the whole scan or `--growth-budget dist=200MiB` for a folder. Exit code `4` means a limit was exceeded. Choose **Growth limits… → Limit files → Save limits as…**, then reuse the file with `--growth-file growth-limits.txt`.
+
+Filter tool storage by path and minimum size per location, then export just the matches.
+
+Add `--ci-summary` to `projects` or `dev-tools` for a single JSON record without paths. CSV exports still include them. Use `scan --ci-summary --inventories` for both totals in one scan. Pass `--policy cleanup-policy.json` to use the same review rules as the window in project reports.
+
+Choose **File → Export → Project and tool usage without paths** to share a printable HTML report. It keeps tool names and sizes and omits project names, paths and scan times.
+
+Select several rows in Changes and choose **Growth limits… → Set multiple limits…** to give them a common limit. **F4** jumps to an issue.
+
+Save an offline comparison with `compare --html changes.html` or `scan --compare old.json --changes-html changes.html`. To hide paths, saved times and search text, use `compare --shared-html changes-shared.html` or open the menu next to **Save HTML…** on the Changes page. Add `--ci-summary` to `scan` or `compare`, including the initial scan, to log one JSON summary without paths. Snapshots and CSV still include paths.
 
 For `compare`, use `--breakdown` to count each byte once. `--kind growth --path-contains Photos` finds increases under paths containing Photos. `--limit 20` shows the 20 largest matches, and `--csv changes.csv` saves them all.
 Both `scan --compare` and `compare` accept the same change filters and `--csv`. With `scan --compare old.json`, save the new scan under a different name, such as `--json today.json`. If names clash, the error before scanning lists the options involved. If a scan is replaced before FileTree opens it, check the input files and run the comparison again.
 
 To limit which saved scans the CLI can read, set `FILETREE_SCAN_INPUT_ROOT` to the absolute path of a folder.
 Add `--help` after a command for its options; the [guide](docs/guide.md#command-line) explains the output and exit codes.
-To open the window on a folder, run `je-file-tree D:\Projects`.
+
+Use `search --ci-summary` or `duplicates --ci-summary` for counts without file names or search text. A partial read keeps confirmed results, sets `complete` to `false` and returns `1`.
+
+For build logs, use `search` with `--contains "BUILD FAILED" --max-matches 0` to flag any matching file. Use `--min-matches 1` to require at least one match. A complete check outside the range returns `4`.
+
+When searching within files, select an encoding for older logs, or add `--encoding cp950` to `search --contains`. Files with a UTF-8 or UTF-16 signature keep their own encoding. Select one file to see its first matching line number. Click the line number or press Enter on that result to open Details. Enable Preview contents to see the text. Right-click a result to copy selected paths with line numbers or export all matching files and their first line numbers to CSV. In a terminal, add `--line-number --csv matches.csv`. If the first hit is outside the preview, choose **Show first match**.
+
+To open the window on a folder, run `je-file-tree D:\Projects`. Open saved snapshots in a standalone window with `je-file-tree --open-scans old.json today.json`.
+Use `je-file-tree --open-changes old.json today.json --growth-file growth-limits.txt` to open the changes and growth checks together.
+Run `je-file-tree --help` for launch examples or `je-file-tree-cli search --help` for terminal search options.
+Run `je-file-tree --open-search Search --name "*.log" --contains "CACHE MISS"` to open the Search tab with your filters filled in. Press Enter in the content field to search the listed files.
 
 ## Keyboard shortcuts
 

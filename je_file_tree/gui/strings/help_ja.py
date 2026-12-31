@@ -70,10 +70,16 @@ HELP = cjk("""
 <ul>
 <li>「<b>{menu_file} → {menu_export} → {action_export_json}</b>」でスキャンを保存します。
 次のスキャン後に「<b>{menu_file} → {action_compare}</b>」で前のファイルを開きます。
-「<b>{tab_changes}</b>」タブの「<i>{changes_filter}</i>」で対象を絞り、「<i>{changes_stop}</i>」で比較を終えます。</li>
+「<b>{tab_changes}</b>」タブの「<i>{changes_filter}</i>」で対象を絞り、「<i>{changes_stop}</i>」で比較を終えます。
+「<i>{saved_limits}</i>」で全体やフォルダーごとに上限を設定できます。同じ場所を再スキャンすると再度確認します。</li>
 <li>再スキャンせずに比較するには、「<b>{menu_file} → {action_scan_overview}</b>」を開きます。
 「<i>{overview_scans_add}</i>」で完全なスキャンの JSON ファイルを 2 件読み込み、「<b>{saved_changes}</b>」を選びます。
 「<i>{saved_breakdown}</i>」をオンにすると、サブフォルダーの増減を親フォルダーで重複して数えずに済みます。
+「<i>{saved_limits}</i>」で全体は 1GiB、フォルダーは dist=200MiB のように 1 行に 1 つ上限を入力します。
+どちらの比較画面でも、複数のフォルダーを選んで上限の編集欄で「<i>{growth_batch}</i>」を押し、各フォルダーの上限を入力できます。既存の上限は維持されます。
+「<i>{growth_files}</i>」で UTF-8 テキストを開いたり、ビルド用のコピーを保存したりできます。
+{growth_jump_hint}
+適用後、判定結果が複数の種類に分かれる場合は HTML レポートで状態を絞り込めます。{delta_print_limits}
 「<i>{saved_csv}</i>」にはプレビューに収まらない結果も含まれます。元の 2 件を残すため、別の名前で保存してください。</li>
 <li><b>{action_history}</b>：フォルダーの容量の推移です。</li>
 <li><b>{action_folder_budgets}</b>：フォルダーの上限を決め、超過した量を確認できます。</li>

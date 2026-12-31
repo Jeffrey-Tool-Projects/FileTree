@@ -82,6 +82,17 @@ def format_share(share: float) -> str:
     return f"{share * 100:.1f} %"
 
 
+def format_byte_share(part: int, total: int) -> str:
+    """Show even a very small nonzero remainder without rounding a partial share to all or none."""
+    if not total:
+        return "—"
+    if 0 < part * 1000 < total:
+        return "<0.1 %"
+    if 0 < (total - part) * 1000 < total:
+        return ">99.9 %"
+    return format_share(part / total)
+
+
 def format_time(timestamp: float) -> str:
     """A POSIX timestamp as local ``YYYY-MM-DD HH:MM`` ("" for 0 or an unrepresentable time)."""
     if timestamp <= 0:

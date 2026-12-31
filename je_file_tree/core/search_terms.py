@@ -18,6 +18,7 @@ from je_file_tree.core.analysis import extension_of
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.problem_files import WINDOWS_PATH_LIMIT
+from je_file_tree.core.scan_paths import windows_length
 from je_file_tree.core.search_logic import Expression, MAX_TERMS, TermError, Test, is_expression, tokens
 from je_file_tree.core.size_input import parse_bytes
 
@@ -226,7 +227,7 @@ def _flag(field: str, value: str, index: _Indexes) -> Test:
                              if index.data.cleanup is not None else None)
     if field == "empty":
         return lambda node: node.is_dir and not (node.is_link or node.error or node.children)
-    return lambda node: len((node.path or "").encode("utf-16-le", "surrogatepass")) // 2 >= WINDOWS_PATH_LIMIT
+    return lambda node: windows_length(node.path or "") >= WINDOWS_PATH_LIMIT
 
 
 def compile_terms(text: str, now: float, data: Observations, cancel: threading.Event | None) -> tuple[str, list[Test]]:

@@ -37,7 +37,7 @@ body {
 }
 
 h1, h2, h3 { font-family: var(--display), var(--cjk); line-height: 1.15; margin: 0; }
-h1 { font-size: clamp(2.5rem, 4.6vw, 4.1rem); font-weight: 600; font-stretch: 87.5%; letter-spacing: -.01em; }
+h1 { font-size: clamp(2.5rem, 4.6vw, 4.1rem); font-weight: 600; font-stretch: 87.5%; letter-spacing: -.01em; text-wrap: balance; }
 h2 { font-size: clamp(1.75rem, 3vw, 2.25rem); font-weight: 600; margin-bottom: .5rem; }
 h3 { font-size: 1.15rem; font-weight: 600; }
 p { margin: .5rem 0 0; }
@@ -241,10 +241,18 @@ footer a { color: var(--quiet); }
   .bar { gap: .9rem; flex-wrap: wrap; }
   .languages { border-left: 0; padding-left: 0; gap: .8rem; font-size: .9rem; width: 100%; order: 3; }
   .treemap { grid-template-columns: minmax(0, 1fr); }
-  .folders { height: 20rem; }
-  .tile-size { font-size: 1.15rem; }
+  .folders { height: 24rem; }
+  .tile-name { line-height: 1.1; font-size: .85rem; }
+  .tile-size { font-size: 1rem; }
   .panes { grid-template-columns: 1fr; }
   main > section { padding-block: 3.25rem .5rem; }
+}
+
+@media (max-width: 65rem) {
+  .tile { padding: .3rem; }
+}
+@container (max-width: 3.75rem) {
+  .tile-name, .tile-size { font-size: clamp(.65rem, 24cqi, .8rem); line-height: 1.2; }
 }
 
 @media (prefers-reduced-motion: reduce) {

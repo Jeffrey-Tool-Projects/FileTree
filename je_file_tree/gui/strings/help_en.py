@@ -64,10 +64,17 @@ copy its path, move or rename it, or <i>{menu_rescan_here}</i>.</li>
 <ul>
 <li>Save a scan with <b>{menu_file} → {menu_export} → {action_export_json}</b>. After your next scan,
 choose <b>{menu_file} → {action_compare}</b> and open the saved file. On <b>{tab_changes}</b>,
-use <i>{changes_filter}</i> to find a folder or <i>{changes_stop}</i> to return to the previous page.</li>
+use <i>{changes_filter}</i> to find a folder or <i>{changes_stop}</i> to return to the previous page.
+Set <i>{saved_limits}</i> for the whole scan or a folder. Rescanning the same location checks the limits again.</li>
 <li>To compare saved files without scanning again, choose <b>{menu_file} → {action_scan_overview}</b>.
 Use <i>{overview_scans_add}</i> to load two complete JSON scans, then choose <b>{saved_changes}</b>.
 Select <i>{saved_breakdown}</i> to avoid counting a subfolder’s size change again in its parent.
+Choose <i>{saved_limits}</i> and enter one limit per line, such as 1GiB for the whole scan or dist=200MiB for a folder.
+Select several folders in either comparison. In the limit editor, choose <i>{growth_batch}</i> and
+enter a limit per folder. Existing limits stay unchanged.
+Use <i>{growth_files}</i> to open a UTF-8 file or save a new copy for your build.
+{growth_jump_hint}
+Apply the limits, then filter mixed results by status in the HTML report. {delta_print_limits}
 <i>{saved_csv}</i> includes matches beyond the preview. Use a new filename to keep both scans intact.</li>
 <li><b>{action_history}</b>: how a folder grew over time.</li>
 <li><b>{action_folder_budgets}</b>: a size limit for a folder, and how far it is over.</li>

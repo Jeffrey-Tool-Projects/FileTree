@@ -1,4 +1,4 @@
-"""Read-only changes between two scans already loaded in Compare computers."""
+"""Read-only changes between two saved scans, in a standalone window or from Compare computers."""
 
 from __future__ import annotations
 
@@ -8,34 +8,43 @@ import threading
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from html import escape
+from typing import Literal
 
 from PySide6.QtCore import QSize, QThread, Qt, Slot
 from PySide6.QtGui import QTextOption
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout,
-    QLabel, QPushButton, QSizePolicy, QSpinBox, QTableView, QTextEdit, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout,
+    QLabel, QPushButton, QSizePolicy, QTableView, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from je_file_tree.core import export
+from je_file_tree.core.change_page import ChangePage, ScanStamp, write_change_page
 from je_file_tree.core.change_report import ChangeFilter, ChangeReport, collect_changes
 from je_file_tree.core.compare import (
     ComparisonCancelledError, FolderChange, SavedScan, SavedScanError, comparison_depth, iter_saved_changes,
 )
 from je_file_tree.core.formatting import format_change, format_count, format_size
+from je_file_tree.core.growth import GrowthCheck
 from je_file_tree.core.scan_overview import DEFAULT_ROWS, ImportedScan
-from je_file_tree.gui.change_filters import field_label, filter_fields
+from je_file_tree.gui.change_export import ChangePageButton, choose_change_page
+from je_file_tree.gui.change_filters import field_label, filter_fields, scope_fields
+from je_file_tree.gui.change_selection import ChangeSelection, selected_change_paths
 from je_file_tree.gui.changes_panel import configure_change_columns, saved_time
-from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.growth_files import LoadedLimits
+from je_file_tree.gui.i18n import current_language, tr
 from je_file_tree.gui.list_transfer import install_copy
 from je_file_tree.gui.report_output import ReportInputs, ReportSourceError, checked_report, choose_report
+from je_file_tree.gui.saved_growth import GrowthPreview, SavedGrowthDialog
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.search_ranges import exact_bytes
 from je_file_tree.gui.tables import ChangesModel, Column, display_path
 from je_file_tree.gui.text_scale import compact_rows
 from je_file_tree.gui.window_fit import fit_window
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
+from je_file_tree.report_files import change_labels
 
 _LOG = logging.getLogger(__name__)
+_PageMode = Literal["full", "shared"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,13 +54,16 @@ class _Request:
     depth: int | None
     breakdown: bool
     filters: ChangeFilter
-    complete: ChangeReport | None = None
+    preview: ChangeReport | None = None
+    growth: GrowthPreview = GrowthPreview()
 
 
 class _ComparisonWorker(QThread):
-    def __init__(self, request: _Request, target: str | None, sources: ReportInputs, parent: QWidget) -> None:
+    def __init__(self, request: _Request, target: str | None, sources: ReportInputs, parent: QWidget, *,
+                 html: _PageMode | None = None) -> None:
         super().__init__(parent)
         self.request, self.target, self.sources = request, target, sources
+        self.html, self.language = html, current_language()
         self.cancel = threading.Event()
         self.report: ChangeReport | None = None
         self.error_key: str | None = None
@@ -62,10 +74,20 @@ class _ComparisonWorker(QThread):
         request = self.request
         try:
             target = checked_report(self.target, self.sources) if self.target is not None else None
-            if target is not None and request.complete is not None:
+            preview = request.preview
+            if target is not None and self.html:
+                if preview is None:
+                    return
+                page = ChangePage(ScanStamp.snapshot(request.before), ScanStamp.snapshot(request.after),
+                                  preview, request.filters, request.depth, request.breakdown, request.growth.checks)
+                write_change_page(page, target, change_labels(self.language), cancel=self.cancel,
+                                  shared=self.html == "shared")
+                self.report = preview
+                return
+            if target is not None and preview is not None and len(preview.rows) == preview.count:
                 # Reusing 1,000 matches from 120,000 folders cut median export time from 284 to 11 ms (7 Windows runs).
-                export.export_changes_csv(request.complete.rows, target, cancel=self.cancel)
-                self.report = request.complete
+                export.export_changes_csv(preview.rows, target, cancel=self.cancel)
+                self.report = preview
                 return
             rows = iter_saved_changes(request.before, request.after, max_depth=request.depth,
                                       breakdown=request.breakdown, cancel=self.cancel)
@@ -143,13 +165,22 @@ def _message() -> QLabel:
 class SavedChangesDialog(WorkerDialog):
     """Compare and export changes for one pair without reopening any source."""
 
-    def __init__(self, scans: Sequence[ImportedScan], unit: str, parent: QWidget | None = None) -> None:
+    def __init__(self, scans: Sequence[ImportedScan], unit: str, parent: QWidget | None = None,
+                 *, initial: LoadedLimits | None = None) -> None:
         super().__init__(parent)
         self._scans = tuple(scans)
         self._sources = tuple(item.source for item in scans if item.source is not None)
         self._closed = False
         self._current: _ComparisonWorker | None = None
         self._request: _Request | None = None
+        self._selection = ChangeSelection()
+        self._scope: tuple[int, int, int, bool] | None = None
+        self._limits: dict[tuple[int, int], GrowthPreview] = {}
+        if initial is not None:
+            # A named startup input remains protected after the user clears every rule.
+            self._sources += (initial.source,)
+            preview = GrowthPreview(initial.text, initial.result.checks, initial.result.rules, (initial.source,))
+            self._remember_limits(0, 1, preview, initial.result.reverse)
         self.setWindowTitle(tr("saved_changes").removesuffix("…"))
         fit_window(self, 980, 640)
         self.model = _SavedChangesModel(self)
@@ -160,22 +191,21 @@ class SavedChangesDialog(WorkerDialog):
         self.swap = QPushButton(tr("saved_swap"))
         self.swap.clicked.connect(self._swap)
         self.path, self.kind, self.minimum, self.units = filter_fields(ChangeFilter())
-        self.depth = QSpinBox()
-        self.depth.setRange(-1, 999_999)
-        self.depth.setSpecialValueText(tr("saved_all_levels"))
-        self.depth.setValue(-1)
-        self.depth.setToolTip(tr("saved_depth_hint"))
-        self.breakdown = QCheckBox(tr("saved_breakdown"))
-        self.breakdown.setToolTip(tr("saved_breakdown_hint"))
-        self.breakdown.setAccessibleDescription(tr("saved_breakdown_hint"))
+        self.depth, self.breakdown = scope_fields()
+        self.limits = QPushButton(tr("saved_limits"))
+        self.limits.setAccessibleDescription(tr("saved_limit_note"))
+        self.limits.setToolTip(tr("delta_budget_note"))
+        self.limits.clicked.connect(self._edit_limits)
         self.apply, self.reset = QPushButton(tr("saved_apply")), QPushButton(tr("saved_reset"))
         self.apply.setDefault(True)
         self.apply.clicked.connect(self._apply)
         self.reset.clicked.connect(self._reset)
         self.csv, self.stop = QPushButton(tr("saved_csv")), QPushButton(tr("action_stop"))
+        self.html = ChangePageButton(tr("delta_preview"))
         self.csv.clicked.connect(self._export)
+        self.html.requested.connect(self._export_page)
         self.stop.clicked.connect(self._stop)
-        for button in (self.swap, self.reset, self.csv, self.stop):
+        for button in (self.swap, self.limits, self.reset, self.csv, self.stop):
             button.setAutoDefault(False)
         self._controls = QWidget()
         self._assemble()
@@ -241,6 +271,7 @@ class SavedChangesDialog(WorkerDialog):
         actions = QHBoxLayout()
         actions.addWidget(self.breakdown)
         actions.addStretch()
+        actions.addWidget(self.limits)
         actions.addWidget(self.reset)
         actions.addWidget(self.apply)
         grid.addLayout(actions, 3, 0, 1, 5)
@@ -248,6 +279,7 @@ class SavedChangesDialog(WorkerDialog):
         close.rejected.connect(self.reject)
         bottom = QHBoxLayout()
         bottom.addWidget(self.csv)
+        bottom.addWidget(self.html)
         bottom.addWidget(self.stop)
         bottom.addWidget(close, 1)
         layout = QVBoxLayout(self)
@@ -271,9 +303,21 @@ class SavedChangesDialog(WorkerDialog):
         depth = comparison_depth(before, after, max_depth=None if limit < 0 else limit)
         minimum = exact_bytes(self.minimum.text(), self.units.currentText()) or 0
         filters = ChangeFilter(self.kind.currentData(), minimum, self.path.text())
-        return _Request(before, after, depth, self.breakdown.isChecked(), filters)
+        return _Request(before, after, depth, self.breakdown.isChecked(), filters,
+                        growth=self._limits.get((first, second), GrowthPreview()))
+
+    def _remember_selection(self) -> None:
+        # Filter edits can clear the visible model on each keystroke. Hold the
+        # original selection until the next successful preview in the same scope.
+        scope = (self.before.currentIndex(), self.after.currentIndex(), self.depth.value(), self.breakdown.isChecked())
+        if self._scope != scope:
+            self._selection = ChangeSelection()
+            self._scope = scope
+        elif self.model.rowCount():
+            self._selection = ChangeSelection.capture(self.table, self.model)
 
     def _changed(self) -> None:
+        self._remember_selection()
         for combo in (self.before, self.after):
             combo.setToolTip(combo.currentData(Qt.ItemDataRole.ToolTipRole) or "")
         self.model.set_rows([])
@@ -284,21 +328,62 @@ class SavedChangesDialog(WorkerDialog):
             self._request = None
             self.status.setText(str(error))
         else:
-            request, unit = self._request, self.model.unit
-            before, after = request.before.size, request.after.size
-            text = tr("saved_summary", before=format_size(before, unit), after=format_size(after, unit),
-                      change=format_change(after - before, unit))
-            if request.depth is not None:
-                text += "   " + tr("changes_depth", depth=str(request.depth))
-            self.summary.setText(text)
+            self._show_summary(self._request)
             self.status.setText(tr("saved_pending"))
         self._update_buttons()
+
+    def _show_summary(self, request: _Request) -> None:
+        unit = self.model.unit
+        before, after = request.before.size, request.after.size
+        text = tr("saved_summary", before=format_size(before, unit), after=format_size(after, unit),
+                  change=format_change(after - before, unit))
+        if request.depth is not None:
+            text += "   " + tr("changes_depth", depth=str(request.depth))
+        if request.growth.checks:
+            text += "   " + request.growth.summary()
+        self.summary.setText(text)
+
+    def _comparison_inputs(self) -> ReportInputs:
+        """Keep every loaded scan and limit file safe, including those of the other pairs."""
+        limits = (source for draft in self._limits.values() for source in draft.inputs)
+        return tuple(dict.fromkeys((*self._sources, *limits)))
+
+    def _remember_limits(self, first: int, second: int, preview: GrowthPreview,
+                         reverse: tuple[GrowthCheck, ...]) -> None:
+        if preview.rules:
+            self._limits[first, second] = preview
+            self._limits[second, first] = replace(preview, checks=reverse)
+        else:
+            self._limits.pop((first, second), None)
+            self._limits.pop((second, first), None)
+
+    def _edit_limits(self) -> None:
+        request = self._request
+        if request is None or self._closed or self._current is not None:
+            return
+        first, second = self.before.currentIndex(), self.after.currentIndex()
+        paths = selected_change_paths(self.table, self.model) if request.before.root is not None else ()
+        dialog = SavedGrowthDialog(request.before, request.after, request.growth, self,
+                                   selected=paths, sources=self._comparison_inputs())
+        try:
+            if not dialog.exec() or request is not self._request or self._closed or self._current is not None:
+                return
+            if dialog.preview is request.growth:
+                return
+            self._remember_limits(first, second, dialog.preview, dialog.reverse)
+            # Checking a limit cannot change the preview, sort order or selection.
+            self._request = replace(request, growth=dialog.preview)
+            self._show_summary(self._request)
+        finally:
+            dialog.deleteLater()
 
     def _update_buttons(self) -> None:
         idle = self._current is None and not self._closed
         self._controls.setEnabled(idle)
+        self.limits.setEnabled(self._request is not None)
         self.apply.setEnabled(self._request is not None)
         self.csv.setEnabled(idle and self.model.rowCount() > 0)
+        self.html.setEnabled(idle and self._request is not None and self._request.preview is not None)
         self.stop.setVisible(not idle)
         self.stop.setEnabled(self._current is not None and not self._current.cancel.is_set())
 
@@ -327,17 +412,24 @@ class SavedChangesDialog(WorkerDialog):
         if target and request is self._request and self.model.rowCount():
             self._start(target, sources)
 
-    def _start(self, target: str | None, sources: ReportInputs = ()) -> None:
+    def _export_page(self, shared: bool) -> None:
+        request = self._request
+        target, sources = choose_change_page(self, shared)
+        if target and request is self._request and request is not None and request.preview is not None:
+            self._start(target, sources, html="shared" if shared else "full")
+
+    def _start(self, target: str | None, sources: ReportInputs = (), *, html: _PageMode | None = None) -> None:
         if self._closed or self._current is not None or self._request is None:
             return
         if target is None:
-            self._request = replace(self._request, complete=None)
+            self._remember_selection()
+            self._request = replace(self._request, preview=None)
             self.model.set_rows([])
             self.status.setText(tr("changes_running"))
         else:
-            sources += self._sources
+            sources += self._comparison_inputs()
             self.status.setText(tr("export_running", path=os.path.normpath(target)))
-        worker = _ComparisonWorker(self._request, target, sources, self)
+        worker = _ComparisonWorker(self._request, target, sources, self, html=html)
         worker.finished.connect(self._finished)
         worker.finished.connect(worker.deleteLater)
         self._current = worker
@@ -362,21 +454,28 @@ class SavedChangesDialog(WorkerDialog):
     def _show_result(self, worker: _ComparisonWorker) -> None:
         report, target = worker.report, worker.target
         if report is not None and target is not None:
-            self.status.setText(tr("export_done", count=format_count(report.count), path=os.path.normpath(target)))
+            count = len(report.rows) if worker.html else report.count
+            self.status.setText(tr("export_done", count=format_count(count), path=os.path.normpath(target)))
         elif worker.error_key is not None and not worker.cancel.is_set():
             self.status.setText(tr(worker.error_key, reason=worker.reason))
         elif report is None or worker.cancel.is_set():
             self.status.setText(tr("saved_stopped"))
         else:
-            if len(report.rows) == report.count:
-                self._request = replace(worker.request, complete=report)
+            self._request = replace(worker.request, preview=report)
             self.model.set_rows(report.rows)
+            restored = self._selection.restore(self.table, self.model)
+            self._selection = ChangeSelection()
+            if restored is not None:
+                self.table.scrollTo(restored)
             self.status.setText(tr("saved_matches", shown=format_count(len(report.rows)),
                                    count=format_count(report.count)))
 
     def shutdown(self, *, wait: bool = True) -> None:
         """Ignore late replies and cancel the running comparison or export."""
         self._closed = True
+        for editor in self.findChildren(SavedGrowthDialog):
+            if editor.isVisible():
+                editor.reject()
         self.shutdown_dialogs(wait=wait)
         if self._current is not None:
             self._current.cancel.set()

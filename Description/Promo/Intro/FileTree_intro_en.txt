@@ -1,0 +1,6 @@
+Every CI run leaves a test recording. Which one takes up the most space? Do two recordings with different names contain the same footage?
+
+FileTree is a disk space analysis tool for engineers. In this 73-second silent demo, use the treemap to find large files, compare the contents of two recordings and check the paths before moving anything to the Recycle Bin.
+
+Free and open source for Windows, macOS and Linux.
+https://jeffrey-tool-projects.github.io/FileTree/

@@ -78,6 +78,17 @@ def test_absolute_names_under_a_virtual_root_are_no_file_names():
     assert found == [("b", (LONG_PATH,))]
 
 
+def test_path_limit_counts_utf16_in_both_the_parent_and_the_leaf():
+    root = Node("C:\\🐍", True, children=[])
+    folder = _node("a" * 245 + "🐍", root, is_dir=True, children=[])
+    short = _node("🐍🐍a", folder)
+    long = _node("🐍🐍🐍", folder)
+    assert len(short.path.encode("utf-16-le")) == 259 * 2
+    assert len(long.path.encode("utf-16-le")) == 260 * 2
+    assert [(row.node, row.kinds) for row in problem_files(root, platform="win32").rows] == [(long, (LONG_PATH,))]
+    assert not problem_files(root, platform="linux").rows
+
+
 def test_a_cancelled_or_deep_survey():
     root = top = Node("root", True, children=[])
     for level in range(3000):
