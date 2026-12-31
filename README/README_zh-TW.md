@@ -9,9 +9,11 @@
 
 [網站](https://jeffrey-tool-projects.github.io/FileTree/zh-TW/) | [使用指南](../docs/guide_zh-TW.md) | [下載](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-![FileTree 操作動畫：掃描逐步完成、掃描總覽、方塊圖、清理建議，以及移動前的詢問](../Description/Promo/Intro/preview_zh-TW.webp)
+[![FileTree 操作動畫：掃描逐步完成、掃描總覽、方塊圖、清理建議，以及移動前的詢問](../Description/Promo/Intro/preview_zh-TW.webp)](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/download/promo-videos/FileTree_intro_zh-TW.mp4)
 
-[分章圖文教學](../Description/Promo/introduction_zh_TW.html) 用一台開發機示範完整流程。
+[看 73 秒入門影片](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/download/promo-videos/FileTree_intro_zh-TW.mp4)，附字幕、沒有聲音。在 GitHub 上需要下載後播放。
+
+[邊看圖解邊播放 10 分鐘完整教學](https://jeffrey-tool-projects.github.io/FileTree/guide/) · [所有影片](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/tag/promo-videos)
 
 [100 段操作圖解 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) 共 53 頁，可點選目錄跳到各章，也能複製九條練習指令。
 

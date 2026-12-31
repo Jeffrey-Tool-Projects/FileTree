@@ -5,9 +5,9 @@ FileTree はエンジニア向けのディスク使用量分析ツールです�
 
 [English](guide.md) | [繁體中文](guide_zh-TW.md) | [简体中文](guide_zh-CN.md) | [日本語](guide_ja.md) | [한국어](guide_ko.md)
 
-以下の画像は、すべて同じ架空のフォルダーを撮影したものです。
+**まずざっと見たいときは**、[紹介動画](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/download/promo-videos/FileTree_intro_ja.mp4)で主なページを 73 秒で確認できます。字幕付きで音声はありません。GitHub ではダウンロードして再生します。以下の画像も、同じ架空のフォルダーを撮影したものです。
 
-[図解ガイド（繁体字中国語）](../Description/Promo/introduction_zh_TW.html)では開発用パソコンを例に手順を追って説明します。[100 場面の図解 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) はすべての機能を扱っています。
+[図解ガイド（繁体字中国語）](https://jeffrey-tool-projects.github.io/FileTree/guide/)では開発用パソコンを例に手順を追って説明します。03:54、04:06、07:06 からプロジェクトの詳細、pip の絞り込み、レポートの出力を再生できます。「暫停並回到圖解」を押すと再生を止めて元のリンクに戻ります。[100 場面の図解 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) はすべての機能を扱っています。
 
 **目次**
 

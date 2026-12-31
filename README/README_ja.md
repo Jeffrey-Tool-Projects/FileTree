@@ -9,7 +9,11 @@ Git の作業ツリー、Docker のデータ、パッケージキャッシュの
 
 [ウェブサイト](https://jeffrey-tool-projects.github.io/FileTree/ja/) | [使い方ガイド](../docs/guide_ja.md) | [ダウンロード](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-![FileTree の動作：進むスキャン、スキャン概要、ツリーマップ、整理の提案、移動前の確認](../Description/Promo/Intro/preview_ja.webp)
+[![FileTree の動作：進むスキャン、スキャン概要、ツリーマップ、整理の提案、移動前の確認](../Description/Promo/Intro/preview_ja.webp)](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/download/promo-videos/FileTree_intro_ja.mp4)
+
+[紹介動画をすべて見る](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/download/promo-videos/FileTree_intro_ja.mp4)：73 秒、字幕付き、音声なし。GitHub ではダウンロードして再生します。
+
+[図解を見ながら 10 分の完全ガイドを再生](https://jeffrey-tool-projects.github.io/FileTree/guide/)（繁体字中国語） · [すべての動画](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/tag/promo-videos)
 
 [全 100 場面の図解 PDF（繁体字中国語）](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) は全 53 ページです。目次から各章に移動でき、練習用のコマンドを 9 つコピーできます。
 

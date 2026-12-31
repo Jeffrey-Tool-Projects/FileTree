@@ -5,9 +5,9 @@ For a short introduction, see the [README](../README.md).
 
 [English](guide.md) | [繁體中文](guide_zh-TW.md) | [简体中文](guide_zh-CN.md) | [日本語](guide_ja.md) | [한국어](guide_ko.md)
 
-The pictures below come from one made-up folder.
+**In a hurry?** The [introduction video](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/download/promo-videos/FileTree_intro_en.mp4) goes through the main pages in 73 seconds. It has captions and no sound; GitHub offers it as a download. The pictures below come from the same made-up folder.
 
-[The illustrated guide in Traditional Chinese](../Description/Promo/introduction_zh_TW.html) walks through a development machine step by step, and the [100-step PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) covers every feature.
+[The illustrated guide in Traditional Chinese](https://jeffrey-tool-projects.github.io/FileTree/guide/) walks through a development machine step by step. Its 03:54, 04:06 and 07:06 links play project details, pip filtering and report export. **暫停並回到圖解** pauses playback and returns to the link you chose. The [100-step PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) covers every feature.
 
 **Contents**
 

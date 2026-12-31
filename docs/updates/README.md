@@ -75,6 +75,8 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261231-81 | 2026-12-31 | 影片改放 GitHub Release，由網站和 README 連結 | #done #video #website #docs | [2026-12-d](2026-12-d.md) |
+| U-20261231-80 | 2026-12-31 | 從 main 和版本標籤的歷史移除較早的宣傳影片 | #done #migration #video | [2026-12-d](2026-12-d.md) |
 | U-20261231-79 | 2026-12-31 | 宣傳影片不再收進 Git，網站改為只有圖解 | #decision #video #website #docs | [2026-12-d](2026-12-d.md) |
 | U-20261231-78 | 2026-12-31 | 確認 Windows 安裝驗證關閉的是實際工作區 | #done #release #verification | [2026-12-d](2026-12-d.md) |
 | U-20261231-77 | 2026-12-31 | 以鍵盤進入搜尋命中行並取消開啟比較 | #done #gui #search #startup | [2026-12-d](2026-12-d.md) |

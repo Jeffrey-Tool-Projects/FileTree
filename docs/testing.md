@@ -20,9 +20,20 @@ python -m ruff check .
   five languages in `Description/Promo/Intro/` and updates the screenshots in `Description/Intro/images/`.
   It uses an in-memory folder and needs `imageio-ffmpeg`, `numpy` and `pillow`.
 - The videos below `Description/Promo/` and the offline player `Facebook/播放影片.html`, which embeds two of them, are
-  listed in `.gitignore` and stay on your computer. A fresh copy of the repository has none, and the tests that
-  open one skip there. Back them up: the filming tools take their soundtracks from the previous videos, so without
-  a copy the guide, the overview and the Facebook clips need `--music`. The website shows the tutorial without them.
+  listed in `.gitignore`. A fresh copy of the repository has none, and the tests that open one skip there. The nine
+  videos are files of the GitHub release `promo-videos`; the website and the READMEs play them from there. Fetch
+  them before filming again, because the tools take their soundtracks from the previous videos:
+
+  ```bash
+  gh release download promo-videos --dir Description/Promo --pattern FileTree_Full_zh-TW.mp4 --pattern FileTree_zh-TW.mp4
+  gh release download promo-videos --dir Description/Promo/Facebook --pattern "FileTree_Feed*" --pattern "FileTree_Reels*"
+  gh release download promo-videos --dir Description/Promo/Intro --pattern "FileTree_intro_*"
+  python tools/make_facebook_video.py --player-only
+  ```
+
+  After filming, publish the new files with `gh release upload promo-videos <files> --clobber`. Do it when the
+  matching website goes live: the page always plays the files of this release. Never mark the release as latest,
+  because the download buttons lead to the latest one.
 - `python tools/make_guide_video.py` films the Traditional Chinese 10-minute guide and 96-second overview
   in `Description/Promo/`. Change the six-second captions in `tools/guide_text.py`, update the matching
   demonstrations in `tools/guide_scenes.py` or the illustrated rows in `tools/guide_text.py` and check the

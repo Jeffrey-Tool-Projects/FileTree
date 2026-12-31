@@ -46,8 +46,6 @@
 
 - **#47**（第二優先）[受阻] 須設定使用者的 Azure Artifact Signing Public Trust 帳戶、設定檔及 OIDC 環境識別資訊，以啟用自選的版本簽署流程，詳見 `docs/windows-signing.md`。接著驗證實際含時間戳記的 EXE 與 MSI 簽章，以及下載成品的雜湊值。目前沒有可用的簽署憑證或服務環境。macOS Developer ID 簽署與公證也需要使用者尚未提供的憑證，未簽署的建置無法證明簽署流程或 SmartScreen 信譽。
 - **#48**（第三優先）[受阻] 須針對確切的已發布版本成品，提交審查過的 winget、Scoop 與 Chocolatey 草稿，並驗證實際套件平台的安裝與升級。使用者目前尚未提供發布所需的權杖或帳戶。
-- **#363**（第二優先）[待決定] 是否從 `main` 和 v0.2.22 至 v0.2.27 的歷史中移除較早的宣傳影片（`Description/Video/`、`Description/Intro/` 與 `Description/FileTree_zh-TW_2026-12-16.zip`）。這需要改寫 `main` 並移動六個已發布的版本標籤。`Description/Promo/` 的影片已從 `dev` 的歷史移除（U-20261231-79）。
-- **#364**（第二優先）[待決定] 網站是否繼續提供教學影片。影片已不在 Git 中，下次合併到 `main` 後，網站教學頁只剩圖解，`Video/` 下的現有網址也會失效。若要保留，可將影片放在 GitHub Release 再由網站連結。
 
 ### 命令列與啟動
 

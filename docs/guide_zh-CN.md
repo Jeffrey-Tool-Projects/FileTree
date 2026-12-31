@@ -5,9 +5,9 @@ FileTree 是工程师的磁盘空间分析工具。这份指南从扫描项目�
 
 [English](guide.md) | [繁體中文](guide_zh-TW.md) | [简体中文](guide_zh-CN.md) | [日本語](guide_ja.md) | [한국어](guide_ko.md)
 
-下面的图片都取自同一个虚构的文件夹。
+**想先快速看一遍？** [介绍视频](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/download/promo-videos/FileTree_intro_zh-CN.mp4)用 73 秒带你看完主要页面，内容以字幕说明，没有声音；在 GitHub 上需要下载后播放。下面的图片都取自同一个虚构的文件夹。
 
-[图解教程（繁体中文）](../Description/Promo/introduction_zh_TW.html)用一台开发机逐步演示，[100 段操作图解 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) 则涵盖所有功能。
+[图解教程（繁体中文）](https://jeffrey-tool-projects.github.io/FileTree/guide/)用一台开发机逐步演示。点击 03:54、04:06、07:06，可播放项目详情、pip 筛选与工程用量报表三段演示；点击“暫停並回到圖解”即可返回刚才阅读的位置。[100 段操作图解 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) 则涵盖所有功能。
 
 **目录**
 

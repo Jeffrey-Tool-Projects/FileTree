@@ -2,7 +2,7 @@
 
 用 FileTree 比對建置前後的用量，檢查 Git 工作樹、Docker 資料和套件快取。以下整理了示範影片、圖解與 Facebook 貼文。
 
-影片和離線播放器只放在本機，沒有收進 Git。剛複製的儲存庫沒有這些檔案，下方的影片連結也打不開。請從備份放回原位，或依儲存庫中 `docs/testing.md` 的步驟重新產生。
+影片和離線播放器沒有收進 Git。剛複製的儲存庫要先依 `docs/testing.md` 的指令，把影片從 [GitHub Release](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/tag/promo-videos) 下載到原位並產生播放器，下方的影片連結才能開啟。
 
 [開啟九支影片與文案](index.html)　用檔案總管開啟 `Promo` 資料夾，雙擊 `index.html`。選片後可直接播放、複製對應介紹或開啟原檔。要帶到另一台電腦，請複製整個 `Promo` 資料夾，保留子資料夾。只需要 Facebook 短片時，可單獨帶走下方的[離線播放器](Facebook/播放影片.html)。
 
@@ -34,7 +34,7 @@
 
 按「複製貼文」或「複製短文」可取得對應的 Facebook 文案。教學頁的搜尋條件與命令列範例也能逐條複製。如果瀏覽器限制剪貼簿，頁面會選取文字，按 `Ctrl+C` 或使用裝置的複製功能即可。
 
-[分章觀看 10 分鐘完整教學](introduction_zh_TW.html)　點選章節或拖曳播放進度條，索引會標出目前段落。按「另開完整 MP4」可保留圖解頁，或直接在檔案總管雙擊 `FileTree_Full_zh-TW.mp4`。網站版只有圖解，沒有影片。
+[分章觀看 10 分鐘完整教學](introduction_zh_TW.html)　點選章節或拖曳播放進度條，索引會標出目前段落。按「另開完整 MP4」可保留圖解頁，或直接在檔案總管雙擊 `FileTree_Full_zh-TW.mp4`。網站版可按「下載完整 MP4」儲存影片。
 
 圖解頁可從[搜尋建置記錄](introduction_zh_TW.html#log-search)、[查看符合的行](introduction_zh_TW.html#preview-warning)、[重複檔比對](introduction_zh_TW.html#duplicate-output)、[長路徑](introduction_zh_TW.html#long-paths)、專案明細、pip 快取和工程用量報表這七處直接播放示範。按「暫停並回到圖解」即可回到原段落繼續閱讀。
 

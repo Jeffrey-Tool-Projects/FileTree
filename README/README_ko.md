@@ -9,7 +9,11 @@ Git 작업 트리, Docker 데이터와 패키지 캐시의 용량을 확인하�
 
 [웹사이트](https://jeffrey-tool-projects.github.io/FileTree/ko/) | [사용 가이드](../docs/guide_ko.md) | [다운로드](https://github.com/Jeffrey-Tool-Projects/FileTree/releases)
 
-![FileTree 동작 화면: 진행 중인 스캔, 스캔 개요, 트리맵, 정리 제안, 옮기기 전의 확인](../Description/Promo/Intro/preview_ko.webp)
+[![FileTree 동작 화면: 진행 중인 스캔, 스캔 개요, 트리맵, 정리 제안, 옮기기 전의 확인](../Description/Promo/Intro/preview_ko.webp)](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/download/promo-videos/FileTree_intro_ko.mp4)
+
+[전체 소개 영상 보기](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/download/promo-videos/FileTree_intro_ko.mp4): 73초, 자막 있음, 소리 없음. GitHub에서는 내려받아 재생합니다.
+
+[그림과 함께 10분 전체 안내 영상 재생](https://jeffrey-tool-projects.github.io/FileTree/guide/)(중국어 번체) · [모든 영상](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/tag/promo-videos)
 
 [100개 장면을 담은 중국어 번체 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf)는 총 53쪽입니다. 목차에서 각 장으로 이동하고 실습 명령어 9개를 복사할 수 있습니다.
 
