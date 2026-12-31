@@ -46,7 +46,3 @@
 
 - **#47**（第二優先）[受阻] 須設定使用者的 Azure Artifact Signing Public Trust 帳戶、設定檔及 OIDC 環境識別資訊，以啟用自選的版本簽署流程，詳見 `docs/windows-signing.md`。接著驗證實際含時間戳記的 EXE 與 MSI 簽章，以及下載成品的雜湊值。目前沒有可用的簽署憑證或服務環境。macOS Developer ID 簽署與公證也需要使用者尚未提供的憑證，未簽署的建置無法證明簽署流程或 SmartScreen 信譽。
 - **#48**（第三優先）[受阻] 須針對確切的已發布版本成品，提交審查過的 winget、Scoop 與 Chocolatey 草稿，並驗證實際套件平台的安裝與升級。使用者目前尚未提供發布所需的權杖或帳戶。
-
-### 命令列與啟動
-
-- **#365**（第三優先）[待決定] `FILETREE_SCAN_INPUT_ROOT` 是否也要限制 `je-file-tree --open-scans`。目前 `--open-changes` 和命令列工具會拒絕目錄外的掃描檔，`--open-scans` 則不檢查。使用指南寫明此設定不影響桌面版，但沒有說明這兩個啟動選項為何不同。

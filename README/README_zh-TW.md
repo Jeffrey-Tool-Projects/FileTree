@@ -130,7 +130,7 @@ je-file-tree-cli compare before.json after.json --max-growth 1GiB --growth-budge
 執行 `compare` 時可加上 `--breakdown`，讓每個位元組只計一次。`--kind growth --path-contains Photos` 可找出路徑含 Photos 且容量增加的項目。`--limit 20` 顯示增減幅度最大的 20 筆，`--csv changes.csv` 儲存所有符合條件的項目。
 `scan --compare` 和 `compare` 都能用相同條件篩選變化，並用 `--csv` 匯出。用 `scan --compare old.json` 比較時，請用不同的檔名儲存新掃描，例如 `--json today.json`。若檔名衝突，掃描前的錯誤訊息會列出相關參數。若開啟前有掃描檔被替換，請確認輸入檔後重新比對。
 
-若要限制命令列可讀取的掃描檔，請將 `FILETREE_SCAN_INPUT_ROOT` 設為資料夾的絕對路徑。
+若要限制命令列工具、`--open-scans` 和 `--open-changes` 可讀取的掃描檔，請將 `FILETREE_SCAN_INPUT_ROOT` 設為資料夾的絕對路徑。
 在指令後面加上 `--help` 可以查看選項；輸出格式和結束代碼請看[使用指南](../docs/guide_zh-TW.md#命令列)。
 
 使用 `search --ci-summary` 或 `duplicates --ci-summary` 可取得不含檔名與搜尋文字的統計。漏讀時保留已確認的結果，並將 `complete` 設為 `false`，傳回結束碼 `1`。

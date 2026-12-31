@@ -116,3 +116,35 @@ def test_early_close_cancels_and_joins_the_import(startup, monkeypatch, tmp_path
     assert app.main(["--open-scans", str(tmp_path / "a.json")]) == 0
     assert len(watched) == 1 and watched[0].cancel.is_set() and not watched[0].isRunning()
     assert events[-1] == "closed"
+
+
+@pytest.mark.parametrize("setting", ["folder", "invalid"])
+def test_configured_folder_limits_only_startup_files(qapp, startup, tmp_path, monkeypatch, caplog, setting):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    inside = _save(allowed / "inside.json", {"out": 10})
+    outside = _save(tmp_path / "outside.json", {"out": 25})
+    monkeypatch.setenv("FILETREE_SCAN_INPUT_ROOT", str(allowed) if setting == "folder" else "relative")
+    seen = []
+
+    def describe(dialog):
+        dialog.show()
+        _wait(qapp, lambda: dialog._current is None)
+        seen.append(([scan.scan.size for scan in dialog._scans], dialog.status.text()))
+        dialog.add_files([str(outside)])  # chosen in the window: the setting is for command lines
+        _wait(qapp, lambda: dialog._current is None)
+        seen.append([scan.scan.size for scan in dialog._scans])
+        dialog.reject()
+        return 0
+
+    monkeypatch.setattr(ScanOverviewDialog, "exec", describe)
+    assert app.main(["--open-scans", str(outside), str(inside)]) == 0
+    (sizes, status), after = seen
+    if setting == "folder":
+        assert sizes == [10] and after == [10, 25]
+        assert "outside.json" in status and "outside the configured input directory" in status
+        assert "inside.json" not in status
+    else:
+        assert sizes == [] and after == [25]
+        assert "FILETREE_SCAN_INPUT_ROOT" in status and "inside.json" in status and "outside.json" in status
+    assert not caplog.records, "a refused file is an expected answer, not a program error"

@@ -151,7 +151,7 @@ def _open_scans(files: Sequence[str] | ChangeLaunch, settings: QSettings) -> int
         dialog = ScanOverviewDialog(saved_unit(settings))
         try:
             WindowTextSize(dialog)
-            dialog.add_files(files)
+            dialog.add_files(files, startup=True)
             dialog.exec()
         finally:
             dialog.shutdown()

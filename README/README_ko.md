@@ -130,7 +130,7 @@ je-file-tree-cli compare before.json after.json --max-growth 1GiB --growth-budge
 `compare`에 `--breakdown`을 추가하면 각 바이트를 한 번만 계산합니다. `--kind growth --path-contains Photos`는 경로에 Photos가 포함된 항목 중 용량이 늘어난 항목을 찾습니다. `--limit 20`은 증감 폭이 큰 순서대로 20개를 표시하고 `--csv changes.csv`는 조건에 맞는 항목을 모두 저장합니다.
 `scan --compare`에서도 `compare`와 같은 조건으로 변경 사항을 필터링하고 `--csv`로 저장할 수 있습니다. `scan --compare old.json`으로 비교할 때는 `--json today.json`처럼 새 스캔을 다른 이름으로 저장하세요. 파일 이름이 겹치면 스캔 전 오류 메시지에 관련 옵션이 표시됩니다. 열기 전에 스캔 파일이 교체되었다면 입력 파일을 확인한 후 다시 비교하세요.
 
-CLI에서 읽을 수 있는 스캔 파일을 제한하려면 `FILETREE_SCAN_INPUT_ROOT`에 폴더의 절대 경로를 설정하세요.
+CLI와 `--open-scans`, `--open-changes`에서 읽을 수 있는 스캔 파일을 제한하려면 `FILETREE_SCAN_INPUT_ROOT`에 폴더의 절대 경로를 설정하세요.
 명령 뒤에 `--help`를 붙이면 옵션을 볼 수 있습니다. 출력 형식과 종료 코드는 [사용 가이드](../docs/guide_ko.md#명령줄)에서 설명합니다.
 
 `search --ci-summary` 또는 `duplicates --ci-summary`로 파일 이름과 검색어를 제외한 통계를 볼 수 있습니다. 후보 파일을 읽지 못하면 확인된 결과를 유지하고 `complete`를 `false`로 표시하며 종료 코드 `1`을 반환합니다.

@@ -130,7 +130,7 @@ je-file-tree-cli compare before.json after.json --max-growth 1GiB --growth-budge
 `compare` に `--breakdown` を付けると、各バイトを一度だけ集計します。`--kind growth --path-contains Photos` は、パスに Photos を含み、容量が増えた項目を探します。`--limit 20` で増減の大きい順に 20 件を表示し、`--csv changes.csv` で一致した全件を保存できます。
 `scan --compare` でも `compare` と同じ条件で変更を絞り込み、`--csv` で保存できます。`scan --compare old.json` で比較する場合は、`--json today.json` のように別のファイル名で新しいスキャンを保存します。ファイル名が重複すると、スキャン前のエラーに該当するオプションが表示されます。開く前にスキャンファイルが置き換わった場合は、入力ファイルを確認してからもう一度比較してください。
 
-CLI が読み込めるスキャンファイルを制限するには、`FILETREE_SCAN_INPUT_ROOT` にフォルダーの絶対パスを設定します。
+CLI、`--open-scans`、`--open-changes` が読み込めるスキャンファイルを制限するには、`FILETREE_SCAN_INPUT_ROOT` にフォルダーの絶対パスを設定します。
 コマンドの後に `--help` を付けるとオプションを確認できます。出力形式と終了コードは[使い方ガイド](../docs/guide_ja.md#コマンドライン)で説明しています。
 
 `search --ci-summary` または `duplicates --ci-summary` でファイル名や検索語を含まない集計を出力できます。候補を読み取れなかった場合、確認済みの結果を残し、`complete` を `false` にして終了コード `1` を返します。

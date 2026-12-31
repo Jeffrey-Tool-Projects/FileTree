@@ -94,7 +94,8 @@ not save the draft as a named search. `je-file-tree-cli search` remains the unat
 first positional argument can become a scan root. It preserves input order, accepts
 `--portable` and applies the same local JSON path checks as drag and drop. The standalone
 dialog reads its own presentation settings. Its worker handles bad files independently
-and joins on close. This route skips the administrator prompt, workspace restoration,
+and joins on close. Files named on the command line are marked as such and checked against
+`core.scan_overview.configured_input_root` before they are read; files added in the window are not. This route skips the administrator prompt, workspace restoration,
 last-folder scan, update check, tray icon and schedules.
 
 `gui.startup_changes` handles `--open-changes` and claims malformed `--growth-file` requests before

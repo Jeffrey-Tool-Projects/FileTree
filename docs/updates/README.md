@@ -75,6 +75,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261231-82 | 2026-12-31 | 從命令列開啟掃描總覽時套用掃描檔目錄限制 | #done #startup #cli #docs | [2026-12-d](2026-12-d.md) |
 | U-20261231-81 | 2026-12-31 | 影片改放 GitHub Release，由網站和 README 連結 | #done #video #website #docs | [2026-12-d](2026-12-d.md) |
 | U-20261231-80 | 2026-12-31 | 從 main 和版本標籤的歷史移除較早的宣傳影片 | #done #migration #video | [2026-12-d](2026-12-d.md) |
 | U-20261231-79 | 2026-12-31 | 宣傳影片不再收進 Git，網站改為只有圖解 | #decision #video #website #docs | [2026-12-d](2026-12-d.md) |
