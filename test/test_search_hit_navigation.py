@@ -3,14 +3,33 @@
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QWidget
 
 from test_gui import _wait, window as window  # noqa: PLC0414
 from je_file_tree.core.formatting import format_count
 from je_file_tree.gui.cards import DETAILS, TILES
 from je_file_tree.gui.i18n import tr
-from je_file_tree.gui.results_view import CHART_TAB
+from je_file_tree.gui.results_view import CHART_TAB, ResultsView
 from je_file_tree.gui.startup_search import SearchLaunch
 from je_file_tree.gui.tree_model import NODE_ROLE
+
+
+def test_preview_tab_order_stays_in_the_results_window(qapp, monkeypatch):
+    pairs = []
+    set_order = QWidget.setTabOrder
+
+    def capture(before, after):
+        pairs.append((before, after))
+        set_order(before, after)
+
+    monkeypatch.setattr(QWidget, "setTabOrder", staticmethod(capture))
+    results = ResultsView()
+    try:
+        pane = results.details.preview
+        assert any(after is pane.encoding for _, after in pairs)
+        assert all(before.window() is after.window() for before, after in pairs)
+    finally:
+        results.deleteLater()
 
 
 def _show(window, qapp, folder, mode, *, multiple=False):

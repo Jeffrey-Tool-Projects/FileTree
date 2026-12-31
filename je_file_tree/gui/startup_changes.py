@@ -153,6 +153,8 @@ def _read_pair(reader: _PairReader) -> None:
     progress.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
     progress.setMinimumDuration(250)
     progress.canceled.connect(reader.cancel.set)
+    # Before Qt activates the Cancel shortcut, Escape follows QDialog.reject() instead.
+    progress.rejected.connect(reader.cancel.set)
     loop = QEventLoop()
     reader.finished.connect(loop.quit, Qt.ConnectionType.QueuedConnection)
     progress.setValue(0)

@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 import hashlib
+import os
 import random
 import stat
 from types import SimpleNamespace
@@ -18,7 +19,8 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import ScanProgress
 from je_file_tree.core.snapshot import pack_snapshot
 
-HOME = "C:\\Users\\demo"
+# The cleanup guard requires an absolute path in the host's syntax, even for in-memory footage.
+HOME = "C:\\Users\\demo" if os.name == "nt" else "/home/demo"
 MB = 1024 * 1024
 GB = 1024 * MB
 DAY = 86_400

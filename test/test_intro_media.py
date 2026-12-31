@@ -50,7 +50,8 @@ def test_filming_can_still_switch_off_both_removal_workers() -> None:
 def test_made_up_folder_adds_up_and_names_nobody() -> None:
     made = intro_demo.build(NOW)
     files = [node for node in made.root.iter_nodes() if not node.is_dir]
-    assert made.root.path == "C:\\Users\\demo"
+    assert made.root.path == ("C:\\Users\\demo" if os.name == "nt" else "/home/demo")
+    assert os.path.isabs(made.root.path)
     assert made.root.size == sum(node.size for node in files)
     assert made.root.file_count == len(files)
     assert made.root.size < intro_demo.DISK_TOTAL - intro_demo.DISK_FREE

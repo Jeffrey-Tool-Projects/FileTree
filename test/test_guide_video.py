@@ -137,7 +137,9 @@ def test_made_up_folders_add_up_and_name_nobody() -> None:
     made = guide_demo.build(NOW)
     files = [node for node in made.root.iter_nodes() if not node.is_dir]
     assert made.root.size == sum(node.size for node in files) and made.root.file_count == len(files)
-    assert all(node.path.startswith("C:\\Users\\demo" + os.sep) for node in files)
+    home = "C:\\Users\\demo" if os.name == "nt" else "/home/demo"
+    assert made.root.path == home and os.path.isabs(home)
+    assert all(node.path.startswith(home + os.sep) for node in files)
     assert guide_demo.saved_scan(made, NOW).size < made.root.size
     trend = guide_demo.history(NOW, made.root)
     assert trend.points[-1].size == made.root.size, "the last recorded scan is the one on screen"
@@ -146,7 +148,7 @@ def test_made_up_folders_add_up_and_name_nobody() -> None:
 
 def test_filmed_project_order_and_multiple_pip_locations_are_real_measurements() -> None:
     root = guide_demo.build(NOW).root
-    report = ProjectInventory(root, location_limit=100).collect(query=ProjectQuery(order="generated"))
+    report = ProjectInventory(root, location_limit=100, as_of=NOW).collect(query=ProjectQuery(order="generated"))
     assert report is not None
     first, parent, nested = report.rows[:3]
     assert first.node.name == "shop-site" and first.generated > parent.generated > 0
@@ -154,7 +156,7 @@ def test_filmed_project_order_and_multiple_pip_locations_are_real_measurements()
     assert first.locations[0].node.size == first.generated and first.locations[1].node.size == first.git
     assert parent.node.name == "weather-app" and parent.generated == nested.generated
     assert nested.node.name == "native" and not nested.included_in_totals
-    eligible = ProjectInventory(root, location_limit=100).collect(
+    eligible = ProjectInventory(root, location_limit=100, as_of=NOW).collect(
         query=ProjectQuery(order="reviewable", reviewable_only=True))
     assert eligible is not None and eligible.rows[0].node is first.node
     assert eligible.rows[0].locations == first.locations[:1]

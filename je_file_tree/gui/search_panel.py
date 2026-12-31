@@ -122,6 +122,7 @@ class SearchPanel(QWidget):
         layout.addWidget(DialogRow(self.summary, self.location, self.export_all, stretch=0))
         layout.addWidget(self.export_all.note)
         self.cards = CardSwitch(self.table, "search", empty_text=self.summary.text)
+        self.cards.activate_on_return()
         self._table_hint = EmptyHint(self.table, self.summary.text)
         layout.addWidget(self.cards, 1)
 

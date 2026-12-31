@@ -75,6 +75,9 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261231-78 | 2026-12-31 | 確認 Windows 安裝驗證關閉的是實際工作區 | #done #release #verification | [2026-12-d](2026-12-d.md) |
+| U-20261231-77 | 2026-12-31 | 以鍵盤進入搜尋命中行並取消開啟比較 | #done #gui #search #startup | [2026-12-d](2026-12-d.md) |
+| U-20261231-76 | 2026-12-31 | 讓工程師教學和命令列說明在三種系統呈現相同數據 | #done #cli #video #verification | [2026-12-d](2026-12-d.md) |
 | U-20261231-75 | 2026-12-31 | 讓離線播放器可由 Git 中的素材重建 | #done #video #docs | [2026-12-d](2026-12-d.md) |
 | U-20261231-74 | 2026-12-31 | 查詢啟動說明和版本時不開啟掃描 | #done #startup #cli #docs | [2026-12-d](2026-12-d.md) |
 | U-20261231-73 | 2026-12-31 | 在教學影片與 100 步圖解示範透過行號查看警告 | #done #video #docs #website | [2026-12-d](2026-12-d.md) |

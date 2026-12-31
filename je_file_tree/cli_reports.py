@@ -269,7 +269,7 @@ def add_projects(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--reviewable-only", action="store_true",
                         help="show projects with review candidates and list only eligible paths in their locations")
     parser.add_argument("--locations", type=_location_limit, default=0, metavar="N",
-                        help=f"largest N Git and generated locations per project in JSON (1–{MAX_LOCATIONS})")
+                        help=f"largest N Git and generated locations per project in JSON (1 to {MAX_LOCATIONS})")
     parser.add_argument("--locations-csv", metavar="FILE", help="all matched Git and rebuildable paths once each")
     parser.add_argument("--policy", metavar="FILE", help="saved JSON policy for manual review eligibility")
     parser.add_argument("--csv", metavar="FILE", help="save all matching projects in tree order, ignoring --limit")

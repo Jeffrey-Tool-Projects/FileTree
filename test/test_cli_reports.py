@@ -323,6 +323,13 @@ def test_a_stopped_budget_returns_nothing(source):
     assert cli_reports.report_budget(args, root, cli.coverage_of(root), cancel) == ({}, None)
 
 
+def test_projects_help_survives_a_windows_console_pipe():
+    result = subprocess.run(  # noqa: S603 - fixed module and help arguments
+        [sys.executable, "-m", "je_file_tree.cli", "projects", "--help"],
+        env={**os.environ, "PYTHONIOENCODING": "cp1252", "LANGUAGE": "C"}, capture_output=True, check=True)
+    assert "--locations" in result.stdout.decode("utf-8")
+
+
 def test_no_option_moves_or_deletes_and_qt_is_never_imported(source):
     help_text = ""
     for command in (*cli_reports.REPORTS, "scan", "compare", "disks"):

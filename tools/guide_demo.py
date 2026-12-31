@@ -10,7 +10,6 @@ from collections.abc import Iterator
 from dataclasses import replace
 from datetime import datetime, timedelta, UTC
 import math
-import os
 from pathlib import Path
 import time
 
@@ -176,7 +175,7 @@ def history(now: float, root: Node) -> HistoryTrend:
     steps = [(size - sizes[0]) / (sizes[-1] - sizes[0]) for size in sizes]
     series = tuple((name, tuple(round((first + (last - first) * step) * GB) for step in steps))
                    for name, (first, last) in names.items())
-    return HistoryTrend(TrendQuery(HOME if os.name == "nt" else "/home/demo"), points, children,
+    return HistoryTrend(TrendQuery(HOME), points, children,
                         sizes[-1] - sizes[0], len(points), 0, False, len(children), series=series)
 
 

@@ -6,6 +6,7 @@ import threading
 
 import pytest
 from PySide6.QtCore import QTimer, Qt
+from PySide6.QtGui import QShortcut
 from PySide6.QtWidgets import QProgressDialog, QPushButton
 
 from test_gui import _wait
@@ -198,7 +199,7 @@ def _break_pair(problem, inputs):
     return limits, tr("saved_limit_scope", line=2)
 
 
-@pytest.mark.parametrize("method", ["button", "escape", "close"])
+@pytest.mark.parametrize("method", ["button", "escape", "escape-before-shortcut", "close"])
 def test_large_pair_is_cancellable_and_waits_for_join_with_responsive_window(
         startup, inputs, qapp, monkeypatch, method):
     from PySide6.QtTest import QTest
@@ -235,6 +236,9 @@ def test_large_pair_is_cancellable_and_waits_for_join_with_responsive_window(
             elif method == "close":
                 widget.close()
             else:
+                if method == "escape-before-shortcut":
+                    for shortcut in widget.findChildren(QShortcut):
+                        shortcut.setEnabled(False)
                 QTest.keyClick(widget, Qt.Key.Key_Escape)
             break
 
