@@ -95,9 +95,19 @@ with TemporaryDirectory() as scratch:
 | `similar_photos` | `group_similar(signatures, distance=4, *, cancel=None)` | `PhotoSignature(node, value)` holds a 64-bit hash; groups expose `.files` and `.distances` relative to the first representative, not pairwise/equal-content proofs; 0..16-bit threshold, iterative indexed grouping, `PhotoSearchCancelledError` on Stop |
 | `archives` | `read_archive(node, *, reader=zip_members, cancel=None)` | Worker-only guarded ZIP metadata by default; injected readers yield `ArchiveMember`; `ArchiveInventory.children` contains display-only `VirtualEntry` trees, `.files`/`.size` declared totals and `.rejected` omissions; real children/totals unchanged, no extraction; `ArchiveCancelledError` on Stop, OSError on changed/unavailable/unsafe metadata |
 | `search` | `search(root, query, limit=1000, cancel=None, *, now=None, capture=False)`, `Query` | `SearchResult.matches` contains the largest matches, `.count` counts all matches, `.size` counts overlapping matching paths once. Set `capture=True` to retain traversal rows for export. Cancellation returns `None`. |
+| `search` | `matching_files(root, query, *, cancel=None, now=None)` | An iterator of matching files in traversal order, skipping links and folders. Stop consuming and discard results if the event is set. |
+| `content_search` | `search_contents(files, text, *, byte_limit=BYTE_LIMIT, cancel=None, progress=None, capture=True)` | Accepts a file iterable. `ContentMatches.count` and `.size` cover all text matches. With `capture=False` the `.files` list stays empty. `.online`, `.unreadable` and `.shortened` describe incomplete answers. Cancellation returns `None`. |
 | `search_export` | `export_matches(result, target, cancel)` | Writes all captured matches in traversal order and returns the number of rows. Pass a `threading.Event` as `cancel`. |
 | `duplicates` | `find_duplicates(root, *, min_size=..., workers=4, progress=None, cancel=None)` | `DuplicateResult.groups`, `.files_read`, `.bytes_read`, `.skipped`; each `DuplicateGroup` has `.size`, `.files`, `.extra` (logical extra-copy size) |
-| `compare` | `load_saved(file, *, max_bytes=None, cancel=None, expected=None)`, `compare(root, saved, *, coverage=None, interrupted=False, cancel=None)`, `compare_saved(before, after, *, max_depth=None, breakdown=False, cancel=None)`, `iter_changes`, `iter_saved_changes` | `SavedScan.root`, `.saved`, `.folders`, `.size`, `.max_depth`, `.partial`, `.source` and `FolderChange.path`, `.node`, `.before`, `.after`, `.change` |
+| `duplicates` | `summarise_duplicates(root, *, min_size=..., workers=..., cancel=None)` | `DuplicateTotals.groups` and `.copies` count verified groups and all files in them. `.extra` is the logical size of copies beyond one per group. `.skipped` counts unreadable candidates. |
+| `compare` | `load_saved(file, *, max_bytes=None, cancel=None, expected=None)`, `compare(root, saved, *, coverage=None, interrupted=False, cancel=None, max_depth=None, breakdown=False)`, `compare_saved(before, after, *, max_depth=None, breakdown=False, cancel=None)`, `iter_changes`, `iter_saved_changes` | `SavedScan.root`, `.saved`, `.folders`, `.size`, `.max_depth`, `.partial`, `.source` and `FolderChange.path`, `.node`, `.before`, `.after`, `.change` |
+| `growth` | `GrowthRule(path, limit, *, line=None)`, `check_growth(before, after, rules, *, coverage=None, interrupted=False, cancel=None)` | One `GrowthCheck` per rule in input order. `.change` and `.over_by` are `None` when `.reason` identifies an unknown result. |
+| `growth` | `summarize_growth(checks, *, cancel=None)` | A `GrowthSummary` with counts and the largest known excess in bytes. No paths are stored. |
+| `growth_input` | `parse_limits(text, *, combined=False, existing=(), cancel=None)`, `read_limits(file, *, input_root=None, cancel=None)` | Parse limits in input order. A `GrowthInputError` has a one-based `.line` and a `.reason`. File reads return the UTF-8 text and a `ReportInput` to protect during export. |
+| `change_page` | `ScanStamp(path, saved, size)`, `ChangePage(before, after, report, filters=ChangeFilter(), depth=None, breakdown=False, budgets=())`, `write_change_page(page, target, labels, *, cancel=None, shared=False)` | Offline HTML with totals, growth checks and the ranked preview. A shared copy hides paths and timestamps. |
+| `projects` | `ProjectQuery(kinds=(), min_size=0, order="size", path="")`, `projects(root, *, policy=None, partial=False, limit=1000, query=ProjectQuery(), coverage=None, cancel=None)` | `Projects.count` counts all recognised projects, `.matched` counts all matches, `.rows` is bounded and `.totals` combines only the outermost matches. |
+| `dev_tools` | `dev_tools(root, *, tools=TOOLS, coverage=None, cancel=None)` | Each `ToolUse` holds the outer stores in `.nodes`, their known sizes in `.size` and `.allocated`, and locations with gaps in `.incomplete_nodes`. |
+| `dev_tools` | `summarise_tools(root, *, tools=TOOLS, coverage=None, query=ToolQuery(), cancel=None)` | `ToolSummary.detected` counts the tools found before filtering. Each matching `ToolFootprint` in `.rows` has `key`, `stores`, `size`, `allocated` and `incomplete`. |
 | `change_report` | `ChangeFilter(kind="all", min_change=0, path_contains="")`, `ChangeFilter.matching(rows, *, cancel=None)`, `collect_changes(rows, *, limit, filters=ChangeFilter(), csv=None, cancel=None)` | `ChangeReport.count` includes all matches. `.rows` holds up to `limit` matches in descending order of absolute change. |
 | `history` | `ScanHistory(directory, *, max_bytes=DEFAULT_LIMIT, max_days=0)`, `.save(root, *, cancel=None)`, `.read(root_path, *, limit=1000, cancel=None)`, `load_history(entry, *, cancel=None)` | Application-owned folder metadata only; atomic saved JSON, global oldest-first retention, bounded listing and iterative deep-tree loading; caller keeps the tree stable and excludes stopped scans |
 | `programs` | `registered_programs(*, cancel=None)`, `installed_programs(root, *, partial=False, cancel=None)` | Read-only Windows registrations and bounded game metadata; `Programs.rows`, `.count`, `.issues`; exact recorded-folder matches, separate reported estimates, unknown/unreadable coverage; `None` on cancellation |
@@ -143,6 +153,22 @@ Worker failures are re-raised by `scan` after its worker pool joins; the first f
 cancellation. Existing signatures, result fields and CLI JSON keys remain.
 Partial pool-start failures join only successfully started threads. Calling-thread progress failures
 also stop/join the pool and cannot replace an earlier recorded worker failure.
+
+### Search and duplicate counts
+
+Use `search(root, query, limit=0)` to avoid retaining matches. With `capture=True`,
+all rows are available for export even at that limit. To look inside files, pass the
+`matching_files` iterator to `search_contents` with the same cancellation event. The
+worker reads a bounded number of batches ahead, preserves input order and checks
+each file against its scan record. Each file has a default read limit of 16 MiB.
+An extra byte distinguishes a longer file from one that ends exactly at that limit.
+`.binary` is the count of non-text files, separate from incomplete reads.
+
+`summarise_duplicates` uses the same size, first-block and whole-file checks as the
+full search. It skips building folder signatures and stores no action proofs. Hard links
+contribute one file per physical identity. Cancellation raises `DuplicateSearchCancelledError`.
+Both CLI summaries omit names and paths. Check `partial` for the original traversal and
+`complete` for the final report, since files may change after the traversal.
 
 ## Optional scan details
 
@@ -205,7 +231,7 @@ and rehashes the whole group without changing files. Failed checks require resca
 `DuplicateResult.folders` lists matching nonempty folder trees derived from those hashes, without extra
 content reads. Each group has `.folders`, `.size` and `.files`; missing hashes/errors/links prevent a
 match. Names and empty-folder structure are compared exactly. These are read-only snapshot results.
-`capacity.capacity_ledger(root, *, partial=False)` reports OS capacity, coverage and an estimated
+`capacity.capacity_ledger(root, *, partial=False, coverage=None)` reports OS capacity, coverage and an estimated
 remainder only for compatible complete whole-volume scans. Both estimates still need isolated-volume
 validation and neither authorizes removing files. Duplicate hashing checks snapshots around each read
 and skips known offline/recall placeholders; unrecognized provider states may still trigger retrieval.
@@ -345,7 +371,7 @@ inputs or a single folder paired with a combined scan. Set `partial=True` when e
 omissions, including ones below the export depth. Recorded folder errors and the history flag
 also mark a loaded scan as incomplete.
 
-Set `breakdown=True` on `compare_saved` or `iter_saved_changes` to count each byte once.
+Set `breakdown=True` on `compare`, `compare_saved` or their iterators to count each byte once.
 Each size excludes the immediate child folders listed within the comparison depth. At the
 last visible level the size includes the whole subtree. A directory can have zero bytes of
 its own and still have children. The sum of all unfiltered changes equals
@@ -354,6 +380,61 @@ The breakdown rejects a missing parent or child totals greater than their parent
 It uses an extra subtotal for each visible parent with visible children in either scan.
 These subtotals reuse the same parent keys as the folder index.
 The default comparison keeps inclusive folder sizes and needs no subtotal pass.
+On a live tree the walk subtracts visible folders while scheduling their visits. The sum
+of deltas is meaningful for a complete pair. Partial live comparisons omit uncertain rows.
+
+`growth.check_growth` takes a baseline `SavedScan` and a later `SavedScan` or live `Node`.
+Use `GrowthRule("", 1 << 30)` for a 1 GiB limit on the whole tree and
+`GrowthRule("dist/assets", 0)` for no growth below a relative path. Each rule uses
+the inclusive size at the actual recorded depth, independently of the comparison display.
+Combined roots accept the empty path only. If only one side contains a folder and both
+scans cover its path, a missing side contributes zero to the change but keeps a `None`
+size. Two missing sides give `reason="missing"`. Other reasons identify which side was
+incomplete, interrupted or too shallow. A live rule blocked by a link or a file reports
+`after_linked` or `after_not_folder`. A saved tree only records folders and cannot identify
+such replacements. Cancellation raises `ComparisonCancelledError`.
+
+Pass the resulting sequence to `growth.summarize_growth`. The `checked` count includes
+every rule, so `exceeded + unknown + within == checked`. The largest measured excess
+is `max_over_by`. It is zero if every known result is within its limit, and `None`
+if no result is known. A cancelled summary raises `ComparisonCancelledError`.
+
+Use `size_input.binary_size("1.5MiB")` to parse the same limit as the CLI and the
+comparison dialog. The result is an integer byte count (1,572,864 in this case).
+Negative sizes, fractions of a byte and values above `2**63 - 1` raise `ValueError`.
+
+`growth_input.parse_limits("1GiB\ndist=200MiB")` produces a whole-scan rule and a
+folder rule. Each parsed rule records its one-based `.line`, counting blank lines.
+This source location does not affect equality, hashing or the exported measurements.
+The last `=` separates the path and the limit. Use LF, CRLF or CR line endings.
+The parser accepts one initial BOM and rejects Unicode line and paragraph separators.
+It splits groups of lines on demand and honours cancellation even in blank sections.
+One long rule stays intact across group boundaries. Blank lines count toward the
+location in `GrowthInputError` but contribute no rules.
+Pass existing rules to detect repeated scopes across files. Only new rules are
+returned. Empty input clears limits in the dialog. The CLI rejects an empty file.
+`read_limits` checks the optional resolved input directory and an 8 MiB file limit.
+An unsuitable or replaced input raises `GrowthFileError`, a subclass of `OSError`.
+Use its returned `ReportInput` alongside the scan sources for all report targets.
+
+Build a `ChangePage` with two `ScanStamp.snapshot(saved)` values, or use
+`ScanStamp(root.path, None, root.size)` for a complete live scan. Use `size=None` for
+an incomplete side. Supply the same filters, effective depth and counting method as
+the ranked `ChangeReport`. The HTML includes the full matching count even when the
+preview is empty or bounded. Get translated text with `je_file_tree.report_files.change_labels(language)`.
+`write_change_page` accepts a checked `ReportTarget`, rechecks it at publication and
+raises `ComparisonCancelledError` on an explicit stop.
+
+When checks have more than one status, the page includes a group of radio buttons.
+The selection affects which limits appear on screen and in print. The ranked changes
+and summary counts stay the same. The file contains every check regardless of selection.
+
+Set `shared=True` to omit scan roots, saved timestamps and the literal path filter.
+Each folder in the preview gets a report-local number. A matching growth check uses
+the same number according to `folder_key`. The whole-scan row keeps its translated
+label. Numbers can change between reports. Sizes, limits, counts, coverage warnings
+and growth results remain visible. The writer leaves `ChangePage` and its sources
+untouched, so a second call can save a full report with a different target.
 
 Pass either iterator to `core.change_report.collect_changes` to select a preview.
 For example, to find the 20 largest increases on paths containing “Photos” in a saved pair,
@@ -393,6 +474,10 @@ beyond the two loaded scans and check the full file and the preview against a si
 For a live `compare`, you can pass the coverage of the same unchanged tree. The comparison
 skips unreliable totals, including the ancestors of unreadable folders. A missing row can
 indicate an addition or removal only if the nearest recorded parent had a complete listing.
+A failed entry at a former folder path keeps that folder and its descendants unknown
+even when the latest scan could not identify the entry as a directory. Other recorded
+siblings remain comparable. A comparison may reuse one missing branch's coverage
+decision while visiting its descendants, in either direction.
 Pass `interrupted=True` to `compare` or `iter_changes` for a scan that stopped early.
 If no folder records where the scan stopped, the comparison returns no changes.
 Set the `cancel` event to stop the comparison itself.
@@ -409,6 +494,152 @@ and leaves the previous destination intact.
 
 CSV is UTF-8 with a BOM and byte-valued size
 columns; JSON is UTF-8. Formatting, whitespace and object field order are not an API contract.
+
+## Project and tool inventories
+
+`ProjectInventory(root, policy=None, partial=False, coverage=None, location_limit=0, *, as_of=..., review_limit=1000)`
+with `.collect(query=..., limit=..., csv=..., locations_csv=..., cancel=...)`
+can stream all matching projects and all contributing locations to separate UTF-8
+CSV files while keeping just the ranked preview. Each file is published atomically.
+`ProjectQuery.kinds` matches any selected kind, `path` searches the recorded path and
+`min_size` is a logical byte floor. Valid kinds and orders are in `PROJECT_KINDS` and `PROJECT_ORDERS`.
+Each `Project` records `git`, `generated` and `other` bytes. `generated_share` is the
+fraction of known logical bytes, or zero for an empty folder. A nested project can
+appear on its own row while its size already contributes to an outer project. Only
+`included_in_totals` rows count towards `Projects.totals`, including those outside the preview.
+Review counts use the current policy, protection and coverage. Stopped scans offer no review targets.
+Each inventory captures a single timestamp for age tests at construction, including later
+CSV traversals from the same preview. Supply `as_of` in Unix seconds to use a specific
+reference time. Construct a new inventory to apply a later cutoff.
+
+`ProjectQuery(order="reviewable")` ranks all matches by `reviewable.size` before `limit`.
+`ReviewEntries.nodes` retains the largest `review_limit` eligible nodes (0–1,000), breaking ties by discovery
+order. Its `count` and `size` include every eligible node. Set `review_limit=0` to skip
+the node list while keeping the requested location previews, index and CSV details.
+In the CLI, `--sort reviewable`
+uses the same ranking. Each JSON row and the totals include `reviewable_count` and
+`reviewable_bytes` regardless of whether location previews are enabled. The byte count
+describes logical sizes. Actual space released depends on storage and the user's choices.
+
+Set `location_limit` to 1–100 to populate `Project.locations` with the largest known
+Git and generated paths by logical size. Ties retain discovery order. Each `ProjectLocation`
+holds the original `node`, nearest detected project `owner`, `kind` (`generated`, `git` or
+`git_pointer`), `reviewable` and `incomplete`. A pointer contributes only its own bytes.
+`Project.location_count` and
+`Project.reviewable.size` cover the whole project even if a location or review preview
+is truncated. `ProjectTotals.review_size` counts the outermost matching scopes.
+The CLI option `projects --locations N` adds the preview to JSON. The project CSV
+includes `location_count` and `reviewable_bytes` on every row.
+
+Use `projects --locations-csv FILE` or `scan --project-locations-csv FILE` to list each
+Git or generated path once across all matching projects. `project_path` names the outermost
+matching scope. `owner_path` names the innermost detected project, including a nested
+project excluded by a filter. `share_of_project` is the fraction of the outer scope's logical
+bytes. By default summing `size_bytes` yields `totals.git + totals.generated`. The number of rows
+equals `totals.location_count` even when either preview is capped. Like the project CSV,
+this file distinguishes entry coverage from scan coverage. Review status is informational.
+
+`ProjectQuery(reviewable_only=True)` or `projects --reviewable-only` excludes projects with
+no eligible paths. `locations`, `location_count` and the locations CSV cover only eligible
+paths, so summing `size_bytes` now yields `totals.review_size`. The first eligible path can
+appear in the preview even when larger ineligible paths filled the original preview.
+Project sizes, Git bytes and generated bytes still describe the full matching scopes.
+Use `ProjectQuery.accepts` for path, kind and size checks and `details` on the completed row
+for the eligibility filter. A query with no matches has zero scopes.
+
+For repeated queries over the same unchanged tree and policy, pass `build_index=True` to
+`ProjectInventory.collect`. If `result.index` is available, its `collect(query=..., limit=..., cancel=...)`
+method applies new filters and rankings to all recorded projects, even those outside the
+original preview. The index includes the review decisions made at inventory time and
+is discarded above 4,096 projects or 16,384 combined review and location references. Query the original
+inventory again if `index` is `None`. Discard both objects after a rescan or policy change.
+
+`dev_tools` groups a nested store with its outer store. Use
+`ToolQuery(tools=(), path="", min_store_size=0, min_size=0).select(uses, cancel=...)`
+on those recorded groups to query them again. `tools` holds tool keys. `path` matches a
+literal, case-insensitive fragment of each store path. `min_store_size` is the inclusive
+logical byte floor per location. `min_size` applies to the remaining total per tool.
+The result retains the original nodes, with tool groups ranked by estimated disk usage.
+Incomplete locations affect only their group. Check the original coverage for skipped
+folders anywhere in the scan. Cancellation returns `None`. The CLI uses the same
+sequence for `dev-tools --path-contains … --min-store-size … --min-size …`.
+
+Use `summarise_tools(root, query=query, coverage=coverage)` for counts without individual paths.
+It applies the same filters while walking the tree, skips nested stores and keeps one counter
+per matching tool. The returned rows are immutable and retain no nodes. A filter on a path
+requires a temporary full path only for eligible stores. Without a filter, the walk matches
+folder names using a short suffix. With a detailed inventory already in hand,
+`ToolSummary.from_uses(selected, detected=len(uses))` gives the same counters without another
+walk. Pass the unfiltered inventory or summary to `InventoryPage.from_results`.
+
+Use `inventory_csv.write_stores` to write one row per matching location. Each
+`share_of_tool` is relative to that tool's filtered total. Both inventory CSVs distinguish row coverage (`complete`)
+from whole-scan coverage (`scan_complete`). A supplied `coverage` must describe exactly the
+unchanged tree being surveyed. The inventory functions return `None` on cancellation.
+Within wide directories, coverage, project recognition and tool discovery check
+cancellation between batches of `node.PACE_EVERY` entries. No interrupted inventory
+replaces a previously exported CSV.
+
+`projects --ci-summary` and `dev-tools --ci-summary` print a single `file-tree-cli/1`
+object (`projects_summary` or `dev_tools_summary`) after requested exports finish.
+They include scan coverage counts, `detected` before filtering, `count` after filtering
+and `totals` for all matches. `projects_summary` always includes `reviewable_only` and
+`totals.location_count`. On a partial scan, `known_bytes` describes the scan, `partial`
+is true and `totals.complete` separately describes the matched scopes. If a scan with
+partial results or the inventory traversal is interrupted, `detected`, `count` and
+`totals` are null. With no result there may be no output. A read or export failure
+reports `inventory_failed`. The terminal omits paths, names, filter text, saved times
+and individual entries. CSV exports and the runner's own logs may contain paths.
+
+`scan --ci-summary --inventories` adds `inventories` to the normal `scan_summary` or
+live `comparison_summary` record. Its `projects` and `dev_tools` each contain `detected`,
+`count` and `totals` as above, using the full current scan and the default or selected policy.
+Change filters and display limits have no effect on either inventory. The two views
+may overlap, for example when a project contains a tool cache. Use the scan's own
+`logical_bytes` or the live comparison's `after_bytes` for the overall size.
+`inventories.partial` applies to the current scan even when the earlier snapshot
+was incomplete. A stopped scan with a partial record returns `inventories: null`.
+Interrupting a later inventory traversal stops publication and returns 130.
+An export failure retains `scan_failed` or `comparison_failed`, depending on the command.
+Offline `compare` lacks the scanned file metadata needed for these inventories.
+
+`scan --policy cleanup-policy.json` requires `--inventory-html`, `--projects-csv`,
+`--project-locations-csv` or `--ci-summary --inventories`. The same validated policy governs
+all review counts and sizes. It has no effect on scan exclusions, growth limits, recorded
+sizes or tool detection. The console reads the selected regular UTF-8 JSON file once
+before scanning (up to 256,000 bytes, optional BOM). Report targets must preserve the
+original input file and any hard links to it.
+
+### Project and tool usage without paths
+
+`je_file_tree.core.inventory_page.prepare_inventory(root, policy=None, coverage=None,
+stopped=False, cancel=None)` takes keyword options and returns an immutable `InventoryPage`.
+Run it on a worker. When an unfiltered project and tool inventory already exists, use
+`InventoryPage.from_results(projects, tools, coverage, stopped=False)` instead.
+Counts cover all projects even with a bounded preview. Each outermost project contributes
+once to the sizes. The tool view counts each outer store once and may overlap the project view.
+
+Pass that page, `je_file_tree.report_files.inventory_labels(language)` and a target to
+`write_inventory_page(page, labels, target, cancel=None)`. It returns 1 after publishing
+one standalone HTML file. Both preparation and writing raise `ReportCancelledError` when
+cancelled. Supply a `ReportTarget` when protecting active comparisons. Unknown tool keys
+are rejected during collection and displayed names always come from the built-in catalogue.
+The output includes counts, exact sizes, the unit base and tool names. It omits project names,
+paths, commands, error text, timestamps and policy settings. A stopped scan can produce a
+partial report with known sizes and no review estimate. Set `stopped=True` for that case.
+
+## Windows paths during scans and reads
+
+Pass an ordinary folder path to `scan` or `scan_roots`. The native reader and Python listings use
+`core.scan_paths.read_path` for long, absolute drive and UNC names. It counts UTF-16 units and
+reserves room for a directory search. It leaves existing device prefixes, relative names and
+non-Windows paths alone. A long child may cross the limit before its parent, so prepare each
+path passed to the OS, including the no-follow metadata query.
+
+Keep `Node.path` and watch events in the recorded form. Progress, exclusions, reports and
+snapshot comparisons must agree on the spelling. Verified reads, duplicate detection, live
+comparison and media cache checks still validate the recorded identity. This helper supplies no
+permission for a file operation. Windows may impose other limits on individual name components.
 
 ## Several folders at once
 

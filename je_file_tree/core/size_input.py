@@ -4,6 +4,21 @@ from decimal import Decimal, InvalidOperation
 
 INPUT_LIMIT = 128
 MAX_BYTES = (1 << 63) - 1
+_UNITS = {"": 1, "b": 1, "k": 1 << 10, "m": 1 << 20, "g": 1 << 30, "t": 1 << 40}
+
+
+def binary_size(text: str) -> int:
+    """Parse a whole byte count with an optional binary suffix, such as 200M, 200MB or 200MiB."""
+    number, unit = text.strip().lower(), ""
+    if number.endswith(("kib", "mib", "gib", "tib")):
+        number = number[:-2]
+    elif number.endswith(("kb", "mb", "gb", "tb")):
+        number = number[:-1]
+    if number[-1:].isalpha():
+        number, unit = number[:-1], number[-1]
+    if unit not in _UNITS:
+        raise ValueError("Invalid size unit")
+    return parse_bytes(number, _UNITS[unit])
 
 
 def parse_bytes(text: str, multiplier: int) -> int:

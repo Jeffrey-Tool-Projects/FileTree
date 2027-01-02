@@ -121,31 +121,111 @@ function Confirm-OwnedPayload {
         Confirm-Inventory $compiledRoot $originalInventory
     }
 }
+function Initialize-WindowCheck {
+    # MainWindowHandle can be a temporary window or an input indicator belonging to this process.
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public sealed class FileTreeWindow {
+    delegate bool Visit(IntPtr hwnd, IntPtr unused);
+    [DllImport("user32.dll", SetLastError=true)] static extern bool EnumWindows(Visit visit, IntPtr unused);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int id);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int size);
+    [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr hwnd, uint message, IntPtr w, IntPtr l);
+
+    public IntPtr Handle;
+    public string ClassName;
+    public string Title;
+
+    static bool IsRoot(IntPtr hwnd, int processId) {
+        return GetWindowThreadProcessId(hwnd, out int id) != 0 && id == processId &&
+               IsWindowVisible(hwnd) && GetWindow(hwnd, 4 /* GW_OWNER */) == IntPtr.Zero;
+    }
+
+    public static List<FileTreeWindow> Roots(int processId) {
+        var windows = new List<FileTreeWindow>();
+        if (!EnumWindows((hwnd, unused) => {
+            if (IsRoot(hwnd, processId)) {
+                var name = new StringBuilder(256);
+                var title = new StringBuilder(256);
+                GetClassName(hwnd, name, name.Capacity);
+                GetWindowText(hwnd, title, title.Capacity);
+                windows.Add(new FileTreeWindow { Handle=hwnd, ClassName=name.ToString(), Title=title.ToString() });
+            }
+            return true;
+        }, IntPtr.Zero)) {
+            // No visible windows may exist yet on a fresh runner desktop.
+            int error = Marshal.GetLastWin32Error();
+            if (error != 0) throw new System.ComponentModel.Win32Exception(error);
+        }
+        return windows;
+    }
+
+    public bool RequestClose(int processId) {
+        return IsRoot(Handle, processId) && IsWindowEnabled(Handle) &&
+               PostMessageW(Handle, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+    }
+}
+'@
+}
+function Select-WorkspaceWindow($Windows) {
+    $workspaces = @($Windows | Where-Object {
+        $_.ClassName -cmatch '^Qt[0-9]+QWindowIcon$' -and $_.Title -cmatch '^FileTree(?: ?\(.+\)|（.+）)?$'
+    })
+    if ($workspaces.Count -gt 1) { throw 'Found multiple installed FileTree workspaces.' }
+    if ($workspaces.Count -eq 1) { return $workspaces[0] }
+}
 function Test-InstalledLaunch {
-    # The installed program, not the compiler output: start it, wait for its main window, send that window
-    # WM_CLOSE (CloseMainWindow) and require a clean exit, as the 162d0a5 portable checks did by hand.
+    Initialize-WindowCheck
     $exe = Join-Path $installRoot 'FileTree.exe'
     $process = Start-Process -FilePath $exe -PassThru
-    $deadline = (Get-Date).AddSeconds(180)
-    while (-not $process.HasExited -and $process.MainWindowHandle -eq 0 -and (Get-Date) -lt $deadline) {
-        Start-Sleep -Milliseconds 500
-        $process.Refresh()
+    try {
+        [void]$process.Handle  # retain the child handle through WaitForExit and ExitCode
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        $handle = [IntPtr]::Zero
+        $evidence.app_close_requested = $false
+        while (-not $process.HasExited -and $timer.Elapsed.TotalSeconds -lt 180) {
+            $windows = [FileTreeWindow]::Roots($process.Id)
+            $workspace = Select-WorkspaceWindow $windows
+            if ($null -eq $workspace) {
+                $handle = [IntPtr]::Zero
+            } elseif ($workspace.Handle -ne $handle) {
+                $handle = $workspace.Handle
+                $readyAt = $timer.Elapsed.TotalSeconds + 5
+            } elseif ($timer.Elapsed.TotalSeconds -ge $readyAt) {
+                $evidence.app_window_title = $workspace.Title
+                $evidence.app_window_class = $workspace.ClassName
+                if ($process.HasExited -or -not $workspace.RequestClose($process.Id)) {
+                    throw 'Cannot send WM_CLOSE to the installed FileTree workspace.'
+                }
+                $evidence.app_close_requested = $true
+                break
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        if (-not $evidence.app_close_requested) {
+            if ($process.HasExited) { throw "Installed FileTree ended before WM_CLOSE: $($process.ExitCode)" }
+            $evidence.app_window_classes = @($windows | ForEach-Object { $_.ClassName })
+            throw 'Installed FileTree showed no stable workspace within 180 seconds.'
+        }
+        if (-not $process.WaitForExit(90000)) { throw 'Installed FileTree did not close within 90 seconds of WM_CLOSE.' }
+        $evidence.app_exit_code = $process.ExitCode
+        if ($process.ExitCode -ne 0) { throw "Installed FileTree closed with exit code $($process.ExitCode)" }
+        $evidence.app_launched = $true
+    } finally {
+        if (-not $process.HasExited) {
+            $process.Kill()
+            [void]$process.WaitForExit(10000)
+        }
+        $process.Dispose()
     }
-    if ($process.HasExited) { throw "Installed FileTree ended before showing a window: $($process.ExitCode)" }
-    if ($process.MainWindowHandle -eq 0) {
-        $process.Kill()
-        throw 'Installed FileTree showed no window within 180 seconds.'
-    }
-    $evidence.app_window_title = $process.MainWindowTitle
-    Start-Sleep -Seconds 5  # let start-up work (settings, update check) settle before closing
-    [void]$process.CloseMainWindow()
-    if (-not $process.WaitForExit(90000)) {
-        $process.Kill()
-        throw 'Installed FileTree did not close within 90 seconds of WM_CLOSE.'
-    }
-    if ($process.ExitCode -ne 0) { throw "Installed FileTree closed with exit code $($process.ExitCode)" }
-    $evidence.app_launched = $true
-    $evidence.app_exit_code = $process.ExitCode
 }
 $attempted = $false
 try {

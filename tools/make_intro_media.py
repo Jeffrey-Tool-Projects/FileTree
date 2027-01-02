@@ -1,12 +1,11 @@
 """Film the introduction video and take its pictures: ``py -3 tools/make_intro_media.py``.
 
 The real window is driven over a folder that exists only in memory (``intro_demo``), hidden from the screen.
-No file is read, moved or deleted, and nothing of this computer appears. For every language it writes, below
-``Description/Intro/``:
+No file is read, moved or deleted, and nothing of this computer appears. For every language it writes these files:
 
-- ``FileTree_intro_<language>.mp4``: the video, captions drawn in, no sound;
-- ``images/<language>/NN-<page>.png``: one picture of every page the video visits;
-- ``preview_<language>.webp``: a short moving preview for the README.
+- ``Description/Promo/Intro/FileTree_intro_<language>.mp4``: the video, captions drawn in, no sound;
+- ``Description/Intro/images/<language>/NN-<page>.png``: one picture of every page the video visits;
+- ``Description/Promo/Intro/preview_<language>.webp``: a short moving preview for the README.
 
 Needs ``py -3 -m pip install imageio-ffmpeg numpy pillow``. ``--languages en,ja`` limits the languages; each language
 runs in a process of its own, ``--jobs`` of them at a time.
@@ -44,12 +43,12 @@ from je_file_tree.gui.space_strip import SpaceStrip  # noqa: E402
 from je_file_tree.gui.themes import theme_controller  # noqa: E402
 from je_file_tree.gui.window_settings import RESULTS_PAGE  # noqa: E402
 from tools import intro_demo as demo  # noqa: E402
-from tools.intro_film import BACK, FPS, H, INK, SOFT, W, Encoder, Film, View, draw_line, ease, font, scene  # noqa: E402
+from tools.intro_film import BACK, FPS, H, INK, W, Encoder, Film, View, draw_line, ease, font, scene  # noqa: E402
 from tools.intro_stage import HEIGHT, SCALE, WIDTH, Stage  # noqa: E402
 from tools.intro_text import ADDRESS, CHAPTERS, TEXTS  # noqa: E402
 from tools.output_folder import inside_repository  # noqa: E402
 
-OUTPUT = ROOT / "Description" / "Intro"
+OUTPUT = ROOT / "Description" / "Promo" / "Intro"
 BAR = 32  # title bar, in window units
 _COLOURS = PALETTES[STANDARD]
 MARKS = ("video", "programs", "archives", "images", "audio", "documents", "code", "video", "programs", "archives",
@@ -85,7 +84,8 @@ class Shoot:
         self.film.show(whole, fade=fade)
         if picture:
             self._pictures += 1
-            folder = self.target / "images" / self.language
+            pictures = ROOT / "Description" / "Intro" if self.target == OUTPUT else self.target
+            folder = pictures / "images" / self.language
             folder.mkdir(parents=True, exist_ok=True)
             from tools.intro_picture import save_picture  # noqa: PLC0415 - numpy is only needed for the filming
             save_picture(whole, folder / f"{self._pictures:02d}-{picture}.png")
@@ -211,7 +211,7 @@ class Shoot:
         self.snap(picture="chart")
         self.film.hold(1.2)
         tree_map = results.charts.treemap
-        film_file = self._tile("Videos/2026 Travel/harbour-4k.mp4")
+        film_file = self._tile("Videos/CI runs/testrun-4k.mp4")
         self.film.go(view=self.look(tree_map, 1.55), cursor=film_file, seconds=1.2)
         self.film.hold(1.0)
         for path in ("Downloads/linux-desktop.iso", "Pictures/Panorama/panorama-1.tif"):
@@ -242,8 +242,8 @@ class Shoot:
         self.snap()
         box = self.stage.results.search.box
         self.press(box, QPoint(120, box.height() // 2))
-        for number in range(1, len("setup") + 1):
-            box.setText("setup"[:number])
+        for number in range(1, len("build") + 1):
+            box.setText("build"[:number])
             self.stage.wait(.1)
             self.snap(fade=False)
             self.film.hold(.12)
@@ -346,11 +346,11 @@ class Shoot:
             if age:
                 self._block(painter, tile, ease(age))
         name, line = self.text[key]
-        painter.setOpacity(min(1.0, max(0.0, (now - .35) / .5)))
+        painter.setOpacity(min(1.0, .45 + now * 1.8))
         painter.drawImage(QRectF(150, 300, 148, 148), icon.draw(296))
         draw_line(painter, QPointF(144, 610), name, font("en", 132, QFont.Weight.DemiBold), INK)
         painter.setOpacity(min(1.0, max(0.0, (now - .8) / .5)))
-        draw_line(painter, QPointF(152, 694), line, font(self.language, 40), SOFT, share - 220)
+        draw_line(painter, QPointF(152, 704), line, font(self.language, 48), QColor("#60e8c9"), share - 220)
         if address:
             draw_line(painter, QPointF(152, 786), address, font("en", 36, QFont.Weight.DemiBold), INK, share - 220)
         painter.setOpacity(1)

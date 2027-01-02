@@ -541,8 +541,10 @@ class ResultsBuilding:
         column.addStretch(1)
         # Tab goes down the pane in the order it is read: the selection's details, then the highlights.
         previous: QWidget = self.tree
+        host = self.tree.window()
         for widget in (child for child in self.details.findChildren(QWidget)
-                       if child.focusPolicy() & Qt.FocusPolicy.TabFocus):
+                       if child.focusPolicy() & Qt.FocusPolicy.TabFocus and child.window() is host):
+            # The encoding combo's popup has a separate focus chain.
             QWidget.setTabOrder(previous, widget)
             previous = widget
 

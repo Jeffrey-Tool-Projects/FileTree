@@ -352,6 +352,71 @@ def test_csv_uses_every_match_even_beyond_the_visible_limit(qapp, tmp_path, open
     assert format_count(count) in d.status.text() and target.name in d.status.text()
 
 
+def test_saved_html_reuses_the_ranked_preview_and_counts_all_matches(qapp, tmp_path, open_dialog, monkeypatch):
+    total = DEFAULT_ROWS + 2
+    first = _save(tmp_path / "one.json", {})
+    second = _save(tmp_path / "two.json", {f"row{i}": i for i in range(total)})
+    d = open_dialog([import_scan(first), import_scan(second)])
+    d.path.setText("row")
+    assert not d.html.isEnabled()
+    _click(qapp, d, d.apply)
+    d.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+    target = tmp_path / "preview.html"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
+    with monkeypatch.context() as scoped:
+        scoped.setattr("je_file_tree.gui.saved_changes.iter_saved_changes",
+                       lambda *_args, **_kwargs: pytest.fail("HTML repeated the comparison"))
+        _click(qapp, d, d.html)
+    text = target.read_text("utf-8")
+    assert tr("saved_matches", shown=format_count(DEFAULT_ROWS), count=format_count(total)) in text
+    assert text.count('<th scope="row">') == DEFAULT_ROWS
+    assert f">row{total - 1}</bdi>" in text and ">row0</bdi>" not in text
+    assert tr("export_done", count=format_count(DEFAULT_ROWS), path=str(target)) in d.status.text()
+    d.path.setText("no matches")
+    _click(qapp, d, d.apply)
+    assert d.html.isEnabled() and not d.csv.isEnabled()
+    _click(qapp, d, d.html)
+    assert tr("delta_empty") in target.read_text("utf-8")
+
+
+def test_shared_html_uses_current_preview_but_keeps_the_filter_private(qapp, open_dialog, scans, tmp_path, monkeypatch):
+    dialog = open_dialog(scans)
+    dialog.path.setText("sTrAsSe")
+    _click(qapp, dialog, dialog.apply)
+    asked = []
+
+    def choose(_parent, title, name, _filter):
+        asked.append((title, name))
+        return str(tmp_path / name), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
+    monkeypatch.setattr("je_file_tree.gui.saved_changes.iter_saved_changes",
+                        lambda *_args, **_kwargs: pytest.fail("shared HTML repeated the comparison"))
+    dialog.html.shared.trigger()
+    _wait(qapp, lambda: dialog._current is None)
+    page = (tmp_path / "changes-shared.html").read_text("utf-8")
+    assert tr("delta_shared_note") in page and tr("delta_hidden") in page
+    assert "strasse" not in page.casefold() and tmp_path.name not in page
+    assert page.count('<th scope="row">') == dialog.model.rowCount() > 0
+    assert dialog.path.text() == "sTrAsSe"
+    assert asked == [(tr("delta_save_shared"), "changes-shared.html")]
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_html_protects_even_an_unselected_scan(qapp, open_dialog, scans, tmp_path, monkeypatch, shared):
+    d = open_dialog(scans)
+    source = tmp_path / "Other.json"
+    previous = source.read_bytes()
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(source), ""))
+    if shared:
+        d.html.shared.trigger()
+        _wait(qapp, lambda: d._current is None)
+    else:
+        _click(qapp, d, d.html)
+    assert d.status.text() == tr("overview_scans_output") and source.read_bytes() == previous
+    assert d.html.isEnabled() and d.model.rowCount()
+
+
 def test_csv_protects_even_an_unselected_input_and_keeps_preview_on_error(qapp, open_dialog, scans, tmp_path,
                                                                            monkeypatch):
     target = tmp_path / "Other.json"

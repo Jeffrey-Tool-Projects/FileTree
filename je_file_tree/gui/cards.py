@@ -242,6 +242,7 @@ class CardSwitch(QWidget):
         self._delegate = delegate
         self._empty_text = empty_text
         self._tiles: QAbstractItemView | None = None
+        self._activate_on_return = False
         self.empty_hint: EmptyHint | None = None  # the tiles' own "nothing here" sentence, once built
         # Children are made with their parent and the table goes in last: every reparenting restyles the
         # whole moved subtree, which made each switch cost 5.6 ms (offscreen, 2026-12-12).
@@ -431,10 +432,24 @@ class CardSwitch(QWidget):
         if event.type() == QEvent.Type.PaletteChange and hasattr(self, "buttons"):
             self.retranslate()
 
+    def activate_on_return(self) -> None:
+        """Opt a read-only list into Return activation even on platforms where Return edits a row."""
+        self._activate_on_return = True
+        self.table.installEventFilter(self)  # the lazy tiles already use the resize filter
+
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt's name
-        """Qt: the tiles' width decides how many fit in a row."""
+        """Fit tiles and forward one explicit activation from the current view."""
         if event.type() == QEvent.Type.Resize and watched is self._tiles:
             self.fit()
+        if (self._activate_on_return and event.type() == QEvent.Type.KeyPress
+                and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+                and event.modifiers() in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.KeypadModifier)
+                and watched.isVisible() and watched is self.active):
+            current = watched.currentIndex()
+            if current.isValid() and watched.selectionModel().isSelected(current):
+                event.accept()
+                watched.activated.emit(current)
+                return True
         return super().eventFilter(watched, event)
 
 

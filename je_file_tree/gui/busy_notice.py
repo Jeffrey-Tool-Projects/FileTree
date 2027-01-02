@@ -1,15 +1,11 @@
-"""Say why an action did nothing: a scan or another operation is running and it has to wait.
-
-While a scan runs (or a move to the Recycle Bin, a deletion, an undo or a review in this or another
-tab), the actions that would read or change the scanned entries cannot start. Pressing one used to do
-nothing at all; now it stays enabled and, when used, says why it waits and what ends the wait. The
-notice is a status bar message while a scan runs, and a warning box beside the window (it does not
-block it) as well when another operation is what it waits for.
-"""
+"""Explain waits for scans and file operations in the status bar and one nonmodal warning per tab."""
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QMainWindow
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import (
+    QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QMainWindow, QMenu, QMenuBar, QWidget,
+)
 
 from je_file_tree.gui import notices
 from je_file_tree.gui.i18n import tr
@@ -32,17 +28,23 @@ def busy_text(action: str, *, scanning: bool) -> str:
 
 
 def show_busy(window: QMainWindow, action: str, *, scanning: bool) -> str:
-    """Show why ``action`` did not start; returns the text.
-
-    While a scan runs, its bar already shows why everything waits, so the status bar says it: a warning box
-    for every action used during a scan was too loud (UI plan #307). Another operation's wait still gets the
-    box beside the window, since nothing else on screen may show it.
-    """
+    """Show why ``action`` did not start and return the text."""
     text = busy_text(action, scanning=scanning)
-    if scanning:
-        window.statusBar().showMessage(text, NOTICE_MS)
-        return text
     return show_notice(window, text, action_name(action))
+
+
+def disabled_action(widget: QWidget, event: QMouseEvent) -> str:
+    """Name the disabled command or input under a click, without using the contents of an editor."""
+    if isinstance(widget, (QMenu, QMenuBar)):
+        action = widget.actionAt(event.position().toPoint())
+        if action is not None and not action.isSeparator() and not action.isEnabled():
+            return action.text()
+    elif not widget.isEnabled():
+        if isinstance(widget, QAbstractButton):
+            return widget.accessibleName() or widget.text() or widget.toolTip() or tr("shortcuts_command")
+        if isinstance(widget, (QLineEdit, QComboBox, QAbstractSpinBox)):
+            return widget.accessibleName() or widget.toolTip() or tr("report_field")
+    return ""
 
 
 def show_notice(window: QMainWindow, text: str, title: str) -> str:

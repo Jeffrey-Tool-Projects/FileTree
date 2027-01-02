@@ -1,0 +1,12 @@
+﻿建置還差 24 GB，最大的 54 GB 虛擬磁碟卻不能動。
+
+用 FileTree 比對兩次掃描，看看 Artifacts 怎麼多了 27 GB。按 Ctrl + F，貼上這行 👇
+size:>5GB ext:zip,7z
+
+36 秒看懂怎麼找到兩個舊版建置檔。確認有備份、回滾用不到，再勾選試算。片中是示範資料，勾選不會刪檔。
+
+FileTree｜工程師的磁碟空間分析工具
+免費下載 👇
+https://jeffrey-tool-projects.github.io/FileTree/zh-TW/
+
+#FileTree #工程師日常 #開發工具 #磁碟空間

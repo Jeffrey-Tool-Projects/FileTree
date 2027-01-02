@@ -122,7 +122,7 @@ def test_leftovers_without_a_list_of_programs_is_not_a_clean_result(sample_tree,
     monkeypatch.setattr(cli_reports, "installed_programs",
                         lambda _root, **_kwargs: Programs([], 0, 0, Leftovers([], 0, False)))
     code, documents, _error = _run(capsys, "leftovers", sample_tree)
-    assert code == cli.INCOMPLETE and documents[1]["available"] is False
+    assert code == cli.INCOMPLETE and documents[1]["available"] is False and not documents[1]["complete"]
     monkeypatch.setattr(cli_reports, "installed_programs", lambda _root, **_kwargs: None)
     assert _run(capsys, "leftovers", sample_tree)[0] == cli.INTERRUPTED
 

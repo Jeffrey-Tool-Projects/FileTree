@@ -113,7 +113,16 @@ class ResultsLists:
         node = index.data(NODE_ROLE) if index.isValid() else None
         if not isinstance(node, Node):
             return
-        picked = self.tree_filter.selected_nodes() if view is self.tree else _selected_in(view)
+        if view is self.tree:
+            picked = self.tree_filter.selected_nodes()
+        elif view is self.contents.active:
+            picked = self.contents.selected_nodes()
+        elif view.model() is self.changes_table.model():
+            # A comparison selection can mix missing items, current folders and their parents.
+            # Keep file actions scoped to the live entry under the pointer.
+            picked = [node]
+        else:
+            picked = _selected_in(view)
         if not any(entry is node for entry in picked):
             picked = [node]
         self.menu_source = view  # the receiver runs its menu inside this call

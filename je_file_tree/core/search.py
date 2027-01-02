@@ -61,6 +61,11 @@ class MatchRows:
     nodes: list[Node]
     included: bytearray
 
+    @classmethod
+    def from_files(cls, files: list[Node]) -> MatchRows:
+        """Count each file once when no matching folder contributes its size."""
+        return cls(files, bytearray(b"\1") * len(files))
+
 
 @dataclass(frozen=True, slots=True)
 class SearchResult:
@@ -86,6 +91,13 @@ def _interruptible(nodes: Sequence[Node], cancel: threading.Event | None) -> Ite
     return nodes if cancel is None or len(nodes) <= _CHECK_INTERVAL else _batches(nodes, cancel)
 
 
+@dataclass(slots=True)
+class _Totals:
+    included: bytearray | None
+    count: int = 0
+    size: int = 0
+
+
 def search(root: Node, query: Query | str, limit: int = 1000,
            cancel: threading.Event | None = None, *, now: float | None = None,
            capture: bool = False) -> SearchResult | None:
@@ -95,26 +107,29 @@ def search(root: Node, query: Query | str, limit: int = 1000,
     finds nothing. Checks cancellation between folders and within wide listings and rankings.
     Returns None on cancellation. ``now`` (a POSIX time) is what the age conditions count back from.
     With capture enabled, retain traversal rows and their contributions for full CSV export.
+    With a zero limit and no capture, count matches without keeping or ranking them.
     """
     included = bytearray() if capture else None
+    totals = _Totals(included)
     query = Query(text=query) if isinstance(query, str) else query
-    if ":" not in query.text and query == Query(text=query.text):  # common simple name path
-        matcher = name_matcher(query.text)
-        collected = None if matcher is None else _collect(root, matcher, cancel, by_name=True, included=included)
+    matches = _matches(root, query, cancel, now, totals)
+    rows = None
+    if included is not None:
+        rows = MatchRows(list(matches), included)
+        if cancel is not None and cancel.is_set():
+            return None
+        matches = iter(_interruptible(rows.nodes, cancel))
+    if limit > 0:
+        # With no CSV capture, ranking 350,000 matches used 126 KB instead of 3.05 MB (Windows).
+        largest = heapq.nlargest(limit, matches, key=_size)
     else:
-        test = accepts(query, time.time() if now is None else now, cancel=cancel)
-        bounds = _Bounds(name_matcher(query.exclude), query.min_depth, query.max_depth)
-        collected = None if test is None else _collect(root, test, cancel, by_name=False,
-                                                       bounds=bounds, included=included)
+        largest = []
+        if rows is None:
+            for _ in matches:  # Finish counting without keeping the matching nodes.
+                pass
     if cancel is not None and cancel.is_set():
         return None
-    if collected is None:
-        return SearchResult([], 0, 0)
-    found, size = collected
-    largest = heapq.nlargest(limit, _interruptible(found, cancel), key=_size) if limit > 0 else []
-    if cancel is not None and cancel.is_set():
-        return None
-    return SearchResult(largest, len(found), size, MatchRows(found, included) if included is not None else None)
+    return SearchResult(largest, totals.count, totals.size, rows)
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,24 +149,68 @@ class _Bounds:
         return self.min_depth is None or depth >= self.min_depth
 
 
-def _collect(root: Node, test: Callable[..., object], cancel: threading.Event | None, *,
-             by_name: bool, bounds: _Bounds | None = None, included: bytearray | None = None,
-             ) -> tuple[list[Node], int] | None:
-    """Every entry beneath ``root`` that ``test`` accepts (given its name, or the node), and their size.
+def file_candidates(rows: Sequence[Node], cancel: threading.Event) -> Iterator[Node]:
+    """Revisit captured search rows for a content check, even when one folder is very wide."""
+    for node in _interruptible(rows, cancel):
+        if not node.is_dir and not node.is_link:
+            yield node
 
-    The size counts a match inside a matching folder once, with that folder. It is added up on the
-    way down: asking for the outermost matches afterwards walked every match's parents and took
-    3.6 s of a 6.9 s profiled search of 1,000,000 files (2026-11-14). None when cancelled.
+
+def file_result(files: list[Node], limit: int, cancel: threading.Event, *,
+                within: Sequence[Node] | None = None) -> SearchResult | None:
+    """Rank the already matched files and prepare every CSV row off the GUI thread.
+
+    A fresh content check already has the files in traversal order. After a tree refresh, keep
+    only the same nodes still present in the new traversal. A replacement at the same path has
+    not had its contents checked. The caller owns the lists and must leave them unchanged.
     """
-    found: list[Node] = []
-    size = 0
-    bounds = bounds or _Bounds()
+    if cancel.is_set():
+        return None
+    if within is not None and files:
+        chosen = set(_interruptible(files, cancel))
+        files = [node for node in _interruptible(within, cancel)
+                 if node in chosen and not node.is_dir and not node.is_link]
+        del chosen
+    if cancel.is_set():
+        return None
+    total = sum(node.size for node in _interruptible(files, cancel))
+    largest = heapq.nlargest(limit, _interruptible(files, cancel), key=_size)
+    if cancel.is_set():
+        return None
+    return SearchResult(largest, len(files), total, MatchRows.from_files(files))
+
+
+def matching_files(root: Node, query: Query, *, cancel: threading.Event | None = None,
+                   now: float | None = None) -> Iterator[Node]:
+    """Yield only file candidates for content search, in traversal order with all query bounds.
+
+    Callers must discard the result if cancellation is set. Each file still needs identity checks
+    before its contents can be read.
+    """
+    for child in _matches(root, query, cancel, now, None):
+        if not child.is_dir and not child.is_link:
+            yield child
+
+
+def _matches(root: Node, query: Query, cancel: threading.Event | None,
+             now: float | None, totals: _Totals | None) -> Iterator[Node]:
+    """Yield matches and optionally accumulate sizes outside matched ancestors.
+
+    Determine that on the way down. Walking every match's parents took 3.6 s of a 6.9 s
+    profiled search of 1,000,000 files (2026-11-14).
+    """
+    by_name = ":" not in query.text and query == Query(text=query.text)
+    test = name_matcher(query.text) if by_name else accepts(query, time.time() if now is None else now, cancel=cancel)
+    if test is None:
+        return
+    count = size = 0
+    bounds = _Bounds() if by_name else _Bounds(name_matcher(query.exclude), query.min_depth, query.max_depth)
     excluded = bounds.excluded
     sources = root.children if root.path is None else (root,)
     stack = [(source, False, 0) for source in sources]
     while stack:
         if cancel is not None and cancel.is_set():
-            return None
+            return
         give_way()
         folder, counted, above = stack.pop()
         depth = above + 1
@@ -163,14 +222,17 @@ def _collect(root: Node, test: Callable[..., object], cancel: threading.Event | 
                 continue
             matched = counts and bool(test(child.name if by_name else child))
             if matched:
-                found.append(child)
-                if included is not None:
-                    included.append(not counted)
-                if not counted:
-                    size += child.size
+                if totals is not None:
+                    count += 1
+                    if not counted:
+                        size += child.size
+                    if totals.included is not None:
+                        totals.included.append(not counted)
+                yield child
             if child.children:
                 stack.append((child, counted or matched, depth))
-    return found, size
+    if totals is not None:
+        totals.count, totals.size = count, size
 
 
 def accepts(query: Query, now: float, *, cancel: threading.Event | None = None) -> Callable[[Node], bool] | None:

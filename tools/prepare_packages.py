@@ -10,12 +10,14 @@ import re
 import stat
 import sys
 import tempfile
+import tomllib
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 from tools.build_msi import _version  # noqa: E402
 from tools.require_native_reader import COMPILED_FILES  # noqa: E402
@@ -27,7 +29,7 @@ _IDENTIFIER = "JEChen.FileTree"
 _SCHEMA = "1.12.0"
 _UPGRADE = "1CF91EA0-1ED2-45CB-B2FC-A6F321F67B73"
 _GUID = re.compile(r"\{[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\}")
-_DESCRIPTION = "View folder and drive usage as a tree, treemap and largest-file list."
+_DESCRIPTION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["description"]
 _PACKAGE = "je-file-tree"
 
 
@@ -129,7 +131,7 @@ def _chocolatey(folder: Path, version: str, installer: str, checksum: str) -> No
     for name, value in {"id": _PACKAGE, "version": version, "title": "FileTree", "authors": "JE-Chen",
                         "licenseUrl": f"{_REPOSITORY}/blob/v{version}/LICENSE", "projectUrl": _REPOSITORY,
                         "requireLicenseAcceptance": "false", "description": _DESCRIPTION,
-                        "tags": "disk usage folder treemap"}.items():
+                        "tags": "disk usage folder treemap developer build cache"}.items():
         ET.SubElement(metadata, f"{{{namespace}}}{name}").text = value
     (folder / f"{_PACKAGE}.nuspec").write_bytes(ET.tostring(package, encoding="utf-8", xml_declaration=True))
     tools = folder / "tools"

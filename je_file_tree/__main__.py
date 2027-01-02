@@ -1,4 +1,4 @@
-"""``python -m je_file_tree [folder]`` opens the window (and starts scanning ``folder`` if given)."""
+"""Start the workspace, prepare a search or inspect saved scans. See --help for examples."""
 
 from je_file_tree.gui.app import run
 

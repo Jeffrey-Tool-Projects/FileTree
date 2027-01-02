@@ -10,11 +10,13 @@ import pytest
 from je_file_tree.gui import main_window
 from je_file_tree.gui.chart_palette import PALETTES, STANDARD
 from je_file_tree.gui.i18n import LANGUAGES
+from je_file_tree.gui.strings import STRINGS
 from tools import intro_demo, make_intro_media
 from tools.intro_text import CHAPTERS, TEXTS
 
 NOW = 1_790_000_000.0
-MEDIA = Path(__file__).resolve().parents[1] / "Description" / "Intro"
+MEDIA = Path(__file__).resolve().parents[1] / "Description" / "Promo" / "Intro"
+PICTURES = MEDIA.parents[1] / "Intro" / "images"
 
 
 def test_every_language_has_every_caption() -> None:
@@ -22,6 +24,15 @@ def test_every_language_has_every_caption() -> None:
     for texts in TEXTS.values():
         assert set(texts) == {"title", *CHAPTERS, "end"}
         assert all(headline.strip() and line.strip() for headline, line in texts.values())
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_introduction_matches_the_welcome_and_about_text(language: str) -> None:
+    description = TEXTS[language]["title"][1]
+    messages = STRINGS[language]
+    assert messages["welcome_title"] == description
+    assert f"<p>{description}</p>" in messages["about_text"]
+    assert messages["welcome_subtitle"] and "{version}" in messages["about_text"]
 
 
 def test_storyboard_films_each_chapter_and_the_preview_uses_them() -> None:
@@ -39,7 +50,8 @@ def test_filming_can_still_switch_off_both_removal_workers() -> None:
 def test_made_up_folder_adds_up_and_names_nobody() -> None:
     made = intro_demo.build(NOW)
     files = [node for node in made.root.iter_nodes() if not node.is_dir]
-    assert made.root.path == "C:\\Users\\demo"
+    assert made.root.path == ("C:\\Users\\demo" if os.name == "nt" else "/home/demo")
+    assert os.path.isabs(made.root.path)
     assert made.root.size == sum(node.size for node in files)
     assert made.root.file_count == len(files)
     assert made.root.size < intro_demo.DISK_TOTAL - intro_demo.DISK_FREE
@@ -77,12 +89,19 @@ def test_picture_keeps_rare_colours_and_clear_corners(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_published_media_is_complete(language: str) -> None:
-    movie = (MEDIA / f"FileTree_intro_{language}.mp4").read_bytes()
+def test_video_runs_as_long_as_its_description_says(language: str) -> None:
+    film = MEDIA / f"FileTree_intro_{language}.mp4"
+    if not film.is_file():
+        pytest.skip("the videos are not in Git; tools/make_intro_media.py makes this one")
+    movie = film.read_bytes()
     header = movie.index(b"mvhd") + 16  # after the version and two dates: ticks per second, then the length
     scale, length = struct.unpack(">II", movie[header:header + 8])
-    assert round(length / scale) == 73  # noqa: PLR2004 - what the README and the guide say
+    assert round(length / scale) == 73  # noqa: PLR2004 - what the offline library says
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_published_media_is_complete(language: str) -> None:
     assert (MEDIA / f"preview_{language}.webp").read_bytes()[8:12] == b"WEBP"
-    english = [path.name for path in sorted((MEDIA / "images" / "en").glob("*.png"))]
+    english = [path.name for path in sorted((PICTURES / "en").glob("*.png"))]
     assert len(english) == 12  # noqa: PLR2004 - the pages the video visits
-    assert [path.name for path in sorted((MEDIA / "images" / language).glob("*.png"))] == english
+    assert [path.name for path in sorted((PICTURES / language).glob("*.png"))] == english

@@ -25,11 +25,12 @@ from PySide6.QtWidgets import (
 from je_file_tree.core.formatting import format_count, format_size
 from je_file_tree.core.name_regex import NameRegexError
 from je_file_tree.core.node import Node
-from je_file_tree.core.search import Query, SearchResult, accepts
+from je_file_tree.core.search import FILES, Query, SearchResult, accepts
 from je_file_tree.core.search_logic import combine, is_expression
 from je_file_tree.core.search_terms import Observations, TermError, dependencies
 from je_file_tree.gui.cards import CardSwitch
 from je_file_tree.gui.content_search import ContentSearch
+from je_file_tree.gui.dialog_cards import DialogRow
 from je_file_tree.gui.empty_hint import EmptyHint
 from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.scan_worker import SearchWorker, wait_for
@@ -38,6 +39,7 @@ from je_file_tree.gui.search_export import SearchExport
 from je_file_tree.gui.search_filters import SearchFilters
 from je_file_tree.gui.search_conditions import SearchConditions
 from je_file_tree.gui.tables import LargestFilesModel
+from je_file_tree.gui.tree_model import NODE_ROLE
 
 # Typing has to pause this long before a search starts. Searching a scan of 765,000 entries took
 # 0.4-1.2 s (measured 2026-09-26), so it runs on a worker thread and a new search stops the one before.
@@ -53,10 +55,13 @@ class SearchPanel(QWidget):
     """
 
     saved_changed = Signal(object)
+    match_requested = Signal(object)
 
     def __init__(self, table: QTableView, model: LargestFilesModel, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.table = table
+        if table.model() is None:
+            table.setModel(model)
         self.table.setMinimumHeight(80)
         self.model = model
         self.box = QLineEdit()
@@ -95,6 +100,9 @@ class SearchPanel(QWidget):
         self.export_all = SearchExport()
         self.contents = ContentSearch()
         self.contents.changed.connect(self._show_result)
+        self.location = QPushButton()
+        self.location.clicked.connect(self._open_match)
+        self.table.selectionModel().selectionChanged.connect(self._update_location)
         self._build_layout()
         self.set_root(None)
 
@@ -111,12 +119,10 @@ class SearchPanel(QWidget):
         self.conditions_view.edit_requested.connect(self._show_controls)
         layout.addWidget(self.conditions_view)
         layout.addWidget(self.contents)
-        summary_row = QHBoxLayout()
-        summary_row.addWidget(self.summary, 1)
-        summary_row.addWidget(self.export_all)
-        layout.addLayout(summary_row)
+        layout.addWidget(DialogRow(self.summary, self.location, self.export_all, stretch=0))
         layout.addWidget(self.export_all.note)
         self.cards = CardSwitch(self.table, "search", empty_text=self.summary.text)
+        self.cards.activate_on_return()
         self._table_hint = EmptyHint(self.table, self.summary.text)
         layout.addWidget(self.cards, 1)
 
@@ -201,7 +207,7 @@ class SearchPanel(QWidget):
     @property
     def busy(self) -> bool:
         """Whether a search is running whose result will be shown."""
-        return self._current is not None
+        return self._current is not None or self.contents.refreshing
 
     def set_root(self, root: Node | None) -> None:
         """Search beneath ``root`` from now on (None: there is no scan to search, the box is disabled)."""
@@ -211,6 +217,15 @@ class SearchPanel(QWidget):
         for widget in (self.box, self.filters, self.saved, self._save_button, self._delete_button):
             widget.setEnabled(root is not None)
         self.rerun()
+
+    def prepare(self, name: str, text: str, encoding: str) -> None:
+        """Search metadata once. Leave any content search ready for an explicit Enter."""
+        self.box.setText(name)
+        self.filters.apply({"kind": FILES} if text else {})
+        if text:
+            self.contents.prepare(text, encoding)
+        else:
+            self.focus()
 
     def remove_condition(self, key: str) -> None:
         """Remove one active condition without changing scope or saved searches."""
@@ -380,11 +395,45 @@ class SearchPanel(QWidget):
         if self._matches is None:
             return
         self._result = result = self.contents.narrowed(self._matches)
-        self.export_all.set_result(result)
+        self.export_all.set_result(result, first_hits=self.contents.lines_for_export(result))
         self.model.set_rows(result.matches)
         self._update_summary()
 
+    def selected_match(self) -> Node | None:
+        """Only one actual content hit can locate a line, regardless of card mode or proxy order."""
+        if self._result is None or self.contents.lines_for_export(self._result) is None:
+            return None
+        rows = self.table.selectionModel().selectedRows(0)
+        if len(rows) == 1:
+            node = rows[0].data(NODE_ROLE)
+            if isinstance(node, Node) and self.contents.preview_query(node) is not None:
+                return node
+        return None
+
+    def _location_target(self) -> Node | None:
+        if (self._result is not None and self._result.count == 1 and self._result.matches
+                and self.contents.lines_for_export(self._result) is not None):
+            return self._result.matches[0]
+        return self.selected_match()
+
+    def _open_match(self) -> None:
+        if (node := self._location_target()) is not None:
+            self.match_requested.emit(node)
+
+    def _update_location(self) -> None:
+        if not self._result or not self._result.count or self.contents.lines_for_export(self._result) is None:
+            self.location.hide()
+            return
+        node = self._location_target()
+        query = self.contents.preview_query(node) if node is not None else None
+        line = query.first_line if query is not None else None
+        self.location.setText(tr("contents_line_details", line=format_count(line)) if line else tr("contents_pick_one"))
+        self.location.setEnabled(bool(line))
+        self.location.setToolTip(tr("contents_line_tip"))
+        self.location.show()
+
     def _update_summary(self) -> None:
+        self._update_location()
         self._save_button.setEnabled(self._root is not None and not self._validation_error)
         self.presets.setEnabled(self._root is not None and not self.filters.state().get("regex"))
         summary = self._summary_text()
@@ -406,7 +455,7 @@ class SearchPanel(QWidget):
             if self._term_error:
                 return tr("inline_invalid") + " " + tr("inline_examples") + "\n" + tr("logic_example")
             return tr("search_regex_invalid" if self._regex_error else "search_range_invalid")
-        if self._current is not None:
+        if self.busy:
             return tr("search_running")
         result = self._result
         if result is None:

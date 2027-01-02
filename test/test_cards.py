@@ -78,6 +78,43 @@ def test_tiles_share_selection_activation_and_the_keyboard_with_the_table(window
     assert results.selected_node() is first.data(NODE_ROLE)
 
 
+def test_opt_in_return_activates_one_selected_row_even_when_the_native_table_would_edit(qapp):
+    class EditingTable(QTableView):
+        def keyPressEvent(self, event):  # noqa: N802 - Qt
+            edits.append(event.key())
+            event.accept()
+
+    table, edits, activated = EditingTable(), [], []
+    model = QStandardItemModel(table)
+    model.appendRow(QStandardItem("build.log"))
+    table.setModel(model)
+    cards = CardSwitch(table, "search")
+    cards.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    cards.set_mode(DETAILS)
+    table.activated.connect(lambda index: activated.append(index.data()))
+    cards.show()
+    qapp.processEvents()
+    try:
+        table.setCurrentIndex(model.index(0, 0))
+        QTest.keyClick(table, Qt.Key.Key_Return)
+        assert edits == [Qt.Key.Key_Return] and not activated
+        cards.activate_on_return()
+        assert cards._tiles is None
+        QTest.keyClick(table, Qt.Key.Key_Return)
+        assert activated == ["build.log"] and edits == [Qt.Key.Key_Return]
+        table.clearSelection()
+        QTest.keyClick(table, Qt.Key.Key_Return)
+        assert activated == ["build.log"] and len(edits) == 2
+        cards.set_mode(TILES)
+        qapp.processEvents()
+        cards.tiles.selectionModel().select(model.index(0, 0), QItemSelectionModel.SelectionFlag.Select)
+        QTest.keyClick(cards.tiles, Qt.Key.Key_Enter, Qt.KeyboardModifier.KeypadModifier)
+        assert activated == ["build.log", "build.log"]
+    finally:
+        cards.close()
+        cards.deleteLater()
+
+
 def test_change_cards_keep_the_selected_folder_through_sorting_and_reset_on_replacement(window: MainWindow) -> None:
     panel = window.results.changes
     cards = panel.cards

@@ -15,7 +15,7 @@ import stat
 import tempfile
 import threading
 import time
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, UTC
@@ -49,7 +49,7 @@ SORTS: dict[str, Any] = {
 
 @dataclass(frozen=True, slots=True)
 class ReportInput:
-    """A resolved scan filename and its file identity when already loaded."""
+    """A resolved input filename and its file identity when already loaded."""
 
     path: str
     info: os.stat_result | None = None
@@ -99,7 +99,7 @@ def export_destination(target: str) -> str:
 
 
 def check_report_target(target: str, sources: Iterable[ReportInput]) -> None:
-    """Refuse special files, links and any report destination matching a saved scan."""
+    """Refuse special files, links and any report destination matching a protected input."""
     destination = export_destination(target)
     try:
         existing = os.lstat(target)
@@ -110,7 +110,7 @@ def check_report_target(target: str, sources: Iterable[ReportInput]) -> None:
     for source in sources:
         if (destination == os.path.normcase(source.path)
                 or existing is not None and os.path.samestat(existing, source.info or os.stat(source.path))):
-            raise ValueError("the report must use a different file from the saved scans")
+            raise ValueError("the report must use a different file from its inputs")
 
 
 def export_folders_csv(root: Node, target: str | os.PathLike[str],  # noqa: PLR0913
@@ -202,8 +202,28 @@ def write_bytes(target: str | os.PathLike[str], data: bytes, *, cancel: threadin
 def export_table_csv(header: Sequence[str], rows: Iterable[Sequence[str]],
                      target: str | os.PathLike[str], *, cancel: threading.Event | None = None) -> int:
     """Atomically save displayed table text as UTF-8/BOM CSV, escaping spreadsheet formulas."""
-    return _write_csv(target, tuple(spreadsheet_text(cell) for cell in header),
-                      ([spreadsheet_text(cell) for cell in row] for row in rows), cancel=cancel)
+    count = 0
+    with table_csv_writer(header, target, cancel=cancel) as write:
+        for row in rows:
+            write(row)
+            count += 1
+    return count
+
+
+@contextmanager
+def table_csv_writer(header: Sequence[str], target: str | os.PathLike[str], *,
+                     cancel: threading.Event | None = None) -> Iterator[Callable[[Sequence[str]], None]]:
+    """Stream text rows from a shared traversal, publishing the file only after a successful close."""
+    with _atomic_file(target, encoding="utf-8-sig", cancel=cancel) as stream:
+        writer = csv.writer(stream)
+
+        def write(row: Sequence[str]) -> None:
+            if cancel is not None and cancel.is_set():
+                raise InterruptedError("Export stopped")
+            writer.writerow([spreadsheet_text(cell) for cell in row])
+
+        write(header)
+        yield write
 
 
 def _has_accounting(node: Node) -> bool:

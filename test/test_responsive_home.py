@@ -46,6 +46,8 @@ def test_home_reflows_without_hiding_path_or_clipping_workspace_actions(workspac
         _settle(qapp)
         assert workspace.width() == width
         assert home.scroll.horizontalScrollBar().maximum() == 0
+        for title in (home._title, home._subtitle):
+            assert title.isVisible() and title.height() + 1 >= title.heightForWidth(title.width())
         assert home.drive_cards[0] is drive
         assert drive.badge.width() == round(44 * percent / 100)
         assert drive.button.accessibleName().endswith(")") and "Name" * 60 in drive.button.toolTip()

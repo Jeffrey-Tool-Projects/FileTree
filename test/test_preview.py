@@ -188,10 +188,10 @@ def test_a_newer_selection_discards_the_older_reply(pane, qapp, tmp_path, monkey
     gate = threading.Event()
     real = preview_pane.read_preview
 
-    def slow(node, readers, cancel):
+    def slow(node, readers, cancel, **options):
         if node.name.endswith("a.txt"):
             gate.wait(5)
-        return real(node, readers, cancel)
+        return real(node, readers, cancel, **options)
     monkeypatch.setattr(preview_pane, "read_preview", slow)
     pane.enabled.setChecked(True)
     pane.set_node(_node(tmp_path / "a.txt"), active=True)

@@ -88,3 +88,33 @@ def test_tab_into_another_scroll_area_reveals_the_target(page, qapp):
     _settle(qapp)
     assert outer.focusWidget() is target
     assert inner.viewport().rect().contains(target.mapTo(inner.viewport(), target.rect().center()))
+
+
+@pytest.mark.parametrize("resize", ["viewport", "content"])
+def test_focused_button_stays_in_view_after_resize_but_allows_manual_scrolling(qapp, resize):
+    content = QWidget()
+    content.setMinimumSize(380, 720)
+    target = QPushButton("Details", content)
+    target.setGeometry(24, 220, 140, 40)
+    area = ScrollingPage(content)
+    area.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    area.resize(520, 330)
+    area.show()
+    target.setFocus()
+    _settle(qapp)
+    try:
+        assert target.visibleRegion().boundingRect() == target.rect()
+        if resize == "viewport":
+            area.resize(520, 160)
+        else:
+            target.move(24, 460)
+            content.setMinimumHeight(900)
+        _settle(qapp)
+        assert area.focusWidget() is target and area.verticalScrollBar().value() > 0
+        assert target.visibleRegion().boundingRect() == target.rect()
+        area.verticalScrollBar().setValue(0)
+        _settle(qapp)
+        assert area.verticalScrollBar().value() == 0 and target.visibleRegion().isEmpty()
+    finally:
+        area.close()
+        area.deleteLater()

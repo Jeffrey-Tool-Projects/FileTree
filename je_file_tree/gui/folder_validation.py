@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QThread, Signal
 
+from je_file_tree.core.scan_paths import scan_folder_path
 from je_file_tree.gui.scan_worker import wait_for
 from je_file_tree.gui.worker_lifecycle import after_threads, queue_worker
 
@@ -29,7 +30,7 @@ class FolderWorker(QThread):
         for path in self.paths:
             if self.cancel.is_set():
                 return
-            valid = os.path.isdir(path)
+            valid = os.path.isdir(scan_folder_path(path))
             if self.cancel.is_set():
                 return
             if valid:

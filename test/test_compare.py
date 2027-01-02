@@ -24,6 +24,69 @@ def _saved(tmp_path: Path, folder: Path) -> Path:
     return target
 
 
+@pytest.mark.parametrize(("is_dir", "is_link"), [(False, False), (True, True), (False, True)])
+@pytest.mark.parametrize("breakdown", [False, True])
+@pytest.mark.parametrize("depth", [None, 1])
+def test_failed_entry_hides_only_its_own_previous_branch(is_dir, is_link, breakdown, depth):
+    root = Node("live", True, size=7, children=[])
+    root.children.extend([Node("dist", is_dir, parent=root, error="unreadable", is_link=is_link),
+                          Node("source", True, size=7, parent=root)])
+    totals = {"": 117, "dist": 100, "dist/assets": 90, "dist-old": 12, "source": 5}
+    prior = comparison.SavedScan("old", "", {
+        key: comparison.SavedFolder(key, size, key.count("/") + 1 if key else 0) for key, size in totals.items()
+    })
+    changes = compare(root, prior, max_depth=depth, breakdown=breakdown)
+    assert [(row.path, row.change) for row in changes] == [("source", 2), ("dist-old", -12)]
+
+
+@pytest.mark.parametrize("blocked", [False, True])
+def test_deep_missing_branch_checks_the_nearest_observed_ancestor_once(blocked, monkeypatch):
+    root = Node("live", True, children=[])
+    root.children.append(Node("x" if blocked else "other", True, error="unknown", parent=root))
+    folders = {"": comparison.SavedFolder("", 1)}
+    key = "x"
+    for depth in range(1, 1201):
+        folders[key] = comparison.SavedFolder(key, 1, depth)
+        key += "/x"
+    prior = comparison.SavedScan("old", "", folders)
+    lookups = []
+    missing = comparison._missing_below_error
+    monkeypatch.setattr(comparison, "_missing_below_error", lambda *args: lookups.append(args[0]) or missing(*args))
+    changes = compare(root, prior)
+    assert len(changes) == (0 if blocked else 1200)
+    assert lookups == (["x/x"] if blocked else ["x"])
+
+
+def test_shared_prefix_does_not_cross_siblings_or_require_preordered_input():
+    root = Node("live", True, children=[])
+    root.children.append(Node("x", True, error="unknown", parent=root))
+    paths = ("", "x", "x/a", "x/a/b", "xtra", "x/a2", "xtra/y/z", "x/a/b/z", "xtra/y")
+    prior = comparison.SavedScan("old", "", {
+        key: comparison.SavedFolder(key, 1, key.count("/") + 1 if key else 0) for key in paths
+    })
+    assert {row.path for row in compare(root, prior)} == {"xtra", "xtra/y", "xtra/y/z"}
+
+
+@pytest.mark.parametrize("breakdown", [False, True])
+def test_new_subtrees_under_partial_baselines_reuse_only_their_own_ancestor(breakdown, monkeypatch):
+    folders = {"": comparison.SavedFolder("", 10), "src": comparison.SavedFolder("src", 10, 1)}
+    prior = comparison.SavedScan("old", "", folders, partial=True, omissions=frozenset({"src"}))
+    root = Node("live", True, size=20, children=[])
+    for name in ("src", "src-lib"):
+        parent = Node(name, True, size=10, parent=root, children=[])
+        root.children.append(parent)
+        for _ in range(600):
+            child = Node("nested", True, size=10, parent=parent, children=[])
+            parent.children.append(child)
+            parent = child
+    queries = []
+    missing = comparison._missing_below_error
+    monkeypatch.setattr(comparison, "_missing_below_error", lambda *args: queries.append(args[0]) or missing(*args))
+    changes = compare(root, prior, breakdown=breakdown)
+    assert len(changes) == 601 and all(row.path.split("/")[0] == "src-lib" for row in changes)
+    assert set(queries) == {"src/nested", "src-lib"} and len(queries) == 2
+
+
 def test_a_saved_scan_reads_back(sample_tree: Path, tmp_path: Path) -> None:
     saved = load_saved(_saved(tmp_path, sample_tree))
     assert saved.root == str(sample_tree)
@@ -316,6 +379,15 @@ def test_invalid_or_contradictory_depth_is_refused(tmp_path, sample_tree, depth)
 
 def test_folder_keys_ignore_the_separator_and_trailing_slashes() -> None:
     assert folder_key("a\\b/") == folder_key("a/b") == folder_key("/a/b")
+
+
+@pytest.mark.parametrize("text", ["".join(map(chr, range(1, 128))), "A/B\\Ci", "ß-Σ-İ-K", "檔案/次層", "bad\udcff"])
+def test_lookup_keys_follow_native_normalization_for_names_and_paths(text):
+    component = os.path.normcase(text)
+    assert comparison.child_key("", text) == component
+    assert comparison.child_key("base", text) == f"base/{component}"
+    assert comparison.child_key("", text, virtual=True) == component + "\0"
+    assert folder_key(text) == os.path.normcase(text.replace("\\", "/").strip("/")).replace("\\", "/")
 
 
 @pytest.mark.parametrize("limit", [True, -1, 1.5, float("nan")])

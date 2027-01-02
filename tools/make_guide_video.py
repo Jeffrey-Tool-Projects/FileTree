@@ -1,13 +1,14 @@
 """Film the two feature videos in Traditional Chinese: ``py -3 tools/make_guide_video.py``.
 
-The hidden window of the introduction is driven through every page and dialog, with made-up data only
-(``guide_demo``, ``guide_stage``). Below ``Description/Video/`` it writes:
+The hidden window uses pages, dialogs and illustrated examples with made-up data only
+(``guide_demo``, ``guide_stage``). Below ``Description/Promo/`` it writes:
 
-- ``FileTree_Full_zh-TW.mp4`` and ``.srt``: 55 scenes in eight chapters, 5:30;
+- ``FileTree_Full_zh-TW.mp4`` and ``.srt``: 100 scenes in eight chapters, 10:00;
 - ``FileTree_zh-TW.mp4`` and ``.srt``: 16 of those scenes, 1:36.
 
-Every scene lasts six seconds, so the chapter links on the website keep working. The music is taken over from the
-videos that are replaced. Each chapter is filmed by a process of its own, ``--jobs`` of them at a time. Needs
+Every scene lasts six seconds, so the chapter links on the tutorial page keep working. Git ignores the videos; the
+score comes from the previous ones or from matching AAC tracks passed via --music. Each chapter is filmed by a
+process of its own, ``--jobs`` of them at a time. Needs
 ``py -3 -m pip install imageio-ffmpeg opencv-python``.
 """
 
@@ -37,7 +38,7 @@ from tools.intro_film import FPS, Encoder  # noqa: E402
 from tools.intro_stage import SCALE  # noqa: E402
 from tools.output_folder import inside_repository  # noqa: E402
 
-OUTPUT = ROOT / "Description" / "Video"
+OUTPUT = ROOT / "Description" / "Promo"
 NAMES = {"full": "FileTree_Full_zh-TW", "overview": "FileTree_zh-TW"}
 _TITLES = {"full": text.FULL_TITLE, "overview": text.OVERVIEW_TITLE}
 _COLOURS = [QColor(PALETTES[STANDARD][kind]) for kind in
@@ -76,6 +77,7 @@ def track(version: str, chapter: int, encoder: Encoder) -> Track:
 def film_chapter(chapter: int, target: Path) -> None:
     """Film one chapter for both versions in this process."""
     import imageio_ffmpeg  # noqa: PLC0415 - only this tool needs it
+    target.mkdir(parents=True, exist_ok=True)
     program = imageio_ffmpeg.get_ffmpeg_exe()
     os.environ["QT_SCALE_FACTOR"] = str(SCALE)  # read once, when the first window is made
     started = time.monotonic()
@@ -143,7 +145,7 @@ def main() -> int:
     """Film every chapter, then put both versions together."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jobs", type=int, default=3, help="chapters filmed at the same time (default: 3)")
-    parser.add_argument("--music", type=Path, default=OUTPUT, help="folder with videos whose sound is taken over")
+    parser.add_argument("--music", type=Path, default=OUTPUT, help="folder with matching .m4a scores or .mp4 videos")
     parser.add_argument("--output", type=Path, default=OUTPUT, help="folder for the results, in this repository")
     parser.add_argument("--chapter", type=int, help=argparse.SUPPRESS)
     options = parser.parse_args()
@@ -164,7 +166,8 @@ def main() -> int:
             if any(list(pool.map(run, range(len(text.CHAPTERS))))):
                 return 1
         for version, name in NAMES.items():
-            join(version, parts, options.music / f"{name}.mp4", target)
+            score = options.music / f"{name}.m4a"
+            join(version, parts, score if score.is_file() else options.music / f"{name}.mp4", target)
     return 0
 
 

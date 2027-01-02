@@ -21,7 +21,7 @@ from je_file_tree.core._scan_json import decode_nested
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.export import JSON_FORMAT, ReportInput
 from je_file_tree.core.node import PACE_EVERY, Node
-from je_file_tree.core.pacing import give_way
+from je_file_tree.core.pacing import give_way, paced_entries
 
 _UNUSED_EXPORT_FIELDS = frozenset(("allocated", "modified", "accounted_size", "accounted_allocated", "files"))
 _MAX_NESTED_PATH_BYTES = 512 << 20
@@ -106,9 +106,16 @@ def _size_change(before: int | None, after: int | None) -> int:
     return (after or 0) - (before or 0)
 
 
+def _normcase(path: str) -> str:
+    # Windows normcase makes a system call for every string. ASCII has no special casing rules.
+    if os.name == "nt" and path.isascii():
+        return path.replace("/", "\\").lower()
+    return os.path.normcase(path)
+
+
 def folder_key(path: str) -> str:
     """The key that matches a folder path below the scanned folder across scans."""
-    return os.path.normcase(path.replace("\\", "/").strip("/")).replace("\\", "/")
+    return _normcase(path.replace("\\", "/").strip("/")).replace("\\", "/")
 
 
 def _check_scan_file(info: os.stat_result, expected: os.stat_result | None) -> None:
@@ -135,8 +142,9 @@ def select_scan_input(file: str | os.PathLike[str], *, input_root: Path | None =
     return ReportInput(resolved, info)
 
 
-def _read_saved(path: Path, max_bytes: int | None, cancel: threading.Event | None,
-                selected: ReportInput) -> tuple[str, ReportInput]:
+def read_selected_text(path: Path, selected: ReportInput, *, max_bytes: int | None = None,
+                       cancel: threading.Event | None = None) -> tuple[str, ReportInput]:
+    """Read the selected UTF-8 input, checking identity and length before returning a report source."""
     if os.path.realpath(path, strict=True) != selected.path:
         raise SavedScanError("the scan file was replaced before it could be read")
     listed = os.stat(selected.path)
@@ -193,7 +201,7 @@ def load_saved(file: str | os.PathLike[str], *, max_bytes: int | None = None,
             _check_input_root(selected.path, input_root)
         else:
             selected = select_scan_input(file, input_root=input_root, expected=expected)
-        text, source = _read_saved(Path(file), max_bytes, cancel, selected)
+        text, source = read_selected_text(Path(file), selected, max_bytes=max_bytes, cancel=cancel)
         document, path_budget = _decode_saved(text, cancel)
         del text
     except (OSError, ValueError) as error:
@@ -232,7 +240,7 @@ def _partial(document: dict[str, Any]) -> bool:
 
 def child_key(parent: str, name: str, virtual: bool = False) -> str:
     """Add one recorded name. A literal backslash in a POSIX name stays within that level."""
-    component = os.path.normcase(name)
+    component = _normcase(name)
     if virtual:
         return component + "\0"
     return f"{parent}/{component}" if parent else component
@@ -434,17 +442,73 @@ def _missing_below_error(key: str, omissions: Container[str], present: Container
     return False
 
 
-def compare(root: Node, saved: SavedScan, *, coverage: Coverage | None = None,
-            interrupted: bool = False, cancel: threading.Event | None = None) -> list[FolderChange]:
+def compare(root: Node, saved: SavedScan, *, coverage: Coverage | None = None, interrupted: bool = False,
+            cancel: threading.Event | None = None, max_depth: int | None = None,
+            breakdown: bool = False) -> list[FolderChange]:
     """List reliable folder changes, largest growth first. Coverage must describe the current tree."""
-    rows = iter_changes(root, saved, coverage=coverage, interrupted=interrupted, cancel=cancel)
+    rows = iter_changes(root, saved, coverage=coverage, interrupted=interrupted, cancel=cancel,
+                        max_depth=max_depth, breakdown=breakdown)
     changes = sorted(rows, key=_change_order)
     _check(cancel)
     return changes
 
 
-def iter_changes(root: Node, saved: SavedScan, *, coverage: Coverage | None = None,
-                 interrupted: bool = False, cancel: threading.Event | None = None) -> Iterator[FolderChange]:
+def _live_folders(root: Node, limit: int | None, breakdown: bool, gaps: set[str], saved: SavedScan,
+                  cancel: threading.Event | None) -> Iterator[tuple[Node, str, str, int]]:
+    """Keep full sizes at the depth limit. Above it a breakdown excludes each visible child folder."""
+    stack = [(root, "", "", 0)]
+    while stack:
+        give_way()
+        _check(cancel)
+        folder, path, key, depth = stack.pop()
+        if folder.error is not None:
+            gaps.add(key)
+        size = folder.size
+        if not breakdown or depth == limit:
+            yield folder, path, key, size
+        if depth == limit:
+            continue
+        for child in paced_entries(folder.children, cancel):
+            if child.is_dir and not child.is_link:
+                if breakdown:
+                    size -= child.size
+                stack.append((child, f"{path}/{child.name}" if path else child.name,
+                              child_key(key, child.name, folder is root and not root.name), depth + 1))
+            elif child.error is not None:
+                # An unreadable entry might be the old directory. No descendants can be verified.
+                failed = child_key(key, child.name, folder is root and not root.name)
+                if failed in saved.folders:
+                    gaps.add(failed)
+        _check(cancel)
+        if breakdown:
+            if size < 0:
+                raise SavedScanError(f"subfolder sizes exceed the size of {path or root.name!r}")
+            yield folder, path, key, size
+
+
+@dataclass(slots=True)
+class _MissingBranch:
+    """Cache one coverage decision for consecutive paths missing from the same tree.
+
+    A folder absent from a scan cannot have recorded descendants in that scan. Only
+    use this shortcut after checking membership. An unordered input just misses the cache.
+    """
+
+    lookup: Callable[[str], bool]
+    prefix: str | None = None
+    known: bool = False
+
+    def knows(self, key: str) -> bool:
+        """Whether the missing key lies beneath a fully enumerated parent."""
+        if self.prefix is None or not key.startswith(self.prefix):
+            self.known = self.lookup(key)
+            self.prefix = key + "/"
+        return self.known
+
+
+def iter_changes(root: Node, saved: SavedScan, *, coverage: Coverage | None = None, interrupted: bool = False,
+                 cancel: threading.Event | None = None, max_depth: int | None = None,
+                 breakdown: bool = False) -> Iterator[FolderChange]:
     """After an interrupted scan, report changes only when the tree identifies the gaps."""
     _check(cancel)
     saved.check_scope(combined=root.path is None)
@@ -453,30 +517,22 @@ def iter_changes(root: Node, saved: SavedScan, *, coverage: Coverage | None = No
         raise ComparisonCancelledError
     if interrupted and coverage.complete:
         return
+    limit = comparison_depth(saved, max_depth=max_depth)
+    direct = _direct_sizes(saved, limit, cancel) if breakdown else {}
     omissions: set[str] = set()
     seen: set[str] = set()
-    stack = [(root, "", "", 0)]
-    while stack:
-        give_way()
-        _check(cancel)
-        folder, path, key, depth = stack.pop()
+    added = _MissingBranch(saved.knows)
+    for folder, path, key, size in _live_folders(root, limit, breakdown, omissions, saved, cancel):
         seen.add(key)
-        if folder.error is not None:
-            omissions.add(key)
         before = saved.folders.get(key)
-        if folder not in coverage.unsafe and saved.knows(key) and (before is None or before.size != folder.size):
-            yield FolderChange(path, folder, None if before is None else before.size, folder.size)
-        if depth == saved.max_depth:
-            continue
-        for index, child in enumerate(folder.children):
-            if index % PACE_EVERY == 0:
-                _check(cancel)
-            if child.is_dir and not child.is_link:
-                stack.append((child, f"{path}/{child.name}" if path else child.name,
-                              child_key(key, child.name, folder is root and not root.name), depth + 1))
+        earlier = None if before is None else direct.get(key, before.size)
+        known = added.knows(key) if before is None and saved.partial else saved.knows(key)
+        if known and folder not in coverage.unsafe and earlier != size:
+            yield FolderChange(path, folder, earlier, size)
     _check(cancel)
-    for key, gone in saved.folders.items():
-        _check(cancel)
-        if key not in seen and saved.knows(key) and not _missing_below_error(key, omissions, seen):
-            yield FolderChange(gone.path, None, gone.size, None)
+    seen.update(omissions)
+    removed = _MissingBranch(lambda key: not _missing_below_error(key, omissions, seen))
+    for key, gone in _visible_folders(saved, limit, cancel):
+        if key not in seen and saved.knows(key) and (not omissions or removed.knows(key)):
+            yield FolderChange(gone.path, None, direct.get(key, gone.size), None)
     _check(cancel)

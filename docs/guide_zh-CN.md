@@ -1,11 +1,13 @@
 # FileTree 使用指南
 
-这份指南说明 FileTree 的每个页面、工具和设置，并按照你可能用到的顺序编排。
+FileTree 是工程师的磁盘空间分析工具。这份指南从扫描项目目录开始，逐步介绍用量对比、清理审核、计划任务和命令行等功能。
 想先看简短介绍，请看 [README](../README/README_zh-CN.md)。
 
 [English](guide.md) | [繁體中文](guide_zh-TW.md) | [简体中文](guide_zh-CN.md) | [日本語](guide_ja.md) | [한국어](guide_ko.md)
 
-**想先快速看一遍？** [介绍视频](../Description/Intro/FileTree_intro_zh-CN.mp4)用 73 秒带你看完主要页面，内容以字幕说明，没有声音；在 GitHub 上需要下载后播放。下面的图片都取自同一个虚构的文件夹。
+**想先快速看一遍？** [介绍视频](https://github.com/Jeffrey-Tool-Projects/FileTree/releases/download/promo-videos/FileTree_intro_zh-CN.mp4)用 73 秒带你看完主要页面，内容以字幕说明，没有声音；在 GitHub 上需要下载后播放。下面的图片都取自同一个虚构的文件夹。
+
+[图解教程（繁体中文）](https://jeffrey-tool-projects.github.io/FileTree/guide/)用一台开发机逐步演示。点击 03:54、04:06、07:06，可播放项目详情、pip 筛选与工程用量报表三段演示；点击“暫停並回到圖解”即可返回刚才阅读的位置。[100 段操作图解 PDF](../Description/Promo/FileTree_100_Steps_zh-TW.pdf) 则涵盖所有功能。
 
 **目录**
 
@@ -82,13 +84,15 @@ python -m tools.require_native_reader
 - 选择**文件 → 扫描多个文件夹…**，或主页的**扫描所有磁盘**，把多个位置合并成一份结果；
 - 启动时直接指定文件夹：`je-file-tree D:\Projects`。
 
+**Windows 长路径。** 把绝对路径粘贴到顶部输入框，或传给 `scan`，就能扫描多层构建目录、预览文件、搜索文本和比对重复文件，无需更改 Windows 设置。筛选、结果和导出都保留常规路径格式。输入 `longpath:true` 可查找达到 260 个 UTF-16 单位的路径。盘符和分隔符也会计入，部分字符如表情符号会占两个单位。文件资源管理器、其他程序和部分文件操作仍可能有长度限制。
+
 ![首页：常用任务、各磁盘的剩余空间，以及快速访问的文件夹](../Description/Intro/images/zh-CN/01-home.png)
 
-**扫描过程中**，文件夹树会逐步填满，最大的文件夹排在前面。**暂停**和**继续**可以控制扫描；**停止**（Esc）会结束扫描并保留已读取的部分，标记为不完整。在文件夹树中选中还在等待的文件夹，就会优先读取它。必须等扫描完成的命令，会在状态栏说明原因。
+**扫描过程中**，文件夹树会逐步填满，最大的文件夹排在前面。**暂停**和**继续**可以控制扫描；**停止**（Esc）会结束扫描并保留已读取的部分，标记为不完整。在文件夹树中选中还在等待的文件夹，就会优先读取它。点击需要等扫描完成的命令时，提示窗口和状态栏会说明原因。提示窗口打开时仍可浏览文件夹。
 
 ![扫描途中：目前找到的文件夹，大小还在增加](../Description/Intro/images/zh-CN/02-scan.png)
 
-**扫描完成后**会打开扫描概览。结果是当时的状态：只有在你点击**重新扫描**（F5）、重新扫描单个文件夹（Ctrl+F5），或打开[跟随变更](#查看有什么变化)时，FileTree 才会再次扫描。移动或删除项目后，能直接更新的数字会立即更新，其余的则提供**重新扫描有变化的文件夹**。
+**扫描完成后**会打开扫描概览。结果是当时的状态：只有在你点击**重新扫描**（F5）、重新扫描单个文件夹（Ctrl+F5），或打开[跟随变更](#查看有什么变化)时，FileTree 才会再次扫描。移动或删除项目后，能直接更新的数字会立即更新，其余的则提供**重新扫描有变化的文件夹**。在扫描概览中点击“**大小**”，“**文件夹内容**”就会显示扫描的根目录。
 
 ![扫描概览：总计、显示最大文件夹的长条，以及接下来可以查看的卡片](../Description/Intro/images/zh-CN/03-overview.png)
 
@@ -155,6 +159,8 @@ ZIP、7z 和 RAR 文件可以直接在文件夹树中展开，查看里面有什
 
 以**平铺**或**详细信息**显示当前的文件夹。双击或按 Enter 打开文件夹，Backspace 回到上一级，Alt+Left 和 Alt+Right 可以后退和前进。也可以把项目拖到文件资源管理器或 Finder，复制过去。
 
+按住 Ctrl 逐个点击文件或文件夹，或按住 Shift 选择一个范围。切换“**平铺**”和“**详细信息**”会保留选中的项目。多选时，路径旁的回收站图标会显示选中的项目数。点击图标或按 Delete。核对选中的项目后再确认。
+
 ![以平铺显示的文件夹内容：每个文件夹都标出大小和占比，右侧是详细信息](../Description/Intro/images/zh-CN/04-contents.png)
 
 ### 图表
@@ -183,6 +189,12 @@ ZIP、7z 和 RAR 文件可以直接在文件夹树中展开，查看里面有什
 ### 详细信息
 
 显示选中项目的大小、日期，以及按类型和新旧的内容分布。**预览内容**可以显示图片、文本文件开头或压缩包的内容。
+
+选中搜索结果后，在“详细信息”中勾选**预览内容**。没有编码标记的文本文件默认以 UTF-8 预览。如果本次搜索指定了编码，预览会沿用该设置。切换预览编码时，FileTree 会重新检查文件，设置仅适用于当前选中的文件。已有 UTF-8 或 UTF-16 编码标记时，标记优先。
+
+预览会突出显示每行第一处匹配的文本。按上下箭头可在匹配行之间跳转。常规预览最多读取前 64 KiB，显示前 400 行，每行最多 2,000 个字符。
+
+如果首次匹配的文本在预览范围外，请点击 **查看匹配处**。FileTree 会重新检查文件，使用搜索时的编码，最多读取前 16 MiB。片段最多显示前后各两行。行号对应原文件，计数仅包括片段内的匹配行。点击 **回到开头** 即可重新查看文件开头。
 
 ![按名称搜索的结果：条件列在上方，最大的匹配项排在前面](../Description/Intro/images/zh-CN/07-search.png)
 
@@ -226,7 +238,7 @@ ZIP、7z 和 RAR 文件可以直接在文件夹树中展开，查看里面有什
 
 ### 智能清理
 
-**智能清理**按规则分组，列出各组的风险和移除后的影响。可同时按路径或规则名称、风险和大小筛选。大小门槛有 1、10、100 MiB 和 1 GiB，逐项计算，正好等于门槛的项目也会列出。摘要显示符合条件的项目数和逻辑大小总和。移到回收站不会立即释放这些空间。
+**智能清理**按规则分组，列出各组的风险和移除后的影响。可同时按路径或规则名称、风险和大小筛选。大小门槛有 1、10、100 MiB 和 1 GiB，逐项计算，正好等于门槛的项目也会列出。摘要显示符合条件的项目数和逻辑大小总和。移到回收站不会立即释放这些空间。窗口较窄时，筛选条件会换行。拉宽窗口后，筛选条件会回到同一行。
 
 点击**审查所选项目…**可查看已勾选的匹配项，点击**全部审核…**可查看所有匹配项。点击**重置筛选条件**可一次清除搜索、风险和大小条件。排序和清理策略都会保留。
 
@@ -370,12 +382,17 @@ Shift+Delete 会直接移除选中的项目，不经过回收站。**这个操�
   - 用 **↑**、**↓** 切换数据行，按 **Tab** 前往表格外的下一个控件，按 **Shift+Tab** 回到上一个控件。原来选中的行仍会保留。“比较多台电脑”和“查看两次扫描的变化”也支持这些操作。
   - 可以在“变化”页面改选另一份扫描文件。如果读取失败，界面会保留原来的比较结果。即使连续比较多份文件，点击“结束比较”仍会返回开始比较前的页面。如果已切换到其他页面，则会停留在该页。
   - 在“变化”页面点击“筛选…”。例如，输入 `Photos/`、选择“容量增加”，将最小增减量设为 `1.5` **MiB**，再点击“应用”。路径不区分大小写，文件夹之间用 `/` 分隔。筛选按钮旁会显示匹配数和已确认的变化总数。点击“×”可清除筛选条件。
+  - 在“变化”页面点击“增量上限…”。第一行输入 `1GiB` 检查整体，第二行输入 `dist=200MiB` 检查 `dist` 文件夹。点击“应用”后，两种 HTML 报告都会列出检查结果。筛选列表不影响计算。如果两次扫描都找不到该文件夹，或扫描范围不足以判断，结果会显示为未知。重新扫描同一位置时会再次检查。更换基准扫描、切换位置或结束比较就会清除上限。
+  - “深度”设为 `0` 只比较根目录，设为 `1` 可看到第一层子文件夹。勾选“每个字节只计算一次”，上层会扣除已纳入比较的子文件夹，最深一层仍包含其下所有内容。如果旧快照记录的层数较少，摘要会显示实际比较深度。点击 **×** 会同时重置深度、计算方式和列表筛选条件。
+  - 在“变化”页面或两份快照的比较窗口中点击“保存 HTML…”，即可分享离线报告。网页会显示符合条件的总数，并按变化幅度列出前 1,000 项。每行容量取决于所选的深度和计算方式。路径与大小筛选只影响列表。如需所有匹配项，请导出 CSV。
   - 导出当前列表时只保存筛选后的结果。摘要和图表仍涵盖整个比较。在此标签页重新扫描时会沿用筛选条件，点击“结束比较”即可清除。
   - 导出扫描结果时，请另存为其他文件。FileTree 会检查同一窗口各标签页的“变化”中使用的扫描文件，包括从历史记录中选择的扫描和正在加载的新文件。扫描文件加载完成后，即使原磁盘已断开，也能另存到其他位置。所有使用该文件的标签页都结束比较后，新的导出才能使用原文件名。已提交的导出仍会保护原文件。
   - 如果无法核对正在加载的扫描文件，即使换了文件名，保存也会中止。请等待加载结束，或回到打开该文件的标签页点击“结束比较”，然后重新保存。
 - **比较两个文件夹。** **文件 → 比较两个文件夹…** 会列出两个文件夹的差异，也能比对选中文件的内容。它不会变更任何文件。
   - 选中要比较的文件，点击“验证选中的内容”。如果 CSV 还在保存，验证会先等待，此时也可以点击“停止”。导出结束后，原来的列表会保留，可以重新验证或再保存一份 CSV。
 - **比较多台电脑。** 选择**文件 → 比较多台电脑…**，可并排查看最多 16 份扫描。表格会在指定深度内，按各文件夹在所有扫描中已知的最大容量，列出前 1,000 条。状态栏显示总条数，CSV 和 HTML 导出表格中的项目。请将报告保存到其他文件。即使改过电脑名称，FileTree 仍会拒绝写入指向已加载扫描文件的路径。
+  - 运行 `je-file-tree --open-scans old.json today.json` 可直接打开此窗口。从项目根目录可用 `python -m je_file_tree --open-scans old.json today.json`。按所需顺序指定 1 到 16 个本地 JSON 文件。独立窗口会跳过启动扫描、管理员提示和后台服务。无法读取的快照会列出错误，其余快照仍可使用。如果设置了 `FILETREE_SCAN_INPUT_ROOT`，命令中位于该文件夹之外的快照也会列出错误，不会读取。要用编号替代文件夹名称，请在“查看两次扫描的变化…”中将焦点移到“保存 HTML…”，按 **↓** 选择隐藏路径的版本。
+  - 要直接打开“查看两次扫描的变化”，请运行 `je-file-tree --open-changes old.json today.json --growth-file growth-limits.txt`。按构建前后的顺序指定两份完整的本地快照。只比较变化时，省略 `--growth-file growth-limits.txt`。如果设置了 `FILETREE_SCAN_INPUT_ROOT`，此入口会检查两份快照和上限文件是否都在指定目录内。规则有误时会停止加载并显示行号。交换快照时，上限结果也会按新顺序更新。在 CI 中判断是否超出上限，请使用 `je-file-tree-cli compare` 的退出码。
   - 开始第一次扫描前就可以按 **Ctrl+K**，搜索“查看两次扫描的变化”或“比较多台电脑 JSON”，再按 **Enter**。按 **F1** 可查看菜单位置和比较步骤。
   - 将一个或多个本地 `.json` 文件拖入“比较多台电脑”，或点击“加入保存的扫描…”选择文件。FileTree 会在原处读取文件。如果混入网页链接或其他类型的文件，整批拖放都会被忽略。要扫描文件夹，请将文件夹拖到主窗口。
   - 加载期间仍可添加其他扫描文件或调整深度。FileTree 会保留已读取的数据，按添加顺序和最后选择的深度显示。若有无法读取的文件或选取超过 16 份，状态区会提示。读取失败时会跳过该文件，继续读取其余文件。若无法生成表格，可调整深度，使用列表中的扫描重试。
@@ -390,6 +407,10 @@ Shift+Delete 会直接移除选中的项目，不经过回收站。**这个操�
 - **查看两次扫描的变化…** 在“比较多台电脑”中添加至少两份 JSON 扫描文件，再点击此按钮。默认按添加顺序比较前两份，可交换前后顺序或改选其他两份。两份扫描都必须完整，且同为单个文件夹或同为多个文件夹的合并扫描。可比较的深度只取决于所选的两份。
   - 可按路径、变化类型、最小增减量或深度筛选，然后点击“应用”。各层文件夹名称以 `/` 分隔。总大小和净增减量不受筛选影响。
   - 勾选“每个字节只计算一次”，可以看出容量变化来自哪些文件夹。更深层的文件会计入最后显示的一层。点击“重置筛选条件”可再次查看这两份扫描的全部变化。
+  - 点击“增量上限…”，每行输入一项。`1GiB` 适用于整体，`dist=200MiB` 适用于 `dist` 文件夹。也可以先在列表中选择一个文件夹，再打开窗口点击“插入所选文件夹”，然后输入容量。合并扫描只能设置一个整体上限。
+  - 按住 **Ctrl** 或 **Shift** 选择多个文件夹，再选择“增量上限… → 批量设置上限…”。输入每个文件夹可增加的容量。填 `0` 就能找出任何增量。点击“加入草稿”后，已有的上限会保留，其他文件夹按列表顺序加入。整体用量所在行和无法用单行表示的路径会被跳过。确认结果后点击“应用”。应用前撤销一次即可取消整批新增。
+  - 实时比较的列表和卡片也支持相同操作。筛选后，仍然显示的文件夹会保持选中。实时比较中的右键文件操作只针对点击的文件夹。如果只插入一个已设置上限的文件夹，编辑区会选中原有容量，方便直接修改。
+  - 点击“应用”后，两种 HTML 报告都会列出所有检查结果，即使筛选后没有任何变化也会显示。两份快照均不存在的文件夹或超出快照记录深度的路径会标为未知。交换前后顺序会重新计算。每对快照的上限独立保留到比较窗口关闭。清空所有行并应用即可移除上限。
   - 表格按增减幅度从大到小列出前 1,000 条。CSV 包含所有符合条件的项目，大小以字节精确记录。
   - 点击“停止”可取消比较或导出 CSV。大型报告会分批排序，每批之间都会检查是否已取消。退出 FileTree 时，比较窗口和文件选择器也会关闭。新文件替换旧文件前取消，原有 CSV 会保留。已经完成的保存不会撤销。
   - 比较失败时，请查看原因，再点击“应用”重试。如果 CSV 保存失败，预览会保留，可直接再次导出。
@@ -439,6 +460,7 @@ Shift+Delete 会直接移除选中的项目，不经过回收站。**这个操�
 | 文件夹列表、最大的文件、当前列表（CSV） | 可以用表格软件打开的数据行。当前列表会保留你的筛选和排序。 |
 | 文件夹树（JSON） | 整个文件夹树，用于日后比较或提供给其他程序。 |
 | 扫描报告（HTML 或 Excel） | 摘要、最大的文件夹和文件、类型和新旧。HTML 报告还包含图表图片。 |
+| 工程用量报表，隐藏路径（HTML） | 列出 Git、可重建数据、源代码与开发工具的用量，可离线浏览或打印。 |
 | 可点击浏览的文件夹页面（HTML） | 单个离线网页，用任何浏览器都能打开。点击即可逐层打开文件夹，每个列表都能排序。收录最大的 100,000 个项目，并标明还有多少未收录。 |
 | 屏幕上的图表（PNG）、条形图或旭日图（SVG） | 当前看到的图表。 |
 | 当前视图（PDF） | 一页，和用 Ctrl+P 打印的结果相同。 |
@@ -480,6 +502,8 @@ FileTree 会保护同一窗口各标签页的“变化”中正在使用或加�
 | `compare` | 直接比较两份已保存的文件夹树，无需重新扫描源文件夹。 |
 | `search` | 按名称、大小、时间、类型、所有者和深度查找项目；加上 `--contains` 可按文件中的文字查找。 |
 | `duplicates` | 列出内容相同的文件。 |
+| `projects` | 按容量排列项目，分别列出 Git、可重建数据与其他文件的用量。 |
+| `dev-tools` | 列出各开发工具与存储位置的用量。FileTree 不会运行工具命令。 |
 | `cleanup` | 列出可清理的项目、规则和风险。 |
 | `leftovers` | 列出已卸载的程序可能留下的文件夹。 |
 | `budget` | 检查文件夹是否超过容量上限。 |
@@ -498,12 +522,30 @@ je-file-tree-cli scan D:\ --html report.html --folder-page folders.html --excel 
 je-file-tree-cli scan C:\ --also D:\ --json drives.json
 je-file-tree-cli search D:\ --name "*.iso;*.zip" --min-size 1G --limit 20
 je-file-tree-cli duplicates D:\Photos --min-size 10M
+je-file-tree-cli search D:\Dev --name "*.log" --contains "BUILD FAILED" --ci-summary
+je-file-tree-cli search D:\Dev --name "*.log" --contains "警告" --encoding cp950 --ci-summary
+je-file-tree-cli search D:\Dev --name "*.log" --contains "警告" --encoding cp950 --line-number
+je-file-tree-cli search D:\Dev --name "*.log" --contains "警告" --encoding cp950 --line-number --limit 1 --csv matches.csv
+je-file-tree-cli duplicates D:\Dev\dist --min-size 1MiB --ci-summary
 je-file-tree-cli cleanup C:\Users --policy policy.json
 je-file-tree-cli budget D:\ --budget D:\Downloads=50G --budget D:\Videos=200G
+je-file-tree-cli projects D:\Dev --sort generated --limit 20 --locations 10 --csv projects.csv --locations-csv paths.csv
+je-file-tree-cli projects D:\Dev --sort reviewable --reviewable-only --locations 10 --locations-csv review.csv
+je-file-tree-cli dev-tools C:\Users\demo --sort size --csv stores.csv
+je-file-tree-cli compare before.json after.json --max-growth 1GiB --growth-budget dist=200MiB --html changes.html
+je-file-tree-cli projects D:\Dev --kind go --kind dotnet --sort generated-share --min-size 10MiB
+je-file-tree-cli dev-tools C:\Users\demo --tool pip --tool cargo --store-limit 5
+je-file-tree-cli dev-tools C:\Users\demo --tool pip --path-contains AppData/Local --min-store-size 500MiB --csv pip.csv
+je-file-tree-cli projects D:\Dev --reviewable-only --ci-summary
+je-file-tree-cli dev-tools C:\Users\demo --tool pip --tool cargo --ci-summary
+je-file-tree-cli scan D:\Dev --ci-summary --inventories
+je-file-tree-cli scan D:\Dev --inventory-html inventory.html --language zh-TW
+je-file-tree-cli scan D:\Dev --policy cleanup-policy.json --projects-csv projects.csv
+je-file-tree-cli scan D:\Dev --projects-csv projects.csv --project-locations-csv paths.csv --dev-tools-csv stores.csv --json tree.json
 je-file-tree-cli disks
 ```
 
-`scan` 可以保存窗口中的三种报告：`--html`、`--folder-page` 和 `--excel`，语言用 `--language` 指定（`en`、`zh-TW`、`zh-CN`、`ja` 或 `ko`）。表格内容相同；HTML 报告只附方块图。
+在 `scan` 中加入 `--html` 可保存常规扫描报告，`--folder-page` 可保存能展开的文件夹树，`--excel` 会生成工作簿，`--inventory-html` 则会生成工程用量报表。用 `--language` 选择 `en`、`zh-TW`、`zh-CN`、`ja` 或 `ko`。命令行的常规 HTML 扫描报告只附方块图。
 
 `scan --max-depth 1` 让 `--json` 和 `--folders` 只导出根文件夹及其下一层。设为 `0` 只导出根文件夹。大小仍包括更深层的文件。比较时以各份扫描中最浅的深度上限为准。`changes` 记录的 `max_depth` 会列出这个上限，`null` 表示不限层数。
 
@@ -513,7 +555,7 @@ je-file-tree-cli disks
 
 请使用普通 JSON 文件。`compare` 会先确认两个文件都存在且未超过大小限制，再开始读取。如果文件在检查后到打开前被替换，命令将停止并返回退出码 3，已有的 CSV 会保持不变。请确认两个文件后重新比较。
 
-默认可比较不同文件夹或磁盘中的扫描文件。如需限制命令行读取范围，请将 `FILETREE_SCAN_INPUT_ROOT` 设为现有文件夹的绝对路径。`compare` 的两个文件和 `scan --compare` 的基准文件都必须位于该文件夹或其子文件夹中，链接以实际指向的位置为准。设置无效或文件超出范围时，命令会在扫描和写入报告前停止，退出码为 3。此设置不影响扫描位置、输出路径或桌面版。
+默认可比较不同文件夹或磁盘中的扫描文件。如需限制命令行读取范围，请将 `FILETREE_SCAN_INPUT_ROOT` 设为现有文件夹的绝对路径。`compare` 的两个文件和 `scan --compare` 的基准文件都必须位于该文件夹或其子文件夹中，链接以实际指向的位置为准。设置无效或文件超出范围时，命令会在扫描和写入报告前停止，退出码为 3。`--open-scans` 和 `--open-changes` 后面指定的文件也受此限制。此设置不影响扫描位置、输出路径，以及在窗口中自行选择的文件。
 
 使用 `scan --compare old.json` 时，每份输出都要使用不同的文件，包括新扫描的 JSON。FileTree 会先展开文件名中的日期与时间，再检查各个目标文件。如果输出会替换源文件或指向它的硬链接，命令会返回退出码 2，不会开始扫描或改写任何报告。标准错误输出的 `reason` 字段会列出冲突的参数。如果列出 `--compare` 和 `--json`，请保留 `--compare old.json`，只将输出改为 `--json today.json`。
 
@@ -551,6 +593,35 @@ FileTree 会在扫描结束后以及每份报告保存前再次检查目标文�
 
 导出文件名中的 `%d` 和 `%t` 会换成日期和时间，`%%` 代表百分号。其他选项请在命令后加上 `--help` 查看。
 
+可单独使用 `search --contains` 搜索文件内容。加上 `--name "*.log"` 就只查日志文件。搜索文本不区分大小写，每个文件最多读取 16 MiB。程序会跳过仅存于云端的文件，另列二进制文件数量。内容搜索无法搭配 `--kind folders`。
+
+用 `je-file-tree --version` 或 `je-file-tree-cli --version` 确认安装版本。如果通过源码运行，用 `python -m je_file_tree --help` 查看窗口启动示例，用 `python -m je_file_tree.cli search --help` 查看命令行搜索选项。查询帮助或版本时不会启动扫描。
+
+从终端或快捷方式运行 `je-file-tree --open-search Search --name "*.log" --contains "CACHE MISS"`，将 `Search` 换成本地文件夹。要查看旧版构建的中文日志，可用 `je-file-tree --open-search Search --name ext:txt --contains "警告" --encoding cp950`。常规扫描完成后会先列出候选文件。确认或修改搜索文字后，在内容框中按 Enter 才会搜索文件内容。省略 `--name` 时，扫描中的所有文件都会列为候选。只想查找文件名时可省略 `--contains` 和 `--encoding`。如果不希望搜索文字出现在终端历史记录中，请在窗口中输入。需要 JSON 或 CI 检查时，请用 `je-file-tree-cli search`。
+
+搜索内容时，如果只有一个文件匹配，列表上方会直接显示首次匹配的行号。如果有多个文件，请点击一张卡片或选择表格中的一行。重新排序或切换视图后，行号仍对应所选文件。点击行号按钮或在该结果上按 Enter 即可打开“详细信息”。此操作会保留当前的预览设置。要读取文本，请勾选“预览内容”。
+
+在内容框旁选择编码后，回到内容框按 Enter。修改文本或编码会停止上一次读取，导出列表也会恢复为原始搜索结果。默认的 `auto` 会等到出现非 ASCII 字符才判断是否为 UTF-8。不符合时改用系统编码，系统使用 UTF-8 时则改用 Latin-1。同一组字节可能对应多种编码。繁体中文 Windows 的旧日志可试 `--encoding cp950`。未标记的 UTF-16 日志可用 `utf-16le` 或 `utf-16be`。使用 `--encoding` 时，必须用 `--contains` 指定非空字符串。指定编码后无法解码的文件计入 `contents.unreadable`。文件已有 UTF-8 或 UTF-16 标记时，标记优先。
+
+要定位长日志里的错误，请选择内容搜索结果并查看“详细信息”。即使未开启预览，或匹配文本超出显示范围，也能看到首次匹配的行号。在 `search --contains` 后添加 `--line-number` 或 `-n`，列出的每个文件都会多一个 `line` 字段。行号从 1 开始，跨行文本取起始行。报告不包含该行的内容。
+
+右键点击内容搜索结果，选择**导出所有匹配文件及行号（CSV）…**，即可获取超出显示上限的结果。命令行使用 `search --csv matches.csv`，即使加上 `--limit 1`，也会按目录顺序导出所有已确认的结果。内容搜索加上 `--line-number` 后，`first_match_line` 列会记录每个文件首次匹配的行号。汇总 `counted_bytes` 可以避免重复计算匹配文件夹内的文件。使用 `--ci-summary` 时，终端只显示统计数据，CSV 仍保留完整路径。
+
+选中内容搜索结果中的一个或多个文件，右键选择“复制路径和首次匹配的行号”，即可获取类似 `D:\Dev\build.log:22001` 的位置。每个文件占一行。分享前请确认能否公开完整路径。
+
+即使扫描完整，后续的内容检查仍可能漏读。先看扫描记录的 `partial`，再看下一条报告的 `complete`。文件已更改或无法读取时，`duplicates` 会计入 `unreadable_files`。使用 `search --contains` 时，请查看 `contents.unreadable`、`contents.online_only` 和 `contents.only_beginning_read`。其中任一数值大于零，报告就会标为不完整并返回 `1`。已确认的结果会保留，`--limit` 只限制显示条数。若某个文件夹的预算无法判定，报告也会标为不完整。其他文件夹若已超出预算，退出码仍为 `4`。
+
+`search` 和 `duplicates` 加上 `--ci-summary` 后都只输出一条 JSON。`partial` 表示扫描是否不完整，`complete` 表示整项检查是否完成。`search_summary` 提供匹配数量 `count` 和字节数 `bytes`，搜索内容时另有 `contents`。`duplicates_summary` 会列出组数 `groups`、各组所有文件的总数 `copies`、每组保留一份后其余副本的逻辑大小 `extra_bytes` 和无法读取的文件数 `unreadable_files`。硬链接只计一次。`extra_bytes` 无法直接换算成可释放空间。统计涵盖所有匹配项，不受 `--limit` 影响。中断时尚未获取的数字会显示为 `null`。输出省略路径、所有者和查询文本，终端或 CI 服务仍可能记录命令本身。
+
+`search` 可单独或同时指定 `--min-matches` 和 `--max-matches`。两个边界都包含指定值，检查的是 `--limit` 截短列表前的 `count`。搜索内容时，每个匹配文件只计一次。要确认恰好一份日志含有 `BUILD SUCCESSFUL`，请将上下限都设为 `1`。
+
+```text
+je-file-tree-cli search D:\Dev --name "*.log" --contains "BUILD FAILED" --max-matches 0 --ci-summary
+je-file-tree-cli search D:\Dev --name "*.log" --contains "BUILD SUCCESSFUL" --min-matches 1 --max-matches 1 --ci-summary
+```
+
+指定数量后，普通报告和 CI 摘要都会加入 `match_check`，列出 `min`、`max` 和 `passed`。未指定的边界为 `null`。完整搜索符合条件返回 `0`，不符合返回 `4`。搜索不完整时返回 `1`，`passed` 为 `null`。中断时返回 `130`，摘要中的 `passed` 也为 `null`。CSV 仍列出所有已确认的匹配项。
+
 输出是每行一条 JSON，方便程序读取；错误会写到标准错误输出。退出代码的意思如下：
 
 | 退出代码 | 意思 |
@@ -559,8 +630,102 @@ FileTree 会在扫描结束后以及每份报告保存前再次检查目标文�
 | 1 | 有内容被排除或无法读取，有预算文件夹的大小未知，或 `leftovers` 读不到已安装程序的列表。 |
 | 2 | 参数错误。 |
 | 3 | 扫描、比较或导出失败。 |
-| 4 | 有文件夹超出预算。 |
+| 4 | 文件夹用量超出预算、比较结果超出增量上限，或搜索结果数量不在指定范围内。 |
 | 130 | 以 Ctrl+C 中断。 |
+
+### 统计项目与开发工具
+
+在“工具 → 项目与可重建数据”中按路径、类型或最小容量筛选。程序会先对所有匹配项进行排名，再显示前 1,000 条。单击列名可重新排列表内数据。可重建占比按已知逻辑大小计算。在“开发工具”中选择一个工具，即可查看所有存储位置。双击任意位置可在树状视图中选中该文件夹。
+
+除 Git、Python、Node.js、Rust、JVM 和 Conda 外，还能识别 Go、.NET、Visual Studio、CMake、Swift、Dart、Zig、Elixir、OCaml、Haskell、Ruby 和 PHP。同一个项目可以有多种类型。仅凭 `obj` 或 `vendor` 等名称无法判定内容可重建。是否可提交审核仍取决于存放时间、扫描范围、保护机制和清理设置。
+
+选择项目后点击“查看明细”，可列出占用空间最大的 100 个 Git 和可重建数据位置。双击任意一行即可在树状图中定位。Git 指针文件只计入文件本身的大小。审查范围可包含预览之外的候选项，超过 1,000 项时只提交容量最大的 1,000 项。移动前请核对审查列表。
+
+`projects` 可重复指定 `--kind`，匹配其中一种类型即可。`--path-contains` 搜索完整路径。`--sort generated` 按可重建容量排序，`--sort generated-share` 按占比排序。`--policy` 会影响 `reviewable_count`。`dev-tools` 可重复指定 `--tool`。`--min-size` 适用于单个项目或单个工具的总用量。`--store-limit` 默认每个工具最多列出 100 个位置。
+
+在“开发工具”中按 Ctrl+F 搜索存储路径，还可以指定工具或设置每个位置的最小逻辑大小。命令行先用 `--path-contains` 和 `--min-store-size` 筛选存储位置，再用 `--min-size` 检查各工具筛选后的总量。占比按同一工具符合条件的位置计算。CSV 会导出所有工具符合条件的位置，不受当前选中行的影响。重置筛选条件即可恢复原始清单，无需重新扫描。复制的命令使用工具自身的设置，执行时可能影响筛选范围以外的数据。
+
+`projects --locations 10` 在 JSON 的每个项目中最多列出 10 个位置，可指定 1 到 100。`location_count` 是全部 Git 和可重建数据的位置数。`reviewable_bytes` 是所有可审查项的逻辑大小。项目 CSV 也包含这两个字段。
+
+“导出位置 CSV”列出符合筛选条件的项目中所有 Git 和可重建数据的路径，不受预览条数限制。命令行可用 `projects --locations-csv paths.csv` 或 `scan --project-locations-csv paths.csv`。每条路径只列一次。`project_path` 是最外层符合条件的项目，`owner_path` 是距该位置最近的已识别项目。`share_of_project` 是该位置占最外层项目逻辑大小的比例。`reviewable=1` 表示按当前设置可提交人工审查。
+
+按“可审查容量”（`--sort reviewable`）排序，可比较各项目所有候选项的逻辑大小。勾选“只列可审查项”（`--reviewable-only`）会隐藏没有候选项的项目，明细、`location_count` 和位置 CSV 也只计入符合条件的路径。各项目的已知总容量仍包含 Git 等数据。即使省略 `--locations`，JSON 每行和总计都会列出 `reviewable_bytes`。实际可释放的空间取决于存储方式和最终移除的内容。筛选和导出都以打开盘点窗口的时间判断保留天数。重新打开窗口即可更新审查资格。
+
+在 `projects` 或 `dev-tools` 中加上 `--ci-summary`，构建日志只会输出一条不含名称和路径的 JSON。`detected` 是识别出的项目或工具总数。`count` 和 `totals` 涵盖应用显示条数限制前的所有匹配项。扫描不完整时，请用 `totals.complete` 判断匹配项的覆盖范围。中断后若有部分结果，盘点总计为 `null`。读取或导出失败会返回 `inventory_failed`（3）。CSV 仍保留路径。
+
+用 `scan --ci-summary --inventories` 扫描一次，即可获得 `inventories.projects` 和 `inventories.dev_tools`。加上 `--compare` 还能同时检查构建增量。两组数据都涵盖本次扫描的全部范围，不受变更列表筛选条件影响。项目内可能包含工具缓存，请分别查看两组用量，避免重复计算。用 `inventories.partial` 判断本次扫描是否完整。扫描中断后如果有部分结果，`inventories` 将标为 `null`。
+
+选择“文件 → 导出 → 工程用量报表，隐藏路径”，或执行 `scan --inventory-html inventory.html`，可生成适合打印的网页。报表涵盖整次扫描，包含预览以外的项目。项目容量只计最外层目录，工具按估计磁盘大小排序。窗口按当前清理设置估算可审查容量，命令行未指定配置文件时采用默认规则。中途停止扫描后，不提供这项估算。
+
+要让窗口和 CI 使用相同的规则，先将清理设置导出为 `cleanup-policy.json`。在 `scan --policy cleanup-policy.json` 中搭配 `--inventory-html`、`--projects-csv`、`--project-locations-csv` 或 `--ci-summary --inventories`。FileTree 在扫描前仅读取一次设置。设置只影响审查资格，用量与扫描范围保持不变。所有输出都要与配置文件分开存放。
+
+网页保留内置工具名称、数量和精确容量，省略项目名称、路径与扫描时间。CSV 和常规终端输出仍含路径，如需让日志省略路径，请加上 `--ci-summary`。网页可离线打开，无需执行脚本。打印成 PDF 时，请关闭浏览器的页眉与页脚，以免附上报表的本地路径。
+
+`detected` 是识别总数。`count` 和 `totals` 涵盖应用 `--limit` 前的所有匹配项。嵌套项目会单独列出，在电子表格中求和时请只选 `included_in_totals=1` 的行。CSV 导出所有匹配项，包括预览未列出的存储位置。`complete` 表示当前行的数据是否完整，`scan_complete` 表示整个扫描是否完整。`--projects-csv` 和 `--dev-tools-csv` 可与 `--json` 共用一次扫描。
+
+### 检查构建后的容量增量
+
+请在项目以外的目录执行命令，避免将报表本身计入用量。构建前先保存 `before.json`，构建完成后再执行第二次扫描。
+
+```powershell
+je-file-tree-cli scan D:\Dev\app --json before.json
+je-file-tree-cli scan D:\Dev\app --compare before.json --json after.json --breakdown --change-depth 2 --max-growth 1GiB --growth-budget dist=200MiB --changes-html changes.html
+```
+
+`compare` 和 `scan --compare` 都按逻辑大小的净增量判断，刚好等于上限也会通过。单个根目录可重复指定 `--growth-budget`，每个相对路径限一条。合并扫描可用 `--max-growth` 检查总量。`1G`、`1GB` 和 `1GiB` 都是 1,073,741,824 字节。
+
+要让多次构建使用同一组规则，请将以下两行以 UTF-8 保存为 `growth-limits.txt`。也可以把两行一起粘贴到“增量上限…”中。
+
+```text
+1GiB
+dist=200MiB
+```
+
+```powershell
+je-file-tree-cli compare before.json after.json --growth-file growth-limits.txt
+```
+
+无论是比较当前扫描还是两份快照，都可选择“增量上限… → 上限文件 → 打开上限文件…”预览此文件。读取失败时会保留原草稿。打开后可撤销以恢复原来的文本。选择“将上限另存为…”保存副本，点击“应用”才会更新比较结果。
+
+按 **F4** 跳到下一个问题，按 **Shift+F4** 回到上一个。超限时会选中容量，无法判断时会选中文件夹路径。输入格式有误时会选中第一个出错的行。也可以在结果表格中双击路径或上限，或移到该单元格按 **Enter**，直接修改原文。
+
+打开或粘贴大量上限时，编辑区会将很长一段连续的空行折叠成一行，显示原来的行数。保留这行提示，复制或另存时就会还原空行。错误消息仍使用原始行号。
+
+HTML 报告有多种检查结果时，可点击状态或用方向键切换。打印时会保留所选状态的上限和下方的文件夹变化。上限较多时，点击“跳到文件夹变化”可直接查看变化表。HTML 文件仍保留所有上限。如需隐藏路径，请另存分享版。
+
+`compare` 和 `scan --compare` 都可读取规则文件。空行会被忽略，每个文件至少要有一条规则，大小不超过 8 MiB。可以重复指定 `--growth-file`。程序先应用命令行上的规则，再依次读取各个文件。整体或同一个文件夹只能设置一次。如果设置了 `FILETREE_SCAN_INPUT_ROOT`，规则文件也必须位于该目录内。导出报告时请使用其他文件名。
+
+`growth_budget.budgets` 列出每条规则的增减量和超出量 `over_by`。空路径代表根目录。两次扫描都覆盖该范围，但仅一次含有该文件夹时，视为新增或移除。若两次都找不到、无法读取，或超出快照保存的深度，增减量为 `null`，请查看 `reason` 和 `unknown`。完整比较中有任何已知超限返回 `4`，只有无法判断的项返回 `1`，全部通过返回 `0`。实时比较不完整时返回 `1`，离线比较会拒绝不完整的快照。
+
+与新扫描比较时，如果指定路径经过链接（`after_linked`）或文件（`after_not_folder`），文件夹的增量将标记为未知。已保存的扫描只记录文件夹，离线比较无法区分上述情况与文件夹被移除。
+
+筛选条件和预览条数不影响容量检查。`--breakdown` 让每个字节只计一次。使用 `scan --compare … --change-depth 2` 或 `compare … --max-depth 2` 设置比较显示深度。`scan --max-depth` 仍只控制导出的 JSON 和文件夹 CSV 深度。
+
+用 `compare --html` 导出差异报告。如要同时导出普通扫描报告和差异报告，可在 `scan --compare` 中分别指定 `--html` 和 `--changes-html`。差异报告包含所有增量上限，列表与 JSON 的 `--limit` 预览相同。扫描不完整时，整体变化会标为未知。`--language` 支持 `en`、`zh-TW`、`zh-CN`、`ja`、`ko`。网页无需脚本或外部资源。分享前请检查路径和文件夹名称。
+
+将报告附在问题单中之前，可展开“保存 HTML…”旁的菜单，选择“保存隐藏路径的 HTML…”。比较当前扫描或两份已保存的快照时都可使用。命令行可通过一次比较生成两个版本。
+
+```text
+je-file-tree-cli compare before.json after.json --growth-budget dist=200MiB --html local.html --shared-html changes-shared.html
+je-file-tree-cli scan D:\Dev\app --compare before.json --shared-changes-html changes-shared.html
+```
+
+只有 `changes-shared.html` 会隐藏扫描根目录、保存时间、文件夹名称和搜索文字。增量上限与变化表中的相同编号代表同一个文件夹。编号仅适用于该份报告。分享前仍要检查精确容量、数量和上限。JSON、CSV、终端输出和其他报告会保留路径。命令只在本机保存文件。
+
+在 `compare` 或 `scan --compare` 中加上 `--ci-summary` 可让比较日志省略路径和保存时间。命令只输出一条 `comparison_summary` JSON。没有请求差异 HTML 或 CSV 时还会跳过排名。导出内容和退出码沿用原有规则。
+
+```text
+je-file-tree-cli compare before.json after.json --ci-summary --max-growth 1GiB --growth-budget dist=200MiB --shared-html changes-shared.html
+```
+
+`count` 是符合筛选的变化总条数。`growth_budget` 列出上限总数（`checked`）、超限数（`exceeded`）及无法判断的项数（`unknown`）。`max_over_by` 是超出上限最多的字节数，可判断的项目均未超限时为 `0`，没有可判断的项目时为 `null`。无法计算的总量与净增量也是 `null`。错误仅显示 `invalid_arguments`（2）或 `comparison_failed`（3）。CI 平台仍可能记录完整命令。
+
+建立基准时也可以用 `--ci-summary`。构建前执行第一行，构建后再执行第二行。`scan` 未指定 `--compare` 时，会在完成指定的导出后输出一条 `scan_summary`。扫描不完整时，`known_bytes` 是已读取的字节数，`logical_bytes`、`files` 和 `folders` 均为 `null`。扫描或导出失败时报告 `scan_failed`（3）。两份快照都要妥善保管。
+
+```text
+je-file-tree-cli scan D:\Dev\app --json before.json --ci-summary
+je-file-tree-cli scan D:\Dev\app --compare before.json --json after.json --ci-summary --max-growth 1GiB --growth-budget dist=200MiB --shared-changes-html changes-shared.html
+```
 
 ## 键盘快捷键
 

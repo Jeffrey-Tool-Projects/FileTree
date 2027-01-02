@@ -6,7 +6,7 @@ import logging
 import os
 import threading
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +42,7 @@ from je_file_tree.core.scan_overview import (
     ImportedScan,
     Overview,
     OverviewRow,
+    configured_input_root,
     import_scan,
     overview,
     unique_label,
@@ -63,6 +64,34 @@ _LOG = logging.getLogger(__name__)
 _MAX_DEPTH = 50
 
 
+def local_argument(name: str) -> str | None:
+    """Accept a native local path from a startup argument without probing the disk."""
+    if (not name or name.startswith("-") or name.replace("\\", "/").startswith("//") or "\0" in name
+            or (not Path(name).drive and QUrl(name).scheme())):
+        return None
+    path = Path(name).absolute()
+    if not path.is_absolute() or str(path).replace("\\", "/").startswith("//"):
+        return None
+    return str(path)
+
+
+def startup_files(arguments: Sequence[str]) -> tuple[str, ...] | None:
+    """Return ordered local snapshots, an empty tuple for an invalid request, or None for normal startup."""
+    option = "--open-scans"
+    if not any(arg.partition("=")[0] == option for arg in arguments):
+        return None
+    words = [arg for arg in arguments if arg != "--portable"]
+    if words[0] != option or not 1 <= len(words) - 1 <= MAX_SCANS:
+        return ()
+    urls = []
+    for name in words[1:]:
+        path = local_argument(name)
+        if path is None or not name.casefold().endswith(".json"):
+            return ()
+        urls.append(QUrl.fromLocalFile(path))
+    return tuple(_dropped_files(urls))
+
+
 def _dropped_files(urls: Sequence[QUrl]) -> list[str]:
     """Accept a whole selection of local JSON paths. The import worker checks the files."""
     files = []
@@ -79,10 +108,27 @@ def _dropped_files(urls: Sequence[QUrl]) -> list[str]:
     return files
 
 
+@dataclass(frozen=True, slots=True)
+class _Selection:
+    """A file waiting to be read. One named on the command line must lie in the configured input folder."""
+
+    file: str
+    startup: bool = False
+
+    def read(self, cancel: threading.Event) -> ImportedScan:
+        """Check the setting on the worker: its folder may be on a slow drive."""
+        try:
+            root = configured_input_root() if self.startup else None
+        except ValueError as error:
+            raise SavedScanError(str(error)) from error
+        return import_scan(self.file, cancel=cancel, input_root=root)
+
+
 class OverviewWorker(QThread):
     """Read new files, then put every scan side by side."""
 
-    def __init__(self, scans: Sequence[ImportedScan], files: Sequence[str], depth: int, parent: QWidget) -> None:
+    def __init__(self, scans: Sequence[ImportedScan], files: Sequence[_Selection], depth: int,
+                 parent: QWidget) -> None:
         super().__init__(parent)
         self.scans, self.files, self.depth = list(scans), list(files), depth
         self.failed: list[str] = []
@@ -93,11 +139,11 @@ class OverviewWorker(QThread):
 
     def run(self) -> None:
         """Finish accepted imports even when a change makes this calculation obsolete."""
-        for file in self.files:
+        for selection in self.files:
             if self.cancel.is_set():
                 return
             try:
-                imported = import_scan(file, cancel=self.cancel)
+                imported = selection.read(self.cancel)
                 label = unique_label(imported.label, [scan.label for scan in self.scans])
                 self.scans.append(replace(imported, label=label))
             except ComparisonCancelledError:
@@ -105,7 +151,7 @@ class OverviewWorker(QThread):
             except Exception as error:  # noqa: BLE001 - isolate one failed import from the remaining selections
                 if not isinstance(error, (OSError, SavedScanError)):
                     _LOG.exception("Unexpected saved scan import failure")
-                self.failed.append(f"{file}: {str(error) or type(error).__name__}")
+                self.failed.append(f"{selection.file}: {str(error) or type(error).__name__}")
         if self.scans and not self.superseded.is_set():
             try:
                 self.result = overview(self.scans, depth=self.depth, cancel=self.superseded)
@@ -269,7 +315,7 @@ class ScanOverviewDialog(WorkerDialog):
         self._scans: list[ImportedScan] = []
         self._shown_scans: tuple[ImportedScan, ...] = ()
         self._shown_depth = DEFAULT_DEPTH
-        self._pending: list[str] = []
+        self._pending: list[_Selection] = []
         self._failed: list[str] = []
         self._limited = False
         self._overview: Overview | None = None
@@ -388,8 +434,11 @@ class ScanOverviewDialog(WorkerDialog):
         return not self._closed and (worker is None or
                                      isinstance(worker, OverviewWorker) and not worker.cancel.is_set())
 
-    def add_files(self, files: Sequence[str]) -> None:
-        """Queue only new selections, preserving their order and explicit duplicates."""
+    def add_files(self, files: Sequence[str], *, startup: bool = False) -> None:
+        """Queue only new selections, preserving their order and explicit duplicates.
+
+        ``startup`` marks files named on the command line, which ``FILETREE_SCAN_INPUT_ROOT`` limits.
+        """
         if not files or not self._can_load():
             return
         room = self._room()
@@ -399,7 +448,7 @@ class ScanOverviewDialog(WorkerDialog):
         if len(files) > room:
             self._limited = True
         if room:
-            self._pending.extend(files[:room])
+            self._pending.extend(_Selection(file, startup) for file in files[:room])
             self._refresh()
 
     def _rename(self) -> None:

@@ -1195,7 +1195,7 @@ def test_replacing_the_selected_scan_while_review_is_open_invalidates_the_batch(
 
 
 def test_long_paths_are_shortened_not_widening_the_window(window: MainWindow, qapp: QApplication,
-                                                          tmp_path: Path) -> None:
+                                                          tmp_path_factory: pytest.TempPathFactory) -> None:
     label = ElidedLabel()
     label.resize(300, 20)
     long_path = "C:\\" + "\\".join(["a-rather-long-folder-name"] * 8) + "\\photos"
@@ -1206,7 +1206,8 @@ def test_long_paths_are_shortened_not_widening_the_window(window: MainWindow, qa
     assert label.text().endswith("photos"), "shortened in the middle: the end of a path says the most"
     assert label.minimumSizeHint().width() < 300
     label.deleteLater()
-    deep = tmp_path.joinpath(*["a-rather-long-folder-name"] * 6, "R&D")
+    # The default fixture adds the full test name. That alone can push mkdir over Windows' limit.
+    deep = tmp_path_factory.mktemp("crumb").joinpath(*["a-rather-long-folder-name"] * 6, "R&D")
     deep.mkdir(parents=True)
     (deep / "x.txt").write_bytes(b"x")
     _scanned(window, qapp, deep)

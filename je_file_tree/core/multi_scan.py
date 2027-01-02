@@ -11,6 +11,7 @@ from je_file_tree.core.exclusions import exclusion_test
 from je_file_tree.core.hard_links import account_hard_links
 from je_file_tree.core.mounts import mount_points
 from je_file_tree.core.node import Node
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.scanner import (NOT_SCANNED, ProgressCallback, RootCallback, ScanCancelledError,
                                       ScanFocus, ScanOptions, ScanProgress, ScanResult, scan)
 from je_file_tree.core.snapshot import pack_snapshot, unpack_snapshot
@@ -38,13 +39,14 @@ def _overlaps(parent: str, path: str, points: frozenset[str]) -> bool:
     except ValueError:
         return False  # Different drives are independent roots.
     try:
-        if os.stat(parent, follow_symlinks=False).st_dev != os.stat(path, follow_symlinks=False).st_dev:
+        device = os.stat(read_path(parent), follow_symlinks=False).st_dev
+        if device != os.stat(read_path(path), follow_symlinks=False).st_dev:
             return False  # A subfolder on another mounted volume is not traversed by its ancestor.
     except OSError:
         return False  # Keep unavailable explicit roots as error-bearing children.
     # The normal crawler stops at these native boundaries, so their explicitly selected roots
     # remain separate scans even when they are lexically below another requested root.
-    boundaries = points | {path} if os.path.ismount(path) else points
+    boundaries = points | {path} if os.path.ismount(read_path(path)) else points
     return not any(point != parent and os.path.commonpath((parent, point)) == parent
                    and os.path.commonpath((point, path)) == point for point in boundaries)
 
@@ -59,7 +61,7 @@ def _reached(parent: str, path: str, options: ScanOptions) -> bool:
             return False
         name = os.path.basename(path)
         try:
-            info = os.lstat(path)
+            info = os.lstat(read_path(path))
         except OSError:
             return False
         hidden = name.startswith(".") or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_HIDDEN

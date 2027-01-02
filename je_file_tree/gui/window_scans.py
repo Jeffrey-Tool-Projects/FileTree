@@ -36,6 +36,7 @@ from je_file_tree.gui.results_view import LARGEST_TAB
 from je_file_tree.gui.scan_preferences import MAX_SCAN_WORKERS as _MAX_SCAN_WORKERS, SCAN_FLAGS, ScanDefaults
 from je_file_tree.gui.scan_presets import ScanPreset
 from je_file_tree.gui.scan_worker import AnalyseWorker, CountWorker, ScanOutcome, ScanWorker, wait_for
+from je_file_tree.gui.startup_search import SearchLaunch
 from je_file_tree.gui.startup_state import WorkspaceState
 from je_file_tree.gui.task_scheduler import INVENTORIES
 from je_file_tree.gui.window_settings import (
@@ -62,6 +63,13 @@ class ScanControls:
         self._forget_changed()
         path = os.path.abspath(os.path.expanduser(path.strip().strip('"')))
         self._begin_scan(path, exact_allocation=exact_allocation, fresh=fresh)
+
+    def start_search(self, request: SearchLaunch) -> None:
+        """Apply an editable query only to the folder scan it requested."""
+        if self._worker is None:
+            self.start_scan(request.folder)
+            if self._worker is not None:
+                self._home_target = request
 
     def start_scan_roots(self, paths: tuple[str, ...], *, exact_allocation: bool = False) -> None:
         """Scan an immutable explicit root list; the virtual root never acquires source authority."""
@@ -254,6 +262,7 @@ class ScanControls:
         worker = self._worker
         if worker is None:
             return
+        self._clear_home_target()  # a pending worker may never signal cancellation
         worker.cancel()
         self.results.scan_bar.stopping()
         if worker is self._pending_scan:
@@ -367,7 +376,10 @@ class ScanControls:
         self._show_scan_notes(outcome)
         self._follow.adopt(root)
         self._retry_rescanned(succeeded=True)
-        if target == "smart_cleanup":
+        if isinstance(target, SearchLaunch):
+            self.results.show_search()
+            self.results.search.prepare(target.name, target.text, target.encoding)
+        elif target == "smart_cleanup":
             self.results.smart_cleanup.trigger()
         elif target == "tab_duplicates":
             self.results.show_duplicates.trigger()

@@ -17,17 +17,62 @@ python -m ruff check .
   `test/conftest.py`; never run one on real data.
 - After a change to how the window looks, run `python tools/make_screenshots.py` for the README pictures and the layout
   checks under [Layout and lists](#layout-and-lists). Run `python tools/make_intro_media.py` too: it films the
-  introduction video and takes the guide's pictures again, in every language, below `Description/Intro/`. It drives the
-  real window over a folder that exists only in memory, takes about five minutes with `--jobs 5` and needs
-  `imageio-ffmpeg`, `numpy` and `pillow`.
-- `python tools/make_guide_video.py` films the two feature videos in Traditional Chinese (`Description/Video/`, every
-  page and dialog in 5:30, and a 1:36 short version). Each scene is one method in `tools/guide_scenes.py` and one
-  caption in `tools/guide_text.py`; both last six seconds, because the website links to the chapters by time. It needs
-  `imageio-ffmpeg` and `opencv-python`, and keeps the music of the videos it replaces.
-- `python tools/make_tutorial_pictures.py` takes the 21 pictures of the illustrated tutorial (`Description/Promo/`) in
-  half a minute and packs the two archives of `Description/` again. Its made-up game folder is
-  `tools/tutorial_demo.py`; the captions name its sizes, so change both together. After a change to a text, a subtitle or
-  a video in `Description/`, run it with `--pack`: a test compares the archives with the files.
+  five languages in `Description/Promo/Intro/` and updates the screenshots in `Description/Intro/images/`.
+  It uses an in-memory folder and needs `imageio-ffmpeg`, `numpy` and `pillow`.
+- The videos below `Description/Promo/` and the offline player `Facebook/播放影片.html`, which embeds two of them, are
+  listed in `.gitignore`. A fresh copy of the repository has none, and the tests that open one skip there. The nine
+  videos are files of the GitHub release `promo-videos`; the website and the READMEs play them from there. Fetch
+  them before filming again, because the tools take their soundtracks from the previous videos:
+
+  ```bash
+  gh release download promo-videos --dir Description/Promo --pattern FileTree_Full_zh-TW.mp4 --pattern FileTree_zh-TW.mp4
+  gh release download promo-videos --dir Description/Promo/Facebook --pattern "FileTree_Feed*" --pattern "FileTree_Reels*"
+  gh release download promo-videos --dir Description/Promo/Intro --pattern "FileTree_intro_*"
+  python tools/make_facebook_video.py --player-only
+  ```
+
+  After filming, publish the new files with `gh release upload promo-videos <files> --clobber`. Do it when the
+  matching website goes live: the page always plays the files of this release. Never mark the release as latest,
+  because the download buttons lead to the latest one.
+- `python tools/make_guide_video.py` films the Traditional Chinese 10-minute guide and 96-second overview
+  in `Description/Promo/`. Change the six-second captions in `tools/guide_text.py`, update the matching
+  demonstrations in `tools/guide_scenes.py` or the illustrated rows in `tools/guide_text.py` and check the
+  tutorial chapter links. The same text and scene length drive the offline library's searchable transcript.
+  This needs `imageio-ffmpeg` and `opencv-python`. It reuses audio from the previous videos.
+- `python tools/make_tutorial_pictures.py` captures 21 pictures from the development folder in `tools/tutorial_demo.py`
+  and updates the picture archive. The fixture ends at 2026-12-30 12:30 UTC, two weeks after the baseline.
+  Use `compare --draft .audit/pictures` to retake a single picture without changing the published files.
+  On the same host, it should match the batch capture. Use `--pack` to refresh only the archive.
+  A normal `compare` capture also rebuilds the downloadable scans, limit file and three companion reports.
+  A normal `export` capture highlights the inventory command and rebuilds the matching report from
+  the video data. Open `FileTree_Inventory_zh-TW.html` offline and check eight tools across nine
+  stores. Test A4 and Letter output, narrow screens, and the scan-stopped and file-error cases.
+  The sample should keep the tool names but omit the workspace name and every storage path.
+  Open `Description/Promo/FileTree_Changes_Filter_zh-TW.html` offline. Use the arrow keys to switch
+  between all four limits, two exceeded limits, one unknown and one within its limit. Check print preview
+  after each switch. The Artifacts row in the folder changes should always be present.
+- `python tools/make_facebook_video.py` renders the 36-second Feed and Reels versions, covers and SRTs.
+  It uses `imageio-ffmpeg` and the previous Feed soundtrack. Check the enlarged crops after changing
+  the tutorial pictures. Keep both Facebook posts in sync with the demonstration.
+  When only the post text or `tools/facebook_player.html` changes, run
+  `python tools/make_facebook_video.py --player-only`. The offline page embeds both VP9 previews and all eight
+  original files. Copy just the page to an empty folder and check playback, seeking and downloads there.
+- Run `python tools/make_promo_index.py` after editing a post, `tools/guide_text.py` or `tools/promo_index.html`.
+  The local library embeds the text of all nine posts and reads videos from relative paths. Copy the full
+  `Description/Promo` directory, open `index.html` offline in Edge or Chrome and try each clip. Test the
+  chapter links and text selection with clipboard writes disabled. Search for `node_modules`, `--max-growth`
+  and `03:55`. Check Enter, Escape, replay, the first and last steps of both guides, and direct timestamp
+  links with JavaScript disabled. Open `index.html#full=246` and `index.html#overview=48`
+  offline. Both should pause on the pip example. Check that marking a different second while
+  playing leaves playback running. Reload it, seek elsewhere, return to the saved second,
+  clear the marker, and use Back and Forward. Check all nine clips. A malformed or
+  out-of-range position must leave the selected clip usable. Switch from either Facebook clip to
+  the alternate player halfway through and check the same cut resumes, muted, in the new tab.
+  In `introduction_zh_TW.html` play the three inline examples at 03:54, 04:06 and 07:06.
+  Check `暫停並回到圖解` with the keyboard and pointer. Playback must stop and the originating
+  link must regain focus. Test a short landscape screen and a blocked playback request.
+  With JavaScript disabled these links still point to the same MP4 and times.
+  `python -m pytest test/test_promo_index.py test/test_facebook_video.py` checks both generated pages.
 - These filming tools write only inside the repository; use a folder below `build/` for a draft.
 - Checks that need a certain system, such as Recycle Bin, APFS or shared folders, run on GitHub's own machines and only
   touch files they created.
@@ -262,6 +307,16 @@ capture with a recording sink; they exclude native clipboard conversion/ownershi
 Retain all callback durations, runtime/source hashes, validated row counts and complete text digests.
 
 ## Windows
+
+### Long build paths
+
+Run `py -3 -m pytest test/test_scan_paths.py test/test_read_paths.py test/test_problem_files.py`.
+The Windows fixtures create their own deep trees using extended paths, then supply ordinary paths
+to both scan readers, the window workers and the CLI. Tests include a file whose name alone crosses
+the limit, a junction, multiple names for one file, a shortcut, a ZIP, and a replacement with the
+same bytes. A bounded native directory notification test adds a file after the watch is ready and
+checks the refreshed parent. No machine policy change is needed. Drive and UNC spelling tests also
+run off Windows without trying to contact a share.
 
 ### Putting bin items back
 

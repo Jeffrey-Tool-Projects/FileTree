@@ -25,6 +25,7 @@ from je_file_tree.core.history import HistoryCancelledError, HistoryEntry, ScanH
 from je_file_tree.core.recurring import (
     ProposalCancelledError, ProposalContext, RecurringProposal, policy_version, prepare,
 )
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.scanner import ScanCancelledError, ScanOptions, ScanResult, scan
 from je_file_tree.core.snapshot import stat_snapshot, unpack_snapshot
 from je_file_tree.gui.background_settings import volume_token
@@ -164,7 +165,7 @@ class ScheduledWorker(QThread):
     def run(self) -> None:
         """Retain canceled partial results/errors; only an actual saved history entry marks completion."""
         try:
-            info = unpack_snapshot(stat_snapshot(self.root))
+            info = unpack_snapshot(stat_snapshot(read_path(self.root)))
             if info.is_link or info.attributes & 0x400 or not stat.S_ISDIR(info.mode):
                 raise ValueError("Scheduled scan requires an ordinary selected directory")
             if not self.schedule.in_window(time.time()):

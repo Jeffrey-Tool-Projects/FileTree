@@ -1124,8 +1124,8 @@ JA: dict[str, str] = {
         "。"
     ),
     'project_reading': '記録されたプロジェクト データを検査しています…',
-    'project_summary': '検出された {count} のうち最大のプロジェクト/ストア {shown} を表示しています。',
-    'project_review': '適格な再構築可能なエントリを確認してください…',
+    "project_summary": "検出した {count} 件中 {matched} 件が一致し、{shown} 件を表示しています。",
+    "project_review": "プロジェクト全体の候補を確認…",
     'project_review_count': (
         "現在の経過日数、スキャン範囲、クリーンアップ ポリシーで対象となる {count} 件のうち、"
         "最大 {shown} 件を確認します。停止したスキャンからは項目を提案できません。"
@@ -1135,6 +1135,123 @@ JA: dict[str, str] = {
     'project_node': 'Node.js',
     'project_rust': "Rust",
     'project_jvm': 'JVM',
+    "project_filter_path": "プロジェクトのパスを検索",
+    "project_all_kinds": "すべての種類",
+    "project_minimum": "最小サイズ",
+    "project_rank": "上位の基準",
+    "project_rank_tip": "条件に合う上位 1,000 件を選ぶ基準です。列見出しで表示中の行を並べ替えられます。",
+    "project_totals": (
+        "一致する最上位 {scopes} フォルダーの合計は {size} "
+        "です。再生成可能なデータが {generated}、Git が {git} を占めます。"
+    ),
+    "project_reviewable": "確認対象",
+    "project_review_size": "確認対象の容量",
+    "project_review_only": "確認対象のみ",
+    "project_review_only_tip": (
+        "候補を含むプロジェクトだけを表示します。詳細と場所の CSV "
+        "は確認対象に絞り、プロジェクト全体の容量は変えません。"
+    ),
+    "project_review_summary": "確認対象は {count} 件、合計 {size} です。",
+    "project_review_largest": "大きい順に {shown} 件を確認…",
+    "project_review_subset": (
+        "候補 {count} 件の合計は {total} です。このうち容量の大きい {shown} 件、合計 {size} "
+        "を確認します。"
+    ),
+    "project_refresh": "再計算",
+    "project_unit": "最小サイズの単位",
+    "dev_tools_filter_path": "保存先のパスを検索",
+    "dev_tools_filter_minimum": "保存先ごとの最小容量",
+    "dev_tools_all": "すべてのツール",
+    "dev_tools_no_match": "条件に合う保存先がありません。検索語を短くするか、最小容量を下げてください。",
+    "dev_tools_filtered": (
+        "保存先 {total} 件のうち、{count} 個のツールの {shown} 件が一致しました。"
+        "論理サイズは {size}、推定ディスク使用量は {allocated} です。"
+    ),
+    "dev_tools_filtered_for": (
+        "{tool} の保存先が {count} 件一致しました。"
+        "割合は一致した保存先の合計を基に計算します。"
+    ),
+    "dev_tools_sorting": "{tool} の保存先 {count} 件を並べ替えています…",
+    "dev_tools_locations": "ツールを選択すると保存先を確認できます。",
+    "dev_tools_locations_for": (
+        "{tool} の保存先は {count} "
+        "件です。ダブルクリックするとツリーでそのフォルダーを選択できます。"
+    ),
+    "project_share": "再生成率",
+    "project_share_tip": (
+        "判明している論理サイズのうち再生成できるデータの"
+        "割合です。確認対象はクリーンアップ設定によります。"
+    ),
+    "dev_tools_store_share": "ツール内の比率",
+    "project_export": "プロジェクトを CSV 出力…",
+    "dev_tools_export": "保存先を CSV に出力…",
+    "delta_folder_id": "フォルダー {number}",
+    "delta_hidden": "非表示",
+    "delta_shared_note": (
+        "パス、保存日時、検索文字列は非表示です。フォルダー番号は"
+        "このレポート内でのみ有効です。容量は正確な値を保持します。"
+    ),
+    "delta_save_shared": "パスを隠して HTML を保存…",
+    "delta_save_full": "パスを含めて HTML を保存…",
+    "delta_shared_hint": (
+        "通常の保存ではパスを含めます。↓ "
+        "でメニューを開き、パス、保存日時、検索文字列を隠して保存できます。"
+    ),
+    "delta_title": "ディスク使用量の変化",
+    "delta_net": "正味の増減",
+    "delta_live": "今回のスキャン",
+    "delta_baseline": "前回のスキャン比",
+    "delta_growth": "増加量の上限",
+    "delta_limit_all": "すべての上限",
+    "delta_show_limits": "表示する上限",
+    "delta_print_limits": "選択した状態の上限だけを印刷します。HTML ファイルにはすべての上限が残ります。",
+    "delta_jump_changes": "フォルダーの変化に移動",
+    "delta_budget_note": "上限の判定では、絞り込みや比較の深さに関係なくフォルダー全体を使います。",
+    "delta_overlap": "フォルダーのサイズには子フォルダーも含まれます。各行を合計すると重複します。",
+    "delta_order": "増減の絶対値が大きい順",
+    "delta_incomplete": "スキャンが不完全です。確認できた変化だけを表示します。全体の増減は不明です。",
+    "delta_depth": "記録した深さを超えています",
+    "delta_unknown_path": "どちらのスキャンにもないパス",
+    "delta_empty": "条件に一致する変化はありません。",
+    "delta_save": "比較結果を HTML で保存…",
+    "delta_live_preview": (
+        "総量と増減の絶対値が大きい順に最大 {count} "
+        "件を保存します。全件はリストを CSV に出力してください。"
+    ),
+    "delta_preview": "現在のプレビューと全一致件数、比較設定を保存します。",
+    "delta_page_short": "HTML を保存…",
+    "project_locations": "場所を表示",
+    "project_locations_hide": "場所を隠す",
+    "project_locations_tip": "プロジェクトを選択すると、Git と再生成可能なデータのパスを容量順に確認できます。",
+    "project_no_locations": "Git または再生成可能なデータを含むプロジェクトを選択してください。",
+    "project_location": "記録されたパス",
+    "project_git_dir": "Git ディレクトリ",
+    "project_git_pointer": "Git 参照ファイル",
+    "project_location_share": "プロジェクト比",
+    "project_location_review": "確認対象",
+    "project_eligible": "確認可能",
+    "project_inventory_only": "集計のみ",
+    "project_locations_summary": (
+        "全 {count} 件のうち大きい順に {shown} 件を表示。プロジェクト全体で確認できる候補は "
+        "{eligible} 件（{size}）です。パスをダブルクリックするとツリーで表示します。"
+    ),
+    "project_locations_export": "場所を CSV 出力…",
+    "project_locations_export_tip": (
+        "条件に一致する全プロジェクトの Git "
+        "と再生成可能なデータのパスを、プレビューにないものも含めて 1 回ずつ出力します。"
+    ),
+    'project_go': 'Go',
+    'project_dotnet': '.NET',
+    'project_visual_studio': 'Visual Studio',
+    'project_cmake': 'CMake',
+    'project_swift': 'Swift',
+    'project_dart': 'Dart / Flutter',
+    'project_zig': 'Zig',
+    'project_elixir': 'Elixir',
+    'project_ocaml': 'OCaml',
+    'project_haskell': 'Haskell',
+    'project_ruby': 'Ruby',
+    'project_php': 'PHP',
     'project_conda': 'コンダプロジェクト',
     'project_python_environment': 'Python環境',
     'project_conda_environment': 'Conda環境',
@@ -1643,10 +1760,8 @@ JA: dict[str, str] = {
     'problem_hidden_omitted': '非表示のエントリは省略されました。それらの大きさは不明です。',
     'problem_partial_folder': '一部のエントリを読み取れませんでした。このフォルダは不完全です。',
     'app_title': 'FileTree',
-    'about_text': (
-        "<h3>FileTree {version}</h3><p>ディスク容量が何に使われているかを確認できます。</p><p>MIT "
-        "ライセンス · © 2026 JE-Chen</p>"
-    ),
+    "about_text": "<h3>FileTree {version}</h3><p>エンジニアのためのディスク使用量分析ツール</p>"
+                  "<p>MIT ライセンス · © 2026 JE-Chen</p>",
     'menu_file': 'ファイル(&F)',
     'menu_export': 'エクスポート(&E)',
     'menu_view': '表示(&V)',
@@ -1712,11 +1827,9 @@ JA: dict[str, str] = {
     'unit_auto': '自動',
     'path_placeholder': 'フォルダーのパスを入力または貼り付けて Enter キーを押します',
     'choose_folder_title': 'スキャンするフォルダーを選択してください',
-    'welcome_title': 'ディスク容量がどこに行くのかを確認する',
-    'welcome_subtitle': (
-        'フォルダーまたはドライブ全体を選択します。 FileTree は、その中のすべてのファイルを合計し、最大のフォ'
-        'ルダーとファイルを最初に表示します。'
-    ),
+    "welcome_title": "エンジニアのためのディスク使用量分析ツール",
+    "welcome_subtitle": "プロジェクトのフォルダーやドライブを選び、大きなファイルや"
+                        "ビルド成果物、パッケージキャッシュの容量を確認できます。",
     'welcome_choose': 'フォルダーを選択してください…',
     'welcome_drives': 'ドライブ',
     'welcome_drive_tip': '{path} をスキャンします',
@@ -1841,7 +1954,8 @@ JA: dict[str, str] = {
     'changes_depth': '比較する階層は {depth} までです（0 はルートのみ）。',
     'changes_running': '比較中…',
     'changes_waiting': 'スキャンが完了すると、比較が行われます。',
-    'changes_unknown_time': '未知の時間に',
+    'changes_unknown_time': '日時不明',
+    "changes_compact": "{before} → {now}（{change}）· {count} フォルダーに変化",
     'changes_summary': (
         "{when} に保存した {path} との比較: 当時 {before}、現在 {now} ({change})。{count} 個のフォルダーが変化し"
         "ました。"
@@ -2328,11 +2442,10 @@ JA: dict[str, str] = {
     "dev_tools_stores": "フォルダー",
     "dev_tools_inspect": "内容を見る",
     "dev_tools_clean": "クリーンアップ",
-    "dev_tools_automatic": "自動で期限切れ",
+    "dev_tools_automatic": "コマンドの登録なし",
     "dev_tools_hint": (
-        "サイズは表示中のスキャンのものです。FileTree がこれらのコマンドを実行することはあり"
-        "ません。コピーして自分で端末で実行してください。ツール自身のコマンドは使用中のデー"
-        "タを避け、記録を正しく保ちますが、フォルダーを直接削除するとそうはなりません。"
+        "ツールを選択して保存先を確認します。コマンドはコピーのみです。スキャ"
+        "ン範囲外にも影響するため、実行前にアカウントと設定を確認してください。"
     ),
     "dev_tools_reading": "探しています…",
     "dev_tools_none": "このスキャンに既知の開発ツールのデータはありません。",
@@ -2360,19 +2473,78 @@ JA: dict[str, str] = {
     "overview_scans_total": "（スキャン全体）",
     "overview_scans_empty": "ローカルの JSON をドロップするか、「保存したスキャンを追加…」で選びます。",
     "overview_scans_reading": "読み取り中…",
+    "changes_startup_invalid": (
+        "--open-changes の後にローカルの .json ファイルを 2 つ指定してください。"
+        "--growth-file で増加上限のファイルも 1 つ指定できます。\n"
+        "--open-changes old.json today.json [--growth-file growth-limits.txt]"
+    ),
+    "changes_startup_reading": "2 件のスキャンを読み込んで比較を準備しています…",
+    "changes_startup_failed": "スキャンの比較を開けませんでした。",
     "comparison_status": "比較の状態",
     "overview_scans_summary": (
         "{count} 個のフォルダーのうち、サイズが大きい上位 {shown} 個を表示しています。"
         "「—」はそのスキャンにフォルダーがないことを示します。"
+    ),
+    "overview_startup_invalid": (
+        "--open-scans の後にローカルの .json ファイルを 1～{limit} "
+        "件指定してください。併用できるオプションは --portable です。"
     ),
     "overview_scans_limit": "比較できるスキャンは {limit} 件までです。",
     "overview_scans_failed": "次のファイルを読み取れませんでした:",
     "overview_scans_item": "{label} — {size}（{saved}）",
     "overview_scans_csv": "CSV で保存…",
     "overview_scans_html": "HTML で保存…",
-    "overview_scans_output": "レポートの保存先には、読み込んだスキャンとは別の通常ファイルを選んでください。",
+    "overview_scans_output": "レポートは読み込んだスキャンや上限ファイルとは別の通常ファイルに保存してください。",
     "report_source_unavailable": ("比較用のスキャンを確認できません。読み込みが終わるのを待つか"
                                   "「比較を終了」を選び、もう一度保存してください。"),
+    "saved_limits": "増加量の上限…",
+    "saved_limit_stats": "上限 {count} 件・超過 {over} 件・不明 {unknown} 件",
+    "saved_limit_hint": (
+        "上限を 1 行に 1 つ入力します。全体は 1GiB、フォルダーは "
+        "dist=200MiB のように指定します。空にするとすべての上限を解除します。"
+    ),
+    "saved_limit_combined": (
+        "結合スキャンでは全体の上限を 1 つだけ指定できます（例 "
+        "1GiB）。空にすると上限を解除します。"
+    ),
+    "saved_limit_invalid": "{line} 行目の容量または相対パスが無効です。",
+    "saved_limit_duplicate": "{line} 行目の範囲には既に上限があります。",
+    "saved_limit_scope": "{line} 行目はフォルダー指定です。結合スキャンでは全体の上限のみ指定できます。",
+    "growth_files": "上限ファイル",
+    "growth_open": "上限ファイルを開く…",
+    "growth_save": "名前を付けて保存…",
+    "growth_filter": "UTF-8 テキスト (*.txt)",
+    "growth_reading": "上限を読み込んでいます…",
+    "growth_loaded": "上限を読み込みました。元に戻すと以前の内容に戻ります。",
+    "growth_blanks": "空行 {count} 行を折りたたんでいます",
+    "growth_saved": "上限を {path} に保存しました",
+    "growth_file_empty": "ファイルに上限の指定がありません。",
+    "growth_file_bad": "8 MiB 以下の UTF-8 テキストで、上限を 1 行に 1 つずつ指定してください。",
+    "growth_file_error": "上限を読み込めません。{reason}",
+    "growth_file_unavailable": (
+        "上限ファイルが 8 MiB 以下の通常ファイルで、読"
+        "み込み中に移動や変更がなかったことを確認してください。"
+    ),
+    "growth_next": "次の問題",
+    "growth_previous": "前の問題",
+    "growth_jump_hint": (
+        "結果をダブルクリックするか Enter キーで該当行を編集できます。F4 と "
+        "Shift+F4 で入力エラー、上限超過、判定不能の項目を移動します。"
+    ),
+    "growth_output": "読み込んだスキャンや上限ファイルとは別のファイル名を選んでください。",
+    "growth_batch": "上限を一括設定…",
+    "growth_each": "フォルダーごとに許可する増加量",
+    "growth_add_draft": "下書きに追加",
+    "growth_batch_count": "追加 {count} 件、設定済み {kept} 件、対象外 {skipped} 件。",
+    "growth_batch_hint": "0 を入力すると、少しでも増えた場合に検出します。適用前に個別の上限を変更できます。",
+    "growth_bad_size": "200MiB のように、バイト単位で整数になる容量を入力してください。",
+    "growth_batch_large": "追加すると 8 MiB を超えます。選択するフォルダーを減らしてください。",
+    "saved_limit_insert": "選択したフォルダーを挿入",
+    "live_limit_note": (
+        "上限は絞り込み結果にかかわらずフォルダー全体に適用さ"
+        "れます。同じ場所を再スキャンすると結果を更新します。"
+    ),
+    "saved_limit_note": "上限はこの 2 件のスキャンとその HTML レポートに適用され、一覧の絞り込みには影響されません。",
     "saved_changes": "スキャン間の変化…",
     "saved_after": "以後",
     "saved_swap": "入れ替え",

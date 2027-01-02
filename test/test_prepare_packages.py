@@ -3,6 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
+import tomllib
 import zipfile
 
 import pytest
@@ -41,6 +42,12 @@ def test_drafts_use_complete_zip_real_checksums_and_native_product_without_publi
     assert 'Scope: "machine"' in installer and 'InstallerType: "wix"' in installer
     assert f'ProductCode: "{proof["product_code"]}"' in installer
     scoop = json.loads((output / "scoop/je-file-tree.json").read_text(encoding="utf-8"))
+    project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    description = tomllib.loads(project.read_text(encoding="utf-8"))["project"]["description"]
+    assert "for engineers" in description and scoop["description"] == description
+    locale = (output / "winget/JEChen.FileTree.locale.en-US.yaml").read_text(encoding="utf-8")
+    assert f'ShortDescription: "{description}"' in locale
+    assert description in (output / "chocolatey/je-file-tree.nuspec").read_text(encoding="utf-8")
     portable = scoop["architecture"]["64bit"]
     assert portable["hash"] == proof["zip_sha256"]
     assert portable["extract_dir"] == "FileTree-1.2.3-windows-standalone"

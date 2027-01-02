@@ -1,8 +1,8 @@
 {
   "code": "en",
   "name": "English",
-  "title": "FileTree: see what's filling up your disk",
-  "description": "FileTree scans a folder or drive, adds up every file and shows where the space went, so you can decide what to keep and what to clean up. Free and open source for Windows, macOS and Linux.",
+  "title": "FileTree | Disk space analysis for engineers",
+  "description": "FileTree helps engineers track disk usage across builds. Compare scans to find growing artifacts, then check Git worktrees, Docker data and package caches. Free and open source, for Windows, macOS and Linux.",
   "nav": {
     "label": "Sections",
     "languages": "Languages",
@@ -13,22 +13,22 @@
     "faq": "Questions"
   },
   "hero": {
-    "headline": "Find out what's filling up your disk.",
-    "lede": "FileTree scans a folder or a whole drive, adds up every file and shows you where the space went, so you can decide what to keep and what to clean up.",
+    "headline": "How much space did that build use?",
+    "lede": "FileTree helps engineers track disk usage across builds. Compare scans to find growing artifacts, then check Git worktrees, Docker data and package caches.",
     "download": "Download for Windows",
     "pip": "Install with Python",
     "platforms": "Free and open source, for Windows, macOS and Linux.",
-    "treemap": "An example scan of a home folder: the bigger the tile, the more space the folder takes."
+    "treemap": "Sample scan of a development machine. Larger tiles represent folders that use more space."
   },
   "screen": {
     "tutorial": "Video guide in Traditional Chinese",
-    "title": "One window, three panes",
-    "lede": "It works like a file manager, with every folder and file sized by the scan.",
-    "alt": "FileTree showing a scanned home folder: the folder tree on the left, the open folder's contents as cards in the middle, the scan's totals on the right.",
+    "title": "Where does the space go?",
+    "lede": "This scan found 110 files totaling 16.7 GB. Build artifacts account for 6.3 GB and development tools for 5.7 GB.",
+    "alt": "The FileTree sidebar, folder tree sorted by size and scan dashboard showing 6.3 GB of artifacts.",
     "panes": [
-      ["Folder tree and views", "Move through the folders and pick a view: chart, largest files, search, clean-up, file types, age and more."],
-      ["Folder contents", "The open folder as cards with icons, sizes and share bars. Double-click a folder to open it; Backspace goes up."],
-      ["Totals and details", "Size, space on disk, file and folder counts, the largest folders and files, and the details of what you select."]
+      ["Switch views", "Open charts, search, duplicates or the review queue from the sidebar."],
+      ["Expand a folder", "The tree lists folders by size. Expand Artifacts to inspect the files from each build."],
+      ["Read the dashboard", "Compare file sizes, actual disk use and file counts. Check each large folder’s share of the total."]
     ]
   },
   "features": {
@@ -36,18 +36,18 @@
     "items": [
       {"icon": "folder", "title": "Browse it like File Explorer", "text": "Every folder and file shows its size and its share of the folder above, so the big ones stand out wherever you look."},
       {"icon": "chart", "title": "See the space at a glance", "text": "A treemap, bars, a sunburst and a tree diagram show the same folder four ways. Bigger blocks mean more space."},
-      {"icon": "search", "title": "Find the big and the old", "text": "List the largest files, search by name, size, type or date, and see the space per file type and by how long ago files changed."},
+      {"icon": "search", "title": "Find large build archives", "text": "Press Ctrl + F and enter size:>5GB ext:zip,7z to list ZIP and 7z archives larger than 5 GB."},
       {"icon": "cleanup", "title": "Review clean-up suggestions", "text": "Caches, temporary files, old logs, stale Git worktrees and duplicates, each with the reason and the risk. You decide what goes."},
       {"icon": "recycle", "title": "Remove only what you approve", "text": "Entries go to the Recycle Bin or Trash after a confirmation that names them. System and program folders get a second question."},
       {"icon": "drive", "title": "Fast on big drives", "text": "On Windows a native reader lists folders without Python's overhead: a system drive of 1.45 million files took about 20 seconds on our test machine."}
     ]
   },
   "steps": {
-    "title": "How to use it",
+    "title": "Compare two builds",
     "items": [
-      {"title": "Choose a folder or drive", "text": "Click Choose a folder, a drive or a Quick access card such as Downloads, or drag a folder onto the window."},
-      {"title": "Browse while it scans", "text": "The tree fills in as FileTree reads, with the biggest folders on top. You can stop at any time and keep what was read."},
-      {"title": "Review before removing", "text": "Right-click what you want gone and choose Move to Recycle Bin. FileTree names every entry and asks first."}
+      {"title": "Save a snapshot", "text": "Drag your project folder into FileTree. After the scan, export the folder tree as JSON."},
+      {"title": "Trace the growth", "text": "After the next build, rescan the same folder and compare it with the snapshot. Filter by path or size change."},
+      {"title": "Check versions and backups", "text": "Verify that rollback can proceed without the local copies. Add them to the review queue and check each path before moving them."}
     ]
   },
   "keys": {

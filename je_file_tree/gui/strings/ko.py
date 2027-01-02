@@ -1088,8 +1088,8 @@ KO: dict[str, str] = {
         "되는 것으로 보지 않습니다."
     ),
     'project_reading': '기록된 프로젝트 데이터를 검사하는 중…',
-    'project_summary': "감지된 {count}개 중 가장 큰 프로젝트/저장소 {shown}개를 표시합니다.",
-    'project_review': '재구축 가능한 적격 항목을 검토하세요…',
+    "project_summary": "프로젝트 및 저장소 {count}개 중 {matched}개가 일치하며 {shown}개를 표시합니다.",
+    "project_review": "프로젝트 전체 후보 검토…",
     'project_review_count': (
         "현재 경과 기간, 스캔 범위 및 정리 정책에 따라 대상이 되는 {count}개 항목 중 최대 {shown}개를 "
         "검토합니다. 중지된 스캔에서는 항목을 제안할 수 없습니다."
@@ -1099,6 +1099,126 @@ KO: dict[str, str] = {
     'project_node': 'Node.js',
     'project_rust': "Rust",
     'project_jvm': 'JVM',
+    "project_filter_path": "프로젝트 경로 검색",
+    "project_all_kinds": "모든 프로젝트 유형",
+    "project_minimum": "최소 크기",
+    "project_rank": "순위 기준",
+    "project_rank_tip": (
+        "일치하는 프로젝트 중 상위 1,000개를 선정할 기준입니다. "
+        "열 제목을 누르면 표시된 행을 정렬합니다."
+    ),
+    "project_totals": (
+        "일치하는 최상위 폴더 {scopes}개의 총 크기는 {size}이며 재생성 가능한 "
+        "데이터는 {generated}, Git 데이터는 {git}입니다."
+    ),
+    "project_reviewable": "검토 대상",
+    "project_review_size": "검토 대상 용량",
+    "project_review_only": "검토 대상만",
+    "project_review_only_tip": (
+        "검토할 항목이 있는 프로젝트만 표시합니다. 세부 정보와 위치 CSV에는 검토 대상 경로만 표시하고 "
+        "프로젝트의 전체 용량은 그대로 유지합니다."
+    ),
+    "project_review_summary": "검토 대상은 {count}개로 총 {size}입니다.",
+    "project_review_largest": "용량이 큰 {shown}개 검토…",
+    "project_review_subset": (
+        "검토 대상 {count}개의 전체 용량은 {total}입니다. 이 중 용량이 큰 {shown}개를 검토하며 합계는 "
+        "{size}입니다."
+    ),
+    "project_refresh": "다시 계산",
+    "project_unit": "최소 크기 단위",
+    "dev_tools_filter_path": "저장 경로 검색",
+    "dev_tools_filter_minimum": "위치별 최소 크기",
+    "dev_tools_all": "모든 도구",
+    "dev_tools_no_match": "일치하는 저장 위치가 없습니다. 검색어를 짧게 입력하거나 최소 크기를 줄이세요.",
+    "dev_tools_filtered": (
+        "저장 위치 {total}개 중 도구 {count}개의 위치 {shown}개가 일치합니다. "
+        "논리적 크기는 {size}, 예상 디스크 사용량은 {allocated}입니다."
+    ),
+    "dev_tools_filtered_for": (
+        "{tool}에서 일치하는 위치는 {count}개입니다. "
+        "비율은 이 위치들의 전체 크기를 기준으로 계산합니다."
+    ),
+    "dev_tools_sorting": "{tool}의 저장 위치 {count}개를 정렬하는 중…",
+    "dev_tools_locations": "도구를 선택하면 저장 위치를 확인할 수 있습니다.",
+    "dev_tools_locations_for": (
+        "{tool} 저장 위치 {count}개입니다. 위치를 두 번 "
+        "클릭하면 트리에서 해당 폴더가 선택됩니다."
+    ),
+    "project_share": "재생성 비율",
+    "project_share_tip": (
+        "확인된 프로젝트 논리 크기 중 재생성 가능한 데이터의 "
+        "비율입니다. 검토 대상은 정리 설정에 따릅니다."
+    ),
+    "dev_tools_store_share": "도구 내 비율",
+    "project_export": "프로젝트 CSV 내보내기…",
+    "dev_tools_export": "저장 위치를 CSV로 내보내기…",
+    "delta_folder_id": "폴더 {number}",
+    "delta_hidden": "숨김",
+    "delta_shared_note": (
+        "경로, 저장 시각, 검색어를 숨겼습니다. 폴더 번호는 이 "
+        "보고서에서만 유효합니다. 용량은 정확한 값으로 표시합니다."
+    ),
+    "delta_save_shared": "경로를 숨겨 HTML 저장…",
+    "delta_save_full": "경로를 포함해 HTML 저장…",
+    "delta_shared_hint": (
+        "기본 버튼은 경로를 포함합니다. ↓ 키로 메뉴를 열어 경로, "
+        "저장 시각, 검색어를 숨길 수 있습니다."
+    ),
+    "delta_title": "디스크 사용량 변화",
+    "delta_net": "순변화량",
+    "delta_live": "현재 스캔",
+    "delta_baseline": "이전 스캔 대비",
+    "delta_growth": "증가량 한도",
+    "delta_limit_all": "모든 한도",
+    "delta_show_limits": "표시할 한도",
+    "delta_print_limits": "선택한 상태에 해당하는 한도만 인쇄합니다. HTML 파일에는 모든 한도가 남습니다.",
+    "delta_jump_changes": "폴더 변경 내역으로 이동",
+    "delta_budget_note": "필터와 비교 깊이 설정에 관계없이 폴더 전체의 증가량으로 한도를 확인합니다.",
+    "delta_overlap": "폴더 크기에는 하위 폴더가 포함됩니다. 각 행을 더하면 중복 계산될 수 있습니다.",
+    "delta_order": "변화량의 절댓값이 큰 순서",
+    "delta_incomplete": "스캔이 불완전합니다. 확인된 변화만 표시하며 전체 증감은 알 수 없습니다.",
+    "delta_depth": "기록된 깊이 초과",
+    "delta_unknown_path": "두 스캔 모두 경로 없음",
+    "delta_empty": "조건에 맞는 변화가 없습니다.",
+    "delta_save": "비교 결과를 HTML로 저장…",
+    "delta_live_preview": (
+        "총량과 증감 폭이 큰 순서로 최대 {count}건을 저장합니다. "
+        "일치하는 모든 행은 CSV로 내보낼 수 있습니다."
+    ),
+    "delta_preview": "현재 미리 보기, 전체 일치 건수 및 비교 설정을 저장합니다.",
+    "delta_page_short": "HTML 저장…",
+    "project_locations": "위치 보기",
+    "project_locations_hide": "위치 숨기기",
+    "project_locations_tip": "프로젝트를 선택하면 Git 및 재생성 가능한 데이터의 경로를 크기순으로 볼 수 있습니다.",
+    "project_no_locations": "Git 또는 재생성 가능한 데이터가 기록된 프로젝트를 선택하세요.",
+    "project_location": "기록된 경로",
+    "project_git_dir": "Git 디렉터리",
+    "project_git_pointer": "Git 포인터 파일",
+    "project_location_share": "프로젝트 비율",
+    "project_location_review": "검토 상태",
+    "project_eligible": "검토 가능",
+    "project_inventory_only": "집계 전용",
+    "project_locations_summary": (
+        "전체 위치 {count}개 중 큰 순서로 {shown}개를 표시합니다. 프로젝트 전체에서 검토할 수 있는 항목은 "
+        "{eligible}개({size})입니다. 경로를 두 번 클릭하면 트리에서 찾을 수 있습니다."
+    ),
+    "project_locations_export": "위치 CSV 내보내기…",
+    "project_locations_export_tip": (
+        "필터에 맞는 모든 프로젝트의 Git 및 재생성 가능한 데이터 경로를 "
+        "미리 보기에 없는 항목까지 한 번씩 내보냅니다."
+    ),
+    'project_go': 'Go',
+    'project_dotnet': '.NET',
+    'project_visual_studio': 'Visual Studio',
+    'project_cmake': 'CMake',
+    'project_swift': 'Swift',
+    'project_dart': 'Dart / Flutter',
+    'project_zig': 'Zig',
+    'project_elixir': 'Elixir',
+    'project_ocaml': 'OCaml',
+    'project_haskell': 'Haskell',
+    'project_ruby': 'Ruby',
+    'project_php': 'PHP',
     'project_conda': '콘다 프로젝트',
     'project_python_environment': 'Python 환경',
     'project_conda_environment': '콘다 환경',
@@ -1567,10 +1687,8 @@ KO: dict[str, str] = {
     'problem_hidden_omitted': '숨겨진 항목은 생략되었습니다. 그들의 크기는 알려져 있지 않습니다.',
     'problem_partial_folder': '일부 항목을 읽을 수 없습니다. 이 폴더는 불완전합니다.',
     'app_title': 'FileTree',
-    'about_text': (
-        '<h3>FileTree {version}</h3><p>디스크 공간이 어디로 가는지 확인하세요.</p><p>MIT 라이센스 · © 2026 JE'
-        '-Chen</p>'
-    ),
+    "about_text": "<h3>FileTree {version}</h3><p>엔지니어를 위한 디스크 사용량 분석 도구</p>"
+                  "<p>MIT 라이선스 · © 2026 JE-Chen</p>",
     'menu_file': '파일(&F)',
     'menu_export': '내보내기(&E)',
     'menu_view': '보기(&V)',
@@ -1630,11 +1748,9 @@ KO: dict[str, str] = {
     'unit_auto': '자동',
     'path_placeholder': '폴더 경로를 입력하거나 붙여넣고 Enter를 누르세요.',
     'choose_folder_title': '스캔할 폴더를 선택하세요',
-    'welcome_title': '디스크 공간이 어디로 가는지 확인하세요',
-    'welcome_subtitle': (
-        '폴더 또는 전체 드라이브를 선택하십시오. FileTree은 그 안에 있는 모든 파일을 합산하고 가장 큰 폴더와 '
-        '파일을 먼저 표시합니다.'
-    ),
+    "welcome_title": "엔지니어를 위한 디스크 사용량 분석 도구",
+    "welcome_subtitle": "프로젝트 폴더나 드라이브를 선택해 큰 파일을 찾고 "
+                        "빌드 결과물과 패키지 캐시가 차지하는 공간을 확인하세요.",
     'welcome_choose': '폴더를 선택하세요…',
     'welcome_drives': '드라이브',
     'welcome_drive_tip': '{path} 스캔',
@@ -1747,7 +1863,8 @@ KO: dict[str, str] = {
     'changes_depth': '비교 깊이는 {depth}단계까지입니다(0은 루트만 비교).',
     'changes_running': '비교 중…',
     'changes_waiting': '스캔이 완료되면 비교가 이루어집니다.',
-    'changes_unknown_time': '알 수 없는 시간에',
+    'changes_unknown_time': '알 수 없는 시간',
+    "changes_compact": "{before} → {now} ({change}) · 폴더 {count}개 변경",
     'changes_summary': (
         "{when}에 저장한 {path}과(와) 비교: 당시 {before}, 현재 {now}({change}); 폴더 {count}개가 "
         "바뀌었습니다."
@@ -2218,11 +2335,10 @@ KO: dict[str, str] = {
     "dev_tools_stores": "폴더",
     "dev_tools_inspect": "내용 보기",
     "dev_tools_clean": "정리",
-    "dev_tools_automatic": "자동으로 만료",
+    "dev_tools_automatic": "제공된 정리 명령 없음",
     "dev_tools_hint": (
-        "크기는 화면의 스캔에서 가져옵니다. FileTree는 이 명령을 실행하지 않습니다. 복사해서"
-        " 터미널에서 직접 실행하세요. 도구의 명령은 사용 중인 데이터를 건너뛰고 기록을 올바"
-        "르게 유지하지만, 폴더를 직접 지우면 그렇지 않습니다."
+        "도구를 선택하면 폴더를 볼 수 있습니다. 명령은 복사만 합니다. 스캔 범위 밖의 "
+        "데이터에도 영향을 줄 수 있으므로 실행 전에 계정과 설정을 확인하세요."
     ),
     "dev_tools_reading": "찾는 중…",
     "dev_tools_none": "이 스캔에는 알려진 개발 도구의 데이터가 없습니다.",
@@ -2250,18 +2366,77 @@ KO: dict[str, str] = {
     "overview_scans_total": "(전체 스캔)",
     "overview_scans_empty": "로컬 JSON 스캔 파일을 여기에 끌어다 놓거나 ‘저장된 스캔 추가…’를 선택하세요.",
     "overview_scans_reading": "읽는 중…",
+    "changes_startup_invalid": (
+        "--open-changes 뒤에 로컬 .json 파일 2개를 지정하세요. "
+        "--growth-file로 증가 한도 파일 하나를 추가할 수 있습니다.\n"
+        "--open-changes old.json today.json [--growth-file growth-limits.txt]"
+    ),
+    "changes_startup_reading": "스캔 두 개를 읽고 비교를 준비하는 중…",
+    "changes_startup_failed": "두 스캔의 비교 결과를 열 수 없습니다.",
     "comparison_status": "비교 상태",
     "overview_scans_summary": (
         "폴더 {count}개 중 크기가 가장 큰 {shown}개를 표시합니다. “—”는 그 스캔에 폴더가 없다는 뜻입니다."
+    ),
+    "overview_startup_invalid": (
+        "--open-scans 뒤에 로컬 .json 파일을 1개에서 {limit}개까지 "
+        "지정하세요. --portable 옵션과 함께 사용할 수 있습니다."
     ),
     "overview_scans_limit": "최대 {limit}개의 스캔을 비교할 수 있습니다.",
     "overview_scans_failed": "다음 파일을 읽을 수 없습니다:",
     "overview_scans_item": "{label} — {size}({saved})",
     "overview_scans_csv": "CSV로 저장…",
     "overview_scans_html": "HTML로 저장…",
-    "overview_scans_output": "불러온 스캔 파일과 다른 일반 파일을 보고서 저장 위치로 선택하세요.",
+    "overview_scans_output": "불러온 스캔 파일과 증가량 한도 파일 외의 일반 파일에 보고서를 저장하세요.",
     "report_source_unavailable": ("비교할 스캔 파일을 확인할 수 없습니다. 불러오기가 끝날 때까지 기다리거나 "
                                   "‘비교 끝내기’를 선택한 다음 다시 저장하세요."),
+    "saved_limits": "증가량 한도…",
+    "saved_limit_stats": "한도 {count}개 · 초과 {over}개 · 알 수 없음 {unknown}개",
+    "saved_limit_hint": (
+        "한 줄에 한도 하나를 입력하세요. 전체는 1GiB, 폴더는 "
+        "dist=200MiB처럼 입력합니다. 모든 줄을 지우면 한도가 해제됩니다."
+    ),
+    "saved_limit_combined": (
+        "결합된 스캔에서는 전체에 한도 하나만 설정할 수 있습니다(예 "
+        "1GiB). 비워 두면 한도가 해제됩니다."
+    ),
+    "saved_limit_invalid": "{line}번째 줄의 용량 또는 상대 경로가 올바르지 않습니다.",
+    "saved_limit_duplicate": "{line}번째 줄의 범위에 이미 한도가 있습니다.",
+    "saved_limit_scope": "{line}번째 줄에 폴더가 있습니다. 결합된 스캔에는 전체 한도만 입력하세요.",
+    "growth_files": "한도 파일",
+    "growth_open": "한도 파일 열기…",
+    "growth_save": "한도 파일을 다른 이름으로 저장…",
+    "growth_filter": "UTF-8 텍스트 (*.txt)",
+    "growth_reading": "한도를 읽는 중…",
+    "growth_loaded": "한도 파일을 열었습니다. 실행 취소로 이전 내용을 복원할 수 있습니다.",
+    "growth_blanks": "빈 줄 {count}개 접힘",
+    "growth_saved": "한도를 {path}에 저장했습니다",
+    "growth_file_empty": "파일에 한도가 없습니다.",
+    "growth_file_bad": "8 MiB 이하의 UTF-8 텍스트 파일에 한 줄에 한도 하나씩 입력하세요.",
+    "growth_file_error": "한도 파일을 열 수 없습니다. {reason}",
+    "growth_file_unavailable": (
+        "한도 파일이 8 MiB 이하의 일반 파일이며 읽는 동안 "
+        "이동하거나 변경되지 않았는지 확인하세요."
+    ),
+    "growth_next": "다음 문제",
+    "growth_previous": "이전 문제",
+    "growth_jump_hint": (
+        "결과를 두 번 클릭하거나 Enter 키를 누르면 해당 줄을 편집할 수 있습니다. F4와 "
+        "Shift+F4로 입력 오류, 한도 초과 및 확인할 수 없는 항목 사이를 이동하세요."
+    ),
+    "growth_output": "불러온 스캔 및 한도 파일과 다른 파일 이름을 선택하세요.",
+    "growth_batch": "여러 한도 설정…",
+    "growth_each": "폴더별 허용 증가량",
+    "growth_add_draft": "초안에 추가",
+    "growth_batch_count": "추가 가능 {count}개 · 설정됨 {kept}개 · 제외 {skipped}개",
+    "growth_batch_hint": "0을 입력하면 조금이라도 증가한 폴더를 찾습니다. 적용 전에 각 한도를 수정할 수 있습니다.",
+    "growth_bad_size": "200MiB처럼 바이트로 환산했을 때 정수가 되는 용량을 입력하세요.",
+    "growth_batch_large": "추가하면 8 MiB를 초과합니다. 선택한 폴더 수를 줄이세요.",
+    "saved_limit_insert": "선택한 폴더 삽입",
+    "live_limit_note": (
+        "필터로 숨겨진 폴더도 전체 크기를 기준으로 검사합니다. 같은 "
+        "위치를 다시 스캔하면 결과가 갱신됩니다."
+    ),
+    "saved_limit_note": "이 두 스캔과 내보낸 HTML에 한도가 적용됩니다. 목록 필터는 한도에 영향을 주지 않습니다.",
     "saved_changes": "스캔 간 변경 사항…",
     "saved_after": "이후",
     "saved_swap": "바꾸기",

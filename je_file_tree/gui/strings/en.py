@@ -1077,8 +1077,8 @@ EN: dict[str, str] = {
                     "Generated data may contain custom files: review before moving. Maven, global Gradle and Docker "
                     "stores are shown separately; their contents are not presumed disposable.",
     "project_reading": "Inspecting recorded project data…",
-    "project_summary": "Showing {shown} largest projects / stores out of {count} detected.",
-    "project_review": "Review eligible rebuildable entries…",
+    "project_summary": "Projects and stores found · {count}. Matching · {matched}. Shown · {shown}.",
+    "project_review": "Review project candidates…",
     "project_review_count": "Review up to {shown} entries out of {count} eligible under the current age, coverage "
                             "and clean-up policy. Stopped scans cannot propose entries.",
     "project_git_kind": "Git",
@@ -1086,6 +1086,121 @@ EN: dict[str, str] = {
     "project_node": "Node.js",
     "project_rust": "Rust",
     "project_jvm": "JVM",
+    "project_filter_path": "Find a project by path",
+    "project_all_kinds": "All project types",
+    "project_minimum": "Minimum size",
+    "project_rank": "Rank by",
+    "project_rank_tip": (
+        "Rank all matching projects before showing the top "
+        "1,000. Column headers sort the displayed rows."
+    ),
+    "project_totals": (
+        "Outermost matches · {scopes} ({size} total, including {generated} of rebuildable data and {git} of Git data)."
+    ),
+    "project_reviewable": "Eligible for review",
+    "project_review_size": "Reviewable size",
+    "project_review_only": "Eligible only",
+    "project_review_only_tip": (
+        "Show projects with review candidates. Details and the locations CSV list only eligible "
+        "paths. Project sizes still cover the whole project."
+    ),
+    "project_review_summary": "Eligible for review · {count} ({size}).",
+    "project_review_largest": "Review largest {shown}…",
+    "project_review_subset": (
+        "All {count} candidates total {total}. The largest {shown} go to review and total {size}."
+    ),
+    "project_refresh": "Recalculate",
+    "project_unit": "Minimum size unit",
+    "dev_tools_filter_path": "Search storage paths",
+    "dev_tools_filter_minimum": "Min. per location",
+    "dev_tools_all": "All tools",
+    "dev_tools_no_match": "No locations match. Try a shorter path or a lower size.",
+    "dev_tools_filtered": (
+        "{shown} of {total} locations across {count} tools. Logical size {size}. "
+        "Estimated disk usage {allocated}."
+    ),
+    "dev_tools_filtered_for": (
+        "{tool} · {count} matching locations. Shares use only the matching locations for "
+        "this tool."
+    ),
+    "dev_tools_sorting": "{tool} · Sorting {count} locations…",
+    "dev_tools_locations": "Select a tool to see its storage locations.",
+    "dev_tools_locations_for": "{tool} · {count} locations. Double-click a location to show it in the tree.",
+    "project_share": "Rebuildable %",
+    "project_share_tip": (
+        "Share of the project's known logical size identified as "
+        "rebuildable data. Review eligibility is separate."
+    ),
+    "dev_tools_store_share": "Share of tool",
+    "project_export": "Export projects CSV…",
+    "dev_tools_export": "Export locations to CSV…",
+    "delta_folder_id": "Folder {number}",
+    "delta_hidden": "Hidden",
+    "delta_shared_note": (
+        "Paths, saved times and search text are hidden. Folder "
+        "numbers apply only to this report. Sizes remain exact."
+    ),
+    "delta_save_shared": "Save HTML with paths hidden…",
+    "delta_save_full": "Save HTML with paths…",
+    "delta_shared_hint": (
+        "The main button includes paths. Press ↓ to open the "
+        "menu and hide paths, saved times and search text."
+    ),
+    "delta_title": "Storage changes",
+    "delta_net": "Net change",
+    "delta_live": "Current scan",
+    "delta_baseline": "From previous scan",
+    "delta_growth": "Growth limits",
+    "delta_limit_all": "All limits",
+    "delta_show_limits": "Shown limits",
+    "delta_print_limits": "Print uses the selected status. The HTML file keeps all limits.",
+    "delta_jump_changes": "Jump to folder changes",
+    "delta_budget_note": "Limits use whole folders before filtering or changing depth.",
+    "delta_overlap": "Folder sizes include subfolders. Adding rows can count the same bytes twice.",
+    "delta_order": "Largest changes first, by absolute size",
+    "delta_incomplete": "Incomplete scan. Only confirmed changes are listed. Net change is unknown.",
+    "delta_depth": "Beyond the recorded depth",
+    "delta_unknown_path": "Missing in both scans",
+    "delta_empty": "No changes match these filters.",
+    "delta_save": "Save comparison as HTML…",
+    "delta_live_preview": (
+        "Save totals and the largest {count} matching changes by "
+        "absolute size. CSV includes all matching rows."
+    ),
+    "delta_preview": "Save this preview with the full matching count and comparison settings.",
+    "delta_page_short": "Save HTML…",
+    "project_locations": "Show locations",
+    "project_locations_hide": "Hide locations",
+    "project_locations_tip": "Select a project to see its largest Git and rebuildable paths.",
+    "project_no_locations": "Select a project with recorded Git or rebuildable data.",
+    "project_location": "Recorded path",
+    "project_git_dir": "Git directory",
+    "project_git_pointer": "Git pointer file",
+    "project_location_share": "% of project",
+    "project_location_review": "Review status",
+    "project_eligible": "Eligible for review",
+    "project_inventory_only": "Inventory only",
+    "project_locations_summary": (
+        "Paths shown by size · {shown} of {count}. Review candidates across the project · "
+        "{eligible} ({size}). Double-click a path to locate it in the tree."
+    ),
+    "project_locations_export": "Export locations CSV…",
+    "project_locations_export_tip": (
+        "Export every Git and rebuildable path in matching "
+        "projects once, including paths beyond the preview."
+    ),
+    "project_go": "Go",
+    "project_dotnet": ".NET",
+    "project_visual_studio": "Visual Studio",
+    "project_cmake": "CMake",
+    "project_swift": "Swift",
+    "project_dart": "Dart / Flutter",
+    "project_zig": "Zig",
+    "project_elixir": "Elixir",
+    "project_ocaml": "OCaml",
+    "project_haskell": "Haskell",
+    "project_ruby": "Ruby",
+    "project_php": "PHP",
     "project_conda": "Conda project",
     "project_python_environment": "Python environment",
     "project_conda_environment": "Conda environment",
@@ -1484,7 +1599,7 @@ EN: dict[str, str] = {
     "problem_hidden_omitted": "Hidden entries were omitted; their size is unknown.",
     "problem_partial_folder": "Some entries could not be read; this folder is incomplete.",
     "app_title": "FileTree",
-    "about_text": "<h3>FileTree {version}</h3><p>See where your disk space goes.</p>"
+    "about_text": "<h3>FileTree {version}</h3><p>Disk space analysis for engineers</p>"
                   "<p>MIT License · © 2026 JE-Chen</p>",
     # menus and actions
     "menu_file": "&File",
@@ -1543,9 +1658,8 @@ EN: dict[str, str] = {
     "path_placeholder": "Type or paste a folder path and press Enter",
     "choose_folder_title": "Choose a folder to scan",
     # welcome page
-    "welcome_title": "See where your disk space goes",
-    "welcome_subtitle": "Pick a folder or a whole drive. FileTree adds up every file inside it and shows "
-                        "you the biggest folders and files first.",
+    "welcome_title": "Disk space analysis for engineers",
+    "welcome_subtitle": "Scan a project folder or drive to find large files, build outputs and package caches.",
     "welcome_choose": "Choose a folder…",
     "welcome_drives": "Drives",
     "welcome_drive_tip": "Scan {path}",
@@ -1655,6 +1769,7 @@ EN: dict[str, str] = {
     "changes_running": "Comparing…",
     "changes_waiting": "The comparison follows when the scan is done.",
     "changes_unknown_time": "at an unknown time",
+    "changes_compact": "{before} → {now} ({change}) · {count} folders changed",
     "changes_summary": ("Compared with {path}, saved {when}: {before} then, {now} now ({change}); "
                         "{count} folders changed."),
     "tab_duplicates": "Duplicates",
@@ -2090,11 +2205,10 @@ EN: dict[str, str] = {
     "dev_tools_stores": "Folders",
     "dev_tools_inspect": "See what it holds",
     "dev_tools_clean": "Clean up",
-    "dev_tools_automatic": "expires by itself",
+    "dev_tools_automatic": "No command provided",
     "dev_tools_hint": (
-        "Sizes are from the scan on screen. FileTree never runs these commands: copy one and"
-        " run it in a terminal yourself. A tool's own command skips what is in use and keeps"
-        " its records right, which deleting its folders does not."
+        "Select a tool to inspect its folders. Commands are copied only. Check the active account "
+        "and configuration before running them, as they can affect data outside this scan."
     ),
     "dev_tools_reading": "Looking…",
     "dev_tools_none": "No known development tool keeps data in this scan.",
@@ -2121,18 +2235,80 @@ EN: dict[str, str] = {
     "overview_scans_total": "(whole scan)",
     "overview_scans_empty": "Drop local JSON scans here or choose “Add saved scans…”.",
     "overview_scans_reading": "Reading…",
+    "changes_startup_invalid": (
+        "Use --open-changes with two local .json scans. "
+        "Optionally add --growth-file and one limits file.\n"
+        "--open-changes old.json today.json [--growth-file growth-limits.txt]"
+    ),
+    "changes_startup_reading": "Reading both scans and preparing the comparison…",
+    "changes_startup_failed": "Could not open the comparison.",
     "comparison_status": "Comparison status",
     "overview_scans_summary": (
         "Showing the largest {shown} of {count} folders. “—” means a scan does not have the folder."
+    ),
+    "overview_startup_invalid": (
+        "Use --open-scans with 1 to {limit} local .json files. "
+        "The only other supported option is --portable."
     ),
     "overview_scans_limit": "At most {limit} scans can be compared.",
     "overview_scans_failed": "These files could not be read:",
     "overview_scans_item": "{label} — {size} ({saved})",
     "overview_scans_csv": "Save as CSV…",
     "overview_scans_html": "Save as HTML…",
-    "overview_scans_output": "Choose a regular report file different from the loaded scan files.",
+    "overview_scans_output": "Choose a regular report file distinct from the loaded scans and growth limit files.",
     "report_source_unavailable": ("Cannot check a comparison file. "
                                   "Wait for it to load or stop comparing, then save again."),
+    "saved_limits": "Growth limits…",
+    "saved_limit_stats": "{count} limits · {over} exceeded · {unknown} unknown",
+    "saved_limit_hint": (
+        "Enter one limit per line. Use 1GiB for the whole scan or "
+        "dist=200MiB for a folder. Clear all lines to remove the limits."
+    ),
+    "saved_limit_combined": (
+        "Combined scans support one limit for the entire scan, "
+        "such as 1GiB. Leave it blank to remove the limit."
+    ),
+    "saved_limit_invalid": "Line {line} needs a valid size and, for a folder, a relative path.",
+    "saved_limit_duplicate": "Line {line} repeats a limit for the same scope.",
+    "saved_limit_scope": "Line {line} specifies a folder. Combined scans only accept a total limit.",
+    "growth_files": "Limit files",
+    "growth_open": "Open limits…",
+    "growth_save": "Save limits as…",
+    "growth_filter": "UTF-8 text (*.txt)",
+    "growth_reading": "Reading limits…",
+    "growth_loaded": "Opened the limits. Undo to restore the previous text.",
+    "growth_blanks": "{count} blank lines",
+    "growth_saved": "Saved limits to {path}",
+    "growth_file_empty": "The file contains no limits.",
+    "growth_file_bad": "Use UTF-8 text up to 8 MiB with one limit per line.",
+    "growth_file_error": "Could not open the limits. {reason}",
+    "growth_file_unavailable": (
+        "Check that the limit file is a regular file up to "
+        "8 MiB and has not changed during reading."
+    ),
+    "growth_next": "Next issue",
+    "growth_previous": "Previous issue",
+    "growth_jump_hint": (
+        "Double-click a result or press Enter to edit its line. F4 and "
+        "Shift+F4 move between errors, exceeded limits and unknown results."
+    ),
+    "growth_output": "Choose a different filename from the loaded scans and limit files.",
+    "growth_batch": "Set multiple limits…",
+    "growth_each": "Allowed growth per folder",
+    "growth_add_draft": "Add to draft",
+    "growth_batch_count": "Add {count} · Already set {kept} · Skipped {skipped}",
+    "growth_batch_hint": "Use 0 to flag any increase. You can adjust each limit before applying.",
+    "growth_bad_size": "Enter a size in whole bytes, such as 200MiB.",
+    "growth_batch_large": "The draft would exceed 8 MiB. Select fewer folders.",
+    "saved_limit_insert": "Insert selected folder",
+    "live_limit_note": (
+        "Limits cover the whole folder, even when filters hide it. "
+        "Rescanning the same location updates the checks."
+    ),
+    "saved_limit_note": (
+        "Limits apply to this pair of scans and its HTML reports. "
+        "Changes to the list filters do not affect them."
+    ),
     "saved_changes": "Changes between scans…",
     "saved_after": "After",
     "saved_swap": "Swap",

@@ -83,12 +83,14 @@ def test_a_warning_the_user_can_repeat_is_one_message_box(window: MainWindow, qa
     from je_file_tree.gui.busy_notice import show_busy
 
     before = set(_open_boxes())
-    show_busy(window, "Rescan", scanning=True)  # the scan bar shows why: the status bar says it, no box
-    assert not [box for box in _open_boxes() if box not in before]
-    assert "Rescan" in window.statusBar().currentMessage()
+    show_busy(window, "Rescan", scanning=True)
+    [box] = [item for item in _open_boxes() if item not in before]
+    assert isinstance(box, QMessageBox) and not box.isModal()
+    assert "Rescan" in box.text() and window.statusBar().currentMessage() == box.text()
+    show_busy(window, "Find", scanning=True)
+    assert "Find" in box.text() and window.statusBar().currentMessage() == box.text()
     show_busy(window, "Rescan", scanning=False)
     show_busy(window, "Move to Recycle Bin", scanning=False)  # pressed again while the first is open
-    boxes = [box for box in _open_boxes() if box not in before]
-    assert len(boxes) == 1 and isinstance(boxes[0], QMessageBox) and not boxes[0].isModal()
-    assert "Move to Recycle Bin" in boxes[0].text() and window.statusBar().currentMessage() == boxes[0].text()
-    boxes[0].close()
+    assert [item for item in _open_boxes() if item not in before] == [box]
+    assert "Move to Recycle Bin" in box.text() and window.statusBar().currentMessage() == box.text()
+    box.close()

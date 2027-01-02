@@ -2,20 +2,22 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject
+from PySide6.QtCore import QEvent, QObject, QTimer
 from PySide6.QtGui import QResizeEvent, QShowEvent
-from PySide6.QtWidgets import QScrollArea, QWidget
+from PySide6.QtWidgets import QAbstractButton, QComboBox, QLineEdit, QScrollArea, QWidget
 
 
 def reveal_control(control: QWidget) -> None:
     """Expose the actual control through nested viewports, from the inside out."""
     area = control.parentWidget()
-    while area is not None and not area.isWindow():
+    while area is not None:
         if isinstance(area, QScrollArea):
             viewport = area.viewport()
             bounds = control.rect().translated(control.mapTo(viewport, control.rect().topLeft()))
             if not viewport.rect().contains(bounds):
                 area.ensureWidgetVisible(control)
+        if area.isWindow():
+            break
         area = area.parentWidget()
 
 
@@ -32,6 +34,9 @@ class ScrollingPage(QScrollArea):
 
     def __init__(self, page: QWidget, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._after_resize = QTimer(self)
+        self._after_resize.setSingleShot(True)
+        self._after_resize.timeout.connect(self._reveal_focus)
         self.setFrameShape(QScrollArea.Shape.NoFrame)
         self.setWidget(page)
         page.setAutoFillBackground(False)  # setWidget turns it on; the window's own background shows through
@@ -40,14 +45,25 @@ class ScrollingPage(QScrollArea):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt's name
         """Qt: the page's minimum changes with its content, its active view and the text size."""
-        if watched is self.widget() and event.type() == QEvent.Type.LayoutRequest:
-            self._fit()
+        if watched is self.widget():
+            if event.type() == QEvent.Type.LayoutRequest:
+                self._fit()
+            elif event.type() == QEvent.Type.Resize:
+                self._after_resize.start(0)  # wrapping controls can grow the page within a fixed viewport
         return super().eventFilter(watched, event)
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt's name
         """Qt: fill the new size, also when a scroll bar has taken its share of it."""
         super().resizeEvent(event)
         self._fit()
+        self._after_resize.start(0)  # the viewport can also shrink around a fixed page
+
+    def _reveal_focus(self) -> None:
+        """Check after wrapping rows settle. Tables and other large views manage their own scroll."""
+        focused = self.window().focusWidget()
+        if (isinstance(focused, (QAbstractButton, QComboBox, QLineEdit))
+                and focused.isVisible() and self.isAncestorOf(focused)):
+            reveal_control(focused)
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt's name
         """Qt: the size is settled now, so the page can choose its layout for it."""

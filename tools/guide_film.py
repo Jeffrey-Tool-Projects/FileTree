@@ -12,12 +12,12 @@ from dataclasses import dataclass
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter
 
-from tools.intro_film import BACK, FPS, H, INK, SOFT, STAGE, W, Encoder, Film, draw_line, font
+from tools.guide_text import SECONDS
+from tools.intro_film import BACK, FPS, H, SOFT, STAGE, W, Encoder, Film, draw_line, font
 
-SECONDS = 6
 SCENE = SECONDS * FPS
-_LEFT, _HEADLINE_Y, _DETAIL_Y = 211, 994, 1041
-_SIDE = 380  # width of the chapter and counter at the right
+_LEFT, _HEADLINE_Y, _DETAIL_Y = 116, 994, 1045
+_SIDE = 390  # width of the chapter and counter at the right
 _BAR = 8
 _CUT = 9  # frames in which one scene gives way to the next
 _EDGE = 10  # frames of the fade at the ends of a chapter
@@ -85,8 +85,8 @@ class Track:
                 painter.setOpacity(strength)
                 room = W - 2 * _LEFT - _SIDE
                 draw_line(painter, QPointF(_LEFT, _HEADLINE_Y), text.headline,
-                          font(self.language, 40, QFont.Weight.DemiBold), INK, room)
-                draw_line(painter, QPointF(_LEFT, _DETAIL_Y), text.line, font(self.language, 26), SOFT, room)
+                          font(self.language, 40, QFont.Weight.DemiBold), QColor("#64efd1"), room)
+                draw_line(painter, QPointF(_LEFT, _DETAIL_Y), text.line, font(self.language, 33), SOFT, room)
         painter.setOpacity(1)
         for text, y in ((self._caption.chapter, _HEADLINE_Y), (self._caption.counter, _DETAIL_Y)):
             face = font(self.language, 24)
@@ -140,6 +140,10 @@ class GuideFilm(Film):
         if rest < 0:
             raise RuntimeError(f"The scene {name!r} is {-rest} frames too long")
         self.hold(rest / FPS)
+
+    def illustrate(self, draw: Callable[[QPainter, float], None]) -> None:
+        """Keep the chapter and caption on an illustrated example."""
+        super().paint(SECONDS, draw)
 
     def paint(self, seconds: float, draw: Callable[[QPainter, float], None]) -> None:
         self._bare = True

@@ -70,6 +70,46 @@ def _bounds(panel, widget):
     return QRect(widget.mapTo(panel, widget.rect().topLeft()), widget.size())
 
 
+@pytest.mark.parametrize(("language", "scale"), [("zh-TW", 1), ("en", 2), ("ja", 1.5)])
+def test_hidden_filter_group_expands_again_without_an_extra_resize(proposals, qapp, language, scale):
+    panel, tools = proposals, proposals.tools
+    previous = i18n.current_language()
+    try:
+        i18n.set_language(language)
+        panel.retranslate()
+        panel.setFont(scaled_font(panel.font(), scale))
+        panel.setAttribute(Qt.WA_DontShowOnScreen)
+        fields = (tools.search, tools.kind, tools.minimum, tools.order, tools.bulk)
+        wide = sum(field.sizeHint().width() for field in fields) + 180
+        panel.resize(wide, 900)
+        panel.show()
+        tools.minimum.setCurrentIndex(2)
+        tools.order.setCurrentIndex(1)
+        group = tools.minimum.parentWidget()
+        for _ in range(4):
+            qapp.processEvents()
+        initial = tools.height()
+
+        # Another page can lay out this hidden group before the tab receives its final width.
+        panel.hide()
+        group.resize(100, group.height())
+        group.layout().invalidate()
+        group.updateGeometry()
+        for _ in range(4):
+            qapp.processEvents()
+        panel.show()
+        panel.resize(wide + 10, 900)
+        for _ in range(5):
+            qapp.processEvents()
+        areas = [_bounds(tools, field) for field in fields]
+        assert tools.height() == initial
+        assert all(a.right() < b.left() for a, b in zip(areas, areas[1:], strict=False))
+        assert all(rect.top() <= areas[0].center().y() <= rect.bottom() for rect in areas)
+        assert (tools.minimum.currentIndex(), tools.order.currentIndex()) == (2, 1)
+    finally:
+        i18n.set_language(previous)
+
+
 @pytest.mark.parametrize("language", ["zh-TW", "en"])
 def test_large_text_keeps_checked_hidden_and_bin_totals_visible(proposals, qapp, language):
     panel = proposals

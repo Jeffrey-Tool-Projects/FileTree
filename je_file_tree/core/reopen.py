@@ -19,6 +19,7 @@ from je_file_tree.core.last_result import Captured, LastResults, capture
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.refresh import add_up_above, kept_subfolders, refill, remaining_errors
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.scanner import (
     EXCLUDED, TABLE_READER, ScanCancelledError, ScanOptions, ScanResult, list_folders,
 )
@@ -86,7 +87,8 @@ def _check(cancel: threading.Event | None) -> None:
 
 
 def _same_folder(root: Node) -> bool:
-    current, recorded = unpack_snapshot(stat_snapshot(root.path or "")), unpack_snapshot(root.snapshot or b"")
+    current = unpack_snapshot(stat_snapshot(read_path(root.path or "")))
+    recorded = unpack_snapshot(root.snapshot or b"")
     return bool(current.is_dir and not current.is_link and current.inode and current.identity == recorded.identity)
 
 

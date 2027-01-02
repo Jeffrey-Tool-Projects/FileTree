@@ -29,3 +29,11 @@ docs/updates/.id-lock/
 # Never committed; lasting results go to tools/verify_*.py and docs/updates/.
 .audit/
 _site/
+
+# Promo videos stay out of Git; tools/make_guide_video.py, tools/make_intro_media.py and
+# tools/make_facebook_video.py make them. The offline Facebook player embeds its videos, so it is one of them.
+Description/**/*.mp4
+Description/**/*.webm
+Description/**/*.mov
+Description/**/*.mkv
+Description/Promo/Facebook/播放影片.html

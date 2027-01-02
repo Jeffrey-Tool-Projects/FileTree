@@ -200,7 +200,20 @@ def test_changes_tile_sort_leaves_room_for_the_view_switch_in_japanese(shown, qa
     assert panel.cards.sort.column.itemText(0) == tr("column_folder")
     assert results._analysis.horizontalScrollBar().maximum() == 0
     switch = panel.cards.buttons[DETAILS]
-    assert switch.visibleRegion().boundingRect().width() == switch.width()
+    for control in (switch, panel.html, panel.clear_button, panel.filter_button):
+        assert control.visibleRegion().boundingRect().width() == control.width()
+    # The command bar can reflow without moving either button to a different parent.
+    panel.filter_button.setMinimumWidth(panel._toolbar.width() - 5)
+    _settle(qapp)
+    assert panel.html.y() >= panel.filter_button.geometry().bottom()
+    assert panel.html.visibleRegion().boundingRect().width() == panel.html.width()
+    panel.filter_button.setMinimumWidth(0)
+    panel.clear_button.click()
+    shown.resize(1600, 900)
+    _settle(qapp)
+    assert panel.html.geometry().center().y() <= panel.filter_button.geometry().bottom()
+    assert not panel.clear_button.isVisible() and panel.html.isVisible()
+    assert results._analysis.horizontalScrollBar().maximum() == 0
 
 
 def test_header_keeps_the_size_and_state_and_drops_counts_that_do_not_fit(shown, qapp):

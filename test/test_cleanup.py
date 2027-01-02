@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -185,14 +187,19 @@ def test_stat_failures_cannot_turn_a_matching_folder_into_an_empty_one(tmp_path:
     make_tree(tmp_path, {"node_modules": {"private": b"x"}})
     original = scanner._entry_node
 
-    def failed(entry, options, read, allocation, excluded):
+    def denied(*, follow_symlinks):
+        assert not follow_symlinks
+        raise PermissionError(errno.EACCES, "unreadable")
+
+    def failed(entry, *args):
         if entry.name == "private":
-            read.errors.append((entry.path, scanner.ACCESS_DENIED))
-            return None
-        return original(entry, options, read, allocation, excluded)
+            entry = SimpleNamespace(name=entry.name, path=entry.path, stat=denied)
+        return original(entry, *args)
 
     monkeypatch.setattr(scanner, "_entry_node", failed)
-    root = scan(tmp_path).root
+    result = scan(tmp_path)
+    assert result.errors == [(str(tmp_path / "node_modules" / "private"), scanner.ACCESS_DENIED)]
+    root = result.root
     assert root.children[0].error == scanner.PARTIAL_FOLDER
     assert coverage_of(root).inaccessible_folders == 1
     assert find_cleanup(root) == []

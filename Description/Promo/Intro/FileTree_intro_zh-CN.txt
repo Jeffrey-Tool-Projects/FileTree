@@ -1,0 +1,6 @@
+每次跑完 CI 都会留下一段测试录像。哪一段最占空间？文件名不同的两段录像，内容一样吗？
+
+FileTree 是工程师的磁盘空间分析工具。这段 73 秒的无声视频演示了如何从方块图中找到大文件、比对录像内容，再核对准备移到回收站的文件路径。
+
+免费开源，支持 Windows、macOS 和 Linux。
+https://jeffrey-tool-projects.github.io/FileTree/zh-CN/

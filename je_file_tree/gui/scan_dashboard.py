@@ -163,7 +163,7 @@ class ScanDashboard(QWidget):
         self.strip.set_root(root)
         self.strip.retranslate()
         self._show_steps(root)
-        targets = ("tab_chart", "capacity_details", "tab_largest", "tab_contents")
+        targets = ("tab_contents", "capacity_details", "tab_largest", "tab_contents")
         for button, target in zip(self.summary.values, targets, strict=True):
             button.setEnabled(outcome is not None and (target != "capacity_details" or outcome.capacity is not None))
             button.setToolTip(tr(target))

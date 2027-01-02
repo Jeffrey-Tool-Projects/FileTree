@@ -28,6 +28,7 @@ from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way, stopped
 from je_file_tree.core.preview import decode
 from je_file_tree.core.scan_index import HINT_BATCH
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.snapshot import link_identity, stable_snapshot, stat_snapshot
 
 _READERS = 4
@@ -347,7 +348,7 @@ def _measure(job: _Job, readers: MediaReaders, cancel: threading.Event, started_
         if stored is not None:
             # A cache hit reads no bytes: the same no-follow path check verified_descriptor starts with
             # (recorded identity, regular file, not kept online) proves it unchanged without opening it.
-            _check_snapshot(node, stat_snapshot(node.path))
+            _check_snapshot(node, stat_snapshot(read_path(node.path)))
             entry = MediaFile(node, stored.resolution, stored.issue, stored.canvas, duration=stored.duration,
                               codec=stored.codec, cached=True, animated=stored.animated,
                               elapsed_ns=max(1, time.perf_counter_ns() - started_ns) if started_ns else 0)

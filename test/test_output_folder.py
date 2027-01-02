@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from tools import make_guide_video, make_intro_media, make_tutorial_pictures
+from tools import make_facebook_video, make_guide_video, make_intro_media, make_tutorial_pictures
 from tools.output_folder import ROOT, inside_repository
 
 
@@ -21,7 +21,8 @@ def test_other_folders_are_refused(path: Path) -> None:
 
 
 @pytest.mark.parametrize("tool, option", [
-    (make_guide_video, "--output"), (make_intro_media, "--output"), (make_tutorial_pictures, "--draft")])
+    (make_facebook_video, "--output"), (make_guide_video, "--output"),
+    (make_intro_media, "--output"), (make_tutorial_pictures, "--draft")])
 def test_every_filming_tool_checks_its_folder_first(tool, option: str, tmp_path: Path, monkeypatch) -> None:
     outside = tmp_path / "outside"
     monkeypatch.setattr(sys, "argv", [tool.__name__, option, str(outside)])

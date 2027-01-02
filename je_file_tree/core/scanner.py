@@ -37,6 +37,7 @@ from je_file_tree.core.owner_id import file_owner
 from je_file_tree.core.mounts import MOUNT_BOUNDARY, MountChangedError, MountSurvey, boundary_path, mount_points
 from je_file_tree.core.pacing import give_way
 from je_file_tree.core.priority import background_priority
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.snapshot import link_identity, pack_snapshot, path_metadata, stat_snapshot, unpack_snapshot
 from je_file_tree.core.storage_kind import storage_kind
 
@@ -312,12 +313,13 @@ def scan(path: str | os.PathLike[str], *, options: ScanOptions | None = None,  #
     :raises OSError: when Linux mount boundaries are unknown or change during scanning
     """
     root_path = os.path.abspath(os.fspath(path))
-    if not os.path.isdir(root_path):
+    access = read_path(root_path)
+    if not os.path.isdir(access):
         raise NotADirectoryError(root_path)
     options = options or ScanOptions()
     started = time.monotonic()
     root = Node(name=root_path, is_dir=True, children=[], error=NOT_SCANNED)
-    root.snapshot = stat_snapshot(root_path)
+    root.snapshot = stat_snapshot(access)
     if unpack_snapshot(root.snapshot).is_link:
         raise NotADirectoryError("scan roots must not be links or junctions")
     if on_root is not None:
@@ -359,7 +361,7 @@ def list_folders(root: Node, wanted: list[tuple[str, frozenset[tuple[str, int, i
     found: list[Node | None] = []
     for path, keep in wanted:
         try:
-            snapshot = stat_snapshot(path)
+            snapshot = stat_snapshot(read_path(path))
         except OSError:
             found.append(None)
             continue
@@ -388,10 +390,11 @@ class _Crawler:
                  focus: ScanFocus | None = None) -> None:
         self._options = options
         self._mounts = MountSurvey(root_path, cast(bytes, root.snapshot), mount_points())
-        self._allocation = (allocation_for(root_path, exact_windows=True) if options.exact_windows_allocation
-                            else allocation_for(root_path))
+        access = read_path(root_path)
+        self._allocation = (allocation_for(access, exact_windows=True) if options.exact_windows_allocation
+                            else allocation_for(access))
         self._excluded = exclusion_test(options.exclude)
-        self._native, slow = _native_reader(options, self._allocation, self._mounts, root_path)
+        self._native, slow = _native_reader(options, self._allocation, self._mounts, access)
         self._table = _table_for(options, self._allocation, self._mounts, root_path)
         self.reader = (TABLE_READER if self._table is not None else NATIVE_READER if self._native is not None
                        else PYTHON_READER)
@@ -637,14 +640,16 @@ def _read_folder(folder: Node, path: str, options: ScanOptions, allocation: Allo
                  *, native: _NativeRead | None = None, cancel: threading.Event | None = None) -> _FolderRead:
     """Add ``folder``'s entries as its children and report what was found."""
     read = _FolderRead(cancel=cancel, shared=None if native is None else native.shared)
+    reading = _Reading(options, allocation, excluded, boundaries, read)
     try:
         if native is not None:
-            _read_native(folder, path, native, _Reading(options, allocation, excluded, boundaries, read))
+            _read_native(folder, path, native, reading)
         else:
-            listing_context = (boundaries.listing(path, folder.snapshot) if isinstance(boundaries, MountSurvey)
-                               else _path_listing(path))
+            access = read_path(path)
+            listing_context = (boundaries.listing(access, folder.snapshot) if isinstance(boundaries, MountSurvey)
+                               else _path_listing(access))
             with listing_context as entries:
-                children = _record_entries(folder, entries, options, allocation, excluded, boundaries, read)
+                children = _record_entries(folder, entries, reading, path if access != path else None)
             # Publish only after enumeration and descriptor cleanup both succeeded.
             cast(list[Node], folder.children).extend(children)
     except MountChangedError:
@@ -670,14 +675,15 @@ def _path_listing(path: str) -> Iterator[Iterator[os.DirEntry[str]]]:
         yield entries
 
 
-def _record_entries(folder: Node, listing: Iterator[os.DirEntry[str]], options: ScanOptions, allocation: Allocation,
-                    excluded: Excluded | None, boundaries: frozenset[str] | MountSurvey,
-                    read: _FolderRead) -> list[Node]:
+def _record_entries(folder: Node, listing: Iterator[os.DirEntry[str]], reading: _Reading,
+                    display_parent: str | None) -> list[Node]:
+    """Keep the user's original path for progress, errors, exclusions and queued children."""
     children: list[Node] = []
-    for entry in read.entries(listing):
-        child = _entry_node(entry, options, read, allocation, excluded)
+    for entry in reading.read.entries(listing):
+        path = entry.path if display_parent is None else os.path.join(display_parent, entry.name)
+        child = _entry_node(entry, reading.options, reading.read, reading.allocation, reading.excluded, path)
         if child is not None:
-            _adopt(folder, child, entry.path, boundaries, read)
+            _adopt(folder, child, path, reading.boundaries, reading.read)
             children.append(child)
     return children
 
@@ -731,7 +737,8 @@ class _NamedEntry:
 
     def stat(self, *, follow_symlinks: bool = True) -> os.stat_result:
         """The entry's metadata, of the entry itself unless ``follow_symlinks``."""
-        return os.stat(self.path) if follow_symlinks else path_metadata(os.lstat(self.path), self._listed)
+        path = read_path(self.path)
+        return os.stat(path) if follow_symlinks else path_metadata(os.lstat(path), self._listed)
 
     def is_dir(self, *, follow_symlinks: bool = True) -> bool:
         """Whether it is a folder (or, following links, leads to one)."""
@@ -891,7 +898,7 @@ class _TableWalk:
         cast(list[Node], folder.children).append(child)
         if child.is_dir and not child.is_link and child.error == NOT_SCANNED:
             try:  # the system now calls it a plain folder: read it from the table by what it is now
-                found.append((child, entry.path, mft_scan.folder_reference(entry.path)))
+                found.append((child, entry.path, mft_scan.folder_reference(read_path(entry.path))))
             except OSError as error:
                 child.error = _describe(error)
                 read.errors.append((entry.path, child.error))
@@ -912,7 +919,7 @@ def _read_native(folder: Node, path: str, native: _NativeRead, reading: _Reading
     hidden = 0 if options.include_hidden else _FILE_ATTRIBUTE_HIDDEN
     children = cast(list[Node], folder.children)  # folders are always created with a list
     files = size = allocated = 0
-    listing = native.read(path, options.file_times)
+    listing = native.read(read_path(path), options.file_times)
     shared = read.shared
     read.pooled = shared is not None and isinstance(listing, list) and len(listing) <= shared.limit
     rows = shared.rows(listing) if read.pooled else _drain(listing)
@@ -953,28 +960,29 @@ def _other_volume(folder: Node, child: Node) -> bool:
 
 
 def _entry_node(entry: os.DirEntry[str], options: ScanOptions, read: _FolderRead,
-                allocation: Allocation, excluded: Excluded | None = None) -> Node | None:
+                allocation: Allocation, excluded: Excluded | None = None, path: str | None = None) -> Node | None:
     """The node for one directory entry, or None when it is skipped or unreadable."""
+    path = path if path is not None else entry.path
     try:
         info = entry.stat(follow_symlinks=False)
         if not info.st_ino or (os.name == "nt" and isinstance(entry, os.DirEntry)):
             # Windows cached enumeration can omit native attributes even with a valid file ID.
             # Audited adapters already supply checked no-follow metadata; retain that exact result.
-            info = path_metadata(os.lstat(entry.path), getattr(info, "st_file_attributes", 0))
+            info = path_metadata(os.lstat(read_path(entry.path)), getattr(info, "st_file_attributes", 0))
     except FileNotFoundError:
         return None  # removed while we were scanning
     except OSError as error:
-        read.errors.append((entry.path, _describe(error)))
+        read.errors.append((path, _describe(error)))
         return None
     if not options.include_hidden and _is_hidden(entry.name, info):
-        read.errors.append((entry.path, HIDDEN_OMITTED))
+        read.errors.append((path, HIDDEN_OMITTED))
         return None
     snapshot = pack_snapshot(info, file_times=True) if options.file_times else pack_snapshot(info)
     if stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) in _LINK_REPARSE_TAGS:
         return Node(name=entry.name, is_dir=_points_to_folder(entry), modified=info.st_mtime,
                     is_link=True, snapshot=snapshot)
     if stat.S_ISDIR(info.st_mode):
-        node = _folder_node(entry, info.st_mtime, excluded)
+        node = _folder_node(entry.name, path, info.st_mtime, excluded)
         node.snapshot = snapshot
         return node
     allocated = allocation(entry, info)
@@ -986,10 +994,10 @@ def _entry_node(entry: os.DirEntry[str], options: ScanOptions, read: _FolderRead
                 owner=file_owner(entry.path, info, windows=options.windows_owners))
 
 
-def _folder_node(entry: os.DirEntry[str], modified: float, excluded: Excluded | None) -> Node:
+def _folder_node(name: str, path: str, modified: float, excluded: Excluded | None) -> Node:
     """A folder to read, or, when the exclusions match it, one that is listed but never read."""
-    skipped = excluded is not None and excluded(entry.name, entry.path)
-    return Node(name=entry.name, is_dir=True, modified=modified,
+    skipped = excluded is not None and excluded(name, path)
+    return Node(name=name, is_dir=True, modified=modified,
                 error=EXCLUDED if skipped else NOT_SCANNED, children=[])
 
 
@@ -1001,7 +1009,7 @@ def _points_to_folder(entry: os.DirEntry[str]) -> bool:
     """Whether a link's target is a folder (False when the target is missing or unreadable)."""
     try:
         if sys.platform == "win32":  # ``entry.is_dir`` answers for a junction from the listing, its target gone or not
-            return stat.S_ISDIR(os.stat(entry.path).st_mode)
+            return stat.S_ISDIR(os.stat(read_path(entry.path)).st_mode)
         return entry.is_dir(follow_symlinks=True)
     except OSError:
         return False

@@ -8,6 +8,7 @@ window that opens is kept off the screen, whatever opens it, and dialogs are fil
 from __future__ import annotations
 
 from collections.abc import Callable
+from io import BytesIO
 import math
 from pathlib import Path
 import random
@@ -18,10 +19,10 @@ from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPolygonF
 from PySide6.QtWidgets import QDialog, QMenu, QMessageBox, QWidget
 
 from je_file_tree import duplicate_video
-from je_file_tree.core import media_distribution as media_core
+from je_file_tree.core import content_search, media_distribution as media_core
 from je_file_tree.core.history import HistoryRead
 from je_file_tree.core.node import Node
-from je_file_tree.core.preview import IMAGE, TEXT, Preview
+from je_file_tree.core.preview import BINARY, IMAGE, TEXT, Preview, decode
 from je_file_tree.core.programs import FolderMeasure
 from je_file_tree.core.remote_scan import RemoteProgress
 from je_file_tree.core.trash_size import TrashUsage
@@ -33,15 +34,6 @@ from tools import guide_demo, intro_demo
 from tools.intro_stage import Stage
 
 _PICTURES = (".jpg", ".tif", ".mp4", ".mov", ".mkv")
-_NOTES = """Trip plan
-=========
-
-- Book the ferry to the harbour
-- Copy the 4K clips to the backup disk
-- Remove the second copy of harbour-4k.mp4
-
-Budget: see budget-2026.xlsx
-"""
 
 
 class _KeepHidden(QObject):
@@ -93,12 +85,21 @@ def encoded(name: str) -> bytes:
     return bytes(buffer.data())
 
 
-def _read_preview(node: Node, *_unused: object) -> Preview:
+def _text_sample(node: Node) -> BytesIO:
+    """The two text search candidates. The filming process must never open the displayed path."""
+    if not node.name.endswith(".txt") or node.name not in guide_demo.SEARCH_FILES:
+        raise OSError("Unrecognised example text file")
+    return BytesIO(guide_demo.SEARCH_FILES[node.name].ljust(node.size, b" "))
+
+
+def _read_preview(node: Node, *_unused: object, encoding: str = "utf-8") -> Preview:
     """What the preview of a made-up file shows."""
     name = node.name.rpartition("\\")[2]
     if name.lower().endswith(_PICTURES):
         return Preview(IMAGE, data=encoded(name))
-    return Preview(TEXT, text=_NOTES)
+    sample = guide_demo.SEARCH_FILES.get(name, b"Preview")
+    text = decode(sample, whole=True, encoding=encoding)
+    return Preview(BINARY) if text is None else Preview(TEXT, text=text, more=node.size > len(sample))
 
 
 class GuideStage(Stage):
@@ -130,6 +131,7 @@ class GuideStage(Stage):
         media_distribution.reader_count = lambda *_arguments: 4
         media_distribution.media_distribution = lambda root, _readers, cancel, *_progress, **_options: (
             self.data.media_result(root, media_core._group, cancel))
+        content_search.opened = _text_sample
         for module in (preview_pane, media_preview):
             module.read_preview = _read_preview
         duplicate_video.video_thumbnail = lambda node, *_options: encoded(node.name)

@@ -53,10 +53,16 @@ Backspace 回到上一層，Alt+Left 與 Alt+Right 上一頁／下一頁。掃�
 <ul>
 <li>用「<b>{menu_file} → {menu_export} → {action_export_json}</b>」儲存掃描。下次掃描後，
 選「<b>{menu_file} → {action_compare}</b>」並開啟先前的檔案。在「<b>{tab_changes}</b>」分頁，
-可用「<i>{changes_filter}</i>」縮小範圍，或按「<i>{changes_stop}</i>」。</li>
+可用「<i>{changes_filter}</i>」縮小範圍，或按「<i>{changes_stop}</i>」。
+按「<i>{saved_limits}</i>」可為整體或個別資料夾設上限。重新掃描同一位置時會再次檢查。</li>
 <li>要直接比較兩份掃描檔，請開啟「<b>{menu_file} → {action_scan_overview}</b>」。
 按「<i>{overview_scans_add}</i>」載入兩份完整的 JSON 掃描檔，再按「<b>{saved_changes}</b>」。
 勾選「<i>{saved_breakdown}</i>」，上層資料夾就不會重複計入子資料夾的增減量。
+按「<i>{saved_limits}</i>」，每行輸入一個上限。整體填 1GiB，個別資料夾可填 dist=200MiB。
+在任一比較畫面多選資料夾，再到上限編輯區按「<i>{growth_batch}</i>」。輸入每個資料夾可增加的容量，原有上限會保留。
+可在「<i>{growth_files}</i>」開啟 UTF-8 文字檔，或另存一份給建置流程使用。
+{growth_jump_hint}
+套用後，若檢查結果有多種狀態，可在 HTML 報表中依狀態篩選。{delta_print_limits}
 「<i>{saved_csv}</i>」會包含預覽以外的結果。請用新檔名儲存，保留兩份原檔。</li>
 <li><b>{action_history}</b>：資料夾隨時間的成長。</li>
 <li><b>{action_folder_budgets}</b>：替資料夾設定容量上限，並顯示超出多少。</li>

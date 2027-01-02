@@ -12,6 +12,7 @@ import threading
 from je_file_tree.core.coverage import coverage_of
 from je_file_tree.core.node import Node
 from je_file_tree.core.pacing import give_way
+from je_file_tree.core.scan_paths import read_path
 from je_file_tree.core.snapshot import stat_snapshot, unpack_snapshot
 
 MAX_FOLDERS = 1_000_000
@@ -125,9 +126,10 @@ def surrogate_tag(tag: int) -> bool:
 
 def check_folder(folder: WatchFolder) -> None:
     """Reject changed/linked folder paths; a passing observation grants no filesystem operation."""
-    info = unpack_snapshot(stat_snapshot(folder.path))
+    access = read_path(folder.path)
+    info = unpack_snapshot(stat_snapshot(access))
     if (info.is_link or not stat.S_ISDIR(info.mode) or info.identity != (folder.device, folder.inode)
-            or info.attributes & _REPARSE_POINT and surrogate_tag(getattr(os.lstat(folder.path), "st_reparse_tag", 0))):
+            or info.attributes & _REPARSE_POINT and surrogate_tag(getattr(os.lstat(access), "st_reparse_tag", 0))):
         raise ValueError("Watched folder identity changed")
 
 

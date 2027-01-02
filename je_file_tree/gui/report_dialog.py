@@ -11,7 +11,9 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QDialogButtonBox, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from je_file_tree.core.analysis import Summary
+from je_file_tree.core.cleanup_policy import CleanupPolicy
 from je_file_tree.core.export import ReportTarget
+from je_file_tree.core.inventory_page import prepare_inventory, write_inventory_page
 from je_file_tree.core.report import ReportCancelledError, prepare_report, write_html
 from je_file_tree.core.report_page import prepare_tree, write_page
 from je_file_tree.gui.charts import ChartStack
@@ -21,7 +23,15 @@ from je_file_tree.gui.report_export import capture_report_charts, encode_charts
 from je_file_tree.gui.scan_worker import ScanOutcome, wait_for
 from je_file_tree.gui.worker_lifecycle import WorkerDialog
 from je_file_tree.gui.window_fit import fit_window
-from je_file_tree.report_files import report_labels, write_xlsx
+from je_file_tree.report_files import inventory_labels, report_labels, write_xlsx
+
+
+@dataclass(frozen=True, slots=True)
+class ReportOptions:
+    """Current window settings and output guard captured when the user selects an export."""
+
+    check_target: Callable[[], ReportTarget | None] | None = None
+    policy: CleanupPolicy | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +43,7 @@ class ReportJob:
     target: str
     labels: dict[str, str]
     charts: list[tuple[str, QImage]]
-    check_target: Callable[[], ReportTarget | None] | None = None
+    options: ReportOptions
 
 
 class ReportWorker(QThread):
@@ -49,20 +59,10 @@ class ReportWorker(QThread):
 
     def run(self) -> None:
         """Report success only after atomic replacement; cancellation preserves previous targets."""
-        job, outcome = self.job, self.job.outcome
-        summary = Summary(outcome.largest, outcome.extensions, outcome.ages, outcome.now)
+        check = self.job.options.check_target
         try:
-            checked = job.check_target() if job.check_target is not None else None
-            target = checked or job.target
-            report = prepare_report(outcome.result.root, summary, job.labels, partial=outcome.partial,
-                                    cancel=self.cancel)
-            if job.kind == "html":
-                count = write_html(report, encode_charts(job.charts, self.cancel), target, cancel=self.cancel)
-            elif job.kind == "page":
-                tree = prepare_tree(outcome.result.root, cancel=self.cancel)
-                count = write_page(report, tree, job.labels, target, cancel=self.cancel)
-            else:
-                count = write_xlsx(report, target, cancel=self.cancel)
+            checked = check() if check is not None else None
+            count = self._save(checked or self.job.target)
         except ReportCancelledError:
             self.canceled.emit()
             return
@@ -71,17 +71,33 @@ class ReportWorker(QThread):
             return
         self.saved.emit(count)
 
+    def _save(self, target: ReportTarget | str) -> int:
+        job, outcome = self.job, self.job.outcome
+        root = outcome.result.root
+        if job.kind == "inventory":
+            coverage = outcome.capacity.coverage if outcome.capacity is not None else None
+            page = prepare_inventory(root, policy=job.options.policy, coverage=coverage,
+                                     stopped=outcome.partial, cancel=self.cancel)
+            return write_inventory_page(page, job.labels, target, cancel=self.cancel)
+        summary = Summary(outcome.largest, outcome.extensions, outcome.ages, outcome.now)
+        report = prepare_report(root, summary, job.labels, partial=outcome.partial, cancel=self.cancel)
+        if job.kind == "html":
+            return write_html(report, encode_charts(job.charts, self.cancel), target, cancel=self.cancel)
+        if job.kind == "page":
+            tree = prepare_tree(root, cancel=self.cancel)
+            return write_page(report, tree, job.labels, target, cancel=self.cancel)
+        return write_xlsx(report, target, cancel=self.cancel)
+
 
 class ReportDialog(WorkerDialog):
     """Own the worker and keep scan mutations unavailable until preparation/export completes."""
 
     def __init__(self, outcome: ScanOutcome, kind: str, target: str, unit: str, charts: ChartStack,
-                 parent: QWidget | None = None, *,
-                 check_target: Callable[[], ReportTarget | None] | None = None) -> None:
+                 parent: QWidget | None = None, *, options: ReportOptions = ReportOptions()) -> None:
         super().__init__(parent)
-        if kind not in ("html", "page", "xlsx"):
+        if kind not in ("html", "page", "xlsx", "inventory"):
             raise ValueError("Unsupported report kind")
-        self.setWindowTitle(tr("report_title"))
+        self.setWindowTitle(tr("inv_title" if kind == "inventory" else "report_title"))
         fit_window(self, 600, 200)
         self._closed = False
         self.saved = False
@@ -95,9 +111,11 @@ class ReportDialog(WorkerDialog):
         layout = QVBoxLayout(self)
         stack_widgets(layout, (self.status, self.stop_button, close))
         images = capture_report_charts(outcome.result.root, charts, unit, outcome.now) if kind == "html" else []
-        labels = report_labels(current_language(), tr)
-        self.worker = ReportWorker(ReportJob(outcome, kind, target, labels, images, check_target), self)
-        self.worker.saved.connect(lambda count: self._finished(tr("export_done", count=count, path=target), True))
+        texts = inventory_labels if kind == "inventory" else report_labels
+        labels = texts(current_language(), tr)
+        self.worker = ReportWorker(ReportJob(outcome, kind, target, labels, images, options), self)
+        message = "inv_saved" if kind == "inventory" else "export_done"
+        self.worker.saved.connect(lambda count: self._finished(tr(message, count=count, path=target), True))
         self.worker.failed.connect(lambda reason: self._finished(tr("export_failed", reason=reason)))
         self.worker.canceled.connect(lambda: self._finished(tr("scan_cancelled")))
         self.worker.start()

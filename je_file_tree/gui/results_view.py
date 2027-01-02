@@ -17,7 +17,7 @@ import os
 import time
 from collections.abc import Mapping, Sequence
 
-from PySide6.QtCore import QItemSelectionModel, QPoint, QSettings, Qt, Signal
+from PySide6.QtCore import QItemSelectionModel, QModelIndex, QPoint, QSettings, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QLabel, QLineEdit, QPushButton, QToolButton, QWidget,
 )
@@ -122,9 +122,7 @@ class ResultsView(ResultsBuilding, ResultsLists, ResultsPanes, ResultsSummary, Q
         self._show_all = QPushButton()
         self._focus_bar = _row(self._focus_label, self._show_all)
         self.largest_table, self._largest_proxy = self._build_entries_table(self.largest_model)
-        self.search_model = LargestFilesModel(self)
-        self.search_table, _ = self._build_entries_table(self.search_model)
-        self.search = SearchPanel(self.search_table, self.search_model)
+        self._build_search()
         self._build_cleanup_panels()
         self.changes_model = ChangesModel(self)
         self.changes_table, _ = self._build_table(self.changes_model, _CHANGE_COLUMN)
@@ -141,6 +139,46 @@ class ResultsView(ResultsBuilding, ResultsLists, ResultsPanes, ResultsSummary, Q
         self._build_scope_switch()
         self._assemble()
         self.retranslate()
+
+    def _build_search(self) -> None:
+        self.search_model = LargestFilesModel(self)
+        self.search_table, _ = self._build_entries_table(self.search_model)
+        self.search = SearchPanel(self.search_table, self.search_model)
+        self.search_table.selectionModel().selectionChanged.connect(self._follow_search_match)
+        self.search_table.clicked.connect(self._follow_search_match)
+        self.search_table.activated.connect(self._activate_search_match)
+        self.search.match_requested.connect(self._open_search_match)
+        self.details.preview.query_for = self.search.contents.preview_query
+        self.search.contents.preview_changed.connect(self.details.preview.refresh_search)
+
+    def _follow_search_match(self) -> None:
+        """Keep one explicitly selected hit in sync without changing an existing tree filter."""
+        if self.tabs.currentIndex() != SEARCH_TAB:
+            return
+        node = self.search.selected_match()
+        if node is None or self.selected_node() is node:
+            return
+        if self.tree_filter.line.text() and not self.tree_filter.index_for(node).isValid():
+            return
+        self.select_node(node)
+
+    def _activate_search_match(self, index: QModelIndex) -> None:
+        node = index.data(NODE_ROLE)
+        if isinstance(node, Node) and node is self.search.selected_match():
+            self._open_search_match(node)
+
+    def _open_search_match(self, node: Node) -> None:
+        """Show the chosen file's line number, keeping the independent preview switch intact."""
+        if self.tabs.currentIndex() != SEARCH_TAB or self.search.contents.preview_query(node) is None:
+            return
+        if self.selected_node() is not node:
+            self.select_node(node)
+        if self.selected_node() is not node:
+            return
+        if not self.navigation.details.isChecked():
+            self.navigation.details.click()
+        self.details.toggle.setChecked(True)
+        self.details.preview.focus_match()
 
     @property
     def outcome(self) -> ScanOutcome | None:
@@ -441,11 +479,15 @@ class ResultsView(ResultsBuilding, ResultsLists, ResultsPanes, ResultsSummary, Q
     def focused_selection(self) -> list[Node]:
         """The entries selected where the keyboard is: the open folder's, largest-files, search or duplicates
         list, else the tree."""
-        for view in (self.contents.view, self.contents.tiles, self.largest_table, self.search_table,
+        if self.contents.isAncestorOf(QApplication.focusWidget()):
+            return self.contents.selected_nodes()
+        for view in (self.largest_table, self.search_table,
                      self.duplicates.view,
                      self.cleanup.view, self.ai.view, self.git.view):
             if view.hasFocus():
                 return _selected_in(view)
+        if self.tabs.currentIndex() == CHANGES_TAB and self.changes.isAncestorOf(QApplication.focusWidget()):
+            return []
         if self.tabs.currentIndex() == DASHBOARD_TAB and not self.tree.hasFocus():
             return []
         if (self.cleanup_pages.isAncestorOf(QApplication.focusWidget())

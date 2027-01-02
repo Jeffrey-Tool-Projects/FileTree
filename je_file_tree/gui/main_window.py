@@ -7,9 +7,11 @@ import os
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
-from PySide6.QtCore import QByteArray, QEvent, QPoint, QSettings, QSignalBlocker, QThread, QTimer, Qt, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QDragEnterEvent, QDropEvent
-from PySide6.QtWidgets import QDialog, QFileDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QStackedWidget
+from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QSettings, QSignalBlocker, QThread, QTimer, Qt, Signal
+from PySide6.QtGui import QAction, QCloseEvent, QDragEnterEvent, QDropEvent, QMouseEvent
+from PySide6.QtWidgets import (
+    QApplication, QDialog, QFileDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QStackedWidget, QWidget,
+)
 
 from je_file_tree.core.analysis import Summary
 from je_file_tree.core.cleanup import CleanupGroup, DETAILS
@@ -31,7 +33,7 @@ from je_file_tree.gui import elevation, file_actions, notices, shell_integration
 from je_file_tree.gui.announce import announce
 from je_file_tree.gui.bin_dialog import BinDialog
 from je_file_tree.gui.bin_labels import BinLabels
-from je_file_tree.gui.busy_notice import show_busy, show_notice
+from je_file_tree.gui.busy_notice import disabled_action, show_busy, show_notice
 from je_file_tree.gui.trash_retry import TrashRetry
 from je_file_tree.gui.operation_progress import OperationProgress
 from je_file_tree.gui.change_watch import FollowChanges
@@ -89,9 +91,9 @@ from je_file_tree.gui.window_settings import (
     RESULTS_PAGE,
     SEARCHES_KEY,
     STATUS_TIMEOUT_MS,
-    UNITS,
     read_flag,
     saved_searches,
+    saved_unit,
 )
 from je_file_tree.gui.task_sources import track_for
 from je_file_tree.gui.worker_lifecycle import WorkerDialog, after_threads, queue_worker
@@ -108,15 +110,15 @@ _MAX_REFUSAL_NOTICE = 1024
 # Actions that read or change the scanned entries wait for a running scan or source operation. They stay
 # enabled meanwhile and, when used, say why they wait instead of doing nothing (gui.busy_notice).
 _WAIT_FOR_SCAN = frozenset({
-    "rescan", "export_folders", "export_largest", "export_list", "export_json", "export_chart_png",
+    "rescan", "rescan_selected", "rename", "open_csv", "volumes", "disks",
+    "export_folders", "export_largest", "export_list", "export_json", "export_chart_png",
     "export_chart_svg", "print_view", "export_view_pdf", "export_report_html", "export_report_page",
-    "export_report_xlsx", "trash",
+    "export_report_xlsx", "export_report_inventory", "trash",
     "permanent_delete", "find", "compare", "special_files", "problem_files", "dev_tools", "live_compare",
     "git_history", "history",
     "recurring", "scan_presets", "projects", "programs", "leftovers", "virtual_disks", "file_times",
     "bins", "cleanup_policy", "media_distribution",
 })
-# Drive overview and Physical disks read the operating system, not the scan: they open during a scan too.
 # These start a scan or a restart themselves, so only a running source operation makes them wait.
 _WAIT_FOR_OPERATION = frozenset({"open", "multi_scan", "elevate"})
 _CHART_SETTINGS = ("chart_mode", "treemap_levels", "treemap_colours", "tree_orientation")
@@ -128,6 +130,34 @@ class FolderContext:
 
     node: Node | None
     reason: str = ""
+
+
+class _ScanClicks(QObject):
+    """Disabled controls emit no clicked signal. Find the owning tab before explaining a blocked click."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (not isinstance(event, QMouseEvent) or event.type() != QEvent.Type.MouseButtonPress
+                or event.button() != Qt.LeftButton or not isinstance(watched, QWidget)):
+            return False
+        action = disabled_action(watched, event)
+        if not action:
+            return False
+        owner = watched
+        while owner is not None and not isinstance(owner, MainWindow):
+            if owner.isWindow() and not isinstance(owner, QMenu):
+                return False
+            owner = owner.parentWidget()
+        if owner is None or not owner.scan_running or owner._closing:
+            return False
+        if isinstance(watched, QMenu):
+            watched.close()
+        results = owner.results
+        if any(bar.isAncestorOf(watched) for bar in (results.contents.breadcrumbs, results.breadcrumbs,
+                                                     results.scan_bar)):
+            show_notice(owner, f"{action} · {tr('palette_unavailable')}", tr("templates_scanning"))
+        else:
+            show_busy(owner, action, scanning=True)
+        return True
 
 
 class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainWindow):
@@ -161,9 +191,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._exports: set[ExportWorker] = set()
         self._protected = protected_places()  # system and program folders: ask twice before moving them
         self._last_path, self._last_roots = "", ()
-        self._unit = str(self.settings.value("unit", AUTO_UNIT))
-        if self._unit not in UNITS:
-            self._unit = AUTO_UNIT
+        self._unit = saved_unit(self.settings)
         self.welcome = WelcomePage(settings=self.settings)
         self.results = ResultsView(settings=self.settings)
         self._follow = FollowChanges(self)
@@ -209,6 +237,9 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self._unreported: list[Callable[[], object]] = []  # noticed while closing, shown before the window goes
 
     def _init_scan_state(self) -> None:
+        app = QApplication.instance()
+        if app.findChild(_ScanClicks, options=Qt.FindDirectChildrenOnly) is None:
+            app.installEventFilter(_ScanClicks(app))
         self._budget_store = None
         self._budget_show = None
         self._prepared_scope: str | tuple[str, ...] | None = None
@@ -347,6 +378,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                 menu.addAction(tr("interface_copy_rows")).triggered.connect(lambda: copy_selected(source))
         else:
             self._add_single_entries(menu, node)
+        self._add_search_location_entry(menu, picked)
         virtual = self.results.outcome is not None and self.results.outcome.result.root.path is None
         movable = [] if virtual else [entry for entry in _movable(picked) if system_file(entry.path) is None]
         if movable:
@@ -368,6 +400,16 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
                 menu.addAction(self._actions[key])
         menu.exec(point)
         menu.deleteLater()
+
+    def _add_search_location_entry(self, menu: QMenu, picked: Sequence[Node]) -> None:
+        view = self.results.menu_source
+        if view is None or view.model() is not self.results.search_table.model():
+            return
+        paths = self.results.search.contents.match_locations(picked)
+        if paths:
+            menu.addAction(tr("contents_copy_locations")).triggered.connect(
+                lambda: file_actions.copy_path("\n".join(f"{path}:{line}" for path, line in paths)))
+            self.results.search.export_all.add_line_action(menu)
 
     def _queue_compared(self, nodes: list[Node]) -> None:
         """Copies sent from the comparison window; the queue rechecks them against the verified groups."""
@@ -1427,6 +1469,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
     def _connect(self) -> None:
         self._connect_welcome()
         self.results.tabs.currentChanged.connect(self._clear_home_target)
+        self.results.contents.trash_requested.connect(self.move_to_trash)
         self.results.details.history_requested.connect(self.show_history)
         self.results.programs.history_requested.connect(self._program_history)
         self.results.programs.review_requested.connect(lambda nodes: self.move_to_trash(nodes, review=True))
@@ -1458,6 +1501,7 @@ class MainWindow(ScanControls, ExportActions, DialogActions, WindowMenus, QMainW
         self.results.node_menu_requested.connect(self.show_menu_for)
         self.results.rescan_requested.connect(self.rescan_folder)
         self.results.export_list_requested.connect(self.export_list)
+        self.results.changes.html.requested.connect(self.export_changes)
         self.results.chart_menu_requested.connect(lambda node, picked, point:
                                                   self.show_menu_for(node, picked, point, chart=True))
         self.results.apply_chart_settings({key: self.settings.value(key) for key in _CHART_SETTINGS

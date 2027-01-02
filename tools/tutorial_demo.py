@@ -1,12 +1,12 @@
-"""The made-up game folder of the illustrated tutorial: one story for all of its pictures.
+"""The made-up development folder of the illustrated tutorial: one story for all of its pictures.
 
-Drive D: has 46 GB left and an update needs 70. Two old installers in the downloads are enough to make room for it.
+Drive D has 46 GB left and a full build needs 70 GB. Two old archives in Artifacts would cover the shortfall.
 The module answers the same questions as ``guide_demo``, whose stage shows it. Everything exists in memory only.
 """
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 import os
 from pathlib import Path
 
@@ -23,49 +23,56 @@ from tools import guide_demo, intro_demo
 from tools.guide_demo import TRASH, forecasts, remote_result, reported_size, trash_listing  # noqa: F401 - also asked here
 from tools.intro_demo import GB, MB, Demo
 
-HOME = "D:\\Games"
+HOME = "D:\\Dev"
 DISK_TOTAL, DISK_FREE = 500 * GB, 46 * GB
-INSTALLERS = ("Downloads/Client-v1.zip", "Downloads/HD-v1.7z")
+BUILDS = ("Artifacts/api-142.zip", "Artifacts/web-142.7z")
 _K = 1024  # megabytes in a gigabyte
 _FILES: intro_demo.Folders = {
-    "NightRaid": (("World.pak", 54 * _K, 20), ("Textures.pak", 33 * _K, 20), ("Audio.pak", 2_457, 20),
-                  ("NightRaid.exe", 615, 20)),
-    "Downloads": (("Client-v1.zip", 18 * _K, 12), ("HD-v1.7z", 9 * _K, 11), ("Maps.zip", 4 * _K, 60)),
-    "Mods": (("Weather.pak", 5 * _K, 33), ("Music.pak", 3 * _K, 48)),
-    "Backup": (("Maps.zip", 4 * _K, 60),),
-    "Clips": (("Boss.mp4", 3 * _K, 26), ("Arena.mkv", 1_536, 45), ("Night-run.mp4", 1_336, 9)),
+    "BuildLab": (("data.vhdx", 54 * _K, 20), ("test.db", 33 * _K, 20), ("sdk.bin", 2_457, 20),
+                  ("BuildLab.exe", 615, 20)),
+    "Artifacts": (("api-142.zip", 18 * _K, 12), ("web-142.7z", 9 * _K, 11), ("fixtures.zip", 4 * _K, 60)),
+    "Projects": (("index.pack", 5 * _K, 33), ("symbols.pdb", 3 * _K, 48)),
+    "Backup": (("fixtures.zip", 4 * _K, 60),),
+    "Clips": (("Demo.mp4", 3 * _K, 26), ("Review.mkv", 1_536, 45), ("Integration.mp4", 1_336, 9)),
     "Clips/Screenshots": tuple((f"shot-{number:02d}.png", 8, 5 + number) for number in range(1, 26)),
-    "Steam/steamapps/shadercache": (("NightRaid.foz", 768, 41), ("menus.foz", 384, 41)),
-    "Steam/appcache/httpcache": (("pages-1.bin", 256, 52), ("pages-2.bin", 128, 52)),
-    "CrashDumps": (("NightRaid.exe.4120.dmp", 512, 96),),
-    "Saves": (("Slot01.sav", 512, 2), ("Slot02.sav", 512, 7)),
+    "Tools/pip/Cache/http-v2": (("wheels.bin", 768, 41), ("requests.bin", 384, 41)),
+    "Tools/npm-cache/_cacache": (("pages-1.bin", 256, 52), ("pages-2.bin", 128, 52)),
+    "CrashDumps": (("BuildLab.exe.4120.dmp", 512, 96),),
+    "Sources": (("api.bundle", 512, 2), ("web.bundle", 512, 7)),
 }
-_CLIPS = {"Boss.mp4": (3840, 2160, 540, "H.265"), "Arena.mkv": (1920, 1080, 1_260, "H.264"),
-          "Night-run.mp4": (3840, 2160, 235, "H.265")}
+_CLIPS = {"Demo.mp4": (3840, 2160, 540, "H.265"), "Review.mkv": (1920, 1080, 1_260, "H.264"),
+          "Integration.mp4": (3840, 2160, 235, "H.265")}
 _SCREEN = (2560, 1440)
-# Gigabytes of each folder in the weekly scans, oldest first; the installers arrived after the third newest one.
-GROWTH = {"NightRaid": (86, 86, 88, 88, 90, 90, 90), "Downloads": (4, 4, 4, 4, 4, 31, 31),
-          "Mods": (6, 6, 7, 8, 8, 8, 8), "Clips": (5, 6, 6, 6, 6, 6, 6), "Backup": (4,) * 7, "Steam": (1.5,) * 7,
-          "Saves": (1,) * 7, "CrashDumps": (.5,) * 7}
+# Gigabytes of each folder in the weekly scans, oldest first; the build archives arrived after the third newest one.
+GROWTH = {"BuildLab": (86, 86, 88, 88, 90, 90, 90), "Artifacts": (4, 4, 4, 4, 4, 31, 31),
+          "Projects": (6, 6, 7, 8, 8, 8, 8), "Clips": (5, 6, 6, 6, 6, 6, 6), "Backup": (4,) * 7, "Tools": (1.5,) * 7,
+          "Sources": (1,) * 7, "CrashDumps": (.5,) * 7}
 WEEKS = 7
 SAVED_WEEK = 4  # the scan the comparison opens, two weeks before the one on screen
 
 
 def build(now: float) -> Demo:
-    """The game folder with dates counted back from ``now``."""
+    """The development folder with dates counted back from ``now``."""
     return intro_demo.tree(HOME, _FILES, now)
 
 
+def before_build(now: float) -> Demo:
+    """The same example tree before the two build archives appeared."""
+    baseline = {path: tuple(file for file in files if f"{path}/{file[0]}" not in BUILDS)
+                for path, files in _FILES.items()}
+    return intro_demo.tree(HOME, baseline, now)
+
+
 def duplicates(made: Demo) -> DuplicateResult:
-    """The map pack that lies in the downloads and in the backup."""
-    group = made.group("Downloads/Maps.zip", "Backup/Maps.zip")
+    """The test fixture archive that lies in the artifacts folder and in the backup."""
+    group = made.group("Artifacts/fixtures.zip", "Backup/fixtures.zip")
     return DuplicateResult([group], len(group.files), sum(node.size for node in group.files), 0)
 
 
 def programs(root: Node, now: float) -> Programs:
-    """The game inside the scan and some programs on the other drive."""
-    game = next(child for child in root.children if child.name == "NightRaid")
-    rows = [Program("NightRaid", "1.8", "Demo Games", "Steam", f"{HOME}\\NightRaid", None, game, True)]
+    """The development tool inside the scan and some programs on the other drive."""
+    app = next(child for child in root.children if child.name == "BuildLab")
+    rows = [Program("BuildLab", "1.8", "Demo Tools", "Windows", f"{HOME}\\BuildLab", None, app, True)]
     rows += [Program(name, version, publisher, source, f"C:\\Program Files\\{name}", size * MB, None, False)
              for name, version, publisher, source, place, size in guide_demo.PROGRAMS if not place]
     return Programs(rows, len(rows), 0, find_leftovers(root, rows, now=now))
@@ -84,10 +91,11 @@ def media_result(root: Node, group: object, cancel: object) -> MediaDistribution
 
 
 def saved_scan(made: Demo, now: float) -> SavedScan:
-    """The scan before the installers were downloaded; every other folder had its present size."""
-    folders = {folder_key(path): SavedFolder(path, node.size) for path, node in made.nodes.items() if node.is_dir}
+    """The scan before the build archives were generated; every other folder had its present size."""
+    folders = {folder_key(path): SavedFolder(path, node.size, path.count("/") + 1)
+               for path, node in made.nodes.items() if node.is_dir and path}
     folders[""] = SavedFolder("", round(_total(SAVED_WEEK)))
-    folders[folder_key("Downloads")] = SavedFolder("Downloads", GROWTH["Downloads"][SAVED_WEEK] * GB)
+    folders[folder_key("Artifacts")] = SavedFolder("Artifacts", GROWTH["Artifacts"][SAVED_WEEK] * GB, 1)
     return SavedScan(HOME, guide_demo.day(now, 7 * (WEEKS - 1 - SAVED_WEEK)).isoformat(), folders)
 
 
@@ -97,7 +105,7 @@ def _total(week: int) -> float:
 
 def period(now: float) -> tuple[str, str]:
     """First and last day of the scans that ``history`` lists, as the page's date fields want them."""
-    last = date.fromtimestamp(now)
+    last = guide_demo.day(now, 0).date()
     return (last - timedelta(days=7 * (WEEKS - 1))).isoformat(), last.isoformat()
 
 
@@ -111,16 +119,16 @@ def history(now: float, root: Node) -> HistoryTrend:
     children = tuple(ChildContribution(name, round(found[0] * GB), round(found[-1] * GB),
                                        round((found[-1] - found[0]) * GB), None) for name, found in GROWTH.items())
     series = tuple((name, tuple(round(size * GB) for size in found)) for name, found in GROWTH.items())
-    return HistoryTrend(TrendQuery(root.name if os.name == "nt" else "/srv/games"), points, children,
+    return HistoryTrend(TrendQuery(root.name if os.name == "nt" else "/srv/dev"), points, children,
                         sizes[-1] - sizes[0], len(points), 0, False, len(children), series=series)
 
 
 def disks(*, cancel: object = None) -> DiskSurvey:  # noqa: ARG001 - the dialog hands every provider its cancel event
-    """The disk with the games and the one Windows is on."""
+    """The disk with the development tools and the one Windows is on."""
     def disk(number: int, name: str, size: int, hours: int, label: str, mount: str) -> PhysicalDisk:
         part = Partition(1, MB, size, "Basic", label, (mount,), "NTFS")
         return PhysicalDisk(f"\\\\.\\PhysicalDrive{number}", name, "NVMe", "ssd", size, "healthy", "GPT", 36 + number,
                             2 + 3 * number, hours, "reported", (part,))
 
     return DiskSurvey((disk(0, "Demo SSD 1000", 1000 * GB, 3_120, "Windows", "C:\\"),
-                       disk(1, "Demo SSD 500", DISK_TOTAL, 850, "Games", "D:\\")))
+                       disk(1, "Demo SSD 500", DISK_TOTAL, 850, "Dev", "D:\\")))

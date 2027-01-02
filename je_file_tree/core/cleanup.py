@@ -27,7 +27,7 @@ from je_file_tree.core.cleanup_catalog import (  # noqa: F401 - retain the publi
 from je_file_tree.core.cleanup_index import CleanupIndex, Decision
 from je_file_tree.core.coverage import Coverage, coverage_of
 from je_file_tree.core.node import PACE_EVERY, Node, outermost
-from je_file_tree.core.pacing import give_way, stopped
+from je_file_tree.core.pacing import give_way, paced_entries, stopped
 
 if TYPE_CHECKING:
     from je_file_tree.core.cleanup_policy import CleanupPolicy
@@ -711,7 +711,7 @@ class RebuildableMatcher:
         self._signs = {sign.casefold() for rule in rules for sign in rule.beside}
         self._names: dict[Node, set[str]] = {}
 
-    def matches(self, node: Node) -> bool:
+    def matches(self, node: Node, *, cancel: threading.Event | None = None) -> bool:
         """Recognize recorded folder evidence; this does not authorize deletion or override policy."""
         if not node.is_dir or node.is_link or node.error or node.parent is None:
             return False
@@ -720,9 +720,12 @@ class RebuildableMatcher:
         if node.parent not in self._names:
             if len(self._names) >= _REBUILD_NAMES_CACHE:
                 self._names.pop(next(iter(self._names)))
-            self._names[node.parent] = {child.name.casefold() for child in node.parent.children
-                                        if child.name.casefold() in self._signs and not child.is_dir
-                                        and not child.is_link and child.error is None}
+            names = {child.name.casefold() for child in paced_entries(node.parent.children, cancel)
+                     if child.name.casefold() in self._signs and not child.is_dir
+                     and not child.is_link and child.error is None}
+            if cancel is not None and cancel.is_set():
+                return False
+            self._names[node.parent] = names
         return self._matcher.folder_key(_parts(node.path), self._names[node.parent], node, ignore_age=True) is not None
 
 
