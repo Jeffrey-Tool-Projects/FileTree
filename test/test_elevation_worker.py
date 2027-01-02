@@ -18,28 +18,29 @@ from je_file_tree.gui.startup_state import WorkspaceState, workspace_state
 
 def test_relaunch_wait_keeps_the_gui_timer_live(window, qapp, monkeypatch):
     gui = threading.get_ident()
-    release = threading.Event()
-    threads, ticks = [], []
+    entered, heartbeat = threading.Event(), threading.Event()
+    threads, observed = [], []
 
     def relaunch(_arguments):
         threads.append(threading.get_ident())
-        release.wait(2)
+        entered.set()
+        observed.append(heartbeat.wait(10))
         return False
+
+    def tick():
+        if entered.is_set():
+            heartbeat.set()
 
     monkeypatch.setattr(elevation, "relaunch_elevated", relaunch)
     timer = QTimer(window)
-    timer.setInterval(5)
-    timer.timeout.connect(lambda: ticks.append(True))
-    timer.start()
-    native_release = threading.Timer(.15, release.set)
-    native_release.start()
+    timer.timeout.connect(tick)
+    timer.start(5)
     try:
         window.restart_as_admin()
         assert threads and threads[0] != gui, "administrator launch blocked the GUI thread"
-        assert ticks, "the GUI heartbeat stopped during native administrator approval"
+        assert observed == [True], "the GUI heartbeat stopped during native administrator approval"
     finally:
-        release.set()
-        native_release.join()
+        heartbeat.set()
         timer.stop()
 
 

@@ -76,6 +76,7 @@ In the same commit: delete the item from `progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20270103-01 | 2027-01-03 | 讓管理員重新啟動測試等到視窗確實處理計時事件 | #incident #ci #gui | [2027-01](2027-01.md) |
 | U-20270102-01 | 2027-01-02 | 掃描總覽開啟根目錄、掃描中提示與資料夾複選刪除 | #done #gui | [2027-01](2027-01.md) |
 | U-20261231-82 | 2026-12-31 | 從命令列開啟掃描總覽時套用掃描檔目錄限制 | #done #startup #cli #docs | [2026-12-d](2026-12-d.md) |
 | U-20261231-81 | 2026-12-31 | 影片改放 GitHub Release，由網站和 README 連結 | #done #video #website #docs | [2026-12-d](2026-12-d.md) |
