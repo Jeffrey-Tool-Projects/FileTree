@@ -479,7 +479,9 @@ class ResultsView(ResultsBuilding, ResultsLists, ResultsPanes, ResultsSummary, Q
     def focused_selection(self) -> list[Node]:
         """The entries selected where the keyboard is: the open folder's, largest-files, search or duplicates
         list, else the tree."""
-        for view in (self.contents.view, self.contents.tiles, self.largest_table, self.search_table,
+        if self.contents.isAncestorOf(QApplication.focusWidget()):
+            return self.contents.selected_nodes()
+        for view in (self.largest_table, self.search_table,
                      self.duplicates.view,
                      self.cleanup.view, self.ai.view, self.git.view):
             if view.hasFocus():

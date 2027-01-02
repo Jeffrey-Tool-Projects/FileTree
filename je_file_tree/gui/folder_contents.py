@@ -10,13 +10,14 @@ and every confirmation stay the ones the tree already uses.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QModelIndex, QObject, QPoint, QSettings, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QModelIndex, QObject, QPoint, QSettings, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
-    QAbstractItemView, QBoxLayout, QButtonGroup, QListView, QStackedWidget, QToolButton, QTreeView,
+    QAbstractItemView, QBoxLayout, QButtonGroup, QListView, QStackedWidget, QStyle, QToolButton, QTreeView,
     QVBoxLayout, QWidget,
 )
 
+from je_file_tree.core.formatting import format_count
 from je_file_tree.core.node import Node
 from je_file_tree.gui.breadcrumbs import Breadcrumbs
 from je_file_tree.gui.delegates import ShareBarDelegate
@@ -52,6 +53,7 @@ class FolderContents(QWidget):
     entry_activated = Signal(object)
     more_requested = Signal(QModelIndex)
     menu_requested = Signal(object, QPoint)
+    trash_requested = Signal(object)
 
     def __init__(self, model: FolderTreeModel, parent: QWidget | None = None, *,
                  settings: QSettings | None = None) -> None:
@@ -63,13 +65,24 @@ class FolderContents(QWidget):
         self.up.setArrowType(Qt.ArrowType.UpArrow)
         self.up.setAutoRaise(True)
         self.up.clicked.connect(self.go_up)
+        self.trash = QToolButton()
+        self.trash.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.trash.setAutoRaise(True)
+        self.trash.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_TrashIcon))
+        self.trash.clicked.connect(self._request_trash)
         self.breadcrumbs = Breadcrumbs()
+        self.breadcrumbs.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.breadcrumbs.navigate.connect(self.open)
         bar = self.breadcrumbs.layout()
         if isinstance(bar, QBoxLayout):
             bar.insertWidget(2, self.up)  # Back, Forward, Up, then the path
+            bar.addWidget(self.trash)
         self.view = self._build_view()
         self.tiles = self._build_tiles()
+        selection = self.view.selectionModel()
+        self.tiles.setSelectionModel(selection)
+        selection.currentChanged.connect(self._current_changed)
+        selection.selectionChanged.connect(self._update_trash)
         layout = QVBoxLayout(self)  # the containers first, the views last: each moves once
         layout.setContentsMargins(0, 4, 0, 0)
         layout.addWidget(self.breadcrumbs)
@@ -97,12 +110,11 @@ class FolderContents(QWidget):
     def set_mode(self, mode: str) -> None:
         """Show the entries as tiles or as a details list, keeping the selection and the cursor."""
         shown = self.tiles if mode == TILES else self.view
-        hidden = self.view if shown is self.tiles else self.tiles
-        current = hidden.currentIndex()
+        self.breadcrumbs.setFocusProxy(shown)
         self._pages.setCurrentWidget(shown)
         self._mode_buttons[TILES if shown is self.tiles else DETAILS].setChecked(True)
-        if current.isValid():
-            self._follow_cursor(shown, current)
+        if shown.currentIndex().isValid():
+            shown.scrollTo(shown.currentIndex().siblingAtColumn(0))
         if self._settings is not None:
             self._settings.setValue(_MODE_SETTING, self.mode)
 
@@ -130,6 +142,7 @@ class FolderContents(QWidget):
         tiles.setMovement(QListView.Movement.Static)
         tiles.setUniformItemSizes(True)  # thousands of entries lay out without measuring each
         tiles.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        tiles.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         tiles.setSelectionRectVisible(True)
         tiles.setMouseTracking(True)  # the card under the pointer lights up
         tiles.setItemDelegate(EntryTileDelegate(tiles))
@@ -150,7 +163,6 @@ class FolderContents(QWidget):
         view.customContextMenuRequested.connect(lambda point, source=view: self.menu_requested.emit(source, point))
         view.doubleClicked.connect(self._activate)
         view.clicked.connect(self._clicked)
-        view.selectionModel().currentChanged.connect(self._current_changed)
         view.installEventFilter(self)
 
     def _build_view(self) -> QTreeView:
@@ -199,25 +211,33 @@ class FolderContents(QWidget):
     def select(self, node: Node | None) -> None:
         """Put the cursor on ``node`` when it is listed here, without opening anything."""
         index = self.model.index_for(node) if node is not None else QModelIndex()
-        for view in (self.tiles, self.view):
-            if not index.isValid() or index.parent() != view.rootIndex():
-                view.selectionModel().clearSelection()
-            else:
-                self._follow_cursor(view, index)
+        selection = self.active.selectionModel()
+        if not index.isValid() or index.parent() != self.active.rootIndex():
+            selection.clear()
+            return
+        with QSignalBlocker(self):
+            selection.setCurrentIndex(index, selection.SelectionFlag.ClearAndSelect | selection.SelectionFlag.Rows)
+        self.active.scrollTo(index)
 
-    @staticmethod
-    def _follow_cursor(view: QAbstractItemView, index: QModelIndex) -> None:
-        """Put ``view``'s cursor and selection on ``index`` quietly: the selection is already everywhere."""
-        selection = view.selectionModel()
-        if view.currentIndex() != index:
-            selection.blockSignals(True)
-            try:
-                selection.setCurrentIndex(index, selection.SelectionFlag.ClearAndSelect
-                                          | selection.SelectionFlag.Rows)
-            finally:
-                selection.blockSignals(False)
-            view.viewport().update()
-        view.scrollTo(index)
+    def selected_nodes(self) -> list[Node]:
+        """Return selected entries in the open folder, excluding display-only rows."""
+        if self._folder is None:
+            return []
+        nodes = (index.data(NODE_ROLE) for index in self.active.selectionModel().selectedRows(0))
+        return [node for node in nodes if isinstance(node, Node) and node.parent is self._folder]
+
+    def _update_trash(self) -> None:
+        count = len(self.selected_nodes())
+        self.trash.setVisible(count > 1 and self.model.root is not None and self.model.root.path is not None)
+        label = tr("action_trash_many", count=format_count(count))
+        self.trash.setText(format_count(count))
+        self.trash.setToolTip(label)
+        self.trash.setAccessibleName(label)
+
+    def _request_trash(self) -> None:
+        picked = self.selected_nodes()
+        if len(picked) > 1:
+            self.trash_requested.emit(picked)
 
     def follow(self) -> None:
         """List the folder again after its rows changed (a rescan, a removal, a refreshed branch).
@@ -240,6 +260,7 @@ class FolderContents(QWidget):
         self.up.setAccessibleName(tr("contents_up"))
         self.view.setAccessibleName(tr("contents_list"))
         self.tiles.setAccessibleName(tr("contents_list"))
+        self._update_trash()
         for mode, button in self._mode_buttons.items():
             button.setToolTip(tr(f"contents_{mode}"))
             button.setAccessibleName(tr(f"contents_{mode}"))
@@ -271,6 +292,8 @@ class FolderContents(QWidget):
         return super().eventFilter(watched, event)
 
     def _show(self, folder: Node | None) -> None:
+        if folder is not self._folder:
+            self.active.selectionModel().clear()
         self._folder = folder
         index = self.model.index_for(folder) if folder is not None else QModelIndex()
         for view in (self.tiles, self.view):
@@ -284,6 +307,7 @@ class FolderContents(QWidget):
         return self.view.rootIndex() == self.model.index_for(folder)
 
     def _model_reset(self) -> None:
+        self._update_trash()
         if self.model.root is None:
             self._show(None)
 

@@ -134,7 +134,12 @@ contents still go through the existing operation-specific checks.
 
 Models such as `FolderTreeModel` wrap the scanned `Node` objects and never copy the tree; rows are created
 when they are needed. Charts are laid out with a limit on the number of shapes and drawn once into a cached
-picture. Selecting an entry in one place selects it everywhere.
+picture. The dashboard's **Size** and folder count both open the scan root in **Folder contents**.
+The tree follows the current entry. The folder's tiles and details keep the same selection for
+keyboard and context menu actions. Both use the window's existing removal confirmations.
+
+During a scan, `busy_notice.py` shows the reason a command must wait in the status bar and in
+one nonmodal warning per scan tab. Further clicks update the same warning.
 
 Analyses that walk the whole tree, such as clean-up suggestions, search, comparison and duplicates, each run
 on their own worker. Each walk calls `core.pacing.give_way()` once per folder, so the window goes first.

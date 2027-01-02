@@ -64,8 +64,8 @@ On Windows you can type `py -3` instead of `python`. The [guide](docs/guide.md#i
 ## Get started
 
 1. **Choose what to scan.** Click a drive, a Quick access card such as Downloads, or **Choose a folder…**. You can also drag a folder onto the window.
-2. **Look at the dashboard.** One bar shows how the largest folders share the space, and the cards under it lead to what can be cleaned, duplicates, large files and problems.
-3. **Go deeper.** The folder tree is on the left and the pages are in the sidebar: **Folder contents**, **Chart**, **Search**, **Largest files** and more. Double-click a folder to open it.
+2. **Look at the dashboard.** One bar shows how the largest folders share the space, and the cards under it lead to what can be cleaned, duplicates, large files and problems. Click **Size** to open **Folder contents** at the scan root.
+3. **Go deeper.** The folder tree is on the left and the pages are in the sidebar: **Folder contents**, **Chart**, **Search**, **Largest files** and more. Double-click a folder to open it. In **Folder contents**, use Ctrl+click or Shift+click to select multiple entries. Press Delete to review them before moving them to the Recycle Bin.
 
 On Windows you can paste a long build folder path directly into FileTree. Use `longpath:true` to find entries that may give other programs trouble.
 

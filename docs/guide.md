@@ -88,11 +88,11 @@ Pick a place to scan in any of these ways:
 
 ![The home page: common tasks, drives with their free space, and Quick access folders](../Description/Intro/images/en/01-home.png)
 
-**While it scans**, the tree fills in with the biggest folders first. **Pause** and **Resume** hold the scan, and **Stop** (Esc) ends it and keeps what was read, marked as incomplete. Select a waiting folder in the tree to have it read next. Commands that must wait for the scan say so in the status bar.
+**While it scans**, the tree fills in with the biggest folders first. **Pause** and **Resume** hold the scan, and **Stop** (Esc) ends it and keeps what was read, marked as incomplete. Select a waiting folder in the tree to have it read next. If you click a command that needs the finished scan, a pop-up and the status bar explain why it has to wait. You can keep browsing while the message is open.
 
 ![A scan in progress: the folders found so far, with their sizes still growing](../Description/Intro/images/en/02-scan.png)
 
-**When it finishes**, the scan dashboard opens. The result is a snapshot: FileTree does not scan again until you press **Rescan** (F5), rescan one folder (Ctrl+F5), or turn on [Follow changes](#see-what-changed). After you move or delete something, the numbers are updated without a new scan where possible, and **Rescan changed folders** is offered for the rest.
+**When it finishes**, the scan dashboard opens. The result is a snapshot: FileTree does not scan again until you press **Rescan** (F5), rescan one folder (Ctrl+F5), or turn on [Follow changes](#see-what-changed). After you move or delete something, the numbers are updated without a new scan where possible, and **Rescan changed folders** is offered for the rest. On the dashboard, click **Size** to open **Folder contents** at the scan root.
 
 ![The scan dashboard: totals, one bar with the largest folders, and cards for what to look at next](../Description/Intro/images/en/03-overview.png)
 
@@ -158,6 +158,8 @@ ZIP, 7z and RAR files can be opened in the tree to see what they hold. Nothing i
 ### Folder contents
 
 Shows the open folder as **Tiles** or **Details**. Double-click or press Enter to open a folder, Backspace to go up, and Alt+Left or Alt+Right to go back and forward. You can drag entries to File Explorer or Finder to copy them there.
+
+Ctrl+click to select individual files or folders. Shift+click to select a range. Switching between **Tiles** and **Details** keeps your selection. Click the recycle bin icon beside the path or press Delete. The number next to the icon shows how many entries you selected. Review the selection before you confirm.
 
 ![Folder contents as tiles: each folder with its size and share, details on the right](../Description/Intro/images/en/04-contents.png)
 

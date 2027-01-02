@@ -6,15 +6,18 @@ import time
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QSettings
-from PySide6.QtWidgets import QApplication, QMenu
+from PySide6.QtCore import QCoreApplication, QEvent, QSettings, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QDialog, QMenu, QPushButton
 
 from conftest import make_tree
-from je_file_tree.gui import i18n
+from test_workspace_gui import workspace as workspace  # noqa: PLC0414
+from je_file_tree.gui import i18n, notices
 from je_file_tree.gui import main_window as main_window_module
 from je_file_tree.gui.app import create_window
 from je_file_tree.gui.busy_notice import action_name, busy_text
 from je_file_tree.gui.i18n import tr
+from je_file_tree.gui.results_view import CONTENTS_TAB, DASHBOARD_TAB, SEARCH_TAB
 
 
 def _wait(app: QApplication, done, timeout: float = 10.0) -> None:
@@ -70,9 +73,14 @@ def test_menu_actions_stay_enabled_during_a_scan_and_explain_instead_of_running(
     monkeypatch.setattr(window, "move_to_trash", lambda *_args, **_kwargs: pytest.fail("ran during a scan"))
     window._worker = object()  # a running scan
     window._update_actions()
-    for key in ("trash", "permanent_delete", "rescan", "find", "export_json", "volumes"):
+    for key in ("trash", "permanent_delete", "rescan", "find", "export_json"):
         assert window._actions[key].isEnabled(), key
     window.results.select_node(scanned.children[0])
+    for key in ("rename", "rescan_selected", "volumes", "disks", "open_csv"):
+        action = window._actions[key]
+        assert action.isEnabled(), key
+        action.trigger()
+        assert window.statusBar().currentMessage() == busy_text(action.text(), scanning=True)
     window._actions["trash"].trigger()
     assert window.statusBar().currentMessage() == busy_text(window._actions["trash"].text(), scanning=True)
     rescans = []
@@ -84,6 +92,53 @@ def test_menu_actions_stay_enabled_during_a_scan_and_explain_instead_of_running(
     window._update_actions()
     window._actions["rescan"].trigger()  # once the scan is over the action simply runs
     assert len(rescans) == 1
+
+
+def test_disabled_clicks_explain_the_scan_only_in_their_tab(workspace, sample_tree, monkeypatch):
+    other, main = workspace.current, workspace.add_tab()
+    warnings = []
+    monkeypatch.setattr(notices, "warn_once", lambda owner, title, message: warnings.append((owner, message)))
+    monkeypatch.setattr(main, "_dispatch_scan", lambda worker: None)
+    workspace.show()
+    main.start_scan(str(sample_tree))
+    view = main.results
+    view.tabs.setCurrentIndex(CONTENTS_TAB)
+    QTest.mouseClick(view.contents.up, Qt.LeftButton)
+    assert warnings.pop() == (main, f"{tr('contents_up')} · {tr('palette_unavailable')}")
+    view.show_dashboard.trigger()
+    summary = view.dashboard.summary
+    for button in (summary.values[0], view.dashboard.cards.buttons["large"]):
+        assert button.isVisible() and not button.isEnabled()
+        QTest.mouseClick(button, Qt.LeftButton)
+        assert warnings.pop() == (main, busy_text(button.accessibleName(), scanning=True))
+        assert view.tabs.currentIndex() == DASHBOARD_TAB and not button.isEnabled()
+    view.tabs.setCurrentIndex(SEARCH_TAB)
+    field = view.search.box
+    assert field.isVisible() and not field.isEnabled()
+    QTest.mouseClick(field, Qt.LeftButton)
+    assert warnings.pop() == (main, busy_text(tr("tab_search"), scanning=True))
+    menu, find = main._menus["menu_file"], main._actions["find"]
+    assert not find.isEnabled()
+    menu.popup(main.mapToGlobal(main.rect().center()))
+    QTest.mouseClick(menu, Qt.LeftButton, pos=menu.actionGeometry(find).center())
+    assert warnings.pop() == (main, busy_text(find.text(), scanning=True))
+    menu.close()
+
+    dialog = QDialog(main)
+    unrelated = QPushButton("Other", dialog)
+    unrelated.setEnabled(False)
+    dialog.show()
+    QTest.mouseClick(unrelated, Qt.LeftButton)
+    dialog.close()
+    workspace.tabs.setCurrentWidget(other)
+    QTest.mouseClick(other.results.search.box, Qt.LeftButton)
+    workspace.tabs.setCurrentWidget(main)
+    QTest.mouseClick(view.scan_bar._pause, Qt.LeftButton)
+    assert view.scan_bar._pause.isChecked()
+    QTest.mouseClick(view.scan_bar._stop, Qt.LeftButton)
+    assert main._worker is None
+    QTest.mouseClick(field, Qt.LeftButton)
+    assert not warnings
 
 
 def test_a_live_tree_before_any_result_offers_its_actions_with_the_notice(window, scanned):

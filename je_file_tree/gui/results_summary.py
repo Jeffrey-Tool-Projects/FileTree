@@ -66,10 +66,8 @@ class ResultsSummary:
             return
         if key == "allocated":
             self.capacity.details.click()
-        elif key == "folders":
+        elif key in ("size", "folders"):
             self._dashboard_folder(self._outcome.result.root)
-        elif key == "size":
-            self.tabs.setCurrentIndex(CHART_TAB)
         elif key == "files":
             self.show_all_largest()
             self.tabs.setCurrentIndex(LARGEST_TAB)

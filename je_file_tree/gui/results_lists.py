@@ -115,6 +115,8 @@ class ResultsLists:
             return
         if view is self.tree:
             picked = self.tree_filter.selected_nodes()
+        elif view is self.contents.active:
+            picked = self.contents.selected_nodes()
         elif view.model() is self.changes_table.model():
             # A comparison selection can mix missing items, current folders and their parents.
             # Keep file actions scoped to the live entry under the pointer.

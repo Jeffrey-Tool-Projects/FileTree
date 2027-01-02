@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QSettings, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMenu
 
 from test_gui import _wait, window as window  # noqa: PLC0414
@@ -111,9 +112,14 @@ def test_dashboard_actions_and_folder_shares_follow_current_result(window, sampl
     part = next(part for part in dashboard.strip.parts if part.node is folder)
     assert part.share == .25 and "25.0 %" in dashboard.folders[0].text()  # photos: 250 of the root's 1,000 bytes
     assert not dashboard.folders[0].icon().isNull(), "the folder carries the colour of its part of the strip"
-    for index, tab in [(0, CHART_TAB), (2, LARGEST_TAB), (3, CONTENTS_TAB)]:
-        dashboard.summary.values[index].click()
+    for index, tab in [(0, CONTENTS_TAB), (2, LARGEST_TAB), (3, CONTENTS_TAB)]:
+        view.select_node(folder)
+        value = dashboard.summary.values[index]
+        QTest.mouseClick(value, Qt.LeftButton)
         assert view.tabs.currentIndex() == tab
+        if tab == CONTENTS_TAB:
+            assert view.selected_node() is view.outcome.result.root
+            assert value.toolTip() == tr("tab_contents") and value.toolTip() in value.accessibleDescription()
         view.show_dashboard.trigger()
     view.clear_capacity()
     assert not dashboard.summary.values[1].isEnabled()

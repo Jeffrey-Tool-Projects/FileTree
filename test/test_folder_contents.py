@@ -2,16 +2,19 @@
 
 from pathlib import Path
 
+import pytest
 from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QSplitter, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSplitter, QWidget
 
 from test_gui import _child, _wait, window as window  # noqa: PLC0414 - shared pytest fixture
 from je_file_tree.core.node import Node
 from je_file_tree.core.scanner import scan
+from je_file_tree.gui import main_window
 from je_file_tree.gui.cards import tile_size
 from je_file_tree.gui.entry_tiles import FOLDER_TINT, entry_kind
 from je_file_tree.gui.folder_contents import DETAILS, TILES, FolderContents, is_folder
+from je_file_tree.gui.i18n import tr
 from je_file_tree.gui.main_window import MainWindow
 from je_file_tree.gui.results_parts import _pane_count
 from je_file_tree.gui.results_view import CONTENTS_TAB
@@ -154,6 +157,84 @@ def test_list_actions_use_the_lists_selection(window: MainWindow, qapp: QApplica
     _wait(qapp, view.hasFocus)
     assert {node.name for node in results.focused_selection()} == {child.name for child in root.children}
     assert results.current_list() is view
+
+
+def _show_for_clicks(window: MainWindow, qapp: QApplication, mode: str) -> FolderContents:
+    contents = window.results.contents
+    contents.set_mode(mode)
+    window.pages.setCurrentIndex(RESULTS_PAGE)
+    window.resize(1600, 900)
+    window.show()
+    contents.active.setFocus()
+    _wait(qapp, contents.active.hasFocus)
+    return contents
+
+
+@pytest.mark.parametrize("mode", [TILES, DETAILS])
+@pytest.mark.parametrize(("modifier", "names"), [
+    (Qt.KeyboardModifier.ControlModifier, ["big.bin", "code"]),
+    (Qt.KeyboardModifier.ShiftModifier, ["big.bin", "photos", "code"]),
+])
+def test_delete_uses_only_the_selected_folder_entries(window: MainWindow, qapp: QApplication,
+                                                      sample_tree: Path, monkeypatch: pytest.MonkeyPatch,
+                                                      mode: str, modifier: Qt.KeyboardModifier,
+                                                      names: list[str]) -> None:
+    root = _shown(window, sample_tree)
+    contents = _show_for_clicks(window, qapp, mode)
+    view = contents.active
+    trash, permanent = [], []
+
+    def decline_trash(_window, _title, text):
+        trash.append([node for node in root.children if node.name in text])
+        return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(main_window, "confirm_entry_move", decline_trash)
+    monkeypatch.setattr(window, "delete_permanently", lambda nodes: permanent.append(list(nodes)))
+    expected = [_child(root, name) for name in names]
+    points = [view.visualRect(view.model().index(row, 0, view.rootIndex())).center() for row in range(4)]
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=points[0])
+    assert not contents.trash.isVisible()
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, modifier, points[2])
+    assert contents.trash.isVisible()
+    assert contents.trash.accessibleName() == tr("action_trash_many", count=len(names))
+    assert window.results.focused_selection() == expected
+    QTest.keyClick(view, Qt.Key.Key_Delete)
+    assert trash == [expected]
+    QTest.keyClick(view, Qt.Key.Key_Delete, Qt.KeyboardModifier.ShiftModifier)
+    assert permanent == [expected]
+
+    class ChoosingMenu(QMenu):
+        def exec(self, *_args: object) -> None:
+            labels = {tr("action_trash"), tr("action_trash_many", count=len(names))}
+            next(action for action in self.actions() if action.text() in labels).trigger()
+
+    monkeypatch.setattr(main_window, "QMenu", ChoosingMenu)
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.RightButton, pos=points[0])
+    view.customContextMenuRequested.emit(points[0])
+    QTest.mouseClick(contents.trash, Qt.MouseButton.LeftButton)
+    assert qapp.focusWidget() is view
+    assert window.results.focused_selection() == expected
+    QTest.mouseClick(contents._mode_buttons[DETAILS if mode == TILES else TILES], Qt.MouseButton.LeftButton)
+    view = contents.active
+    assert contents.mode != mode
+    assert qapp.focusWidget() is view
+    QTest.keyClick(qapp.focusWidget(), Qt.Key.Key_Delete)
+    assert trash == [expected] * 4
+    point = view.visualRect(view.model().index(3, 0, view.rootIndex())).center()
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.RightButton, pos=point)
+    view.customContextMenuRequested.emit(point)
+    assert trash.pop() == [_child(root, "notes.txt")]
+    view.clearSelection()
+    QTest.keyClick(view, Qt.Key.Key_Delete)
+    assert not contents.trash.isVisible()
+    view.selectAll()
+    contents.open(_child(root, "photos"))
+    QTest.keyClick(view, Qt.Key.Key_Delete)
+    assert not contents.trash.isVisible()
+    assert window.results.focused_selection() == []
+    assert trash == [expected] * 4
+    QTest.keyClick(qapp.focusWidget(), Qt.Key.Key_Backspace)
+    assert contents.folder is root
 
 
 def test_a_saved_two_pane_split_is_refused(qapp: QApplication, window: MainWindow) -> None:
